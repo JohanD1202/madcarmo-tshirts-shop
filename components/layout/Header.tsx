@@ -64,6 +64,14 @@ export default function Header() {
         {/* 🔹 DERECHA */}
         <div className="flex items-center gap-6">
 
+          {/* 🔍 */}
+          <button
+            onClick={() => setIndiceWidget(5)}
+            className="hover:bg-gray-200 p-2 rounded"
+          >
+            <Search size={26} />
+          </button>
+
           {/* 👤 Usuario */}
           <button className="hover:bg-gray-200 p-2 rounded">
             <User size={26} />
@@ -72,14 +80,6 @@ export default function Header() {
           {/* 🛒 */}
           <button onClick={() => setIndiceWidget(7)}>
             <ShoppingCart size={26} />
-          </button>
-
-          {/* 🔍 */}
-          <button
-            onClick={() => setIndiceWidget(5)}
-            className="hover:bg-gray-200 p-2 rounded"
-          >
-            <Search size={26} />
           </button>
 
         </div>
