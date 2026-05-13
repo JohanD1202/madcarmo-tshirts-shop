@@ -10,7 +10,10 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
   async getAllTshirts(): Promise<Tshirt[]> {
     const { data, error } = await supabase
       .from(TABLE)
-      .select('*')
+      .select(`
+        *,
+        image (url, sequence)`
+      )
     
       handleError(error)
     
@@ -20,7 +23,10 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
   async getTshirtById(id: number): Promise<Tshirt | null> {
     const { data, error } = await supabase
       .from(TABLE)
-      .select('*')
+      .select(`
+        *,
+        image (url, sequence)`
+      )
       .eq('id', id)
       .maybeSingle()
     
