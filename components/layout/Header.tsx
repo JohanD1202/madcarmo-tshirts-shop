@@ -1,12 +1,42 @@
 'use client'
 
-import { useState } from 'react'
+import Link from 'next/link'
+import { useState, useEffect, useRef } from 'react'
 import { Search, ShoppingCart, User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
+import { createClient } from '@/lib/supabase/client'
+import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 export default function Header() {
   const [indiceWidget, setIndiceWidget] = useState(0)
+  const [showUserMenu, setShowUserMenu] = useState(false)
+  const [user, setUser] = useState<SupabaseUser | null>(null)
+  const menuRef = useRef<HTMLDivElement>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
+  const supabase = createClient()
+
+  useEffect(() => {
+    // Obtener sesión actual
+    supabase.auth.getUser().then(({ data }) => setUser(data.user))
+
+    // Escuchar cambios de sesión
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null)
+    })
+
+    return () => subscription.unsubscribe()
+  }, [])
+
+  // Cerrar menú al hacer clic afuera
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowUserMenu(false)
+      }
+    }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [])
 
   return (
     <div className="flex flex-col w-full">
@@ -14,29 +44,19 @@ export default function Header() {
       {/* 🔸 Barra superior */}
       <div className="w-full h-[40px] bg-gray-300 flex items-center">
         <div className="flex-[5]" />
-
-        <span className={styleTextHeader}>
-          ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS
-        </span>
-
+        <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
         <div className="w-5" />
         <span className={styleTextHeader}>|</span>
         <div className="w-5" />
-
-        <span className={styleTextHeader}>
-          6 CAMISETAS x $255.000
-        </span>
-
+        <span className={styleTextHeader}>6 CAMISETAS x $255.000</span>
         <div className="flex-[2]" />
         <span className={styleTextHeader}>|</span>
-
         <button
           onClick={() => setIndiceWidget(6)}
           className="h-[40px] w-[200px] bg-gray-300 text-gray-700 text-sm font-medium"
         >
           ¿NECESITAS AYUDA?
         </button>
-
         <span className={styleTextHeader}>|</span>
         <div className="flex-1" />
       </div>
@@ -54,35 +74,51 @@ export default function Header() {
           <ButtonTextBar text="Guía de Tallas" onClick={() => setIndiceWidget(8)} />
         </div>
 
-        {/* 🔹 CENTRO (LOGO TEXTO) */}
+        {/* 🔹 CENTRO */}
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[60%]">
-          <span className="text-3xl font-semibold tracking-[0.1em]">
-            Madcarmo
-          </span>
+          <span className="text-3xl font-semibold tracking-[0.1em]">Madcarmo</span>
         </div>
 
         {/* 🔹 DERECHA */}
-        <div className="flex items-center gap-6">
+        {/* 👤 Usuario con dropdown */}
+<div className="relative group">
+  <button className="hover:bg-gray-200 p-2 rounded inline-flex">
+    <User size={26} />
+  </button>
 
-          {/* 🔍 */}
-          <button
-            onClick={() => setIndiceWidget(5)}
-            className="hover:bg-gray-200 p-2 rounded"
+  <div className="absolute right-0 top-8 w-52 pt-2 hidden group-hover:block z-50">
+    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden">
+      {user ? (
+        <>
+          <p className="px-4 py-3 text-xs text-gray-400 border-b truncate">
+            {user.email}
+          </p>
+          <Link
+            href="/mi-cuenta"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
           >
-            <Search size={26} />
+            Mi cuenta
+          </Link>
+          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
+            Rastrear mi pedido
           </button>
-
-          {/* 👤 Usuario */}
-          <button className="hover:bg-gray-200 p-2 rounded">
-            <User size={26} />
+        </>
+      ) : (
+        <>
+          <Link
+            href="/login"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+          >
+            Iniciar sesión
+          </Link>
+          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
+            Rastrear mi pedido
           </button>
-
-          {/* 🛒 */}
-          <button onClick={() => setIndiceWidget(7)}>
-            <ShoppingCart size={26} />
-          </button>
-
-        </div>
+        </>
+      )}
+    </div>
+  </div>
+</div>
       </div>
     </div>
   )

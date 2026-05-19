@@ -5,6 +5,7 @@ export type Tshirt = {
   description: string
   created_at: string
   image: TshirtImage[]
+  tshirt_variants: TshirtVariant[]
 }
 
 export type TshirtImage = {

@@ -1,4 +1,5 @@
-import { supabase } from '@/lib/supabase/client'
+import { createClient } from '@/lib/supabase/client'
+const supabase = createClient()
 import type { Tshirt, TshirtInsert } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
 import type { TshirtsDatasource } from './tshirts_datasource'
@@ -12,7 +13,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(TABLE)
       .select(`
         *,
-        image (url, sequence)`
+        image (url, sequence),
+        tshirt_variants (size, available)
+        `
       )
     
       handleError(error)
