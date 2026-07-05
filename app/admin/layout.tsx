@@ -1,0 +1,39 @@
+import Link from 'next/link'
+import { LayoutDashboard, Shirt } from 'lucide-react'
+
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex min-h-screen bg-gray-100">
+
+      {/* Sidebar */}
+      <aside className="w-64 bg-white border-r flex flex-col">
+        <div className="px-6 py-5 border-b">
+          <span className="text-lg font-semibold tracking-wide">Madcarmo Admin</span>
+        </div>
+
+        <nav className="flex flex-col gap-1 p-4">
+          <Link
+            href="/admin"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+          >
+            <LayoutDashboard size={18} />
+            Dashboard
+          </Link>
+          <Link
+            href="/admin/camisetas"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+          >
+            <Shirt size={18} />
+            Camisetas
+          </Link>
+        </nav>
+      </aside>
+
+      {/* Contenido */}
+      <main className="flex-1 p-8">
+        {children}
+      </main>
+
+    </div>
+  )
+}

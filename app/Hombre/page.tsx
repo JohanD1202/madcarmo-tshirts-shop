@@ -17,10 +17,10 @@ export default async function HombrePage() {
         {products.map((product) => (
           <ProductCard
             key={product.id}
-            hoverImage="/images/banner4.png"
             name={product.name}
             image={product.image[0]?.url ?? '/images/banner3.png'}
             price={product.price}
+            variants={product.tshirt_variants ?? []}
           />
         ))}
         
