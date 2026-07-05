@@ -31,10 +31,9 @@ export default async function Home() {
           {products.map((product) => (
             <ProductCard
               key={product.id}
+              id={product.id}
               image={product.image[0]?.url || '/images/banner3.png'}
-              //hoverImage="/images/banner4.png"
               name={product.name}
-              /*description={product.description}*/
               price={product.price}
               variants={product.tshirt_variants ?? []}
             />

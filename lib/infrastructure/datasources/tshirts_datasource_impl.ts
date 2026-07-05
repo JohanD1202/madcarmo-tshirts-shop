@@ -23,7 +23,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     return data ?? []
   }
 
-  async getTshirtById(id: number): Promise<Tshirt | null> {
+  async getTshirtById(id: string): Promise<Tshirt | null> {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from(TABLE)
@@ -52,7 +52,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     return data
   }
 
-  async updateTshirt(id: number, updates: Partial<Tshirt>): Promise<Tshirt> {
+  async updateTshirt(id: string, updates: Partial<Tshirt>): Promise<Tshirt> {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from(TABLE)
@@ -66,7 +66,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     return data
   }
 
-  async deleteTshirt(id: number): Promise<void> {
+  async deleteTshirt(id: string): Promise<void> {
     const supabase = await createClient()
     const { error } = await supabase
       .from(TABLE)

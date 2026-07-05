@@ -17,6 +17,7 @@ export default async function HombrePage() {
         {products.map((product) => (
           <ProductCard
             key={product.id}
+            id={product.id}
             name={product.name}
             image={product.image[0]?.url ?? '/images/banner3.png'}
             price={product.price}

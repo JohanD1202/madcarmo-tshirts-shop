@@ -2,9 +2,11 @@
 
 import { useState } from 'react'
 import Image from 'next/image'
+import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 
 type ProductCardProps = {
+  id: string
   image: string
   name: string
   price: number
@@ -12,6 +14,7 @@ type ProductCardProps = {
 }
 
 export default function ProductCard({
+  id,
   image,
   name,
   price,
@@ -21,7 +24,7 @@ export default function ProductCard({
   const [showOverlay, setShowOverlay] = useState(false)
 
   return (
-    <div className="bg-white rounded-2xl overflow-hidden">
+    <Link href={`/producto/${id}`} className="block bg-white rounded-2xl overflow-hidden">
 
       {/* Imagen */}
       <div
@@ -97,6 +100,6 @@ export default function ProductCard({
         <p className="text-gray-600 mt-1">${price.toLocaleString('es-CO')}</p>
       </div>
 
-    </div>
+    </Link>
   )
 }
