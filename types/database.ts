@@ -1,16 +1,30 @@
 export type Tshirt = {
-  id?: number
+  id: string
   name: string
   price: number
   description: string
-  sizes_available: Size[]
   created_at: string
+  image: TshirtImage[]
+  tshirt_variants: TshirtVariant[]
+}
+
+export type TshirtImage = {
+  url: string
+  sequence: number
+}
+
+export type TshirtVariant = {
+  id: string
+  tshirt_id: string
+  color: string
+  size: Size
+  available: boolean
 }
 
 export type TshirtInsert = {
   name: string
   price: number
   description: string
-  sizes_available: string[]
 }
-export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL'
+
+export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'

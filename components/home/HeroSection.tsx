@@ -6,13 +6,13 @@ const banners = [
     src: '/images/banner4.png',
     alt: 'Hombre',
     title: 'Hombre',
-    href: '/hombre',
+    href: '/Hombre',
   },
   {
     src: '/images/banner5.png',
     alt: 'Mujer',
     title: 'Mujer',
-    href: '/mujer',
+    href: '/Mujer',
   },
 ]
 

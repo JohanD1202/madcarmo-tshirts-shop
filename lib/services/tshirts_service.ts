@@ -6,3 +6,7 @@ const repo = new TshirtsRepositoryImpl(new TshirtsDatasourceImpl())
 export async function getTshirts() {
   return repo.getTshirts()
 }
+
+export async function getTshirt(id: string) {
+  return repo.getTshirt(id)
+}
