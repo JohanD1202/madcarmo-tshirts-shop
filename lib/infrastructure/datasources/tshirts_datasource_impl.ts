@@ -29,7 +29,8 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(TABLE)
       .select(`
         *,
-        image (url, sequence)`
+        image (url, sequence),
+        tshirt_variants (id, tshirt_id, color, size, available)`
       )
       .eq('id', id)
       .maybeSingle()
