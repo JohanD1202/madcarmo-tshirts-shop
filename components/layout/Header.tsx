@@ -1,17 +1,15 @@
 'use client'
 
 import Link from 'next/link'
-import { useState, useEffect, useRef } from 'react'
-import { Search, ShoppingCart, User } from 'lucide-react'
+import { useState, useEffect } from 'react'
+import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 
 export default function Header() {
   const [indiceWidget, setIndiceWidget] = useState(0)
-  const [showUserMenu, setShowUserMenu] = useState(false)
   const [user, setUser] = useState<SupabaseUser | null>(null)
-  const menuRef = useRef<HTMLDivElement>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
   const supabase = createClient()
 
@@ -25,17 +23,6 @@ export default function Header() {
     })
 
     return () => subscription.unsubscribe()
-  }, [])
-
-  // Cerrar menú al hacer clic afuera
-  useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setShowUserMenu(false)
-      }
-    }
-    document.addEventListener('mousedown', handleClickOutside)
-    return () => document.removeEventListener('mousedown', handleClickOutside)
   }, [])
 
   return (

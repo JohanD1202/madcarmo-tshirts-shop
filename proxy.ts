@@ -23,11 +23,17 @@ export async function proxy(request: NextRequest) {
     }
   )
 
-  await supabase.auth.getUser()
+  const { data: { user } } = await supabase.auth.getUser()
+
+  if (request.nextUrl.pathname.startsWith('/login') && user) {
+    return NextResponse.redirect(new URL('/', request.url))
+  }
+
+  if (request.nextUrl.pathname.startsWith('/mi-cuenta') && !user) {
+    return NextResponse.redirect(new URL('/login', request.url))
+  }
 
   if (request.nextUrl.pathname.startsWith('/admin')) {
-    const { data: { user } } = await supabase.auth.getUser()
-
     if (!user) {
       return NextResponse.redirect(new URL('/login', request.url))
     }
