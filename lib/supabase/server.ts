@@ -15,7 +15,10 @@ export const createClient = async () => {
             cookiesToSet.forEach(({ name, value, options }) =>
               cookieStore.set(name, value, options)
             )
-          } catch {}
+          } catch {
+            // Server Components can't write cookies; ignorable because
+            // proxy.ts already refreshes the session cookie on every request.
+          }
         },
       },
     }
