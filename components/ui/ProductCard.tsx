@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
+import { compareSizes } from '@/lib/constants/size_order'
 
 type ProductCardProps = {
   id: string
@@ -22,6 +23,13 @@ export default function ProductCard({
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
+
+  const sizes = Array.from(
+    variants.reduce((map, variant) => {
+      map.set(variant.size, (map.get(variant.size) ?? false) || variant.available)
+      return map
+    }, new Map<string, boolean>())
+  ).sort(([a], [b]) => compareSizes(a, b))
 
   return (
     <Link href={`/producto/${id}`} className="block bg-white rounded-2xl overflow-hidden">
@@ -62,18 +70,19 @@ export default function ProductCard({
 
           {/* Tallas */}
           <div className="flex gap-2 mb-4">
-            {variants.map((variant) => (
+            {sizes.map(([size, available]) => (
               <button
-                key={variant.size}
-                disabled={!variant.available}
+                key={`size-${size}`}
+                type="button"
+                disabled={!available}
                 className={`
                   w-10 h-10 text-sm border transition
-                  ${variant.available
+                  ${available
                     ? 'bg-white/90 text-black border-gray-300 hover:bg-black hover:text-white'
                     : 'bg-white/50 text-gray-400 border-gray-200 cursor-not-allowed line-through'}
                 `}
               >
-                {variant.size}
+                {size}
               </button>
             ))}
           </div>
