@@ -6,6 +6,7 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import { AppError } from '@/lib/errors/app_error'
 import { uploadTshirtImage, deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import {
   getTshirt,
   createTshirt,
@@ -15,6 +16,7 @@ import {
   deleteTshirtImage,
   setMainTshirtImage,
   addTshirtVariant,
+  addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
 } from '@/lib/services/tshirts_service'
@@ -54,6 +56,11 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       const url = await uploadTshirtImage(tshirt.id, imageFile)
       await addTshirtImage(tshirt.id, url, 0)
     }
+
+    const allVariants = KNOWN_COLORS.flatMap((color) =>
+      SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
+    )
+    await addTshirtVariants(allVariants)
 
     revalidatePath('/admin/camisetas')
   } catch (err) {

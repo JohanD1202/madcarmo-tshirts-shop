@@ -40,6 +40,10 @@ export async function addTshirtVariant(variant: TshirtVariantInsert) {
   return repo.addVariant(variant)
 }
 
+export async function addTshirtVariants(variants: TshirtVariantInsert[]) {
+  return repo.addVariants(variants)
+}
+
 export async function updateTshirtVariant(id: string, available: boolean) {
   return repo.updateVariant(id, { available })
 }

@@ -13,6 +13,7 @@ export interface TshirtsDatasource {
   updateImageSequence(imageId: string, sequence: number): Promise<void>
 
   addVariant(variant: TshirtVariantInsert): Promise<TshirtVariant>
+  addVariants(variants: TshirtVariantInsert[]): Promise<TshirtVariant[]>
   updateVariant(id: string, updates: Partial<Pick<TshirtVariant, 'available'>>): Promise<TshirtVariant>
   deleteVariant(id: string): Promise<void>
 }

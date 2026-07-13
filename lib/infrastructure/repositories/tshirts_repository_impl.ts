@@ -59,6 +59,9 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
   addVariant(variant: TshirtVariantInsert): Promise<TshirtVariant> {
     return this.datasource.addVariant(variant)
   }
+  addVariants(variants: TshirtVariantInsert[]): Promise<TshirtVariant[]> {
+    return this.datasource.addVariants(variants)
+  }
   updateVariant(id: string, updates: Partial<Pick<TshirtVariant, 'available'>>): Promise<TshirtVariant> {
     return this.datasource.updateVariant(id, updates)
   }

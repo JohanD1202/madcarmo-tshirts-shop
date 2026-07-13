@@ -138,6 +138,18 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     return data
   }
 
+  async addVariants(variants: TshirtVariantInsert[]): Promise<TshirtVariant[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(VARIANTS_TABLE)
+      .insert(variants)
+      .select()
+
+    handleError(error)
+
+    return data ?? []
+  }
+
   async updateVariant(id: string, updates: Partial<Pick<TshirtVariant, 'available'>>): Promise<TshirtVariant> {
     const supabase = await createClient()
     const { data, error } = await supabase
