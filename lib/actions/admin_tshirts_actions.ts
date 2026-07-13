@@ -39,7 +39,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const name = (formData.get('name') as string | null)?.trim() ?? ''
     const description = (formData.get('description') as string | null)?.trim() ?? ''
     const priceRaw = formData.get('price') as string | null
-    const categoryId = (formData.get('category_id') as string | null) || null
+    const categoryId = (formData.get('category_id') as string | null) || ''
     const imageFile = formData.get('image') as File | null
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -49,13 +49,14 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       return { error: 'El precio debe ser un número mayor a 0' }
     }
 
+    if (!categoryId) return { error: 'La categoría es requerida' }
+    if (!imageFile || imageFile.size === 0) return { error: 'La imagen principal es requerida' }
+
     const tshirt = await createTshirt({ name, description, price, category_id: categoryId })
     tshirtId = tshirt.id
 
-    if (imageFile && imageFile.size > 0) {
-      const url = await uploadTshirtImage(tshirt.id, imageFile)
-      await addTshirtImage(tshirt.id, url, 0)
-    }
+    const url = await uploadTshirtImage(tshirt.id, imageFile)
+    await addTshirtImage(tshirt.id, url, 0)
 
     const allVariants = KNOWN_COLORS.flatMap((color) =>
       SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
@@ -77,7 +78,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
     const id = formData.get('id') as string | null
     if (!id) return { error: 'Falta el identificador de la camiseta' }
 
-    const updates: { name?: string; description?: string; price?: number; category_id?: string | null } = {}
+    const updates: { name?: string; description?: string; price?: number; category_id?: string } = {}
 
     if (formData.has('name')) {
       const name = (formData.get('name') as string).trim()
@@ -96,7 +97,9 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
     }
 
     if (formData.has('category_id')) {
-      updates.category_id = (formData.get('category_id') as string) || null
+      const categoryId = (formData.get('category_id') as string) || ''
+      if (!categoryId) return { error: 'La categoría es requerida' }
+      updates.category_id = categoryId
     }
 
     if (Object.keys(updates).length === 0) {

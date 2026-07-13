@@ -45,13 +45,17 @@ export default function TshirtForm(props: TshirtFormProps) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
     }
 
+    if (!categoryId) return setState({ error: 'La categoría es requerida' })
+
     if (mode === 'create') {
+      if (!imageFile) return setState({ error: 'La imagen principal es requerida' })
+
       const formData = new FormData()
       formData.set('name', trimmedName)
       formData.set('description', description.trim())
       formData.set('price', price)
       formData.set('category_id', categoryId)
-      if (imageFile) formData.set('image', imageFile)
+      formData.set('image', imageFile)
 
       startTransition(async () => {
         const result = await createTshirtAction({}, formData)
@@ -80,7 +84,9 @@ export default function TshirtForm(props: TshirtFormProps) {
 
       {mode === 'create' && (
         <div>
-          <label className="block text-sm font-medium mb-2">Imagen principal</label>
+          <label className="block text-sm font-medium mb-2">
+            Imagen principal <span className="text-red-600">*</span>
+          </label>
           <label className="cursor-pointer">
             {imagePreview ? (
               <div className="relative w-40 h-40">
@@ -142,13 +148,16 @@ export default function TshirtForm(props: TshirtFormProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Categoría</label>
+          <label className="block text-sm font-medium mb-2">
+            Categoría <span className="text-red-600">*</span>
+          </label>
           <select
+            required
             value={categoryId ?? ''}
             onChange={(e) => setCategoryId(e.target.value)}
             className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
           >
-            <option value="">Sin categoría</option>
+            <option value="" disabled>Selecciona una categoría...</option>
             {categories.map((category) => (
               <option key={category.id} value={category.id}>
                 {category.name}

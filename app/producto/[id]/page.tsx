@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation'
 import { getTshirt } from '@/lib/services/tshirts_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
+import Accordion from '@/components/ui/Accordion'
 
 export default async function ProductoPage({
   params,
@@ -26,13 +27,13 @@ export default async function ProductoPage({
           </p>
         </div>
 
-        {product.description && (
-          <p className="text-gray-700 leading-relaxed">
-            {product.description}
-          </p>
-        )}
-
         <ProductPurchasePanel variants={product.tshirt_variants ?? []} />
+
+        {product.description && (
+          <Accordion title="Información del producto">
+            {product.description}
+          </Accordion>
+        )}
       </div>
 
     </div>

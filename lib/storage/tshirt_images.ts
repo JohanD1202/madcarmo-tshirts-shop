@@ -1,9 +1,12 @@
+import sharp from 'sharp'
 import { createClient } from '@/lib/supabase/server'
 import { AppError } from '@/lib/errors/app_error'
 
 const BUCKET = 'images'
 const PUBLIC_PATH_MARKER = `/object/public/${BUCKET}/`
 const MAX_FILE_SIZE = 5 * 1024 * 1024
+const WEBP_QUALITY = 80
+const MAX_DIMENSION = 1600
 
 export function assertValidImageFile(file: File): void {
   if (!file.type.startsWith('image/')) {
@@ -14,19 +17,32 @@ export function assertValidImageFile(file: File): void {
   }
 }
 
-function sanitizeFileName(name: string): string {
-  return name.replace(/[^a-zA-Z0-9.\-_]/g, '-')
+// Reduce cualquier formato de entrada a un .webp optimizado: mismo look,
+// menos peso, y un único formato de salida para todo Storage.
+async function convertToWebp(file: File): Promise<Buffer> {
+  const bytes = Buffer.from(await file.arrayBuffer())
+
+  try {
+    return await sharp(bytes)
+      .resize({ width: MAX_DIMENSION, height: MAX_DIMENSION, fit: 'inside', withoutEnlargement: true })
+      .webp({ quality: WEBP_QUALITY })
+      .toBuffer()
+  } catch {
+    throw new AppError('No se pudo procesar la imagen', 'IMAGE_PROCESSING_FAILED')
+  }
 }
 
 export async function uploadTshirtImage(tshirtId: string, file: File): Promise<string> {
   assertValidImageFile(file)
 
+  const webp = await convertToWebp(file)
+
   const supabase = await createClient()
-  const path = `tshirts/${tshirtId}/${Date.now()}-${sanitizeFileName(file.name)}`
+  const path = `tshirts/${tshirtId}/${Date.now()}-${crypto.randomUUID()}.webp`
 
   const { error: uploadError } = await supabase.storage
     .from(BUCKET)
-    .upload(path, file)
+    .upload(path, webp, { contentType: 'image/webp' })
 
   if (uploadError) {
     throw new AppError(uploadError.message, 'UPLOAD_FAILED')

@@ -28,14 +28,14 @@ export type TshirtInsert = {
   name: string
   price: number
   description: string
-  category_id?: string | null
+  category_id: string
 }
 
 export type TshirtUpdate = Partial<{
   name: string
   price: number
   description: string
-  category_id: string | null
+  category_id: string
 }>
 
 export type TshirtVariantInsert = {
