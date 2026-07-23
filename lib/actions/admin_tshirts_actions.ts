@@ -4,7 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { AppError } from '@/lib/errors/app_error'
-import { uploadTshirtImage, deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
+import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import {
@@ -40,7 +40,8 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const description = (formData.get('description') as string | null)?.trim() ?? ''
     const priceRaw = formData.get('price') as string | null
     const categoryId = (formData.get('category_id') as string | null) || ''
-    const imageFile = formData.get('image') as File | null
+    const id = (formData.get('tshirt_id') as string | null) || ''
+    const imageUrl = (formData.get('image_url') as string | null) || ''
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -50,13 +51,13 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     }
 
     if (!categoryId) return { error: 'La categoría es requerida' }
-    if (!imageFile || imageFile.size === 0) return { error: 'La imagen principal es requerida' }
+    if (!id) return { error: 'Falta el identificador de la camiseta' }
+    if (!imageUrl) return { error: 'La imagen principal es requerida' }
 
-    const tshirt = await createTshirt({ name, description, price, category_id: categoryId })
+    const tshirt = await createTshirt({ id, name, description, price, category_id: categoryId })
     tshirtId = tshirt.id
 
-    const url = await uploadTshirtImage(tshirt.id, imageFile)
-    await addTshirtImage(tshirt.id, url, 0)
+    await addTshirtImage(tshirt.id, imageUrl, 0)
 
     const allVariants = KNOWN_COLORS.flatMap((color) =>
       SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
@@ -137,18 +138,16 @@ export async function deleteTshirtAction(id: string): Promise<{ error?: string }
   }
 }
 
-export async function addTshirtImageAction(tshirtId: string, formData: FormData): Promise<{ error?: string }> {
+export async function addTshirtImageAction(tshirtId: string, imageUrl: string): Promise<{ error?: string }> {
   try {
     await requireAdmin()
 
-    const file = formData.get('file') as File | null
-    if (!file || file.size === 0) return { error: 'Selecciona un archivo' }
+    if (!imageUrl) return { error: 'Falta la imagen a agregar' }
 
     const tshirt = await getTshirt(tshirtId)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
 
-    const url = await uploadTshirtImage(tshirtId, file)
-    await addTshirtImage(tshirtId, url, tshirt.image.length)
+    await addTshirtImage(tshirtId, imageUrl, tshirt.image.length)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
 

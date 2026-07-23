@@ -10,6 +10,9 @@ import {
   deleteTshirtImageAction,
   setMainImageAction,
 } from '@/lib/actions/admin_tshirts_actions'
+import { createClient } from '@/lib/supabase/client'
+import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
+import { AppError } from '@/lib/errors/app_error'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
 
@@ -51,12 +54,18 @@ export default function ImageManager({ tshirtId, images }: ImageManagerProps) {
     setOptimistic((prev) => [...prev, ...previews])
 
     startTransition(async () => {
+      const supabase = createClient()
+
       for (const preview of previews) {
-        const formData = new FormData()
-        formData.set('file', preview.file)
-        const result = await addTshirtImageAction(tshirtId, formData)
-        if (result.error) {
-          setState(result)
+        try {
+          const { url } = await uploadTshirtImage(supabase, tshirtId, preview.file)
+          const result = await addTshirtImageAction(tshirtId, url)
+          if (result.error) {
+            setState(result)
+            break
+          }
+        } catch (err) {
+          setState({ error: err instanceof AppError ? err.message : 'Ocurrió un error al subir la imagen' })
           break
         }
       }
@@ -143,7 +152,7 @@ export default function ImageManager({ tshirtId, images }: ImageManagerProps) {
                 <div className="flex items-center justify-between mt-2">
                   <button
                     type="button"
-                    disabled={isMain || busy}
+                    disabled={isMain || busy || uploading}
                     onClick={() => handleSetMain(image.id)}
                     title="Usar como principal"
                     className="text-gray-400 hover:text-black transition disabled:opacity-30 disabled:cursor-not-allowed"
@@ -153,7 +162,7 @@ export default function ImageManager({ tshirtId, images }: ImageManagerProps) {
 
                   <button
                     type="button"
-                    disabled={busy}
+                    disabled={busy || uploading}
                     onClick={() => setConfirmDeleteId(image.id)}
                     className="text-gray-400 hover:text-red-600 transition disabled:opacity-30"
                   >

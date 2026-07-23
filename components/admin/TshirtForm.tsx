@@ -5,6 +5,9 @@ import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
 import type { Category, Tshirt } from '@/types/database'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
+import { createClient } from '@/lib/supabase/client'
+import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
+import { AppError } from '@/lib/errors/app_error'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -20,17 +23,36 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? '')
-  const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
+  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [uploadingImage, setUploadingImage] = useState(false)
+
+  // Generado una sola vez: se usa como ruta en Storage (tshirts/{id}/...) y
+  // luego como id definitivo de la fila al crear la camiseta.
+  const [tshirtId] = useState(() => (mode === 'create' ? crypto.randomUUID() : ''))
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
-  function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
+  async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) return
-    setImageFile(file)
+
+    setState({})
+    setImageUrl(null)
     setImagePreview(URL.createObjectURL(file))
+    setUploadingImage(true)
+
+    try {
+      const supabase = createClient()
+      const { url } = await uploadTshirtImage(supabase, tshirtId, file)
+      setImageUrl(url)
+    } catch (err) {
+      setImagePreview(null)
+      setState({ error: err instanceof AppError ? err.message : 'No se pudo subir la imagen' })
+    } finally {
+      setUploadingImage(false)
+    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -48,14 +70,16 @@ export default function TshirtForm(props: TshirtFormProps) {
     if (!categoryId) return setState({ error: 'La categoría es requerida' })
 
     if (mode === 'create') {
-      if (!imageFile) return setState({ error: 'La imagen principal es requerida' })
+      if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
+      if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
 
       const formData = new FormData()
       formData.set('name', trimmedName)
       formData.set('description', description.trim())
       formData.set('price', price)
       formData.set('category_id', categoryId)
-      formData.set('image', imageFile)
+      formData.set('tshirt_id', tshirtId)
+      formData.set('image_url', imageUrl)
 
       startTransition(async () => {
         const result = await createTshirtAction({}, formData)
@@ -87,14 +111,20 @@ export default function TshirtForm(props: TshirtFormProps) {
           <label className="block text-sm font-medium mb-2">
             Imagen principal <span className="text-red-600">*</span>
           </label>
-          <label className="cursor-pointer">
+          <label className={uploadingImage ? 'cursor-not-allowed' : 'cursor-pointer'}>
             {imagePreview ? (
               <div className="relative w-40 h-40">
                 <img src={imagePreview} className="w-40 h-40 object-cover rounded-xl" alt="Vista previa" />
+                {uploadingImage && (
+                  <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs rounded-xl">
+                    Subiendo...
+                  </div>
+                )}
                 <button
                   type="button"
-                  onClick={(e) => { e.preventDefault(); setImageFile(null); setImagePreview(null) }}
-                  className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1"
+                  disabled={uploadingImage}
+                  onClick={(e) => { e.preventDefault(); setImagePreview(null); setImageUrl(null) }}
+                  className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
                 >
                   <X size={12} />
                 </button>
@@ -105,7 +135,13 @@ export default function TshirtForm(props: TshirtFormProps) {
                 <span className="text-xs">Subir imagen</span>
               </div>
             )}
-            <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
+            <input
+              type="file"
+              accept="image/*"
+              onChange={handleImage}
+              disabled={uploadingImage}
+              className="hidden"
+            />
           </label>
           <p className="text-xs text-gray-400 mt-2">
             Podrás agregar más imágenes después de crear la camiseta.
@@ -119,7 +155,7 @@ export default function TshirtForm(props: TshirtFormProps) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Camiseta Negra The Warning"
+          placeholder="Ej: Camiseta The Warning"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
       </div>
@@ -169,14 +205,16 @@ export default function TshirtForm(props: TshirtFormProps) {
 
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || uploadingImage}
         className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
       >
-        {isPending
-          ? 'Guardando...'
-          : mode === 'create'
-            ? 'Crear camiseta'
-            : 'Guardar cambios'}
+        {uploadingImage
+          ? 'Subiendo imagen...'
+          : isPending
+            ? 'Guardando...'
+            : mode === 'create'
+              ? 'Crear camiseta'
+              : 'Guardar cambios'}
       </button>
     </form>
   )

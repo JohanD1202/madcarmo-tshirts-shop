@@ -25,6 +25,9 @@ export type TshirtVariant = {
 }
 
 export type TshirtInsert = {
+  // Generado en el cliente antes de subir la imagen a Storage, para poder
+  // usar la ruta definitiva `tshirts/{id}/...` sin depender del default de la DB.
+  id?: string
   name: string
   price: number
   description: string
