@@ -14,6 +14,8 @@ const COLOR_MAP: Record<string, string> = {
 
 const FALLBACK_COLOR = '#9CA3AF'
 
+export const KNOWN_COLORS = Object.keys(COLOR_MAP)
+
 export function getColorValue(colorName: string): string {
   return COLOR_MAP[colorName.trim().toLowerCase()] ?? FALLBACK_COLOR
 }
