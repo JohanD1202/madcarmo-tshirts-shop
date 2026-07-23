@@ -1,6 +1,8 @@
 import type { Metadata } from 'next'
 import Header from '@/components/layout/Header'
 import { Fredoka } from 'next/font/google'
+import { CartProvider } from '@/contexts/CartContext'
+import { ToastProvider } from '@/contexts/ToastContext'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -25,13 +27,15 @@ export default function RootLayout({
   return (
     <html lang="es">
       <body className={`${fredoka.variable} font-sans`}>
-        
-        {/* HEADER GLOBAL */}
-        <Header />
+        <CartProvider>
+          <ToastProvider>
+            {/* HEADER GLOBAL */}
+            <Header />
 
-        {/* CONTENIDO DE CADA PÁGINA */}
-        {children}
-
+            {/* CONTENIDO DE CADA PÁGINA */}
+            {children}
+          </ToastProvider>
+        </CartProvider>
       </body>
     </html>
   )

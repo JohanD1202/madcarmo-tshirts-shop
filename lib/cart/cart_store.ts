@@ -1,0 +1,66 @@
+import type { CartItem } from '@/types/cart'
+import { loadCart, saveCart } from './cart_storage'
+import { addOrMergeItem, removeCartItem, updateItemQuantity } from './cart_utils'
+import { CART_STORAGE_KEY } from './cart_constants'
+
+type Listener = () => void
+
+const EMPTY_ITEMS: CartItem[] = []
+
+let items: CartItem[] = []
+let hydrated = false
+const listeners = new Set<Listener>()
+
+function emit(): void {
+  listeners.forEach((listener) => listener())
+}
+
+if (typeof window !== 'undefined') {
+  items = loadCart()
+  hydrated = true
+
+  window.addEventListener('storage', (event) => {
+    if (event.key !== CART_STORAGE_KEY) return
+    items = loadCart()
+    emit()
+  })
+}
+
+export function subscribeCartStore(listener: Listener): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function getCartItemsSnapshot(): CartItem[] {
+  return items
+}
+
+export function getServerCartItemsSnapshot(): CartItem[] {
+  return EMPTY_ITEMS
+}
+
+export function getCartHydratedSnapshot(): boolean {
+  return hydrated
+}
+
+export function getServerCartHydratedSnapshot(): boolean {
+  return false
+}
+
+export function addCartItem(item: CartItem): void {
+  items = addOrMergeItem(items, item)
+  saveCart(items)
+  emit()
+}
+
+export function setCartItemQuantity(tshirtId: string, variantId: string, quantity: number): void {
+  items = updateItemQuantity(items, tshirtId, variantId, quantity)
+  saveCart(items)
+  emit()
+}
+
+export function removeCartItemFromStore(tshirtId: string, variantId: string): void {
+  items = removeCartItem(items, tshirtId, variantId)
+  saveCart(items)
+  emit()
+}
