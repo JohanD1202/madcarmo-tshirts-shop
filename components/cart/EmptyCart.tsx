@@ -1,7 +1,11 @@
 import Link from 'next/link'
 import { ShoppingBag } from 'lucide-react'
 
-export default function EmptyCart() {
+type EmptyCartProps = {
+  onLinkClick?: () => void
+}
+
+export default function EmptyCart({ onLinkClick }: EmptyCartProps) {
   return (
     <div className="flex flex-col items-center justify-center text-center py-24 px-6">
       <div className="w-20 h-20 rounded-full bg-gray-100 flex items-center justify-center mb-6">
@@ -15,6 +19,7 @@ export default function EmptyCart() {
 
       <Link
         href="/"
+        onClick={onLinkClick}
         className="bg-black text-white px-8 py-3 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition"
       >
         Seguir comprando

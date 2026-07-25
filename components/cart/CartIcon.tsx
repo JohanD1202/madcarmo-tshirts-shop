@@ -1,17 +1,22 @@
 'use client'
 
-import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { useCart } from '@/contexts/CartContext'
+import { useCartDrawer } from '@/contexts/CartDrawerContext'
 
 export default function CartIcon() {
   const { totals, isHydrated } = useCart()
+  const { isOpen, open, triggerRef } = useCartDrawer()
   const showBadge = isHydrated && totals.itemCount > 0
 
   return (
-    <Link
-      href="/carrito"
+    <button
+      type="button"
+      ref={triggerRef}
+      onClick={open}
       aria-label="Ver carrito de compras"
+      aria-haspopup="dialog"
+      aria-expanded={isOpen}
       className="relative hover:bg-gray-200 p-2 rounded inline-flex"
     >
       <ShoppingCart size={26} />
@@ -26,6 +31,6 @@ export default function CartIcon() {
           {totals.itemCount > 99 ? '99+' : totals.itemCount}
         </span>
       )}
-    </Link>
+    </button>
   )
 }

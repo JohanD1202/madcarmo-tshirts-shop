@@ -7,6 +7,7 @@ import { getColorValue } from '@/lib/constants/color_map'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { useCart } from '@/contexts/CartContext'
+import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import FormAlert from '@/components/admin/FormAlert'
 import QuantitySelector from './QuantitySelector'
@@ -35,6 +36,7 @@ export default function ProductPurchasePanel({
   const [error, setError] = useState<string | null>(null)
 
   const { addItem } = useCart()
+  const { open: openCartDrawer } = useCartDrawer()
   const { showToast } = useToast()
 
   function isSizeAvailable(size: string) {
@@ -93,6 +95,7 @@ export default function ProductPurchasePanel({
     })
 
     showToast(`${name} se agregó al carrito`)
+    openCartDrawer()
     setQuantity(1)
   }
 

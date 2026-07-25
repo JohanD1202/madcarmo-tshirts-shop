@@ -2,7 +2,9 @@ import type { Metadata } from 'next'
 import Header from '@/components/layout/Header'
 import { Fredoka } from 'next/font/google'
 import { CartProvider } from '@/contexts/CartContext'
+import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { ToastProvider } from '@/contexts/ToastContext'
+import CartDrawer from '@/components/cart/CartDrawer'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -29,11 +31,16 @@ export default function RootLayout({
       <body className={`${fredoka.variable} font-sans`}>
         <CartProvider>
           <ToastProvider>
-            {/* HEADER GLOBAL */}
-            <Header />
+            <CartDrawerProvider>
+              {/* HEADER GLOBAL */}
+              <Header />
 
-            {/* CONTENIDO DE CADA PÁGINA */}
-            {children}
+              {/* CONTENIDO DE CADA PÁGINA */}
+              {children}
+
+              {/* DRAWER LATERAL DEL CARRITO */}
+              <CartDrawer />
+            </CartDrawerProvider>
           </ToastProvider>
         </CartProvider>
       </body>
