@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
+import CartIcon from '../cart/CartIcon'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 
@@ -67,6 +68,11 @@ export default function Header() {
         </div>
 
         {/* 🔹 DERECHA */}
+        <div className="flex items-center gap-1">
+
+        {/* 🛒 Carrito */}
+        <CartIcon />
+
         {/* 👤 Usuario con dropdown */}
 <div className="relative group">
   <button className="hover:bg-gray-200 p-2 rounded inline-flex">
@@ -106,6 +112,8 @@ export default function Header() {
     </div>
   </div>
 </div>
+
+        </div>
       </div>
     </div>
   )

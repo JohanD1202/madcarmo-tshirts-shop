@@ -27,7 +27,13 @@ export default async function ProductoPage({
           </p>
         </div>
 
-        <ProductPurchasePanel variants={product.tshirt_variants ?? []} />
+        <ProductPurchasePanel
+          tshirtId={product.id}
+          name={product.name}
+          price={product.price}
+          image={product.image[0]?.url ?? '/images/banner3.png'}
+          variants={product.tshirt_variants ?? []}
+        />
 
         {product.description && (
           <Accordion title="Información del producto">

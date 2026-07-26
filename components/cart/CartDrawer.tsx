@@ -1,0 +1,187 @@
+'use client'
+
+import Link from 'next/link'
+import { useEffect, useRef, useState } from 'react'
+import { X } from 'lucide-react'
+import { useCart } from '@/contexts/CartContext'
+import { useCartDrawer } from '@/contexts/CartDrawerContext'
+import CartItemRow from './CartItemRow'
+import EmptyCart from './EmptyCart'
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+
+const REMOVE_ANIMATION_MS = 200
+
+function lineKey(tshirtId: string, variantId: string): string {
+  return `${tshirtId}-${variantId}`
+}
+
+export default function CartDrawer() {
+  const { items, totals, setQuantity, removeItem } = useCart()
+  const { isOpen, close } = useCartDrawer()
+  const panelRef = useRef<HTMLDivElement>(null)
+  const [leavingKeys, setLeavingKeys] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    const panel = panelRef.current
+    if (!panel) return
+
+    const focusable = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+    ;(focusable[0] ?? panel).focus()
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        close()
+        return
+      }
+
+      if (event.key !== 'Tab' || !panel) return
+
+      const focusableItems = panel.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+      if (focusableItems.length === 0) return
+
+      const first = focusableItems[0]
+      const last = focusableItems[focusableItems.length - 1]
+
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault()
+        last.focus()
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault()
+        first.focus()
+      }
+    }
+
+    document.addEventListener('keydown', handleKeyDown)
+    return () => document.removeEventListener('keydown', handleKeyDown)
+  }, [isOpen, close])
+
+  useEffect(() => {
+    if (!isOpen) return
+
+    const original = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      document.body.style.overflow = original
+    }
+  }, [isOpen])
+
+  function handleRemove(tshirtId: string, variantId: string) {
+    const key = lineKey(tshirtId, variantId)
+    setLeavingKeys((prev) => new Set(prev).add(key))
+    window.setTimeout(() => {
+      removeItem(tshirtId, variantId)
+      setLeavingKeys((prev) => {
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      })
+    }, REMOVE_ANIMATION_MS)
+  }
+
+  return (
+    <div
+      className={`fixed inset-0 z-[110] ${isOpen ? '' : 'pointer-events-none'}`}
+      aria-hidden={!isOpen}
+    >
+      <div
+        onClick={close}
+        className={`absolute inset-0 bg-black/50 transition-opacity duration-300 ${
+          isOpen ? 'opacity-100' : 'opacity-0'
+        }`}
+      />
+
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="cart-drawer-title"
+        tabIndex={-1}
+        className={`absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-out outline-none ${
+          isOpen ? 'translate-x-0' : 'translate-x-full'
+        }`}
+      >
+        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
+          <div>
+            <h2 id="cart-drawer-title" className="text-lg font-semibold">
+              Tu carrito
+            </h2>
+            <p className="text-sm text-gray-500 mt-0.5">
+              {totals.itemCount} {totals.itemCount === 1 ? 'producto' : 'productos'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            aria-label="Cerrar carrito"
+            onClick={close}
+            className="p-2 rounded hover:bg-gray-100 transition"
+          >
+            <X size={22} />
+          </button>
+        </div>
+
+        {items.length === 0 ? (
+          <div className="flex-1 overflow-y-auto">
+            <EmptyCart onLinkClick={close} />
+          </div>
+        ) : (
+          <>
+            <div className="flex-1 overflow-y-auto px-6">
+              {items.map((item) => {
+                const key = lineKey(item.tshirtId, item.variantId)
+                const isLeaving = leavingKeys.has(key)
+
+                return (
+                  <div
+                    key={key}
+                    className={`overflow-hidden transition-all duration-200 ease-in animate-[cart-drawer-item-in_250ms_ease-out] ${
+                      isLeaving ? 'opacity-0 max-h-0' : 'opacity-100 max-h-[400px]'
+                    }`}
+                  >
+                    <CartItemRow
+                      item={item}
+                      onChangeQuantity={(quantity) => setQuantity(item.tshirtId, item.variantId, quantity)}
+                      onRemove={() => handleRemove(item.tshirtId, item.variantId)}
+                    />
+                  </div>
+                )
+              })}
+            </div>
+
+            <div className="border-t border-gray-100 px-6 py-6 shrink-0">
+              <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+                <span>Subtotal</span>
+                <span>${totals.subtotal.toLocaleString('es-CO')}</span>
+              </div>
+
+              <div className="flex items-center justify-between text-base font-medium border-t border-gray-200 mt-4 pt-4 mb-6">
+                <span>Total</span>
+                <span>${totals.total.toLocaleString('es-CO')}</span>
+              </div>
+
+              <Link
+                href="/carrito"
+                onClick={close}
+                className="block w-full text-center bg-black text-white py-4 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+              >
+                FINALIZAR COMPRA
+              </Link>
+
+              <button
+                type="button"
+                onClick={close}
+                className="block w-full text-center text-sm text-gray-500 mt-4 hover:text-black transition"
+              >
+                Seguir comprando
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,47 @@
+import type { CartItem, CartTotals } from '@/types/cart'
+
+function isSameLine(item: CartItem, tshirtId: string, variantId: string): boolean {
+  return item.tshirtId === tshirtId && item.variantId === variantId
+}
+
+function clampQuantity(quantity: number, stock: number): number {
+  return Math.min(Math.max(Math.trunc(quantity), 0), stock)
+}
+
+export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
+  const index = items.findIndex((item) => isSameLine(item, newItem.tshirtId, newItem.variantId))
+
+  if (index === -1) {
+    return [...items, { ...newItem, quantity: clampQuantity(newItem.quantity, newItem.stock) }]
+  }
+
+  return items.map((item, i) => {
+    if (i !== index) return item
+    return { ...item, quantity: clampQuantity(item.quantity + newItem.quantity, item.stock) }
+  })
+}
+
+export function updateItemQuantity(
+  items: CartItem[],
+  tshirtId: string,
+  variantId: string,
+  quantity: number
+): CartItem[] {
+  return items
+    .map((item) => {
+      if (!isSameLine(item, tshirtId, variantId)) return item
+      return { ...item, quantity: clampQuantity(quantity, item.stock) }
+    })
+    .filter((item) => item.quantity > 0)
+}
+
+export function removeCartItem(items: CartItem[], tshirtId: string, variantId: string): CartItem[] {
+  return items.filter((item) => !isSameLine(item, tshirtId, variantId))
+}
+
+export function computeCartTotals(items: CartItem[]): CartTotals {
+  const itemCount = items.reduce((sum, item) => sum + item.quantity, 0)
+  const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+
+  return { itemCount, subtotal, total: subtotal }
+}
