@@ -1,9 +1,9 @@
 import HeroSection from '@/components/home/HeroSection'
 import ProductCard from '@/components/ui/ProductCard'
-import { getTshirts } from '@/lib/services/tshirts_service'
+import { getPublicTshirtsPage } from '@/lib/services/tshirts_service'
 
 export default async function Home() {
-  const products = await getTshirts()
+  const { items: products } = await getPublicTshirtsPage()
 
   return (
     <main className="w-full">
@@ -31,7 +31,7 @@ export default async function Home() {
           {products.map((product) => (
             <ProductCard
               key={product.id}
-              id={product.id}
+              slug={product.slug}
               image={product.image[0]?.url || '/images/banner3.png'}
               name={product.name}
               price={product.price}

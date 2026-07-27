@@ -1,8 +1,12 @@
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
+import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
 
 export interface TshirtsRepository {
   getTshirts(): Promise<Tshirt[]>
+  getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
   getTshirt(id: string): Promise<Tshirt | null>
+  getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
+  slugExists(slug: string, excludeId?: string): Promise<boolean>
   createTshirt(product: TshirtInsert): Promise<Tshirt>
   updateTshirt(id: string, updates: TshirtUpdate): Promise<Tshirt>
   deleteTshirt(id: string): Promise<void>

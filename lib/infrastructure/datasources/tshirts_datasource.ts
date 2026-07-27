@@ -1,8 +1,35 @@
-import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from "@/types/database"
+import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Gender } from "@/types/database"
+
+export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
+
+export type TshirtsPageFilters = {
+  search?: string
+  categoryId?: string
+  gender?: Gender
+  visibility?: TshirtVisibilityFilter
+  // Restringe a is_visible = true Y categoría activa (uso storefront).
+  onlyPublic?: boolean
+  // Restringe el resultado a este conjunto de ids (ej. filtro "en Sale",
+  // resuelto en la capa de servicio a partir de promotions_service).
+  ids?: string[]
+}
+
+export type TshirtsPageParams = {
+  page: number
+  pageSize: number
+}
+
+export type TshirtsPageResult = {
+  items: Tshirt[]
+  total: number
+}
 
 export interface TshirtsDatasource {
   getAllTshirts(): Promise<Tshirt[]>
+  getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
   getTshirtById(id: string): Promise<Tshirt | null>
+  getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
+  slugExists(slug: string, excludeId?: string): Promise<boolean>
   createTshirt(product: TshirtInsert): Promise<Tshirt>
   updateTshirt(id: string, updates: TshirtUpdate): Promise<Tshirt>
   deleteTshirt(id: string): Promise<void>

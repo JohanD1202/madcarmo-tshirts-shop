@@ -1,6 +1,6 @@
 import type { TshirtsRepository } from '@/lib/domain/repositories/tshirts_repository'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
-import type { TshirtsDatasource } from '../datasources/tshirts_datasource'
+import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '../datasources/tshirts_datasource'
 
 // tshirt_variants tiene una fila por combinación color+talla; la card solo
 // necesita una fila por talla, disponible si algún color de esa talla lo está.
@@ -27,8 +27,29 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
       tshirt_variants: dedupeVariantsBySize(tshirt.tshirt_variants ?? []),
     }))
   }
+  async getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult> {
+    const result = await this.datasource.getTshirtsPage(filters, params)
+    return {
+      ...result,
+      items: result.items.map((tshirt) => ({
+        ...tshirt,
+        tshirt_variants: dedupeVariantsBySize(tshirt.tshirt_variants ?? []),
+      })),
+    }
+  }
   getTshirt(id: string): Promise<Tshirt | null> {
     return this.datasource.getTshirtById(id)
+  }
+  // Sin dedupeVariantsBySize a propósito: la ficha de producto
+  // (ProductPurchasePanel) necesita la matriz completa color×talla para
+  // poder ofrecer selector de color, a diferencia de ProductCard en los
+  // listados (getTshirts/getTshirtsPage), que solo necesita disponibilidad
+  // por talla.
+  getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {
+    return this.datasource.getTshirtBySlug(slug, onlyPublic)
+  }
+  slugExists(slug: string, excludeId?: string): Promise<boolean> {
+    return this.datasource.slugExists(slug, excludeId)
   }
   createTshirt(tshirt: TshirtInsert): Promise<Tshirt> {
     return this.datasource.createTshirt(tshirt)

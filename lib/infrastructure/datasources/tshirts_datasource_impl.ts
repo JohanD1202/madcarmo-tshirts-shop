@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
-import type { TshirtsDatasource } from './tshirts_datasource'
+import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from './tshirts_datasource'
 
 const TABLE = 'tshirt'
 const IMAGE_TABLE = 'image'
@@ -23,6 +23,75 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       handleError(error)
 
     return data ?? []
+  }
+
+  async getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult> {
+    const supabase = await createClient()
+    const from = (params.page - 1) * params.pageSize
+    const to = from + params.pageSize - 1
+
+    // categories!inner solo se agrega para la vista pública: permite filtrar
+    // por categories.active, pero excluiría (correctamente) camisetas sin
+    // categoría de un listado público — el formulario de admin ya exige
+    // categoría en toda camiseta, así que en la práctica no descarta nada.
+    const selectColumns = filters.onlyPublic
+      ? `*, image (id, tshirt_id, url, sequence), tshirt_variants (size, available), categories!inner(active)`
+      : `*, image (id, tshirt_id, url, sequence), tshirt_variants (size, available)`
+
+    let query = supabase.from(TABLE).select(selectColumns, { count: 'exact' })
+
+    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.categoryId) query = query.eq('category_id', filters.categoryId)
+    if (filters.gender) query = query.eq('gender', filters.gender)
+    if (filters.ids) query = query.in('id', filters.ids)
+
+    if (filters.onlyPublic) {
+      query = query.eq('is_visible', true).eq('categories.active', true)
+    } else if (filters.visibility === 'visible') {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'hidden') {
+      query = query.eq('is_visible', false)
+    }
+
+    const { data, error, count } = await query
+      .order('created_at', { ascending: false })
+      .range(from, to)
+
+    handleError(error)
+
+    return { items: (data as Tshirt[] | null) ?? [], total: count ?? 0 }
+  }
+
+  async getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {
+    const supabase = await createClient()
+    const selectColumns = onlyPublic
+      ? `*, image (id, tshirt_id, url, sequence), tshirt_variants (id, tshirt_id, color, size, available), categories!inner(active)`
+      : `*, image (id, tshirt_id, url, sequence), tshirt_variants (id, tshirt_id, color, size, available)`
+
+    let query = supabase.from(TABLE).select(selectColumns).eq('slug', slug)
+
+    if (onlyPublic) {
+      query = query.eq('is_visible', true).eq('categories.active', true)
+    }
+
+    const { data, error } = await query.maybeSingle()
+
+    handleError(error)
+
+    return data as Tshirt | null
+  }
+
+  async slugExists(slug: string, excludeId?: string): Promise<boolean> {
+    const supabase = await createClient()
+    let query = supabase.from(TABLE).select('id').eq('slug', slug).limit(1)
+
+    if (excludeId) query = query.neq('id', excludeId)
+
+    const { data, error } = await query
+
+    handleError(error)
+
+    return (data?.length ?? 0) > 0
   }
 
   async getTshirtById(id: string): Promise<Tshirt | null> {

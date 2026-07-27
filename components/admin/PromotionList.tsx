@@ -1,0 +1,134 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { Plus, Pencil } from 'lucide-react'
+import type { Category, Promotion } from '@/types/database'
+import type { PromotionTargetView } from '@/lib/services/promotions_service'
+import { togglePromotionActiveAction } from '@/lib/actions/admin_promotions_actions'
+import PromotionForm from './PromotionForm'
+import PromotionTargetPicker from './PromotionTargetPicker'
+import FormAlert from './FormAlert'
+
+type PromotionListProps = {
+  promotions: Promotion[]
+  targetsByPromotion: Record<string, PromotionTargetView[]>
+  categories: Category[]
+  tshirts: { id: string; name: string }[]
+}
+
+function formatDiscount(promotion: Promotion): string {
+  if (promotion.discount_type === 'free_shipping') return 'Envío gratis'
+  if (promotion.discount_type === 'percentage') return `${promotion.discount_value}% de descuento`
+  return `$${promotion.discount_value.toLocaleString('es-CO')} de descuento`
+}
+
+function formatWindow(promotion: Promotion): string | null {
+  if (!promotion.starts_at && !promotion.ends_at) return null
+  const starts = promotion.starts_at ? new Date(promotion.starts_at).toLocaleDateString('es-CO') : '—'
+  const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleDateString('es-CO') : '—'
+  return `${starts} → ${ends}`
+}
+
+export default function PromotionList({ promotions, targetsByPromotion, categories, tshirts }: PromotionListProps) {
+  const router = useRouter()
+  const [creating, setCreating] = useState(false)
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [pendingId, setPendingId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  const [, startTransition] = useTransition()
+
+  function handleToggleActive(promotion: Promotion) {
+    setError('')
+    setPendingId(promotion.id)
+    startTransition(async () => {
+      const result = await togglePromotionActiveAction(promotion.id, !promotion.active)
+      setPendingId(null)
+      if (result.error) setError(result.error)
+      else router.refresh()
+    })
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">Promociones</h1>
+        {!creating && (
+          <button
+            type="button"
+            onClick={() => { setCreating(true); setEditingId(null) }}
+            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
+          >
+            <Plus size={16} />
+            Nueva promoción
+          </button>
+        )}
+      </div>
+
+      {error && <FormAlert error={error} />}
+
+      {creating && <PromotionForm mode="create" onDone={() => setCreating(false)} />}
+
+      {promotions.length === 0 ? (
+        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+          No hay promociones aún
+        </div>
+      ) : (
+        <div className="flex flex-col gap-4">
+          {promotions.map((promotion) => {
+            const window = formatWindow(promotion)
+
+            return (
+              <div key={promotion.id} className="bg-white rounded-2xl border p-6">
+                {editingId === promotion.id ? (
+                  <PromotionForm mode="edit" promotion={promotion} onDone={() => setEditingId(null)} />
+                ) : (
+                  <div className="flex items-start justify-between gap-4">
+                    <div>
+                      <p className="font-semibold">{promotion.name}</p>
+                      <p className="text-sm text-gray-600 mt-1">{formatDiscount(promotion)}</p>
+                      {promotion.description && (
+                        <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
+                      )}
+                      {window && <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>}
+                    </div>
+
+                    <div className="flex items-center gap-3 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleActive(promotion)}
+                        disabled={pendingId === promotion.id}
+                        className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
+                          promotion.active
+                            ? 'bg-green-50 text-green-700 hover:bg-green-100'
+                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                        }`}
+                      >
+                        {promotion.active ? 'Activa' : 'Inactiva'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => { setEditingId(promotion.id); setCreating(false) }}
+                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                      >
+                        <Pencil size={14} />
+                        Editar
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                <PromotionTargetPicker
+                  promotionId={promotion.id}
+                  targets={targetsByPromotion[promotion.id] ?? []}
+                  categories={categories}
+                  tshirts={tshirts}
+                />
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

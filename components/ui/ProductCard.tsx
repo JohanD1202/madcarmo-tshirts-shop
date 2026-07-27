@@ -7,7 +7,7 @@ import { ShoppingCart } from 'lucide-react'
 import { compareSizes } from '@/lib/constants/size_order'
 
 type ProductCardProps = {
-  id: string
+  slug: string
   image: string
   name: string
   price: number
@@ -15,7 +15,7 @@ type ProductCardProps = {
 }
 
 export default function ProductCard({
-  id,
+  slug,
   image,
   name,
   price,
@@ -32,7 +32,7 @@ export default function ProductCard({
   ).sort(([a], [b]) => compareSizes(a, b))
 
   return (
-    <Link href={`/producto/${id}`} className="block bg-white rounded-2xl overflow-hidden">
+    <Link href={`/producto/${slug}`} className="block bg-white rounded-2xl overflow-hidden">
 
       {/* Imagen */}
       <div

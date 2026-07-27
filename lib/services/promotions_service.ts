@@ -1,0 +1,240 @@
+import { createClient } from '@/lib/supabase/server'
+import { handleError, AppError } from '@/lib/errors/app_error'
+import type { Promotion, PromotionInsert, PromotionUpdate } from '@/types/database'
+
+// "Vigente ahora" = el flag `active` más la ventana starts_at/ends_at. Es
+// distinto de `active` a secas: una promoción puede estar habilitada
+// (active = true) pero programada para el futuro o ya vencida. Se usa para
+// el conteo "en Sale" del dashboard y para marcar qué asignaciones están
+// realmente aplicando descuento ahora mismo.
+export function isPromotionInEffect(promotion: Pick<Promotion, 'active' | 'starts_at' | 'ends_at'>, now = new Date()): boolean {
+  if (!promotion.active) return false
+  if (promotion.starts_at && new Date(promotion.starts_at) > now) return false
+  if (promotion.ends_at && new Date(promotion.ends_at) < now) return false
+  return true
+}
+
+export type PromotionTargetView = {
+  id: string
+  type: 'tshirt' | 'category'
+  refId: string
+  name: string
+}
+
+export type PromotionForTshirt = Promotion & {
+  targetId: string
+  source: 'product' | 'category'
+  categoryName?: string
+  inEffect: boolean
+}
+
+export async function getPromotions(): Promise<Promotion[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('promotions')
+    .select('*')
+    .order('created_at', { ascending: false })
+
+  handleError(error)
+
+  return data ?? []
+}
+
+export async function getPromotion(id: string): Promise<Promotion | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('promotions')
+    .select('*')
+    .eq('id', id)
+    .maybeSingle()
+
+  handleError(error)
+
+  return data
+}
+
+export async function createPromotion(input: PromotionInsert): Promise<Promotion> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('promotions')
+    .insert({
+      name: input.name,
+      description: input.description ?? null,
+      discount_type: input.discount_type,
+      discount_value: input.discount_value,
+      starts_at: input.starts_at ?? null,
+      ends_at: input.ends_at ?? null,
+    })
+    .select('*')
+    .single()
+
+  handleError(error)
+
+  return data
+}
+
+export async function updatePromotion(id: string, updates: PromotionUpdate): Promise<Promotion> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('promotions')
+    .update(updates)
+    .eq('id', id)
+    .select('*')
+    .single()
+
+  handleError(error)
+
+  return data
+}
+
+export async function setPromotionActive(id: string, active: boolean): Promise<Promotion> {
+  return updatePromotion(id, { active })
+}
+
+// Objetivos de una promoción (productos directos + categorías completas),
+// con el nombre ya resuelto para mostrar en el panel de admin.
+export async function getPromotionTargets(promotionId: string): Promise<PromotionTargetView[]> {
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('id, tshirt_id, category_id')
+    .eq('promotion_id', promotionId)
+
+  handleError(error)
+
+  const rows = targets ?? []
+  const tshirtIds = rows.filter((t) => t.tshirt_id).map((t) => t.tshirt_id as string)
+  const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
+
+  const [tshirtsResult, categoriesResult] = await Promise.all([
+    tshirtIds.length
+      ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
+      : Promise.resolve({ data: [], error: null }),
+    categoryIds.length
+      ? supabase.from('categories').select('id, name').in('id', categoryIds)
+      : Promise.resolve({ data: [], error: null }),
+  ])
+
+  handleError(tshirtsResult.error)
+  handleError(categoriesResult.error)
+
+  const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
+
+  return rows.map((row) =>
+    row.tshirt_id
+      ? { id: row.id, type: 'tshirt' as const, refId: row.tshirt_id, name: tshirtNames.get(row.tshirt_id) ?? 'Camiseta eliminada' }
+      : { id: row.id, type: 'category' as const, refId: row.category_id as string, name: categoryNames.get(row.category_id as string) ?? 'Categoría eliminada' }
+  )
+}
+
+async function assertPromotionExists(promotionId: string): Promise<void> {
+  const promotion = await getPromotion(promotionId)
+  if (!promotion) throw new AppError('La promoción ya no existe', 'PROMOTION_NOT_FOUND')
+}
+
+export async function applyPromotionToTshirt(promotionId: string, tshirtId: string): Promise<void> {
+  await assertPromotionExists(promotionId)
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotion_products')
+    .insert({ promotion_id: promotionId, tshirt_id: tshirtId })
+
+  if (error?.code === '23505') {
+    throw new AppError('Esta promoción ya está aplicada a esta camiseta', 'PROMOTION_ALREADY_APPLIED')
+  }
+  handleError(error)
+}
+
+export async function applyPromotionToCategory(promotionId: string, categoryId: string): Promise<void> {
+  await assertPromotionExists(promotionId)
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotion_products')
+    .insert({ promotion_id: promotionId, category_id: categoryId })
+
+  if (error?.code === '23505') {
+    throw new AppError('Esta promoción ya está aplicada a esta categoría', 'PROMOTION_ALREADY_APPLIED')
+  }
+  handleError(error)
+}
+
+export async function removePromotionTarget(targetId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('promotion_products').delete().eq('id', targetId)
+
+  handleError(error)
+}
+
+// Promociones que aplican a una camiseta, directas o heredadas de su
+// categoría, usadas en la ficha de producto del admin.
+export async function getPromotionsForTshirt(tshirtId: string, categoryId: string | null): Promise<PromotionForTshirt[]> {
+  const supabase = await createClient()
+  const orFilter = categoryId
+    ? `tshirt_id.eq.${tshirtId},category_id.eq.${categoryId}`
+    : `tshirt_id.eq.${tshirtId}`
+
+  const { data, error } = await supabase
+    .from('promotion_products')
+    .select('id, tshirt_id, category_id, promotions(*)')
+    .or(orFilter)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => {
+    const promotion = row.promotions as unknown as Promotion
+    return {
+      ...promotion,
+      targetId: row.id as string,
+      source: row.tshirt_id ? ('product' as const) : ('category' as const),
+      inEffect: isPromotionInEffect(promotion),
+    }
+  })
+}
+
+// Camisetas cubiertas por al menos una promoción vigente ahora mismo
+// (directa o heredada de su categoría). Se deduplica en un Set para no
+// contar/filtrar dos veces una camiseta cubierta por más de una promoción a
+// la vez. Reutilizado por el conteo "en Sale" del dashboard y por el filtro
+// "en Sale" del listado de admin.
+export async function getTshirtIdsOnSale(): Promise<Set<string>> {
+  const promotions = await getPromotions()
+  const inEffectIds = promotions.filter((p) => isPromotionInEffect(p)).map((p) => p.id)
+  if (inEffectIds.length === 0) return new Set()
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('tshirt_id, category_id')
+    .in('promotion_id', inEffectIds)
+
+  handleError(error)
+
+  const tshirtIds = new Set<string>()
+  const categoryIds: string[] = []
+
+  for (const target of targets ?? []) {
+    if (target.tshirt_id) tshirtIds.add(target.tshirt_id)
+    else if (target.category_id) categoryIds.push(target.category_id)
+  }
+
+  if (categoryIds.length > 0) {
+    const { data: categoryTshirts, error: categoryError } = await supabase
+      .from('tshirt')
+      .select('id')
+      .in('category_id', categoryIds)
+
+    handleError(categoryError)
+
+    for (const row of categoryTshirts ?? []) tshirtIds.add(row.id)
+  }
+
+  return tshirtIds
+}
+
+export async function countTshirtsOnSale(): Promise<number> {
+  const ids = await getTshirtIdsOnSale()
+  return ids.size
+}

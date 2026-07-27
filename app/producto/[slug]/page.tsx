@@ -1,18 +1,26 @@
-import { notFound } from 'next/navigation'
-import { getTshirt } from '@/lib/services/tshirts_service'
+import type { Metadata } from 'next'
+import { getTshirtBySlug } from '@/lib/services/tshirts_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 
-export default async function ProductoPage({
-  params,
-}: {
-  params: Promise<{ id: string }>
-}) {
-  const { id } = await params
-  const product = await getTshirt(id)
+type ProductoPageProps = {
+  params: Promise<{ slug: string }>
+}
 
-  if (!product) notFound()
+export async function generateMetadata({ params }: ProductoPageProps): Promise<Metadata> {
+  const { slug } = await params
+  const product = await getTshirtBySlug(slug)
+
+  return {
+    title: product.name,
+    description: product.description || `${product.name} — Madcarmo`,
+  }
+}
+
+export default async function ProductoPage({ params }: ProductoPageProps) {
+  const { slug } = await params
+  const product = await getTshirtBySlug(slug)
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">

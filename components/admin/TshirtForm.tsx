@@ -3,7 +3,9 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
-import type { Category, Tshirt } from '@/types/database'
+import type { Category, Gender, Tshirt } from '@/types/database'
+import { GENDER_OPTIONS } from '@/lib/constants/gender'
+import { slugify } from '@/lib/utils/slugify'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
@@ -20,9 +22,13 @@ export default function TshirtForm(props: TshirtFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
+  const [slug, setSlug] = useState(initial?.slug ?? '')
+  const [slugTouched, setSlugTouched] = useState(false)
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? '')
+  const [gender, setGender] = useState<Gender>(initial?.gender ?? 'unisex')
+  const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -33,6 +39,11 @@ export default function TshirtForm(props: TshirtFormProps) {
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  function handleNameChange(value: string) {
+    setName(value)
+    if (mode === 'create' && !slugTouched) setSlug(slugify(value))
+  }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -75,9 +86,11 @@ export default function TshirtForm(props: TshirtFormProps) {
 
       const formData = new FormData()
       formData.set('name', trimmedName)
+      formData.set('slug', slug.trim() || slugify(trimmedName))
       formData.set('description', description.trim())
       formData.set('price', price)
       formData.set('category_id', categoryId)
+      formData.set('gender', gender)
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
 
@@ -91,9 +104,12 @@ export default function TshirtForm(props: TshirtFormProps) {
     const formData = new FormData()
     formData.set('id', initial!.id)
     if (trimmedName !== initial!.name) formData.set('name', trimmedName)
+    if (slug.trim() !== initial!.slug) formData.set('slug', slug.trim())
     if (description.trim() !== (initial!.description ?? '')) formData.set('description', description.trim())
     if (priceNumber !== initial!.price) formData.set('price', price)
     if ((categoryId || null) !== initial!.category_id) formData.set('category_id', categoryId)
+    if (gender !== initial!.gender) formData.set('gender', gender)
+    if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
     startTransition(async () => {
       const result = await updateTshirtAction({}, formData)
@@ -149,15 +165,28 @@ export default function TshirtForm(props: TshirtFormProps) {
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Nombre</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Camiseta The Warning"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div>
+          <label className="block text-sm font-medium mb-2">Nombre</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => handleNameChange(e.target.value)}
+            placeholder="Ej: Camiseta The Warning"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2">Slug (URL)</label>
+          <input
+            type="text"
+            value={slug}
+            onChange={(e) => { setSlugTouched(true); setSlug(e.target.value) }}
+            placeholder="camiseta-the-warning"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          />
+        </div>
       </div>
 
       <div>
@@ -201,6 +230,33 @@ export default function TshirtForm(props: TshirtFormProps) {
             ))}
           </select>
         </div>
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+        <div>
+          <label className="block text-sm font-medium mb-2">Género</label>
+          <select
+            value={gender}
+            onChange={(e) => setGender(e.target.value as Gender)}
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+          >
+            {GENDER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>{option.label}</option>
+            ))}
+          </select>
+        </div>
+
+        {mode === 'edit' && (
+          <label className="flex items-center gap-2 text-sm pb-3">
+            <input
+              type="checkbox"
+              checked={isVisible}
+              onChange={(e) => setIsVisible(e.target.checked)}
+              className="rounded"
+            />
+            Visible en la tienda
+          </label>
+        )}
       </div>
 
       <button
