@@ -1,16 +1,19 @@
 'use client'
 
-import type { CheckoutBuyerInfo } from '@/types/checkout'
+import Link from 'next/link'
+import type { CheckoutBuyerInfo, CheckoutDocumentType } from '@/types/checkout'
 import type { CheckoutBuyerInfoErrors, CheckoutBuyerInfoField } from '@/lib/checkout/checkout_validation'
+import { DOCUMENT_TYPE_OPTIONS } from '@/lib/checkout/checkout_constants'
 
 type BuyerInfoFormProps = {
   data: CheckoutBuyerInfo
   errors: CheckoutBuyerInfoErrors
   touched: Partial<Record<CheckoutBuyerInfoField, boolean>>
   submitted: boolean
-  setCustomerField: (field: keyof CheckoutBuyerInfo['customer'], value: string) => void
-  setAddressField: (field: keyof CheckoutBuyerInfo['shippingAddress'], value: string) => void
-  setNotes: (value: string) => void
+  setCustomerField: (field: keyof Omit<CheckoutBuyerInfo['customer'], 'documentType'>, value: string) => void
+  setDocumentType: (value: CheckoutDocumentType) => void
+  setAgeConfirmed: (value: boolean) => void
+  setHabeasDataAccepted: (value: boolean) => void
   handleBlur: (field: CheckoutBuyerInfoField) => void
   onContinue: () => void
 }
@@ -50,14 +53,44 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
   )
 }
 
+type CheckboxFieldProps = {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  onBlur?: () => void
+  error?: string
+  showError: boolean
+  children: React.ReactNode
+}
+
+function CheckboxField({ checked, onChange, onBlur, error, showError, children }: CheckboxFieldProps) {
+  const hasError = showError && !!error
+
+  return (
+    <div>
+      <label className="flex items-start gap-3 text-sm cursor-pointer">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={(e) => onChange(e.target.checked)}
+          onBlur={onBlur}
+          className="mt-0.5 accent-black"
+        />
+        <span>{children}</span>
+      </label>
+      {hasError && <p className="text-xs text-red-600 mt-1 ml-7">{error}</p>}
+    </div>
+  )
+}
+
 export default function BuyerInfoForm({
   data,
   errors,
   touched,
   submitted,
   setCustomerField,
-  setAddressField,
-  setNotes,
+  setDocumentType,
+  setAgeConfirmed,
+  setHabeasDataAccepted,
   handleBlur,
   onContinue,
 }: BuyerInfoFormProps) {
@@ -69,7 +102,7 @@ export default function BuyerInfoForm({
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <Field
-          label="Nombre"
+          label="Primer nombre"
           value={data.customer.firstName}
           error={errors.firstName}
           showError={shouldShow('firstName')}
@@ -78,13 +111,36 @@ export default function BuyerInfoForm({
           placeholder="Ej: Juan"
         />
         <Field
-          label="Apellido"
+          label="Segundo nombre"
+          value={data.customer.secondName}
+          error={errors.secondName}
+          showError={shouldShow('secondName')}
+          onChange={(v) => setCustomerField('secondName', v)}
+          onBlur={() => handleBlur('secondName')}
+          placeholder="Ej: David (opcional)"
+          required={false}
+        />
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <Field
+          label="Primer apellido"
           value={data.customer.lastName}
           error={errors.lastName}
           showError={shouldShow('lastName')}
           onChange={(v) => setCustomerField('lastName', v)}
           onBlur={() => handleBlur('lastName')}
-          placeholder="Ej: López"
+          placeholder="Ej: Pérez"
+        />
+        <Field
+          label="Segundo apellido"
+          value={data.customer.secondLastName}
+          error={errors.secondLastName}
+          showError={shouldShow('secondLastName')}
+          onChange={(v) => setCustomerField('secondLastName', v)}
+          onBlur={() => handleBlur('secondLastName')}
+          placeholder="Ej: Gómez (opcional)"
+          required={false}
         />
       </div>
 
@@ -112,66 +168,65 @@ export default function BuyerInfoForm({
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <div>
+          <label className="block text-sm font-medium mb-2">
+            Tipo de documento <span className="text-red-600">*</span>
+          </label>
+          <select
+            value={data.customer.documentType}
+            onChange={(e) => setDocumentType(e.target.value as CheckoutDocumentType)}
+            onBlur={() => handleBlur('documentType')}
+            className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm bg-white ${
+              shouldShow('documentType') && errors.documentType ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'
+            }`}
+          >
+            <option value="" disabled>
+              Selecciona un tipo
+            </option>
+            {DOCUMENT_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          {shouldShow('documentType') && errors.documentType && (
+            <p className="text-xs text-red-600 mt-1">{errors.documentType}</p>
+          )}
+        </div>
         <Field
-          label="Departamento"
-          value={data.shippingAddress.department}
-          error={errors.department}
-          showError={shouldShow('department')}
-          onChange={(v) => setAddressField('department', v)}
-          onBlur={() => handleBlur('department')}
-          placeholder="Ej: Antioquia"
-        />
-        <Field
-          label="Ciudad"
-          value={data.shippingAddress.city}
-          error={errors.city}
-          showError={shouldShow('city')}
-          onChange={(v) => setAddressField('city', v)}
-          onBlur={() => handleBlur('city')}
-          placeholder="Ej: Medellín"
+          label="Número de documento"
+          value={data.customer.documentNumber}
+          error={errors.documentNumber}
+          showError={shouldShow('documentNumber')}
+          onChange={(v) => setCustomerField('documentNumber', v)}
+          onBlur={() => handleBlur('documentNumber')}
+          placeholder="Ej: 1020304050"
         />
       </div>
 
-      <Field
-        label="Dirección"
-        value={data.shippingAddress.address}
-        error={errors.address}
-        showError={shouldShow('address')}
-        onChange={(v) => setAddressField('address', v)}
-        onBlur={() => handleBlur('address')}
-        placeholder="Ej: Calle 10 # 20-30"
-      />
+      <div className="flex flex-col gap-3 pt-2 border-t border-gray-100">
+        <CheckboxField
+          checked={data.ageConfirmed}
+          onChange={setAgeConfirmed}
+          onBlur={() => handleBlur('ageConfirmed')}
+          error={errors.ageConfirmed}
+          showError={shouldShow('ageConfirmed')}
+        >
+          He leído y declaro ser mayor de edad.
+        </CheckboxField>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <Field
-          label="Complemento"
-          value={data.shippingAddress.complement}
-          showError={false}
-          onChange={(v) => setAddressField('complement', v)}
-          placeholder="Apto, torre, interior (opcional)"
-          required={false}
-        />
-        <Field
-          label="Código postal"
-          value={data.shippingAddress.postalCode}
-          error={errors.postalCode}
-          showError={shouldShow('postalCode')}
-          onChange={(v) => setAddressField('postalCode', v)}
-          onBlur={() => handleBlur('postalCode')}
-          placeholder="Opcional"
-          required={false}
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium mb-2">Observaciones del pedido</label>
-        <textarea
-          value={data.notes}
-          onChange={(e) => setNotes(e.target.value)}
-          placeholder="Indicaciones adicionales para la entrega (opcional)"
-          rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
-        />
+        <CheckboxField
+          checked={data.habeasDataAccepted}
+          onChange={setHabeasDataAccepted}
+          onBlur={() => handleBlur('habeasDataAccepted')}
+          error={errors.habeasDataAccepted}
+          showError={shouldShow('habeasDataAccepted')}
+        >
+          He leído y acepto la Política de Tratamiento de Datos Personales.{' '}
+          <Link href="/politicas" target="_blank" rel="noopener noreferrer" className="underline hover:text-black">
+            Ver más
+          </Link>
+        </CheckboxField>
       </div>
 
       <button

@@ -2,9 +2,21 @@ import type { CheckoutBuyerInfo } from '@/types/checkout'
 import { CHECKOUT_BUYER_INFO_STORAGE_KEY } from './checkout_constants'
 
 export const EMPTY_BUYER_INFO: CheckoutBuyerInfo = {
-  customer: { firstName: '', lastName: '', email: '', phone: '' },
-  shippingAddress: { department: '', city: '', address: '', complement: '', postalCode: '' },
+  customer: {
+    firstName: '',
+    secondName: '',
+    lastName: '',
+    secondLastName: '',
+    email: '',
+    phone: '',
+    documentType: '',
+    documentNumber: '',
+  },
+  shippingAddress: { department: '', city: '', address: '', complement: '' },
+  recipient: { name: '', editedManually: false },
   notes: '',
+  ageConfirmed: false,
+  habeasDataAccepted: false,
 }
 
 function isValidBuyerInfo(value: unknown): value is CheckoutBuyerInfo {
@@ -13,20 +25,29 @@ function isValidBuyerInfo(value: unknown): value is CheckoutBuyerInfo {
 
   const customer = data.customer as Record<string, unknown> | undefined
   const address = data.shippingAddress as Record<string, unknown> | undefined
+  const recipient = data.recipient as Record<string, unknown> | undefined
   if (typeof customer !== 'object' || customer === null) return false
   if (typeof address !== 'object' || address === null) return false
+  if (typeof recipient !== 'object' || recipient === null) return false
 
   return (
     typeof customer.firstName === 'string' &&
+    typeof customer.secondName === 'string' &&
     typeof customer.lastName === 'string' &&
+    typeof customer.secondLastName === 'string' &&
     typeof customer.email === 'string' &&
     typeof customer.phone === 'string' &&
+    typeof customer.documentType === 'string' &&
+    typeof customer.documentNumber === 'string' &&
     typeof address.department === 'string' &&
     typeof address.city === 'string' &&
     typeof address.address === 'string' &&
     typeof address.complement === 'string' &&
-    typeof address.postalCode === 'string' &&
-    typeof data.notes === 'string'
+    typeof recipient.name === 'string' &&
+    typeof recipient.editedManually === 'boolean' &&
+    typeof data.notes === 'string' &&
+    typeof data.ageConfirmed === 'boolean' &&
+    typeof data.habeasDataAccepted === 'boolean'
   )
 }
 
