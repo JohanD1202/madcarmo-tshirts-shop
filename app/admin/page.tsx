@@ -8,8 +8,9 @@ export default async function AdminPage() {
     .select('*', { count: 'exact', head: true })
 
   const { count: totalClientes } = await supabase
-    .from('customer')
+    .from('profiles')
     .select('*', { count: 'exact', head: true })
+    .eq('role', 'customer')
 
   return (
     <div>
