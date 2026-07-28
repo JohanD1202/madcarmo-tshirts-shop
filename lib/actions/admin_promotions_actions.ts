@@ -4,10 +4,12 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import type { PromotionDiscountType } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
+import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import {
   createPromotion,
   updatePromotion,
   setPromotionActive,
+  deletePromotion,
   applyPromotionToTshirt,
   applyPromotionToCategory,
   removePromotionTarget,
@@ -56,6 +58,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin')
+    revalidateStorefront()
 
     return { success: 'Promoción creada' }
   } catch (err) {
@@ -119,6 +122,7 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin')
+    revalidateStorefront()
 
     return { success: 'Cambios guardados' }
   } catch (err) {
@@ -134,10 +138,27 @@ export async function togglePromotionActiveAction(id: string, active: boolean): 
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al actualizar la promoción') }
+  }
+}
+
+export async function deletePromotionAction(id: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await deletePromotion(id)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al eliminar la promoción') }
   }
 }
 
@@ -150,6 +171,7 @@ export async function applyPromotionToTshirtAction(promotionId: string, tshirtId
     revalidatePath('/admin/promociones')
     revalidatePath(`/admin/camisetas/${tshirtId}`)
     revalidatePath('/admin')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -166,6 +188,7 @@ export async function applyPromotionToCategoryAction(promotionId: string, catego
     revalidatePath('/admin/promociones')
     revalidatePath('/admin/camisetas')
     revalidatePath('/admin')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -181,6 +204,7 @@ export async function removePromotionTargetAction(targetId: string, tshirtId?: s
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin')
+    revalidateStorefront()
     if (tshirtId) revalidatePath(`/admin/camisetas/${tshirtId}`)
 
     return {}

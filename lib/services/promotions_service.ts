@@ -91,6 +91,16 @@ export async function setPromotionActive(id: string, active: boolean): Promise<P
   return updatePromotion(id, { active })
 }
 
+// Borrado físico de la promoción. `promotion_products.promotion_id` tiene
+// ON DELETE CASCADE (ver 20260726150000_checkout_database_refactor.sql), así
+// que sus targets se eliminan solos — no hace falta limpieza manual aquí.
+export async function deletePromotion(id: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('promotions').delete().eq('id', id)
+
+  handleError(error)
+}
+
 // Objetivos de una promoción (productos directos + categorías completas),
 // con el nombre ya resuelto para mostrar en el panel de admin.
 export async function getPromotionTargets(promotionId: string): Promise<PromotionTargetView[]> {
@@ -237,4 +247,56 @@ export async function getTshirtIdsOnSale(): Promise<Set<string>> {
 export async function countTshirtsOnSale(): Promise<number> {
   const ids = await getTshirtIdsOnSale()
   return ids.size
+}
+
+// Resuelve, para un lote de productos (típicamente una página de listado),
+// qué promociones vigentes le aplican a cada uno (directas o heredadas de
+// su categoría). Igual que getTshirtIdsOnSale(), esto es como máximo 2
+// queries en total sin importar cuántos productos traiga `items` — nunca
+// una consulta por producto (evita N+1 en las páginas de género/home/sale).
+export async function getActivePromotionsForProducts(
+  items: { id: string; categoryId: string | null }[]
+): Promise<Map<string, Promotion[]>> {
+  const result = new Map<string, Promotion[]>()
+  if (items.length === 0) return result
+
+  const promotions = await getPromotions()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return result
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('promotion_id, tshirt_id, category_id')
+    .in('promotion_id', inEffect.map((p) => p.id))
+
+  handleError(error)
+
+  const promotionById = new Map(inEffect.map((p) => [p.id, p]))
+  const categoryPromotions = new Map<string, Promotion[]>()
+  const tshirtPromotions = new Map<string, Promotion[]>()
+
+  for (const target of targets ?? []) {
+    const promotion = promotionById.get(target.promotion_id)
+    if (!promotion) continue
+
+    if (target.tshirt_id) {
+      const list = tshirtPromotions.get(target.tshirt_id) ?? []
+      list.push(promotion)
+      tshirtPromotions.set(target.tshirt_id, list)
+    } else if (target.category_id) {
+      const list = categoryPromotions.get(target.category_id) ?? []
+      list.push(promotion)
+      categoryPromotions.set(target.category_id, list)
+    }
+  }
+
+  for (const item of items) {
+    const direct = tshirtPromotions.get(item.id) ?? []
+    const inherited = item.categoryId ? categoryPromotions.get(item.categoryId) ?? [] : []
+    const combined = [...direct, ...inherited]
+    if (combined.length > 0) result.set(item.id, combined)
+  }
+
+  return result
 }

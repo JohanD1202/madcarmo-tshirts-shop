@@ -9,6 +9,7 @@ import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { isGender } from '@/lib/constants/gender'
 import type { Gender } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
+import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import {
   getTshirt,
   createTshirt,
@@ -64,6 +65,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     await addTshirtVariants(allVariants)
 
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
@@ -134,6 +136,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
 
     revalidatePath('/admin/camisetas')
     revalidatePath(`/admin/camisetas/${id}`)
+    revalidateStorefront()
 
     return { success: 'Cambios guardados' }
   } catch (err) {
@@ -154,6 +157,7 @@ export async function deleteTshirtAction(id: string): Promise<{ error?: string }
     await deleteTshirt(id)
 
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -173,6 +177,7 @@ export async function addTshirtImageAction(tshirtId: string, imageUrl: string): 
     await addTshirtImage(tshirtId, imageUrl, tshirt.image.length)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -192,6 +197,7 @@ export async function deleteTshirtImageAction(
     await deleteStorageObjectByUrl(imageUrl)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -206,6 +212,7 @@ export async function setMainImageAction(tshirtId: string, imageId: string): Pro
     await setMainTshirtImage(tshirtId, imageId)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -238,6 +245,7 @@ export async function addVariantAction(_prevState: ActionState, formData: FormDa
     await addTshirtVariant({ tshirt_id: tshirtId, color, size: size as (typeof SIZE_ORDER)[number], available: true })
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return { success: 'Variante agregada' }
   } catch (err) {
@@ -256,6 +264,7 @@ export async function toggleVariantAvailabilityAction(
     await updateTshirtVariant(variantId, available)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -270,6 +279,7 @@ export async function deleteVariantAction(variantId: string, tshirtId: string): 
     await deleteTshirtVariant(variantId)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {

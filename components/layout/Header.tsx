@@ -55,10 +55,21 @@ export default function Header() {
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8">
           <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
-          <ButtonTextBar text="Hombre" onClick={() => setIndiceWidget(1)} />
-          <ButtonTextBar text="Mujer" onClick={() => setIndiceWidget(2)} />
-          <ButtonTextBar text="Niño" onClick={() => setIndiceWidget(3)} />
-          <ButtonTextBar text="Niña" onClick={() => setIndiceWidget(4)} />
+          <Link href="/hombre" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
+            Hombre
+          </Link>
+          <Link href="/mujer" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
+            Mujer
+          </Link>
+          <Link href="/ninos" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
+            Niños
+          </Link>
+          <Link href="/unisex" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
+            Unisex
+          </Link>
+          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
+            Sale
+          </Link>
           <ButtonTextBar text="Guía de Tallas" onClick={() => setIndiceWidget(8)} />
         </div>
 

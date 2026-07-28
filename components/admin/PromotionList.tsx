@@ -2,13 +2,14 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil } from 'lucide-react'
+import { Plus, Pencil, Trash2 } from 'lucide-react'
 import type { Category, Promotion } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
-import { togglePromotionActiveAction } from '@/lib/actions/admin_promotions_actions'
+import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
 import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
+import ConfirmDialog from './ConfirmDialog'
 
 type PromotionListProps = {
   promotions: Promotion[]
@@ -35,7 +36,9 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [pendingId, setPendingId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [error, setError] = useState('')
+  const [isDeleting, startDeleteTransition] = useTransition()
   const [, startTransition] = useTransition()
 
   function handleToggleActive(promotion: Promotion) {
@@ -46,6 +49,20 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
       setPendingId(null)
       if (result.error) setError(result.error)
       else router.refresh()
+    })
+  }
+
+  function handleDelete(id: string) {
+    setError('')
+    startDeleteTransition(async () => {
+      const result = await deletePromotionAction(id)
+      if (result.error) {
+        setError(result.error)
+        setDeletingId(null)
+        return
+      }
+      setDeletingId(null)
+      router.refresh()
     })
   }
 
@@ -114,6 +131,14 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                         <Pencil size={14} />
                         Editar
                       </button>
+                      <button
+                        type="button"
+                        onClick={() => setDeletingId(promotion.id)}
+                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-red-600 transition"
+                      >
+                        <Trash2 size={14} />
+                        Eliminar
+                      </button>
                     </div>
                   </div>
                 )}
@@ -129,6 +154,29 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
           })}
         </div>
       )}
+
+      {(() => {
+        const deletingPromotion = promotions.find((p) => p.id === deletingId)
+        if (!deletingPromotion) return null
+
+        const targetCount = (targetsByPromotion[deletingPromotion.id] ?? []).length
+        const description = targetCount > 0
+          ? `Esta promoción está aplicada a ${targetCount} producto${targetCount === 1 ? '' : 's'}/categoría${targetCount === 1 ? '' : 's'}. Al eliminarla, esos productos dejarán de mostrar el descuento automáticamente. Esta acción no se puede deshacer.`
+          : '¿Está seguro de eliminar esta promoción? Esta acción no se puede deshacer.'
+
+        return (
+          <ConfirmDialog
+            open
+            title={`Eliminar "${deletingPromotion.name}"`}
+            description={description}
+            confirmLabel="Eliminar"
+            danger
+            pending={isDeleting}
+            onCancel={() => setDeletingId(null)}
+            onConfirm={() => handleDelete(deletingPromotion.id)}
+          />
+        )
+      })()}
     </div>
   )
 }

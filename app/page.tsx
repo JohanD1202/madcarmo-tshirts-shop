@@ -1,48 +1,78 @@
+import Link from 'next/link'
 import HeroSection from '@/components/home/HeroSection'
 import ProductCard from '@/components/ui/ProductCard'
-import { getPublicTshirtsPage } from '@/lib/services/tshirts_service'
+import { getPublicTshirtsPage, getSaleTshirtsPage } from '@/lib/services/tshirts_service'
+import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import type { Tshirt } from '@/types/database'
+
+export const revalidate = 60
+
+const SECTION_SIZE = 8
+
+type Section = { title: string; subtitle: string; href: string; products: Tshirt[] }
 
 export default async function Home() {
-  const { items: products } = await getPublicTshirtsPage()
+  const [hombre, mujer, ninos, unisex, sale] = await Promise.all([
+    getPublicTshirtsPage({ gender: 'hombre' }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ gender: 'mujer' }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ gender: 'niños' }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ gender: 'unisex' }, { pageSize: SECTION_SIZE }),
+    getSaleTshirtsPage({ pageSize: SECTION_SIZE }),
+  ])
+
+  const sections: Section[] = [
+    { title: 'Hombre', subtitle: 'Cortes modernos, estilo auténtico', href: '/hombre', products: hombre.items },
+    { title: 'Mujer', subtitle: 'Diseños únicos, oversized por naturaleza', href: '/mujer', products: mujer.items },
+    { title: 'Niños', subtitle: 'Comodidad y diseños divertidos', href: '/ninos', products: ninos.items },
+    { title: 'Unisex', subtitle: 'Estilo sin distinción de género', href: '/unisex', products: unisex.items },
+    { title: 'Sale', subtitle: 'Descuentos por tiempo limitado', href: '/sale', products: sale.items },
+  ]
+
+  // Una sola resolución de promociones para todas las secciones juntas, en
+  // vez de una llamada por sección — evita 5 round-trips separados a la
+  // misma tabla pequeña de promociones.
+  const allProducts = sections.flatMap((section) => section.products)
+  const promotionsByProduct = await getActivePromotionsForProducts(
+    allProducts.map((product) => ({ id: product.id, categoryId: product.category_id }))
+  )
 
   return (
     <main className="w-full">
-
       {/* 🔥 HERO */}
       <HeroSection />
 
-      {/* 🔥 PRODUCTOS */}
-      <section className="max-w-7xl mx-auto px-6 py-16">
+      {sections.map((section) => (
+        section.products.length > 0 && (
+          <section key={section.title} className="max-w-7xl mx-auto px-6 py-16">
+            <div className="mb-10 flex items-end justify-between gap-4">
+              <div>
+                <h2 className="text-4xl font-semibold tracking-wide">{section.title}</h2>
+                <p className="text-gray-500 mt-2">{section.subtitle}</p>
+              </div>
+              <Link
+                href={section.href}
+                className="text-sm underline underline-offset-4 hover:text-gray-600 transition shrink-0"
+              >
+                Ver todo
+              </Link>
+            </div>
 
-        {/* 🔹 Título */}
-        <div className="mb-10">
-          <h2 className="text-4xl font-semibold tracking-wide">
-            Más vendidos
-          </h2>
-
-          <p className="text-gray-500 mt-2">
-            Oversized streetwear para todos los estilos
-          </p>
-        </div>
-
-        {/* 🔥 Grid productos */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
-
-          {products.map((product) => (
-            <ProductCard
-              key={product.id}
-              slug={product.slug}
-              image={product.image[0]?.url || '/images/banner3.png'}
-              name={product.name}
-              price={product.price}
-              variants={product.tshirt_variants ?? []}
-            />
-          ))}
-
-        </div>
-
-      </section>
-
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+              {section.products.map((product) => (
+                <ProductCard
+                  key={product.id}
+                  slug={product.slug}
+                  image={product.image[0]?.url || '/images/banner3.png'}
+                  name={product.name}
+                  price={product.price}
+                  variants={product.tshirt_variants ?? []}
+                  promotions={promotionsByProduct.get(product.id) ?? []}
+                />
+              ))}
+            </div>
+          </section>
+        )
+      ))}
     </main>
   )
 }

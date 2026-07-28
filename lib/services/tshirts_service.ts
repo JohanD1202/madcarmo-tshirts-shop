@@ -67,6 +67,18 @@ export async function getPublicTshirtsPage(
   )
 }
 
+// Listado público de "Sale": mismo criterio que usa getAdminTshirtsPage
+// para su filtro `sale` (ids resueltos por promotions_service, luego
+// delegado a la query paginada del repositorio), pero siempre filtrando
+// por visibilidad pública. getTshirtIdsOnSale() ya deduplica productos
+// cubiertos por promoción directa o heredada de categoría.
+export async function getSaleTshirtsPage(params: Partial<TshirtsPageParams> = {}): Promise<TshirtsPageResult> {
+  const ids = Array.from(await getTshirtIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0 }
+
+  return getPublicTshirtsPage({ ids }, params)
+}
+
 // Ficha pública de producto: aplica el mismo filtro de visibilidad que el
 // listado público, para que un link directo a un producto oculto no lo
 // exponga igual. Llama notFound() en vez de devolver null para que las

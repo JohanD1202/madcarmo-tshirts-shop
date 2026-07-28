@@ -1,0 +1,57 @@
+import type { Promotion } from '@/types/database'
+
+export type DiscountedPrice = {
+  finalPrice: number
+  originalPrice: number
+  hasDiscount: boolean
+  discountLabel: string | null
+  freeShipping: boolean
+}
+
+function formatDiscountLabel(promotion: Promotion): string {
+  if (promotion.discount_type === 'percentage') return `${promotion.discount_value}% OFF`
+  return `$${promotion.discount_value.toLocaleString('es-CO')} OFF`
+}
+
+function applyDiscount(price: number, promotion: Promotion): number {
+  if (promotion.discount_type === 'percentage') {
+    return Math.max(0, price - (price * promotion.discount_value) / 100)
+  }
+  if (promotion.discount_type === 'fixed_amount') {
+    return Math.max(0, price - promotion.discount_value)
+  }
+  return price
+}
+
+// Calcula el precio a mostrar a partir del precio base y las promociones
+// vigentes de un producto (directas o heredadas de su categoría). No
+// persiste ningún precio: se recalcula en cada request a partir de
+// `price` + `promotions`. `free_shipping` nunca reduce el precio — solo
+// activa el badge correspondiente — y si hay varias promociones que sí
+// reducen precio, se elige la que resulte en el precio final más bajo.
+export function computeDiscountedPrice(price: number, promotions: Promotion[]): DiscountedPrice {
+  const freeShipping = promotions.some((p) => p.discount_type === 'free_shipping')
+  const priceReducing = promotions.filter((p) => p.discount_type !== 'free_shipping')
+
+  if (priceReducing.length === 0) {
+    return {
+      finalPrice: price,
+      originalPrice: price,
+      hasDiscount: false,
+      discountLabel: null,
+      freeShipping,
+    }
+  }
+
+  const best = priceReducing.reduce((lowest, current) =>
+    applyDiscount(price, current) < applyDiscount(price, lowest) ? current : lowest
+  )
+
+  return {
+    finalPrice: applyDiscount(price, best),
+    originalPrice: price,
+    hasDiscount: true,
+    discountLabel: formatDiscountLabel(best),
+    freeShipping,
+  }
+}

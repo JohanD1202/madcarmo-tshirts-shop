@@ -5,6 +5,9 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { compareSizes } from '@/lib/constants/size_order'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import type { Promotion } from '@/types/database'
+import PriceDisplay from './PriceDisplay'
 
 type ProductCardProps = {
   slug: string
@@ -12,6 +15,7 @@ type ProductCardProps = {
   name: string
   price: number
   variants: {size: string; available: boolean}[]
+  promotions?: Promotion[]
 }
 
 export default function ProductCard({
@@ -19,10 +23,12 @@ export default function ProductCard({
   image,
   name,
   price,
-  variants
+  variants,
+  promotions = [],
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
+  const pricing = computeDiscountedPrice(price, promotions)
 
   const sizes = Array.from(
     variants.reduce((map, variant) => {
@@ -45,6 +51,7 @@ export default function ProductCard({
           src={image}
           alt={name}
           fill
+          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
           className={`
             object-cover
             transition-transform
@@ -106,7 +113,9 @@ export default function ProductCard({
       {/* Info */}
       <div className="py-4">
         <h3 className="text-lg font-medium">{name}</h3>
-        <p className="text-gray-600 mt-1">${price.toLocaleString('es-CO')}</p>
+        <div className="mt-1">
+          <PriceDisplay pricing={pricing} />
+        </div>
       </div>
 
     </Link>

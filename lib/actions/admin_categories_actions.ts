@@ -3,6 +3,7 @@
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { type ActionState, errorMessage } from './action_state'
+import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import {
   createCategory,
   updateCategory,
@@ -37,6 +38,7 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
 
     return { success: 'Categoría creada' }
   } catch (err) {
@@ -93,6 +95,7 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
 
     return { success: 'Cambios guardados' }
   } catch (err) {
@@ -108,6 +111,7 @@ export async function toggleCategoryActiveAction(id: string, active: boolean): P
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -122,6 +126,7 @@ export async function deleteCategoryAction(id: string): Promise<{ error?: string
     await deleteCategory(id)
 
     revalidatePath('/admin/categorias')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
