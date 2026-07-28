@@ -16,8 +16,8 @@ export async function generateMetadata({ params }: ProductoPageProps): Promise<M
   const product = await getTshirtBySlug(slug)
 
   return {
-    title: product.name,
-    description: product.description || `${product.name} — Madcarmo`,
+    title: product.meta_title || product.name,
+    description: product.meta_description || product.description || `${product.name} — Madcarmo`,
   }
 }
 
@@ -47,6 +47,8 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           tshirtId={product.id}
           name={product.name}
           price={pricing.finalPrice}
+          originalPrice={pricing.originalPrice}
+          freeShipping={pricing.freeShipping}
           image={product.image[0]?.url ?? '/images/banner3.png'}
           variants={product.tshirt_variants ?? []}
         />

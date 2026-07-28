@@ -5,7 +5,6 @@ import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
 import type { Category, Gender, Tshirt } from '@/types/database'
 import { GENDER_OPTIONS } from '@/lib/constants/gender'
-import { slugify } from '@/lib/utils/slugify'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
@@ -24,8 +23,6 @@ export default function TshirtForm(props: TshirtFormProps) {
   const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [slug, setSlug] = useState(initial?.slug ?? '')
-  const [slugTouched, setSlugTouched] = useState(false)
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryId, setCategoryId] = useState(initial?.category_id ?? '')
@@ -41,11 +38,6 @@ export default function TshirtForm(props: TshirtFormProps) {
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
-
-  function handleNameChange(value: string) {
-    setName(value)
-    if (mode === 'create' && !slugTouched) setSlug(slugify(value))
-  }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -88,7 +80,6 @@ export default function TshirtForm(props: TshirtFormProps) {
 
       const formData = new FormData()
       formData.set('name', trimmedName)
-      formData.set('slug', slug.trim() || slugify(trimmedName))
       formData.set('description', description.trim())
       formData.set('price', price)
       formData.set('category_id', categoryId)
@@ -106,7 +97,6 @@ export default function TshirtForm(props: TshirtFormProps) {
     const formData = new FormData()
     formData.set('id', initial!.id)
     if (trimmedName !== initial!.name) formData.set('name', trimmedName)
-    if (slug.trim() !== initial!.slug) formData.set('slug', slug.trim())
     if (description.trim() !== (initial!.description ?? '')) formData.set('description', description.trim())
     if (priceNumber !== initial!.price) formData.set('price', price)
     if ((categoryId || null) !== initial!.category_id) formData.set('category_id', categoryId)
@@ -170,28 +160,15 @@ export default function TshirtForm(props: TshirtFormProps) {
         </div>
       )}
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <div>
-          <label className="block text-sm font-medium mb-2">Nombre</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="Ej: Camiseta The Warning"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">Slug (URL)</label>
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => { setSlugTouched(true); setSlug(e.target.value) }}
-            placeholder="camiseta-the-warning"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-          />
-        </div>
+      <div>
+        <label className="block text-sm font-medium mb-2">Nombre</label>
+        <input
+          type="text"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Ej: Camiseta The Warning"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+        />
       </div>
 
       <div>

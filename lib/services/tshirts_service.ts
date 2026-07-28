@@ -3,12 +3,21 @@ import { notFound } from 'next/navigation'
 import { TshirtsRepositoryImpl } from '@/lib/infrastructure/repositories/tshirts_repository_impl'
 import { TshirtsDatasourceImpl } from '../infrastructure/datasources/tshirts_datasource_impl'
 import { createClient } from '@/lib/supabase/server'
-import { handleError } from '@/lib/errors/app_error'
+import { handleError, AppError } from '@/lib/errors/app_error'
 import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt, Promotion } from '@/types/database'
 import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
+import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
 import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+
+// Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+export type TshirtSeoInput = {
+  slug?: string
+  metaTitle?: string
+  metaDescription?: string
+  seoAuto: boolean
+}
 
 const repo = new TshirtsRepositoryImpl(new TshirtsDatasourceImpl())
 
@@ -163,12 +172,72 @@ export async function generateUniqueTshirtSlug(base: string, excludeId?: string)
   return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
 }
 
-export async function createTshirt(tshirt: TshirtInsert) {
-  return repo.createTshirt(tshirt)
+// El SEO nunca se personaliza al crear (ver "Modo Automático" en los
+// requisitos): slug/meta_title/meta_description siempre se generan desde
+// `name` y quedan con seo_auto = true. Si el admin quiere SEO manual, lo
+// hace después desde el panel "Modificar SEO" (ver updateTshirtSeo).
+export async function createTshirt(
+  tshirt: Omit<TshirtInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto'>
+) {
+  const slug = await generateUniqueTshirtSlug(tshirt.name)
+  const seo = generateTshirtSeoText(tshirt.name)
+
+  return repo.createTshirt({
+    ...tshirt,
+    slug,
+    meta_title: seo.metaTitle,
+    meta_description: seo.metaDescription,
+    seo_auto: true,
+  })
 }
 
+// Si `name` cambia y la camiseta sigue en seo_auto, regenera
+// slug/meta_title/meta_description junto con el nombre — así el SEO nunca
+// queda desactualizado mientras el admin no lo haya personalizado a mano.
 export async function updateTshirt(id: string, updates: TshirtUpdate) {
-  return repo.updateTshirt(id, updates)
+  const payload: TshirtUpdate = { ...updates }
+
+  if (updates.slug) {
+    payload.slug = await generateUniqueTshirtSlug(updates.slug, id)
+  }
+
+  if (updates.name) {
+    const current = await repo.getTshirt(id)
+    if (current?.seo_auto) {
+      const seo = generateTshirtSeoText(updates.name)
+      payload.slug = await generateUniqueTshirtSlug(updates.name, id)
+      payload.meta_title = seo.metaTitle
+      payload.meta_description = seo.metaDescription
+    }
+  }
+
+  return repo.updateTshirt(id, payload)
+}
+
+// Usado exclusivamente por el panel "Modificar SEO". `seoAuto: true`
+// regenera todo desde el nombre vigente (y reactiva el modo automático);
+// `seoAuto: false` guarda tal cual lo que el admin escribió y apaga el modo
+// automático para que updateTshirt no lo vuelva a sobrescribir.
+export async function updateTshirtSeo(id: string, input: TshirtSeoInput) {
+  if (input.seoAuto) {
+    const current = await repo.getTshirt(id)
+    if (!current) throw new AppError('La camiseta ya no existe', 'TSHIRT_NOT_FOUND')
+
+    const seo = generateTshirtSeoText(current.name)
+    return updateTshirt(id, {
+      seo_auto: true,
+      slug: current.name,
+      meta_title: seo.metaTitle,
+      meta_description: seo.metaDescription,
+    })
+  }
+
+  const payload: TshirtUpdate = { seo_auto: false }
+  if (input.slug !== undefined) payload.slug = input.slug
+  if (input.metaTitle !== undefined) payload.meta_title = input.metaTitle.trim() || null
+  if (input.metaDescription !== undefined) payload.meta_description = input.metaDescription.trim() || null
+
+  return updateTshirt(id, payload)
 }
 
 export async function deleteTshirt(id: string) {

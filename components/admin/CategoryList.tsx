@@ -8,6 +8,7 @@ import { toggleCategoryActiveAction, deleteCategoryAction } from '@/lib/actions/
 import CategoryForm from './CategoryForm'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
+import SeoManageButton from './SeoManageButton'
 
 type CategoryListProps = {
   categories: Category[]
@@ -137,7 +138,20 @@ export default function CategoryList({ categories }: CategoryListProps) {
                   {editingId === category.id && (
                     <tr className="border-b last:border-0">
                       <td colSpan={5} className="px-6 py-6 bg-gray-50">
-                        <CategoryForm mode="edit" category={category} onDone={() => setEditingId(null)} />
+                        <div className="flex flex-col gap-4">
+                          <div>
+                            <SeoManageButton
+                              entityType="category"
+                              entityId={category.id}
+                              name={category.name}
+                              slug={category.slug}
+                              metaTitle={category.meta_title}
+                              metaDescription={category.meta_description}
+                              seoAuto={category.seo_auto}
+                            />
+                          </div>
+                          <CategoryForm mode="edit" category={category} onDone={() => setEditingId(null)} />
+                        </div>
                       </td>
                     </tr>
                   )}

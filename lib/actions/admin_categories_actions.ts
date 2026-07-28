@@ -7,6 +7,7 @@ import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import {
   createCategory,
   updateCategory,
+  updateCategorySeo,
   deleteCategory,
   setCategoryActive,
 } from '@/lib/services/categories_service'
@@ -16,9 +17,6 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
     await requireAdmin()
 
     const name = (formData.get('name') as string | null)?.trim() ?? ''
-    const slug = (formData.get('slug') as string | null)?.trim() ?? ''
-    const metaTitle = (formData.get('meta_title') as string | null)?.trim() ?? ''
-    const metaDescription = (formData.get('meta_description') as string | null)?.trim() ?? ''
     const displayOrderRaw = formData.get('display_order') as string | null
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -28,13 +26,7 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
       return { error: 'El orden debe ser un número' }
     }
 
-    await createCategory({
-      name,
-      slug: slug || undefined,
-      meta_title: metaTitle || null,
-      meta_description: metaDescription || null,
-      display_order: displayOrder,
-    })
+    await createCategory({ name, display_order: displayOrder })
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
@@ -55,9 +47,6 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
 
     const updates: {
       name?: string
-      slug?: string
-      meta_title?: string | null
-      meta_description?: string | null
       display_order?: number
     } = {}
 
@@ -65,20 +54,6 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
       const name = (formData.get('name') as string).trim()
       if (!name) return { error: 'El nombre es requerido' }
       updates.name = name
-    }
-
-    if (formData.has('slug')) {
-      const slug = (formData.get('slug') as string).trim()
-      if (!slug) return { error: 'El slug es requerido' }
-      updates.slug = slug
-    }
-
-    if (formData.has('meta_title')) {
-      updates.meta_title = (formData.get('meta_title') as string).trim() || null
-    }
-
-    if (formData.has('meta_description')) {
-      updates.meta_description = (formData.get('meta_description') as string).trim() || null
     }
 
     if (formData.has('display_order')) {
@@ -100,6 +75,37 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
     return { success: 'Cambios guardados' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+// Usada por el panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+// Separada de updateCategoryAction porque cambia slug (afecta las páginas de
+// género filtradas por ?categoria=slug) y siempre debe invalidar el
+// storefront, sin importar qué otro campo del form principal haya cambiado.
+export async function updateCategorySeoAction(
+  categoryId: string,
+  input: { slug?: string; metaTitle?: string; metaDescription?: string; seoAuto: boolean }
+): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    if (!input.seoAuto) {
+      if (input.slug !== undefined && !input.slug.trim()) return { error: 'El slug es requerido' }
+      if (input.metaTitle !== undefined && !input.metaTitle.trim()) return { error: 'El meta title es requerido' }
+      if (input.metaDescription !== undefined && !input.metaDescription.trim()) {
+        return { error: 'El meta description es requerido' }
+      }
+    }
+
+    await updateCategorySeo(categoryId, input)
+
+    revalidatePath('/admin/categorias')
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return { success: 'SEO actualizado' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el SEO') }
   }
 }
 

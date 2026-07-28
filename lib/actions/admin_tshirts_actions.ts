@@ -14,6 +14,7 @@ import {
   getTshirt,
   createTshirt,
   updateTshirt,
+  updateTshirtSeo,
   deleteTshirt,
   addTshirtImage,
   deleteTshirtImage,
@@ -22,7 +23,6 @@ import {
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
-  generateUniqueTshirtSlug,
 } from '@/lib/services/tshirts_service'
 
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -38,7 +38,6 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
     const genderRaw = (formData.get('gender') as string | null) || ''
-    const slugRaw = (formData.get('slug') as string | null)?.trim() ?? ''
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -52,9 +51,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
     if (!isGender(genderRaw)) return { error: 'Selecciona un género válido' }
 
-    const slug = await generateUniqueTshirtSlug(slugRaw || name)
-
-    const tshirt = await createTshirt({ id, name, slug, description, price, category_id: categoryId, gender: genderRaw })
+    const tshirt = await createTshirt({ id, name, description, price, category_id: categoryId, gender: genderRaw })
     tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
@@ -86,7 +83,6 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       price?: number
       category_id?: string
       gender?: Gender
-      slug?: string
       is_visible?: boolean
     } = {}
 
@@ -118,12 +114,6 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       updates.gender = gender
     }
 
-    if (formData.has('slug')) {
-      const slugInput = (formData.get('slug') as string).trim()
-      if (!slugInput) return { error: 'El slug es requerido' }
-      updates.slug = await generateUniqueTshirtSlug(slugInput, id)
-    }
-
     if (formData.has('is_visible')) {
       updates.is_visible = (formData.get('is_visible') as string) === 'true'
     }
@@ -141,6 +131,37 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
     return { success: 'Cambios guardados' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+// Usada por el panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+// Separada de updateTshirtAction porque cambia slug (afecta la URL pública
+// /producto/[slug]) y siempre debe invalidar el storefront, sin importar
+// qué otro campo del form principal haya cambiado en paralelo.
+export async function updateTshirtSeoAction(
+  tshirtId: string,
+  input: { slug?: string; metaTitle?: string; metaDescription?: string; seoAuto: boolean }
+): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    if (!input.seoAuto) {
+      if (input.slug !== undefined && !input.slug.trim()) return { error: 'El slug es requerido' }
+      if (input.metaTitle !== undefined && !input.metaTitle.trim()) return { error: 'El meta title es requerido' }
+      if (input.metaDescription !== undefined && !input.metaDescription.trim()) {
+        return { error: 'El meta description es requerido' }
+      }
+    }
+
+    await updateTshirtSeo(tshirtId, input)
+
+    revalidatePath('/admin/camisetas')
+    revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
+
+    return { success: 'SEO actualizado' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el SEO') }
   }
 }
 

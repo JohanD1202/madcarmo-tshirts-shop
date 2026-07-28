@@ -42,6 +42,10 @@ export function removeCartItem(items: CartItem[], tshirtId: string, variantId: s
 export function computeCartTotals(items: CartItem[]): CartTotals {
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0)
   const subtotal = items.reduce((sum, item) => sum + item.price * item.quantity, 0)
+  const originalSubtotal = items.reduce((sum, item) => sum + item.originalPrice * item.quantity, 0)
+  const discount = originalSubtotal - subtotal
+  const discountPercent = discount > 0 && originalSubtotal > 0 ? Math.round((discount / originalSubtotal) * 100) : 0
+  const freeShipping = items.some((item) => item.freeShipping)
 
-  return { itemCount, subtotal, total: subtotal }
+  return { itemCount, subtotal, originalSubtotal, discount, discountPercent, freeShipping, total: subtotal }
 }

@@ -3,7 +3,7 @@ import ProductCard from '@/components/ui/ProductCard'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
-import { getCategories } from '@/lib/services/categories_service'
+import { getCategoriesForGender } from '@/lib/services/categories_service'
 
 export const revalidate = 60
 
@@ -16,8 +16,8 @@ type PageProps = {
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const sp = await searchParams
-  const categories = await getCategories()
-  const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria && c.active) : undefined
+  const categories = await getCategoriesForGender('hombre')
+  const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria) : undefined
 
   if (selected) {
     return {
@@ -36,7 +36,7 @@ export default async function HombrePage({ searchParams }: PageProps) {
   const sp = await searchParams
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const categories = (await getCategories()).filter((c) => c.active)
+  const categories = await getCategoriesForGender('hombre')
   const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria) : undefined
 
   const { items: products, total, promotionsByProduct } = await getSortedPublicTshirtsPage(

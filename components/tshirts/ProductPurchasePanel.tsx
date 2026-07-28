@@ -16,6 +16,8 @@ type ProductPurchasePanelProps = {
   tshirtId: string
   name: string
   price: number
+  originalPrice: number
+  freeShipping: boolean
   image: string
   variants: TshirtVariant[]
 }
@@ -24,6 +26,8 @@ export default function ProductPurchasePanel({
   tshirtId,
   name,
   price,
+  originalPrice,
+  freeShipping,
   image,
   variants,
 }: ProductPurchasePanelProps) {
@@ -89,6 +93,8 @@ export default function ProductPurchasePanel({
       color: variant.color,
       size: variant.size,
       price,
+      originalPrice,
+      freeShipping,
       image,
       quantity,
       stock: DEFAULT_VARIANT_STOCK,

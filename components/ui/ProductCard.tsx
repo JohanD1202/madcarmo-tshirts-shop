@@ -77,6 +77,8 @@ export default function ProductCard({
       color: variant.color,
       size: variant.size,
       price: pricing.finalPrice,
+      originalPrice: pricing.originalPrice,
+      freeShipping: pricing.freeShipping,
       image,
       quantity: 1,
       stock: DEFAULT_VARIANT_STOCK,

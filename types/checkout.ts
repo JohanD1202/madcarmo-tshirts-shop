@@ -52,8 +52,13 @@ export type CheckoutBuyerInfo = {
 
 export type CheckoutSummary = {
   itemCount: number
+  // Precio original total, antes de descuento (ver CartTotals.originalSubtotal).
   subtotal: number
   discount: number
+  // % efectivo de descuento sobre subtotal (0 si no hay descuento).
+  discountPercent: number
+  // true si algún item del carrito tiene envío gratis vigente.
+  freeShipping: boolean
   // null representa "se calculará" (aún no hay lógica de envío)
   shippingCost: number | null
   total: number

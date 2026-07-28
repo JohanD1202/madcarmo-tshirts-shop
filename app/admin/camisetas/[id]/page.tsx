@@ -7,6 +7,7 @@ import ImageManager from '@/components/admin/ImageManager'
 import VariantManager from '@/components/admin/VariantManager'
 import TshirtPromotionsPanel from '@/components/admin/TshirtPromotionsPanel'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
+import SeoManageButton from '@/components/admin/SeoManageButton'
 
 export default async function EditarCamisetaPage({
   params,
@@ -28,7 +29,18 @@ export default async function EditarCamisetaPage({
     <div className="max-w-2xl flex flex-col gap-8">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
-        <DeleteProductButton id={tshirt.id} name={tshirt.name} redirectTo="/admin/camisetas" variant="button" />
+        <div className="flex items-center gap-3">
+          <SeoManageButton
+            entityType="tshirt"
+            entityId={tshirt.id}
+            name={tshirt.name}
+            slug={tshirt.slug}
+            metaTitle={tshirt.meta_title}
+            metaDescription={tshirt.meta_description}
+            seoAuto={tshirt.seo_auto}
+          />
+          <DeleteProductButton id={tshirt.id} name={tshirt.name} redirectTo="/admin/camisetas" variant="button" />
+        </div>
       </div>
 
       <TshirtForm mode="edit" categories={categories} tshirt={tshirt} />

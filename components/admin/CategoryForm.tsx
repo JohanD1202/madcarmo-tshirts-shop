@@ -3,7 +3,6 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Category } from '@/types/database'
-import { slugify } from '@/lib/utils/slugify'
 import { createCategoryAction, updateCategoryAction } from '@/lib/actions/admin_categories_actions'
 import FormAlert from './FormAlert'
 
@@ -17,19 +16,10 @@ export default function CategoryForm(props: CategoryFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [slug, setSlug] = useState(initial?.slug ?? '')
-  const [slugTouched, setSlugTouched] = useState(false)
-  const [metaTitle, setMetaTitle] = useState(initial?.meta_title ?? '')
-  const [metaDescription, setMetaDescription] = useState(initial?.meta_description ?? '')
   const [displayOrder, setDisplayOrder] = useState(String(initial?.display_order ?? 0))
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
-
-  function handleNameChange(value: string) {
-    setName(value)
-    if (!slugTouched) setSlug(slugify(value))
-  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -45,9 +35,6 @@ export default function CategoryForm(props: CategoryFormProps) {
 
     const formData = new FormData()
     formData.set('name', trimmedName)
-    formData.set('slug', slug.trim() || slugify(trimmedName))
-    formData.set('meta_title', metaTitle.trim())
-    formData.set('meta_description', metaDescription.trim())
     formData.set('display_order', displayOrder || '0')
 
     if (mode === 'create') {
@@ -78,49 +65,14 @@ export default function CategoryForm(props: CategoryFormProps) {
     <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-        <div>
-          <label className="block text-sm font-medium mb-2">Nombre</label>
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => handleNameChange(e.target.value)}
-            placeholder="Ej: Rock"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">Slug</label>
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => { setSlugTouched(true); setSlug(e.target.value) }}
-            placeholder="rock"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-          />
-        </div>
-      </div>
-
       <div>
-        <label className="block text-sm font-medium mb-2">Meta title (SEO)</label>
+        <label className="block text-sm font-medium mb-2">Nombre</label>
         <input
           type="text"
-          value={metaTitle}
-          onChange={(e) => setMetaTitle(e.target.value)}
-          placeholder="Opcional — título para buscadores"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Ej: Rock"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium mb-2">Meta description (SEO)</label>
-        <textarea
-          value={metaDescription}
-          onChange={(e) => setMetaDescription(e.target.value)}
-          rows={2}
-          placeholder="Opcional — descripción para buscadores"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
         />
       </div>
 

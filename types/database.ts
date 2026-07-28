@@ -10,6 +10,12 @@ export type Tshirt = {
   category_id: string | null
   gender: Gender
   is_visible: boolean
+  meta_title: string | null
+  meta_description: string | null
+  // Si es true, slug/meta_title/meta_description se regeneran automáticamente
+  // desde `name` (ver lib/services/tshirts_service.ts). Se apaga solo al
+  // editar SEO manualmente desde el panel "Modificar SEO".
+  seo_auto: boolean
   image: TshirtImage[]
   tshirt_variants: TshirtVariant[]
 }
@@ -34,8 +40,12 @@ export type TshirtInsert = {
   // usar la ruta definitiva `tshirts/{id}/...` sin depender del default de la DB.
   id?: string
   name: string
-  // Si se omite, el servicio lo genera desde `name` (ver lib/utils/slugify.ts).
+  // Siempre generados por el servicio al crear (ver tshirts_service.ts);
+  // opcionales solo a nivel de tipo porque el repositorio no los exige.
   slug?: string
+  meta_title?: string | null
+  meta_description?: string | null
+  seo_auto?: boolean
   price: number
   description: string
   category_id: string
@@ -45,6 +55,9 @@ export type TshirtInsert = {
 export type TshirtUpdate = Partial<{
   name: string
   slug: string
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
   price: number
   description: string
   category_id: string
@@ -66,6 +79,8 @@ export type Category = {
   active: boolean
   meta_title: string | null
   meta_description: string | null
+  // Mismo contrato que Tshirt.seo_auto (ver categories_service.ts).
+  seo_auto: boolean
   display_order: number
   created_at: string
   updated_at: string
@@ -75,10 +90,11 @@ export type Category = {
 
 export type CategoryInsert = {
   name: string
-  // Si se omite, el servicio lo genera desde `name`.
+  // Siempre generados por el servicio al crear (ver categories_service.ts).
   slug?: string
   meta_title?: string | null
   meta_description?: string | null
+  seo_auto?: boolean
   display_order?: number
 }
 
@@ -87,6 +103,7 @@ export type CategoryUpdate = Partial<{
   slug: string
   meta_title: string | null
   meta_description: string | null
+  seo_auto: boolean
   display_order: number
   active: boolean
 }>

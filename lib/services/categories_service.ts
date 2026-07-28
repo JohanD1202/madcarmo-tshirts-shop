@@ -1,9 +1,18 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
-import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
+import { generateCategorySeoText } from '@/lib/seo/seo_generator'
+import type { Category, CategoryInsert, CategoryUpdate, Gender } from '@/types/database'
 
-const COLUMNS = 'id, name, slug, active, meta_title, meta_description, display_order, created_at, updated_at'
+const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
+
+// Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+export type CategorySeoInput = {
+  slug?: string
+  metaTitle?: string
+  metaDescription?: string
+  seoAuto: boolean
+}
 
 // Usado por el admin para poblar selects (ej. TshirtForm): trae TODAS las
 // categorías, activas o no, porque el admin debe poder seguir asignando o
@@ -61,6 +70,41 @@ export async function getCategoriesWithCounts(): Promise<Category[]> {
   return categories.map((category, index) => ({ ...category, tshirt_count: counts[index] }))
 }
 
+// Ids de categorías con al menos una camiseta visible de `gender` dentro de
+// una categoría activa. Reutiliza el mismo patrón `categories!inner(active)`
+// que tshirts_datasource_impl usa para el storefront (tshirt -> categories,
+// la dirección de FK que sí está probada en producción) en vez de un embed
+// inverso categories -> tshirt, que dependería de esa misma FK sin versionar
+// pero en el sentido que este código nunca ha ejercitado.
+async function getCategoryIdsWithVisibleTshirts(gender: Gender): Promise<Set<string>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tshirt')
+    .select('category_id, categories!inner(active)')
+    .eq('gender', gender)
+    .eq('is_visible', true)
+    .eq('categories.active', true)
+
+  handleError(error)
+
+  const ids = (data ?? []) as unknown as { category_id: string | null }[]
+  return new Set(ids.map((row) => row.category_id).filter((id): id is string => id !== null))
+}
+
+// Categorías activas que tienen al menos una camiseta visible para `gender`,
+// calculado automáticamente a partir del catálogo (sin atributo manual de
+// categoría-por-género). Se recalcula en cada llamada, así que agregar,
+// eliminar, ocultar o cambiar el género de una camiseta —o desactivar una
+// categoría— se refleja de inmediato, sin mantenimiento manual.
+export async function getCategoriesForGender(gender: Gender): Promise<Category[]> {
+  const [categories, categoryIds] = await Promise.all([
+    getCategories(),
+    getCategoryIdsWithVisibleTshirts(gender),
+  ])
+
+  return categories.filter((category) => category.active && categoryIds.has(category.id))
+}
+
 async function categorySlugExists(slug: string, excludeId?: string): Promise<boolean> {
   const supabase = await createClient()
   let query = supabase.from('categories').select('id').eq('slug', slug).limit(1)
@@ -78,17 +122,23 @@ export async function generateUniqueCategorySlug(base: string, excludeId?: strin
   return ensureUniqueSlug(slugify(base), (candidate) => categorySlugExists(candidate, excludeId))
 }
 
+// El SEO nunca se personaliza al crear (ver "Modo Automático" en los
+// requisitos): slug/meta_title/meta_description siempre se generan desde
+// `name` y quedan con seo_auto = true. Si el admin quiere SEO manual, lo
+// hace después desde el panel "Modificar SEO" (ver updateCategorySeo).
 export async function createCategory(input: CategoryInsert): Promise<Category> {
   const supabase = await createClient()
-  const slug = await generateUniqueCategorySlug(input.slug?.trim() || input.name)
+  const slug = await generateUniqueCategorySlug(input.name)
+  const seo = generateCategorySeoText(input.name)
 
   const { data, error } = await supabase
     .from('categories')
     .insert({
       name: input.name,
       slug,
-      meta_title: input.meta_title ?? null,
-      meta_description: input.meta_description ?? null,
+      meta_title: seo.metaTitle,
+      meta_description: seo.metaDescription,
+      seo_auto: true,
       display_order: input.display_order ?? 0,
     })
     .select(COLUMNS)
@@ -99,12 +149,26 @@ export async function createCategory(input: CategoryInsert): Promise<Category> {
   return data as Category
 }
 
+// Actualización "general" (nombre, orden, activo). Si `name` cambia y la
+// categoría sigue en seo_auto, regenera slug/meta_title/meta_description
+// junto con el nombre — así el SEO nunca queda desactualizado mientras el
+// admin no lo haya personalizado a mano.
 export async function updateCategory(id: string, updates: CategoryUpdate): Promise<Category> {
   const supabase = await createClient()
   const payload: CategoryUpdate = { ...updates }
 
   if (updates.slug) {
     payload.slug = await generateUniqueCategorySlug(updates.slug, id)
+  }
+
+  if (updates.name) {
+    const current = await getCategory(id)
+    if (current?.seo_auto) {
+      const seo = generateCategorySeoText(updates.name)
+      payload.slug = await generateUniqueCategorySlug(updates.name, id)
+      payload.meta_title = seo.metaTitle
+      payload.meta_description = seo.metaDescription
+    }
   }
 
   const { data, error } = await supabase
@@ -121,6 +185,32 @@ export async function updateCategory(id: string, updates: CategoryUpdate): Promi
 
 export async function setCategoryActive(id: string, active: boolean): Promise<Category> {
   return updateCategory(id, { active })
+}
+
+// Usado exclusivamente por el panel "Modificar SEO". `seoAuto: true`
+// regenera todo desde el nombre vigente (y reactiva el modo automático);
+// `seoAuto: false` guarda tal cual lo que el admin escribió y apaga el modo
+// automático para que updateCategory no lo vuelva a sobrescribir.
+export async function updateCategorySeo(id: string, input: CategorySeoInput): Promise<Category> {
+  if (input.seoAuto) {
+    const current = await getCategory(id)
+    if (!current) throw new AppError('La categoría ya no existe', 'CATEGORY_NOT_FOUND')
+
+    const seo = generateCategorySeoText(current.name)
+    return updateCategory(id, {
+      seo_auto: true,
+      slug: current.name,
+      meta_title: seo.metaTitle,
+      meta_description: seo.metaDescription,
+    })
+  }
+
+  const payload: CategoryUpdate = { seo_auto: false }
+  if (input.slug !== undefined) payload.slug = input.slug
+  if (input.metaTitle !== undefined) payload.meta_title = input.metaTitle.trim() || null
+  if (input.metaDescription !== undefined) payload.meta_description = input.metaDescription.trim() || null
+
+  return updateCategory(id, payload)
 }
 
 // No se permite un borrado físico si la categoría todavía tiene camisetas
