@@ -61,6 +61,7 @@ export default async function Home() {
               {section.products.map((product) => (
                 <ProductCard
                   key={product.id}
+                  id={product.id}
                   slug={product.slug}
                   image={product.image[0]?.url || '/images/banner3.png'}
                   name={product.name}

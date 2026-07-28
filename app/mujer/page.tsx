@@ -2,8 +2,7 @@ import type { Metadata } from 'next'
 import ProductCard from '@/components/ui/ProductCard'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
-import { getPublicTshirtsPage } from '@/lib/services/tshirts_service'
-import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
 
 export const revalidate = 60
@@ -40,13 +39,9 @@ export default async function MujerPage({ searchParams }: PageProps) {
   const categories = (await getCategories()).filter((c) => c.active)
   const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria) : undefined
 
-  const { items: products, total } = await getPublicTshirtsPage(
+  const { items: products, total, promotionsByProduct } = await getSortedPublicTshirtsPage(
     { gender: 'mujer', categoryId: selected?.id },
     { page, pageSize: PAGE_SIZE }
-  )
-
-  const promotionsByProduct = await getActivePromotionsForProducts(
-    products.map((p) => ({ id: p.id, categoryId: p.category_id }))
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -65,15 +60,17 @@ export default async function MujerPage({ searchParams }: PageProps) {
         <div className="text-gray-400 py-16 text-center">No hay camisetas disponibles en esta categoría todavía.</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5">
-          {products.map((product) => (
+          {products.map((product, index) => (
             <ProductCard
               key={product.id}
+              id={product.id}
               slug={product.slug}
               name={product.name}
               image={product.image[0]?.url ?? '/images/banner3.png'}
               price={product.price}
               variants={product.tshirt_variants ?? []}
               promotions={promotionsByProduct.get(product.id) ?? []}
+              preload={index < 4}
             />
           ))}
         </div>

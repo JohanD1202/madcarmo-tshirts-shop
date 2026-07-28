@@ -29,7 +29,9 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
           src={gallery[activeIndex].url}
           alt={name}
           fill
-          priority
+          preload
+          sizes="(max-width: 768px) 100vw, 50vw"
+          quality={90}
           className="object-cover"
         />
       </div>
@@ -49,6 +51,7 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
                 src={image.url}
                 alt={`${name} ${index + 1}`}
                 fill
+                sizes="80px"
                 className="object-cover"
               />
             </button>

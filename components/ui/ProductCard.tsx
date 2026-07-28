@@ -6,36 +6,85 @@ import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { compareSizes } from '@/lib/constants/size_order'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
-import type { Promotion } from '@/types/database'
+import { useCart } from '@/contexts/CartContext'
+import { useCartDrawer } from '@/contexts/CartDrawerContext'
+import { useToast } from '@/contexts/ToastContext'
+import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
+import type { Promotion, TshirtVariant } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 
 type ProductCardProps = {
+  id: string
   slug: string
   image: string
   name: string
   price: number
-  variants: {size: string; available: boolean}[]
+  // Ya vienen filtradas al color por defecto de esta tarjeta (ver
+  // selectCardVariants en tshirts_repository_impl.ts) — la tarjeta no ofrece
+  // selector de color, así que no necesita más que eso.
+  variants: TshirtVariant[]
   promotions?: Promotion[]
+  preload?: boolean
 }
 
 export default function ProductCard({
+  id,
   slug,
   image,
   name,
   price,
   variants,
   promotions = [],
+  preload = false,
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
+  const [selectedSize, setSelectedSize] = useState<string | null>(null)
+
+  const { addItem } = useCart()
+  const { open: openCartDrawer } = useCartDrawer()
+  const { showToast } = useToast()
+
   const pricing = computeDiscountedPrice(price, promotions)
 
-  const sizes = Array.from(
-    variants.reduce((map, variant) => {
-      map.set(variant.size, (map.get(variant.size) ?? false) || variant.available)
-      return map
-    }, new Map<string, boolean>())
-  ).sort(([a], [b]) => compareSizes(a, b))
+  const sizes = [...variants].sort((a, b) => compareSizes(a.size, b.size))
+
+  function handleSelectSize(e: React.MouseEvent, size: string) {
+    e.preventDefault()
+    e.stopPropagation()
+    setSelectedSize(size)
+  }
+
+  function handleAddToCart(e: React.MouseEvent) {
+    e.preventDefault()
+    e.stopPropagation()
+
+    if (!selectedSize) {
+      showToast('Selecciona una talla primero', 'error')
+      return
+    }
+
+    const variant = variants.find((v) => v.size === selectedSize && v.available)
+    if (!variant) {
+      showToast('Esta talla no está disponible', 'error')
+      return
+    }
+
+    addItem({
+      tshirtId: id,
+      variantId: variant.id,
+      name,
+      color: variant.color,
+      size: variant.size,
+      price: pricing.finalPrice,
+      image,
+      quantity: 1,
+      stock: DEFAULT_VARIANT_STOCK,
+    })
+
+    showToast(`${name} se agregó al carrito`)
+    openCartDrawer()
+  }
 
   return (
     <Link href={`/producto/${slug}`} className="block bg-white rounded-2xl overflow-hidden">
@@ -52,6 +101,8 @@ export default function ProductCard({
           alt={name}
           fill
           sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+          quality={90}
+          preload={preload}
           className={`
             object-cover
             transition-transform
@@ -77,25 +128,30 @@ export default function ProductCard({
 
           {/* Tallas */}
           <div className="flex gap-2 mb-4">
-            {sizes.map(([size, available]) => (
+            {sizes.map((variant) => (
               <button
-                key={`size-${size}`}
+                key={`size-${variant.size}`}
                 type="button"
-                disabled={!available}
+                disabled={!variant.available}
+                onClick={(e) => handleSelectSize(e, variant.size)}
                 className={`
                   w-10 h-10 text-sm border transition
-                  ${available
-                    ? 'bg-white/90 text-black border-gray-300 hover:bg-black hover:text-white'
-                    : 'bg-white/50 text-gray-400 border-gray-200 cursor-not-allowed line-through'}
+                  ${!variant.available
+                    ? 'bg-white/50 text-gray-400 border-gray-200 cursor-not-allowed line-through'
+                    : selectedSize === variant.size
+                      ? 'bg-black text-white border-black'
+                      : 'bg-white/90 text-black border-gray-300 hover:bg-black hover:text-white'}
                 `}
               >
-                {size}
+                {variant.size}
               </button>
             ))}
           </div>
 
             {/* Botón */}
             <button
+              type="button"
+              onClick={handleAddToCart}
               className="
                 bg-white/90 text-black px-6 py-3 rounded-full
                 flex items-center gap-2

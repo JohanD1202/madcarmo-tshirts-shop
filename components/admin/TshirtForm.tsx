@@ -10,6 +10,7 @@ import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshi
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { AppError } from '@/lib/errors/app_error'
+import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -20,6 +21,7 @@ export default function TshirtForm(props: TshirtFormProps) {
   const { mode, categories } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const router = useRouter()
+  const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
   const [slug, setSlug] = useState(initial?.slug ?? '')
@@ -114,7 +116,10 @@ export default function TshirtForm(props: TshirtFormProps) {
     startTransition(async () => {
       const result = await updateTshirtAction({}, formData)
       setState(result)
-      if (!result.error) router.refresh()
+      if (!result.error) {
+        showToast(result.success ?? 'Cambios guardados')
+        router.push('/admin/camisetas')
+      }
     })
   }
 

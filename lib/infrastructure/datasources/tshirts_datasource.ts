@@ -24,9 +24,21 @@ export type TshirtsPageResult = {
   total: number
 }
 
+// Fila liviana (sin joins de imagen/variantes) usada para calcular el orden
+// por promoción sobre todo el conjunto filtrado antes de paginar — ver
+// tshirts_service.getSortedPublicTshirtsPage.
+export type TshirtRankingRow = {
+  id: string
+  price: number
+  categoryId: string | null
+  createdAt: string
+}
+
 export interface TshirtsDatasource {
   getAllTshirts(): Promise<Tshirt[]>
   getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
+  getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]>
+  getTshirtsByIds(ids: string[]): Promise<Tshirt[]>
   getTshirtById(id: string): Promise<Tshirt | null>
   getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
   slugExists(slug: string, excludeId?: string): Promise<boolean>

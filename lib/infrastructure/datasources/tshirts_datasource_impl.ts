@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
-import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from './tshirts_datasource'
+import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from './tshirts_datasource'
 
 const TABLE = 'tshirt'
 const IMAGE_TABLE = 'image'
@@ -16,7 +16,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .select(`
         *,
         image (id, tshirt_id, url, sequence),
-        tshirt_variants (size, available)
+        tshirt_variants (id, tshirt_id, color, size, available)
         `
       )
 
@@ -35,8 +35,8 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     // categoría de un listado público — el formulario de admin ya exige
     // categoría en toda camiseta, así que en la práctica no descarta nada.
     const selectColumns = filters.onlyPublic
-      ? `*, image (id, tshirt_id, url, sequence), tshirt_variants (size, available), categories!inner(active)`
-      : `*, image (id, tshirt_id, url, sequence), tshirt_variants (size, available)`
+      ? `*, image (id, tshirt_id, url, sequence), tshirt_variants (id, tshirt_id, color, size, available), categories!inner(active)`
+      : `*, image (id, tshirt_id, url, sequence), tshirt_variants (id, tshirt_id, color, size, available)`
 
     let query = supabase.from(TABLE).select(selectColumns, { count: 'exact' })
 
@@ -60,6 +60,59 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     handleError(error)
 
     return { items: (data as Tshirt[] | null) ?? [], total: count ?? 0 }
+  }
+
+  // SELECT liviano (sin joins de imagen/variantes) sobre todo el conjunto
+  // filtrado, sin range() — usado por tshirts_service.getSortedPublicTshirtsPage
+  // para calcular el orden por promoción antes de paginar. Los filtros deben
+  // mantenerse en sync con getTshirtsPage (mismo criterio, distinta columna set).
+  async getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]> {
+    const supabase = await createClient()
+    const selectColumns = filters.onlyPublic
+      ? 'id, price, category_id, created_at, categories!inner(active)'
+      : 'id, price, category_id, created_at'
+
+    let query = supabase.from(TABLE).select(selectColumns)
+
+    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.categoryId) query = query.eq('category_id', filters.categoryId)
+    if (filters.gender) query = query.eq('gender', filters.gender)
+    if (filters.ids) query = query.in('id', filters.ids)
+
+    if (filters.onlyPublic) {
+      query = query.eq('is_visible', true).eq('categories.active', true)
+    } else if (filters.visibility === 'visible') {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'hidden') {
+      query = query.eq('is_visible', false)
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: false })
+
+    handleError(error)
+
+    const rows = (data ?? []) as unknown as { id: string; price: number; category_id: string | null; created_at: string }[]
+
+    return rows.map((row) => ({
+      id: row.id,
+      price: row.price,
+      categoryId: row.category_id,
+      createdAt: row.created_at,
+    }))
+  }
+
+  // Filas completas (imagen + variantes) para un conjunto de ids ya elegido
+  // (ej. la página resultante de getTshirtRankingRows ordenado + recortado).
+  async getTshirtsByIds(ids: string[]): Promise<Tshirt[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select(`*, image (id, tshirt_id, url, sequence), tshirt_variants (id, tshirt_id, color, size, available)`)
+      .in('id', ids)
+
+    handleError(error)
+
+    return (data as Tshirt[] | null) ?? []
   }
 
   async getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {

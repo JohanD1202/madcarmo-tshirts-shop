@@ -6,25 +6,27 @@ type PriceDisplayProps = {
 }
 
 export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps) {
-  const { originalPrice, finalPrice, hasDiscount, discountLabel, freeShipping } = pricing
+  const { originalPrice, finalPrice, hasDiscount, discountType, discountValue, discountLabel, freeShipping } = pricing
   const priceClass = size === 'lg' ? 'text-2xl font-semibold' : 'text-lg font-medium'
 
+  const badgeText = discountType === 'percentage' ? `${discountValue}%` : discountLabel
+
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex items-center gap-2 flex-wrap">
       {hasDiscount ? (
-        <div className="flex items-center gap-2 flex-wrap">
-          <span className="text-gray-400 line-through text-sm">
-            ${originalPrice.toLocaleString('es-CO')}
-          </span>
+        <>
+          {badgeText && (
+            <span className={`bg-red-600 text-white ${priceClass} px-2.5 py-0.5 rounded-md leading-none`}>
+              {badgeText}
+            </span>
+          )}
           <span className={`text-red-600 ${priceClass}`}>
             ${finalPrice.toLocaleString('es-CO')}
           </span>
-          {discountLabel && (
-            <span className="text-xs font-semibold text-red-600 bg-red-50 px-2 py-0.5 rounded-full">
-              {discountLabel}
-            </span>
-          )}
-        </div>
+          <span className={`text-gray-400 line-through ${priceClass}`}>
+            ${originalPrice.toLocaleString('es-CO')}
+          </span>
+        </>
       ) : (
         <span className={`text-gray-800 ${priceClass}`}>
           ${finalPrice.toLocaleString('es-CO')}
@@ -32,8 +34,8 @@ export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps
       )}
 
       {freeShipping && (
-        <span className="text-xs font-medium text-green-700">
-          🚚 Envío Gratis
+        <span className={`ml-auto uppercase text-red-600 ${priceClass}`}>
+          Envío gratis
         </span>
       )}
     </div>

@@ -1,9 +1,15 @@
-import type { Promotion } from '@/types/database'
+import type { Promotion, PromotionDiscountType } from '@/types/database'
 
 export type DiscountedPrice = {
   finalPrice: number
   originalPrice: number
   hasDiscount: boolean
+  // Tipo/valor crudo de la promoción que redujo el precio (la de menor
+  // finalPrice entre las que sí reducen precio). null si hasDiscount es
+  // false. Permite a la UI decidir cómo mostrar el badge (ej. "15%" para
+  // 'percentage') sin parsear discountLabel como texto.
+  discountType: PromotionDiscountType | null
+  discountValue: number | null
   discountLabel: string | null
   freeShipping: boolean
 }
@@ -38,6 +44,8 @@ export function computeDiscountedPrice(price: number, promotions: Promotion[]): 
       finalPrice: price,
       originalPrice: price,
       hasDiscount: false,
+      discountType: null,
+      discountValue: null,
       discountLabel: null,
       freeShipping,
     }
@@ -51,6 +59,8 @@ export function computeDiscountedPrice(price: number, promotions: Promotion[]): 
     finalPrice: applyDiscount(price, best),
     originalPrice: price,
     hasDiscount: true,
+    discountType: best.discount_type,
+    discountValue: best.discount_value,
     discountLabel: formatDiscountLabel(best),
     freeShipping,
   }

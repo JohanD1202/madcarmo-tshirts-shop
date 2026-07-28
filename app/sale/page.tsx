@@ -2,7 +2,6 @@ import type { Metadata } from 'next'
 import ProductCard from '@/components/ui/ProductCard'
 import Pagination from '@/components/storefront/Pagination'
 import { getSaleTshirtsPage } from '@/lib/services/tshirts_service'
-import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 
 export const revalidate = 60
 
@@ -26,11 +25,7 @@ export default async function SalePage({ searchParams }: PageProps) {
   const sp = await searchParams
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const { items: products, total } = await getSaleTshirtsPage({ page, pageSize: PAGE_SIZE })
-
-  const promotionsByProduct = await getActivePromotionsForProducts(
-    products.map((p) => ({ id: p.id, categoryId: p.category_id }))
-  )
+  const { items: products, total, promotionsByProduct } = await getSaleTshirtsPage({ page, pageSize: PAGE_SIZE })
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -45,15 +40,17 @@ export default async function SalePage({ searchParams }: PageProps) {
         <div className="text-gray-400 py-16 text-center">No hay promociones activas en este momento.</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-8">
-          {products.map((product) => (
+          {products.map((product, index) => (
             <ProductCard
               key={product.id}
+              id={product.id}
               slug={product.slug}
               name={product.name}
               image={product.image[0]?.url ?? '/images/banner3.png'}
               price={product.price}
               variants={product.tshirt_variants ?? []}
               promotions={promotionsByProduct.get(product.id) ?? []}
+              preload={index < 4}
             />
           ))}
         </div>

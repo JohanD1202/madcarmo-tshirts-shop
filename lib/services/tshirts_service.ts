@@ -4,10 +4,11 @@ import { TshirtsRepositoryImpl } from '@/lib/infrastructure/repositories/tshirts
 import { TshirtsDatasourceImpl } from '../infrastructure/datasources/tshirts_datasource_impl'
 import { createClient } from '@/lib/supabase/server'
 import { handleError } from '@/lib/errors/app_error'
-import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt } from '@/types/database'
+import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt, Promotion } from '@/types/database'
 import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
-import { getTshirtIdsOnSale } from '@/lib/services/promotions_service'
+import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 
 const repo = new TshirtsRepositoryImpl(new TshirtsDatasourceImpl())
 
@@ -67,16 +68,79 @@ export async function getPublicTshirtsPage(
   )
 }
 
-// Listado público de "Sale": mismo criterio que usa getAdminTshirtsPage
-// para su filtro `sale` (ids resueltos por promotions_service, luego
-// delegado a la query paginada del repositorio), pero siempre filtrando
-// por visibilidad pública. getTshirtIdsOnSale() ya deduplica productos
-// cubiertos por promoción directa o heredada de categoría.
-export async function getSaleTshirtsPage(params: Partial<TshirtsPageParams> = {}): Promise<TshirtsPageResult> {
-  const ids = Array.from(await getTshirtIdsOnSale())
-  if (ids.length === 0) return { items: [], total: 0 }
+export type SortedTshirtsPageResult = TshirtsPageResult & {
+  promotionsByProduct: Map<string, Promotion[]>
+}
 
-  return getPublicTshirtsPage({ ids }, params)
+// % de descuento efectivo de un producto respecto a sus promociones vigentes,
+// usado únicamente para ordenar (ver getSortedPublicTshirtsPage). Sin
+// promoción: -1 (por debajo de cualquier producto promocionado). Con
+// promoción pero sin rebaja de precio (free_shipping solo): 0 — así queda
+// después de cualquier % > 0 sin necesitar una condición aparte por
+// discount_type. Con percentage/fixed_amount: % real (originalPrice → finalPrice).
+function effectiveDiscountPercent(price: number, promotions: Promotion[]): number {
+  if (promotions.length === 0) return -1
+
+  const { hasDiscount, originalPrice, finalPrice } = computeDiscountedPrice(price, promotions)
+  if (!hasDiscount || originalPrice === 0) return 0
+
+  return ((originalPrice - finalPrice) / originalPrice) * 100
+}
+
+// Listado público ordenado por promoción: primero los productos con mayor
+// % de descuento vigente, luego el resto (ver effectiveDiscountPercent).
+// El orden y la paginación se resuelven sobre el conjunto filtrado completo
+// (getTshirtRankingRows, sin range()) — no reordenando una página ya
+// recortada por created_at, que daría un resultado incorrecto en la página 2
+// en adelante. El desempate entre productos con igual score es el orden por
+// defecto (created_at desc, con el que ya viene getTshirtRankingRows),
+// preservado porque Array.prototype.sort es estable.
+export async function getSortedPublicTshirtsPage(
+  filters: Omit<TshirtsPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<TshirtsPageParams> = {}
+): Promise<SortedTshirtsPageResult> {
+  const page = params.page ?? 1
+  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE
+
+  const rows = await repo.getTshirtRankingRows({ ...filters, onlyPublic: true })
+  if (rows.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
+
+  const promotionsByProduct = await getActivePromotionsForProducts(
+    rows.map((row) => ({ id: row.id, categoryId: row.categoryId }))
+  )
+
+  const ranked = rows
+    .map((row) => ({
+      id: row.id,
+      score: effectiveDiscountPercent(row.price, promotionsByProduct.get(row.id) ?? []),
+    }))
+    .sort((a, b) => b.score - a.score)
+
+  const total = ranked.length
+  const from = (page - 1) * pageSize
+  const pageIds = ranked.slice(from, from + pageSize).map((row) => row.id)
+
+  if (pageIds.length === 0) return { items: [], total, promotionsByProduct: new Map() }
+
+  const pageItems = await repo.getTshirtsByIds(pageIds)
+  const itemById = new Map(pageItems.map((item) => [item.id, item]))
+  const items = pageIds.map((id) => itemById.get(id)).filter((item): item is Tshirt => Boolean(item))
+
+  const pagePromotions = new Map(pageIds.map((id) => [id, promotionsByProduct.get(id) ?? []]))
+
+  return { items, total, promotionsByProduct: pagePromotions }
+}
+
+// Listado público de "Sale": mismo criterio que usa getAdminTshirtsPage
+// para su filtro `sale` (ids resueltos por promotions_service), pero siempre
+// filtrando por visibilidad pública y ordenado por % de descuento vigente
+// (ver getSortedPublicTshirtsPage). getTshirtIdsOnSale() ya deduplica
+// productos cubiertos por promoción directa o heredada de categoría.
+export async function getSaleTshirtsPage(params: Partial<TshirtsPageParams> = {}): Promise<SortedTshirtsPageResult> {
+  const ids = Array.from(await getTshirtIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
+
+  return getSortedPublicTshirtsPage({ ids }, params)
 }
 
 // Ficha pública de producto: aplica el mismo filtro de visibilidad que el
