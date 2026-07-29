@@ -7,8 +7,76 @@ import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
+import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 
-export default function Header() {
+type HeaderProps = {
+  navData: HeaderNavGender[]
+}
+
+// La ruta de "niños" es /ninos (sin ñ), pero el slug sembrado en la tabla
+// genders es 'niños' (con ñ) — mismo valor que ya usan las 4 páginas de
+// género y getGenderId. No se puede derivar la ruta con `/${slug}` directo.
+const GENDER_BASE_PATHS: Record<string, string> = {
+  hombre: '/hombre',
+  mujer: '/mujer',
+  niños: '/ninos',
+  unisex: '/unisex',
+}
+
+// Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
+// patrón CSS-only group/group-hover ya usado para el menú de usuario más
+// abajo en este archivo — sin estado JS nuevo. Solo desktop (hover), igual
+// que el resto de esta barra hoy (sin variante móvil).
+function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
+  const basePath = GENDER_BASE_PATHS[gender.slug] ?? `/${gender.slug}`
+
+  return (
+    <div className="relative group/gender">
+      <Link
+        href={basePath}
+        className="text-[15px] font-medium text-black hover:text-gray-500 transition"
+        style={{ fontFamily: 'Fredoka' }}
+      >
+        {gender.name}
+      </Link>
+
+      {gender.categories.length > 0 && (
+        <div className="absolute left-0 top-full pt-2 hidden group-hover/gender:block z-50">
+          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px]">
+            {gender.categories.map((category) => (
+              <div key={category.id} className="relative group/cat">
+                <Link
+                  href={`${basePath}?categoria=${category.slug}`}
+                  className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                >
+                  {category.name}
+                </Link>
+
+                {category.tags.length > 0 && (
+                  <div className="absolute left-full top-0 pl-2 hidden group-hover/cat:block">
+                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px]">
+                      {category.tags.map((tag) => (
+                        <Link
+                          key={tag.id}
+                          href={`${basePath}?categoria=${category.slug}&tag=${tag.slug}`}
+                          className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                        >
+                          {tag.name}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+export default function Header({ navData }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
@@ -55,18 +123,9 @@ export default function Header() {
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8">
           <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
-          <Link href="/hombre" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
-            Hombre
-          </Link>
-          <Link href="/mujer" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
-            Mujer
-          </Link>
-          <Link href="/ninos" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
-            Niños
-          </Link>
-          <Link href="/unisex" className="text-[15px] font-medium text-black hover:text-gray-500 transition" style={{ fontFamily: 'Fredoka' }}>
-            Unisex
-          </Link>
+          {navData.map((gender) => (
+            <GenderNavLink key={gender.slug} gender={gender} />
+          ))}
           <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>

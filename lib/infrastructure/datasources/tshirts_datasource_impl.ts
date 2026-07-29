@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Category, Gender } from '@/types/database'
+import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Category, Gender, Tag } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
 import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from './tshirts_datasource'
 
@@ -8,30 +8,34 @@ const IMAGE_TABLE = 'image'
 const VARIANTS_TABLE = 'tshirt_variants'
 const CATEGORIES_JUNCTION = 'tshirt_categories'
 const GENDERS_JUNCTION = 'tshirt_genders'
+const TAGS_JUNCTION = 'tshirt_tags'
 
 const FULL_SELECT_COLUMNS = `
   *,
   image (id, tshirt_id, url, sequence),
   tshirt_variants (id, tshirt_id, color, size, available),
   tshirt_categories (categories (*)),
-  tshirt_genders (genders (*))
+  tshirt_genders (genders (*)),
+  tshirt_tags (tags (*))
 `
 
 // Shape crudo que devuelve Supabase antes de aplanar las tablas puente — ver
-// mapTshirtRow. `tshirt_categories`/`tshirt_genders` llegan como arrays de
-// filas de la tabla puente con el recurso embebido, no como el array plano
-// que espera el tipo Tshirt de la app.
-type RawTshirtRow = Omit<Tshirt, 'categories' | 'genders'> & {
+// mapTshirtRow. `tshirt_categories`/`tshirt_genders`/`tshirt_tags` llegan
+// como arrays de filas de la tabla puente con el recurso embebido, no como
+// el array plano que espera el tipo Tshirt de la app.
+type RawTshirtRow = Omit<Tshirt, 'categories' | 'genders' | 'tags'> & {
   tshirt_categories?: { categories: Category }[] | null
   tshirt_genders?: { genders: Gender }[] | null
+  tshirt_tags?: { tags: Tag }[] | null
 }
 
 function mapTshirtRow(row: RawTshirtRow): Tshirt {
-  const { tshirt_categories, tshirt_genders, ...rest } = row
+  const { tshirt_categories, tshirt_genders, tshirt_tags, ...rest } = row
   return {
     ...rest,
     categories: (tshirt_categories ?? []).map((entry) => entry.categories),
     genders: (tshirt_genders ?? []).map((entry) => entry.genders),
+    tags: (tshirt_tags ?? []).map((entry) => entry.tags),
   } as Tshirt
 }
 
@@ -58,6 +62,19 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(GENDERS_JUNCTION)
       .select('tshirt_id')
       .in('gender_id', genderIds)
+
+    handleError(error)
+
+    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  }
+
+  // Mismo criterio que tshirtIdsForCategoryIds, para etiquetas.
+  private async tshirtIdsForTagIds(tagIds: string[]): Promise<string[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(TAGS_JUNCTION)
+      .select('tshirt_id')
+      .in('tag_id', tagIds)
 
     handleError(error)
 
@@ -91,6 +108,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     if (filters.ids) sets.push(filters.ids)
     if (filters.categoryIds?.length) sets.push(await this.tshirtIdsForCategoryIds(filters.categoryIds))
     if (filters.genderIds?.length) sets.push(await this.tshirtIdsForGenderIds(filters.genderIds))
+    if (filters.tagIds?.length) sets.push(await this.tshirtIdsForTagIds(filters.tagIds))
     if (filters.onlyPublic) sets.push(await this.tshirtIdsWithActiveCategory())
 
     if (sets.length === 0) return null
@@ -106,9 +124,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
   // patrón simple de "reemplazo total" que ya usa el código para reordenar
   // imágenes, en vez de calcular un diff fila por fila.
   private async syncJunction(
-    table: typeof CATEGORIES_JUNCTION | typeof GENDERS_JUNCTION,
+    table: typeof CATEGORIES_JUNCTION | typeof GENDERS_JUNCTION | typeof TAGS_JUNCTION,
     tshirtIdColumn: 'tshirt_id',
-    otherColumn: 'category_id' | 'gender_id',
+    otherColumn: 'category_id' | 'gender_id' | 'tag_id',
     tshirtId: string,
     ids: string[]
   ): Promise<void> {
@@ -132,6 +150,10 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
   private syncGenders(tshirtId: string, genderIds: string[]): Promise<void> {
     return this.syncJunction(GENDERS_JUNCTION, 'tshirt_id', 'gender_id', tshirtId, genderIds)
+  }
+
+  private syncTags(tshirtId: string, tagIds: string[]): Promise<void> {
+    return this.syncJunction(TAGS_JUNCTION, 'tshirt_id', 'tag_id', tshirtId, tagIds)
   }
 
   async getAllTshirts(): Promise<Tshirt[]> {
@@ -276,7 +298,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
   }
 
   async createTshirt(tshirt: TshirtInsert): Promise<Tshirt> {
-    const { category_ids, gender_ids, ...rest } = tshirt
+    const { category_ids, gender_ids, tag_ids, ...rest } = tshirt
     const supabase = await createClient()
 
     const { data, error } = await supabase
@@ -290,13 +312,17 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     const newId = (data as { id: string }).id
     await this.syncCategories(newId, category_ids)
     await this.syncGenders(newId, gender_ids)
+    // A diferencia de category_ids/gender_ids (siempre presentes y no
+    // vacíos), tag_ids es opcional — se sincroniza siempre con `?? []` para
+    // que crear sin etiquetas no sea un caso especial (delete no-op, sin insert).
+    await this.syncTags(newId, tag_ids ?? [])
 
     const created = await this.getTshirtById(newId)
     return created as Tshirt
   }
 
   async updateTshirt(id: string, updates: TshirtUpdate): Promise<Tshirt> {
-    const { category_ids, gender_ids, ...rest } = updates
+    const { category_ids, gender_ids, tag_ids, ...rest } = updates
     const supabase = await createClient()
 
     if (Object.keys(rest).length > 0) {
@@ -306,6 +332,11 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     if (category_ids) await this.syncCategories(id, category_ids)
     if (gender_ids) await this.syncGenders(id, gender_ids)
+    // tag_ids sí puede ser legítimamente [] (vaciar todas las etiquetas), a
+    // diferencia de category_ids/gender_ids que nunca son vacíos — por eso
+    // se distingue explícitamente "no vino en el payload" (undefined) de
+    // "vino vacío" ([]), en vez de un chequeo truthy.
+    if (tag_ids !== undefined) await this.syncTags(id, tag_ids)
 
     const updated = await this.getTshirtById(id)
     return updated as Tshirt

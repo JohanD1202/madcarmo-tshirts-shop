@@ -2,7 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
-import { getGenderId } from '@/lib/services/genders_service'
+import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
 
 const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
@@ -72,34 +72,16 @@ export async function getCategoriesWithCounts(): Promise<Category[]> {
 }
 
 // Ids de categorías con al menos una camiseta visible de género `genderId`
-// dentro de una categoría activa. Camino: tshirt_genders (filtra por género)
-// -> tshirt (filtra por visibilidad) -> tshirt_categories + categories
-// (filtra por categoría activa). Tres queries secuenciales en vez de un
-// embed PostgREST profundamente anidado (tshirt_genders -> tshirt ->
-// tshirt_categories -> categories), más legible y sin depender de los
-// filtros dotted-path multi-nivel de PostgREST sobre relaciones anidadas.
+// dentro de una categoría activa. Camino: getVisibleTshirtIdsForGender
+// (tshirt_genders -> tshirt, filtra por género + visibilidad, compartido con
+// tags_service.ts) -> tshirt_categories + categories (filtra por categoría
+// activa). Queries secuenciales en vez de un embed PostgREST profundamente
+// anidado, más legible y sin depender de los filtros dotted-path multi-nivel
+// de PostgREST sobre relaciones anidadas.
 async function getCategoryIdsWithVisibleTshirts(genderId: string): Promise<Set<string>> {
   const supabase = await createClient()
 
-  const { data: genderRows, error: genderError } = await supabase
-    .from('tshirt_genders')
-    .select('tshirt_id')
-    .eq('gender_id', genderId)
-
-  handleError(genderError)
-
-  const genderTshirtIds = (genderRows ?? []).map((row) => row.tshirt_id as string)
-  if (genderTshirtIds.length === 0) return new Set()
-
-  const { data: visibleRows, error: visibleError } = await supabase
-    .from('tshirt')
-    .select('id')
-    .eq('is_visible', true)
-    .in('id', genderTshirtIds)
-
-  handleError(visibleError)
-
-  const visibleIds = (visibleRows ?? []).map((row) => row.id as string)
+  const visibleIds = await getVisibleTshirtIdsForGender(genderId)
   if (visibleIds.length === 0) return new Set()
 
   const { data: categoryRows, error: categoryError } = await supabase

@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
-import type { Category, Gender, Tshirt } from '@/types/database'
+import type { Category, Gender, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
@@ -13,8 +13,8 @@ import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
-  | { mode: 'create'; categories: Category[]; genders: Gender[] }
-  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tshirt: Tshirt }
+  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[] }
+  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tags: Tag[]; tshirt: Tshirt }
 
 // true si ambos arrays contienen exactamente los mismos ids (sin importar
 // el orden) — usado para decidir si category_ids/gender_ids cambiaron en
@@ -26,7 +26,7 @@ function sameIds(a: string[], b: string[]): boolean {
 }
 
 export default function TshirtForm(props: TshirtFormProps) {
-  const { mode, categories, genders } = props
+  const { mode, categories, genders, tags } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const router = useRouter()
   const { showToast } = useToast()
@@ -36,6 +36,7 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
+  const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -94,6 +95,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       formData.set('price', price)
       categoryIds.forEach((id) => formData.append('category_ids', id))
       genderIds.forEach((id) => formData.append('gender_ids', id))
+      tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
 
@@ -114,6 +116,14 @@ export default function TshirtForm(props: TshirtFormProps) {
     }
     if (!sameIds(genderIds, initial!.genders.map((g) => g.id))) {
       genderIds.forEach((id) => formData.append('gender_ids', id))
+    }
+    // tag_ids, a diferencia de category_ids/gender_ids, puede pasar a estar
+    // vacío legítimamente (quitar todas las etiquetas) — si solo dependiera
+    // de "¿se appendeó algún id?", vaciar todo sería indistinguible de "sin
+    // cambios" del lado del servidor. Se agrega un sentinel explícito.
+    if (!sameIds(tagIds, initial!.tags.map((t) => t.id))) {
+      tagIds.forEach((id) => formData.append('tag_ids', id))
+      formData.set('tag_ids_touched', '1')
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
@@ -243,6 +253,15 @@ export default function TshirtForm(props: TshirtFormProps) {
             Visible en la tienda
           </label>
         )}
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Etiquetas</label>
+        <ChipMultiSelect
+          options={tags.map((tag) => ({ id: tag.id, label: tag.name }))}
+          selectedIds={tagIds}
+          onChange={setTagIds}
+        />
       </div>
 
       <button

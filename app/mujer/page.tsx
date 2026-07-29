@@ -5,6 +5,7 @@ import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategoriesForGender } from '@/lib/services/categories_service'
 import { getGenderId } from '@/lib/services/genders_service'
+import { getTagsForGender } from '@/lib/services/tags_service'
 
 export const revalidate = 60
 
@@ -13,7 +14,7 @@ const BASE_PATH = '/mujer'
 const GENDER_SLUG = 'mujer'
 
 type PageProps = {
-  searchParams: Promise<{ categoria?: string | string[]; page?: string }>
+  searchParams: Promise<{ categoria?: string | string[]; tag?: string | string[]; page?: string }>
 }
 
 function toArray(value: string | string[] | undefined): string[] {
@@ -44,22 +45,31 @@ export default async function MujerPage({ searchParams }: PageProps) {
   const sp = await searchParams
   const page = Math.max(1, Number(sp.page) || 1)
   const categoriaSlugs = toArray(sp.categoria)
+  const tagSlugs = toArray(sp.tag)
 
-  const [categories, genderId] = await Promise.all([
+  const [categories, genderId, tags] = await Promise.all([
     getCategoriesForGender(GENDER_SLUG),
     getGenderId(GENDER_SLUG),
+    getTagsForGender(GENDER_SLUG),
   ])
-  const selected = categories.filter((c) => categoriaSlugs.includes(c.slug))
+  const selectedCategories = categories.filter((c) => categoriaSlugs.includes(c.slug))
+  const selectedTags = tags.filter((t) => tagSlugs.includes(t.slug))
 
   const { items: products, total, promotionsByProduct } = await getSortedPublicTshirtsPage(
-    { genderIds: [genderId], categoryIds: selected.length ? selected.map((c) => c.id) : undefined },
+    {
+      genderIds: [genderId],
+      categoryIds: selectedCategories.length ? selectedCategories.map((c) => c.id) : undefined,
+      tagIds: selectedTags.length ? selectedTags.map((t) => t.id) : undefined,
+    },
     { page, pageSize: PAGE_SIZE }
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const queryPrefix = categoriaSlugs.length
-    ? `?${categoriaSlugs.map((slug) => `categoria=${slug}`).join('&')}&`
-    : '?'
+  const queryParts = [
+    ...categoriaSlugs.map((slug) => `categoria=${slug}`),
+    ...tagSlugs.map((slug) => `tag=${slug}`),
+  ]
+  const queryPrefix = queryParts.length ? `?${queryParts.join('&')}&` : '?'
 
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10">
@@ -68,7 +78,13 @@ export default async function MujerPage({ searchParams }: PageProps) {
         Piezas pensadas para un estilo oversized y auténtico, con diseños únicos en cada colección.
       </p>
 
-      <CategoryFilterBar basePath={BASE_PATH} categories={categories} selectedSlugs={categoriaSlugs} />
+      <CategoryFilterBar
+        basePath={BASE_PATH}
+        categories={categories}
+        selectedCategorySlugs={categoriaSlugs}
+        tags={tags}
+        selectedTagSlugs={tagSlugs}
+      />
 
       {products.length === 0 ? (
         <div className="text-gray-400 py-16 text-center">No hay camisetas disponibles en esta categoría todavía.</div>

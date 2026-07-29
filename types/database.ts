@@ -5,6 +5,13 @@ export type Gender = {
   display_order: number
 }
 
+export type Tag = {
+  id: string
+  name: string
+  slug: string
+  created_at: string
+}
+
 export type Tshirt = {
   id: string
   name: string
@@ -14,6 +21,9 @@ export type Tshirt = {
   created_at: string
   categories: Category[]
   genders: Gender[]
+  // A diferencia de categories/genders (obligatorias, >= 1), tags es
+  // opcional: una camiseta puede tener cero etiquetas.
+  tags: Tag[]
   is_visible: boolean
   meta_title: string | null
   meta_description: string | null
@@ -55,6 +65,9 @@ export type TshirtInsert = {
   description: string
   category_ids: string[]
   gender_ids: string[]
+  // Opcional (a diferencia de category_ids/gender_ids): una camiseta puede
+  // crearse sin etiquetas.
+  tag_ids?: string[]
 }
 
 export type TshirtUpdate = Partial<{
@@ -67,6 +80,7 @@ export type TshirtUpdate = Partial<{
   description: string
   category_ids: string[]
   gender_ids: string[]
+  tag_ids: string[]
   is_visible: boolean
 }>
 

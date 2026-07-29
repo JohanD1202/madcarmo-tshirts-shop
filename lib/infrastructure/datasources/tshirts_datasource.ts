@@ -4,11 +4,13 @@ export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
 
 export type TshirtsPageFilters = {
   search?: string
-  // Ids de categorías/géneros (many-to-many vía tshirt_categories/
-  // tshirt_genders): coincide si la camiseta tiene AL MENOS UNA de las
-  // categorías/géneros listados (semántica OR/unión).
+  // Ids de categorías/géneros/etiquetas (many-to-many vía tshirt_categories/
+  // tshirt_genders/tshirt_tags): coincide si la camiseta tiene AL MENOS UNA
+  // de las categorías/géneros/etiquetas listados dentro de cada dimensión
+  // (OR), combinado con AND entre dimensiones (ej. categoryIds AND tagIds).
   categoryIds?: string[]
   genderIds?: string[]
+  tagIds?: string[]
   visibility?: TshirtVisibilityFilter
   // Restringe a is_visible = true Y al menos una categoría activa (uso storefront).
   onlyPublic?: boolean

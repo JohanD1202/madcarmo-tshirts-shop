@@ -34,6 +34,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const priceRaw = formData.get('price') as string | null
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
     const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
+    const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
 
@@ -49,7 +50,10 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
 
-    const tshirt = await createTshirt({ id, name, description, price, category_ids: categoryIds, gender_ids: genderIds })
+    const tshirt = await createTshirt({
+      id, name, description, price,
+      category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
+    })
     tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
@@ -81,6 +85,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       price?: number
       category_ids?: string[]
       gender_ids?: string[]
+      tag_ids?: string[]
       is_visible?: boolean
     } = {}
 
@@ -110,6 +115,14 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
       if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
       updates.gender_ids = genderIds
+    }
+
+    // tag_ids no usa formData.has('tag_ids') como gate (a diferencia de
+    // category_ids/gender_ids): tags puede vaciarse por completo, y en ese
+    // caso no se appendea ningún id — el sentinel 'tag_ids_touched' es lo
+    // único que distingue "se quitaron todas las etiquetas" de "sin cambios".
+    if (formData.has('tag_ids_touched')) {
+      updates.tag_ids = formData.getAll('tag_ids').map(String).filter(Boolean)
     }
 
     if (formData.has('is_visible')) {

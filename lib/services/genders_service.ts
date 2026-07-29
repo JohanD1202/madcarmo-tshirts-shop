@@ -33,3 +33,32 @@ export const getGenderId = cache(async (slug: string): Promise<string> => {
 
   return data.id
 })
+
+// Ids de camisetas visibles con género `genderId`. Extraído de la lógica que
+// ya usaba categories_service.ts::getCategoryIdsWithVisibleTshirts (los dos
+// primeros pasos: filtrar por género, luego por visibilidad) para
+// reutilizarla también desde tags_service.ts — es lógica pura de
+// género+visibilidad, sin dependencia de categorías ni de tags.
+export async function getVisibleTshirtIdsForGender(genderId: string): Promise<string[]> {
+  const supabase = await createClient()
+
+  const { data: genderRows, error: genderError } = await supabase
+    .from('tshirt_genders')
+    .select('tshirt_id')
+    .eq('gender_id', genderId)
+
+  handleError(genderError)
+
+  const genderTshirtIds = (genderRows ?? []).map((row) => row.tshirt_id as string)
+  if (genderTshirtIds.length === 0) return []
+
+  const { data: visibleRows, error: visibleError } = await supabase
+    .from('tshirt')
+    .select('id')
+    .eq('is_visible', true)
+    .in('id', genderTshirtIds)
+
+  handleError(visibleError)
+
+  return (visibleRows ?? []).map((row) => row.id as string)
+}
