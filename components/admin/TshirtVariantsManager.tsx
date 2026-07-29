@@ -22,10 +22,12 @@ type ColorGroup = {
   sizes: Partial<Record<string, TshirtVariant>>
 }
 
-// Agrupa las variantes existentes por color y agrega, al final, cualquier
-// color conocido (KNOWN_COLORS) que hoy no tenga ninguna variante — así el
-// admin puede volver a habilitarlo desde la misma grilla en vez de tener que
-// recrearlo talla por talla.
+// Agrupa las variantes REALMENTE existentes por color — a propósito, esta es
+// la única fuente de verdad: ya no se inyectan colores conocidos (KNOWN_COLORS)
+// como filas "fantasma" sin ninguna variante creada. Para agregar un color
+// nuevo (conocido o personalizado) se usa "Otro color" (ColorPickerModal),
+// que crea variantes reales de inmediato — nunca aparece un color que no
+// tenga al menos una variante asociada a esta camiseta.
 function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
   const byKey = new Map<string, ColorGroup>()
 
@@ -39,13 +41,8 @@ function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
     byKey.set(key, group)
   }
 
-  for (const known of KNOWN_COLORS) {
-    const key = known.toLowerCase()
-    if (!byKey.has(key)) {
-      byKey.set(key, { name: formatColorName(known), hex: getColorValue(known), sizes: {} })
-    }
-  }
-
+  // Colores "clásicos" primero y en su orden habitual; el resto (personalizados)
+  // alfabético — solo afecta el orden de despliegue, no cuáles aparecen.
   const knownOrder = KNOWN_COLORS.map((c) => c.toLowerCase())
   return Array.from(byKey.entries())
     .sort(([a], [b]) => {
@@ -57,10 +54,6 @@ function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
       return a.localeCompare(b)
     })
     .map(([, group]) => group)
-}
-
-function isEnabled(group: ColorGroup): boolean {
-  return Object.keys(group.sizes).length > 0
 }
 
 // Componente compartido por creación (ver /admin/camisetas/[id], una vez ya
@@ -87,19 +80,10 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
     return addVariantAction({}, formData)
   }
 
-  function handleEnableColor(group: ColorGroup) {
-    setState({})
-    setBusyKey(group.name)
-    startTransition(async () => {
-      const results = await Promise.all(SIZE_ORDER.map((size) => addOne(group.name, size)))
-      const firstError = results.find((r) => r.error)
-      setBusyKey(null)
-      if (firstError?.error) setState({ error: firstError.error })
-      router.refresh()
-    })
-  }
-
-  function handleDisableColor(group: ColorGroup) {
+  // Desmarcar el color completo elimina todas sus tallas — al no quedar
+  // ninguna variante de ese color, buildColorGroups deja de mostrarlo por
+  // completo (no queda como fila vacía).
+  function handleRemoveColor(group: ColorGroup) {
     setBusyKey(group.name)
     startTransition(async () => {
       const ids = Object.values(group.sizes).filter((v): v is TshirtVariant => Boolean(v)).map((v) => v.id)
@@ -133,8 +117,9 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
   }
 
   // Crea de una sola vez todas las combinaciones color+talla elegidas para
-  // el color personalizado (ver ColorPickerModal: mismo patrón de checkbox
-  // que la grilla principal, ahora con selección múltiple de tallas).
+  // el color nuevo (ver ColorPickerModal: mismo patrón de checkbox que la
+  // grilla principal, con selección múltiple de tallas) — funciona igual
+  // para un color de la paleta o para uno que ya existía y se había quitado.
   function handleCreateCustomColor(input: { name: string; sizes: string[] }) {
     setColorPickerOpen(false)
     setState({})
@@ -156,23 +141,21 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
 
       <FormAlert error={state.error} success={state.success} />
 
+      {groups.length === 0 && (
+        <p className="text-sm text-gray-400 mb-4">Esta camiseta todavía no tiene ninguna variante.</p>
+      )}
+
       <div className="flex flex-wrap gap-3 mb-4">
         {groups.map((group) => {
-          const enabled = isEnabled(group)
           const busy = busyKey === group.name
           return (
             <label
               key={group.name}
-              className={`flex items-center gap-2 border rounded-lg px-3 py-2 cursor-pointer transition ${
-                enabled ? 'border-black' : 'border-gray-200 text-gray-400'
-              } ${busy ? 'opacity-50' : ''}`}
+              className={`flex items-center gap-2 border border-black rounded-lg px-3 py-2 cursor-pointer transition ${
+                busy ? 'opacity-50' : ''
+              }`}
             >
-              <input
-                type="checkbox"
-                checked={enabled}
-                disabled={busy}
-                onChange={() => (enabled ? handleDisableColor(group) : handleEnableColor(group))}
-              />
+              <input type="checkbox" checked disabled={busy} onChange={() => handleRemoveColor(group)} />
               <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
               <span className="text-sm">{group.name}</span>
             </label>
@@ -188,40 +171,36 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
       </div>
 
       <div className="flex flex-col gap-3">
-        {groups
-          .filter((group) => isEnabled(group))
-          .map((group) => (
-            <div key={group.name} className="bg-gray-50 rounded-xl p-4">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
-                <span className="text-sm font-medium">{group.name}</span>
-              </div>
-              <div className="flex flex-wrap gap-4">
-                {SIZE_ORDER.map((size) => {
-                  const variant = group.sizes[size]
-                  const busy = busyKey === `${group.name}-${size}` || (variant && busyKey === variant.id)
-                  return (
-                    <label key={size} className={`flex items-center gap-2 text-sm ${busy ? 'opacity-50' : ''}`}>
-                      <input
-                        type="checkbox"
-                        checked={Boolean(variant)}
-                        disabled={busy}
-                        onChange={() =>
-                          variant ? handleRemoveSize(group, size, variant) : handleAddSize(group, size)
-                        }
-                      />
-                      {size}
-                    </label>
-                  )
-                })}
-              </div>
+        {groups.map((group) => (
+          <div key={group.name} className="bg-gray-50 rounded-xl p-4">
+            <div className="flex items-center gap-2 mb-3">
+              <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
+              <span className="text-sm font-medium">{group.name}</span>
             </div>
-          ))}
+            <div className="flex flex-wrap gap-4">
+              {SIZE_ORDER.map((size) => {
+                const variant = group.sizes[size]
+                const busy = busyKey === `${group.name}-${size}` || (variant && busyKey === variant.id)
+                return (
+                  <label key={size} className={`flex items-center gap-2 text-sm ${busy ? 'opacity-50' : ''}`}>
+                    <input
+                      type="checkbox"
+                      checked={Boolean(variant)}
+                      disabled={busy}
+                      onChange={() => (variant ? handleRemoveSize(group, size, variant) : handleAddSize(group, size))}
+                    />
+                    {size}
+                  </label>
+                )
+              })}
+            </div>
+          </div>
+        ))}
       </div>
 
       <ColorPickerModal
         open={colorPickerOpen}
-        existingNames={groups.filter((g) => isEnabled(g)).map((g) => g.name)}
+        existingNames={groups.map((g) => g.name)}
         onCancel={() => setColorPickerOpen(false)}
         onConfirm={handleCreateCustomColor}
       />
