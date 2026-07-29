@@ -221,9 +221,13 @@ export async function createTshirt(
   const supabase = await createClient()
   const slug = await generateUniqueTshirtSlug(tshirt.name)
   const seo = generateTshirtSeoText(tshirt.name)
+  // Se inserta al final (getNextDisplayOrder) y de inmediato se reubica en la
+  // posición 1 reutilizando moveTshirtToPosition — mismo resultado que si el
+  // admin la hubiera arrastrado al inicio del catálogo, sin duplicar el
+  // two-phase de persistDisplayOrder.
   const displayOrder = await getNextDisplayOrder(supabase, 'tshirt')
 
-  return repo.createTshirt({
+  const created = await repo.createTshirt({
     ...tshirt,
     slug,
     meta_title: seo.metaTitle,
@@ -231,6 +235,10 @@ export async function createTshirt(
     seo_auto: true,
     display_order: displayOrder,
   })
+
+  await moveTshirtToPosition(created.id, 1)
+
+  return { ...created, display_order: 1 }
 }
 
 // Si `name` cambia y la camiseta sigue en seo_auto, regenera
