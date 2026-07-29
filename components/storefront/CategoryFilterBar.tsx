@@ -25,11 +25,10 @@ function dedupeTagsByOrder(tagLists: Tag[][]): Tag[] {
   return Array.from(byId.values()).sort((a, b) => a.display_order - b.display_order)
 }
 
-// Filtro de categoría + etiqueta, ambos multi-select: el estado local se
-// aplica recién al pulsar "Filtrar" (navega con router.push repitiendo
-// ?categoria= y ?tag= por cada valor elegido), a diferencia del antiguo pill
-// de un solo clic que navegaba de inmediato — necesario porque selección
-// múltiple no tiene un "click = aplicar" natural como el single-select.
+// Filtro de categoría (selección única, ver singleSelect) + etiqueta
+// (multi-select): el estado local se aplica recién al pulsar "Filtrar"
+// (navega con router.push repitiendo ?categoria= y ?tag= por cada valor
+// elegido, aunque categoría nunca sea más de uno).
 export default function CategoryFilterBar({
   basePath,
   categories,
@@ -81,6 +80,7 @@ export default function CategoryFilterBar({
           options={categories.map((category) => ({ id: category.slug, label: category.name }))}
           selectedIds={selectedCategories}
           onChange={handleCategoriesChange}
+          singleSelect
         />
       )}
 

@@ -6,15 +6,27 @@ type ChipMultiSelectProps = {
   options: ChipOption[]
   selectedIds: string[]
   onChange: (ids: string[]) => void
+  // Opt-in: se sigue viendo como chips/checkbox, pero se comporta como
+  // selección única — elegir uno reemplaza al anterior, volver a pulsar el
+  // ya elegido lo desmarca. `selectedIds`/`onChange` siguen siendo arrays
+  // (nunca más de un elemento) para no tocar a los demás usos multi-select
+  // de este mismo componente (géneros, etiquetas, promociones...) — ver
+  // categorías en TshirtForm/AdminTshirtsFilterForm/CategoryFilterBar.
+  singleSelect?: boolean
 }
 
-// Selector múltiple de chips/tags, reutilizado por el formulario admin
-// crear/editar (categorías y géneros), el filtro del listado admin y el
-// filtro de categoría de la tienda. Mismo lenguaje visual que ya existía en
+// Selector de chips/tags, reutilizado por el formulario admin crear/editar
+// (categorías y géneros), el filtro del listado admin y el filtro de
+// categoría de la tienda. Mismo lenguaje visual que ya existía en
 // CategoryFilterBar/ProductPurchasePanel (bg-black seleccionado / border
 // gris no seleccionado), ahora extraído a un solo componente.
-export default function ChipMultiSelect({ options, selectedIds, onChange }: ChipMultiSelectProps) {
+export default function ChipMultiSelect({ options, selectedIds, onChange, singleSelect = false }: ChipMultiSelectProps) {
   function toggle(id: string) {
+    if (singleSelect) {
+      onChange(selectedIds.includes(id) ? [] : [id])
+      return
+    }
+
     onChange(
       selectedIds.includes(id)
         ? selectedIds.filter((existing) => existing !== id)

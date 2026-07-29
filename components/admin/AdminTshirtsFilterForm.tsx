@@ -42,13 +42,29 @@ export default function AdminTshirtsFilterForm({
   const [visibility, setVisibility] = useState<TshirtVisibilityFilter>(initialVisibility)
   const [sale, setSale] = useState(initialSale)
 
-  // Sin categoría seleccionada: todas las etiquetas. Con una o más: solo las
-  // que pertenecen (vía category_tags) a alguna de las categorías
-  // seleccionadas — mismo criterio de "unión" que el filtro de tienda.
+  // Sin categoría seleccionada: ninguna etiqueta. Con una seleccionada: solo
+  // las que pertenecen (vía category_tags) a esa categoría — categorías es
+  // selección única (ver ChipMultiSelect singleSelect más abajo).
   const visibleTags =
     categoryIds.length === 0
-      ? tags
+      ? []
       : tags.filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => categoryIds.includes(categoryId)))
+
+  // Al cambiar la categoría, cualquier etiqueta ya elegida que deje de
+  // pertenecer se desmarca automáticamente.
+  function handleCategoryIdsChange(newCategoryIds: string[]) {
+    setCategoryIds(newCategoryIds)
+
+    const stillValid = new Set(
+      newCategoryIds.length === 0
+        ? []
+        : tags
+            .filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => newCategoryIds.includes(categoryId)))
+            .map((tag) => tag.id)
+    )
+
+    setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -86,11 +102,12 @@ export default function AdminTshirtsFilterForm({
       </div>
 
       <div>
-        <p className="text-sm font-medium mb-2">Categorías</p>
+        <p className="text-sm font-medium mb-2">Categoría</p>
         <ChipMultiSelect
           options={categories.map((category) => ({ id: category.id, label: category.name }))}
           selectedIds={categoryIds}
-          onChange={setCategoryIds}
+          onChange={handleCategoryIdsChange}
+          singleSelect
         />
       </div>
 
