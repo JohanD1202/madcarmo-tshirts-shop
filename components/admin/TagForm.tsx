@@ -37,6 +37,8 @@ export default function TagForm(props: TagFormProps) {
     if (mode === 'create') {
       const formData = new FormData()
       formData.set('name', trimmedName)
+      const trimmedSlug = slug.trim()
+      if (trimmedSlug) formData.set('slug', trimmedSlug)
       categoryIds.forEach((id) => formData.append('category_ids', id))
 
       startTransition(async () => {
@@ -79,25 +81,21 @@ export default function TagForm(props: TagFormProps) {
           placeholder="Ej: Black & White"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
-        {mode === 'create' && (
-          <p className="text-xs text-gray-400 mt-2">
-            El slug se genera automáticamente a partir del nombre.
-          </p>
-        )}
       </div>
 
-      {mode === 'edit' && (
-        <div>
-          <label className="block text-sm font-medium mb-2">Slug</label>
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="Ej: black-and-white"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-          />
-        </div>
-      )}
+      <div>
+        <label className="block text-sm font-medium mb-2">Slug</label>
+        <input
+          type="text"
+          value={slug}
+          onChange={(e) => setSlug(e.target.value)}
+          placeholder="Ej: black-and-white"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+        />
+        <p className="text-xs text-gray-400 mt-2">
+          Si lo dejas vacío, se genera automáticamente a partir del nombre.
+        </p>
+      </div>
 
       <div>
         <label className="block text-sm font-medium mb-2">Categorías</label>

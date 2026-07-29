@@ -189,7 +189,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     }
 
     const { data, error, count } = await query
-      .order('created_at', { ascending: false })
+      .order(filters.orderBy === 'display_order' ? 'display_order' : 'created_at', {
+        ascending: filters.orderBy === 'display_order',
+      })
       .range(from, to)
 
     handleError(error)
@@ -207,7 +209,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     const filterIds = await this.resolveFilterIds(filters)
     if (filterIds !== null && filterIds.length === 0) return []
 
-    let query = supabase.from(TABLE).select('id, price, created_at, tshirt_categories(category_id)')
+    let query = supabase
+      .from(TABLE)
+      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id)')
 
     if (filters.search) query = query.ilike('name', `%${filters.search}%`)
     if (filterIds !== null) query = query.in('id', filterIds)
@@ -228,14 +232,18 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       id: string
       price: number
       created_at: string
+      display_order: number
       tshirt_categories: { category_id: string }[] | null
+      tshirt_tags: { tag_id: string }[] | null
     }[]
 
     return rows.map((row) => ({
       id: row.id,
       price: row.price,
       categoryIds: (row.tshirt_categories ?? []).map((entry) => entry.category_id),
+      tagIds: (row.tshirt_tags ?? []).map((entry) => entry.tag_id),
       createdAt: row.created_at,
+      displayOrder: row.display_order,
     }))
   }
 

@@ -31,7 +31,11 @@ export default async function EditarCamisetaPage({
 
   const [availablePromotions, appliedPromotions] = await Promise.all([
     getPromotions(),
-    getPromotionsForTshirt(tshirt.id, tshirt.categories.map((category) => category.id)),
+    getPromotionsForTshirt(
+      tshirt.id,
+      tshirt.categories.map((category) => category.id),
+      tshirt.tags.map((tag) => tag.id)
+    ),
   ])
 
   return (

@@ -7,7 +7,7 @@ export default async function AdminPage() {
     { label: 'Camisetas', value: stats.totalTshirts },
     { label: 'Categorías', value: stats.totalCategories },
     { label: 'Clientes', value: stats.totalCustomers },
-    { label: 'Productos nuevos', value: stats.newProducts },
+    { label: 'Etiquetas', value: stats.totalTags },
     { label: 'En Sale', value: stats.onSale },
     { label: 'Ocultos', value: stats.hidden },
     { label: 'Sin imagen', value: stats.withoutImage },

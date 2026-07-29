@@ -22,6 +22,8 @@ import {
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
+  reorderTshirtsPage,
+  moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
 
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -180,6 +182,45 @@ export async function updateTshirtSeoAction(
     return { success: 'SEO actualizado' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al actualizar el SEO') }
+  }
+}
+
+// Drag & drop en /admin/camisetas (solo disponible sin filtros activos, ver
+// AdminCamisetasPage): sin botón "Guardar", persiste apenas se suelta la
+// fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
+export async function reorderTshirtsPageAction(orderedIds: string[], pageOffset: number): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await reorderTshirtsPage(orderedIds, pageOffset)
+
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al reordenar las camisetas') }
+  }
+}
+
+// Botón "Mover...": reubica una camiseta a una posición 1..N del catálogo
+// completo sin depender de arrastrar a través de la paginación.
+export async function moveTshirtToPositionAction(tshirtId: string, position: number): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    if (!Number.isFinite(position) || position < 1) {
+      return { error: 'La posición debe ser un número mayor o igual a 1' }
+    }
+
+    await moveTshirtToPosition(tshirtId, position)
+
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al mover la camiseta') }
   }
 }
 

@@ -9,7 +9,7 @@ import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
 import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
-import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 
 // Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
 export type TshirtSeoInput = {
@@ -59,10 +59,65 @@ export async function getAdminTshirtsPage(
   if (sale) {
     const ids = Array.from(await getTshirtIdsOnSale())
     if (ids.length === 0) return { items: [], total: 0 }
-    return repo.getTshirtsPage({ ...rest, ids }, pageParams)
+    return repo.getTshirtsPage({ ...rest, ids, orderBy: 'display_order' }, pageParams)
   }
 
-  return repo.getTshirtsPage(rest, pageParams)
+  return repo.getTshirtsPage({ ...rest, orderBy: 'display_order' }, pageParams)
+}
+
+// Ids de TODAS las camisetas ordenados por display_order — usado tanto para
+// reordenar (reorderTshirtsPage/moveTshirtToPosition, que necesitan la
+// secuencia completa del catálogo sin importar filtros/paginación) como para
+// calcular el rango real de cada fila (getTshirtOrderRanks).
+async function getFullTshirtOrderIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string[]> {
+  const { data, error } = await supabase.from('tshirt').select('id').order('display_order', { ascending: true })
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.id as string)
+}
+
+// Rango (posición 1..N dentro del catálogo completo) de cada camiseta según
+// display_order — usado por la columna "Orden" de /admin/camisetas, que debe
+// mostrar la posición real aunque el listado esté filtrado/paginado.
+export async function getTshirtOrderRanks(): Promise<Map<string, number>> {
+  const supabase = await createClient()
+  const ids = await getFullTshirtOrderIds(supabase)
+
+  return new Map(ids.map((id, index) => [id, index + 1]))
+}
+
+// Reordenamiento drag & drop dentro de una página de /admin/camisetas (solo
+// disponible sin filtros activos, ver AdminCamisetasPage): `orderedIds` es el
+// nuevo orden de la página arrastrada, `pageOffset` su posición
+// ((page - 1) * pageSize) dentro del catálogo completo. Se reemplaza ese
+// tramo del orden global y se persiste con el mismo two-phase que usan
+// categorías/etiquetas — evita duplicar lógica de reasignación.
+export async function reorderTshirtsPage(orderedIds: string[], pageOffset: number): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullTshirtOrderIds(supabase)
+
+  fullIds.splice(pageOffset, orderedIds.length, ...orderedIds)
+
+  await persistDisplayOrder(supabase, 'tshirt', fullIds)
+}
+
+// "Mover a posición": reubica una camiseta a la posición 1..N indicada dentro
+// del catálogo completo (ver botón "Mover..." en /admin/camisetas), sin
+// depender de arrastrar a través de la paginación.
+export async function moveTshirtToPosition(tshirtId: string, targetPosition: number): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullTshirtOrderIds(supabase)
+
+  const currentIndex = fullIds.indexOf(tshirtId)
+  if (currentIndex === -1) throw new AppError('La camiseta ya no existe', 'TSHIRT_NOT_FOUND')
+
+  const targetIndex = Math.min(Math.max(Math.trunc(targetPosition), 1), fullIds.length) - 1
+
+  fullIds.splice(currentIndex, 1)
+  fullIds.splice(targetIndex, 0, tshirtId)
+
+  await persistDisplayOrder(supabase, 'tshirt', fullIds)
 }
 
 // Listado para el storefront: solo camisetas visibles cuya categoría esté
@@ -81,29 +136,12 @@ export type SortedTshirtsPageResult = TshirtsPageResult & {
   promotionsByProduct: Map<string, Promotion[]>
 }
 
-// % de descuento efectivo de un producto respecto a sus promociones vigentes,
-// usado únicamente para ordenar (ver getSortedPublicTshirtsPage). Sin
-// promoción: -1 (por debajo de cualquier producto promocionado). Con
-// promoción pero sin rebaja de precio (free_shipping solo): 0 — así queda
-// después de cualquier % > 0 sin necesitar una condición aparte por
-// discount_type. Con percentage/fixed_amount: % real (originalPrice → finalPrice).
-function effectiveDiscountPercent(price: number, promotions: Promotion[]): number {
-  if (promotions.length === 0) return -1
-
-  const { hasDiscount, originalPrice, finalPrice } = computeDiscountedPrice(price, promotions)
-  if (!hasDiscount || originalPrice === 0) return 0
-
-  return ((originalPrice - finalPrice) / originalPrice) * 100
-}
-
-// Listado público ordenado por promoción: primero los productos con mayor
-// % de descuento vigente, luego el resto (ver effectiveDiscountPercent).
-// El orden y la paginación se resuelven sobre el conjunto filtrado completo
+// Listado público ordenado por promoción: primero las camisetas con al menos
+// una promoción vigente, luego el resto — ambos grupos ordenados por
+// display_order (orden manual del admin, ver lib/utils/reorder.ts). El orden
+// y la paginación se resuelven sobre el conjunto filtrado completo
 // (getTshirtRankingRows, sin range()) — no reordenando una página ya
-// recortada por created_at, que daría un resultado incorrecto en la página 2
-// en adelante. El desempate entre productos con igual score es el orden por
-// defecto (created_at desc, con el que ya viene getTshirtRankingRows),
-// preservado porque Array.prototype.sort es estable.
+// recortada, que daría un resultado incorrecto en la página 2 en adelante.
 export async function getSortedPublicTshirtsPage(
   filters: Omit<TshirtsPageFilters, 'onlyPublic' | 'visibility'> = {},
   params: Partial<TshirtsPageParams> = {}
@@ -115,15 +153,16 @@ export async function getSortedPublicTshirtsPage(
   if (rows.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
 
   const promotionsByProduct = await getActivePromotionsForProducts(
-    rows.map((row) => ({ id: row.id, categoryIds: row.categoryIds }))
+    rows.map((row) => ({ id: row.id, categoryIds: row.categoryIds, tagIds: row.tagIds }))
   )
 
   const ranked = rows
     .map((row) => ({
       id: row.id,
-      score: effectiveDiscountPercent(row.price, promotionsByProduct.get(row.id) ?? []),
+      hasPromotion: (promotionsByProduct.get(row.id)?.length ?? 0) > 0,
+      displayOrder: row.displayOrder,
     }))
-    .sort((a, b) => b.score - a.score)
+    .sort((a, b) => (a.hasPromotion !== b.hasPromotion ? (a.hasPromotion ? -1 : 1) : a.displayOrder - b.displayOrder))
 
   const total = ranked.length
   const from = (page - 1) * pageSize
@@ -177,10 +216,12 @@ export async function generateUniqueTshirtSlug(base: string, excludeId?: string)
 // `name` y quedan con seo_auto = true. Si el admin quiere SEO manual, lo
 // hace después desde el panel "Modificar SEO" (ver updateTshirtSeo).
 export async function createTshirt(
-  tshirt: Omit<TshirtInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto'>
+  tshirt: Omit<TshirtInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
 ) {
+  const supabase = await createClient()
   const slug = await generateUniqueTshirtSlug(tshirt.name)
   const seo = generateTshirtSeoText(tshirt.name)
+  const displayOrder = await getNextDisplayOrder(supabase, 'tshirt')
 
   return repo.createTshirt({
     ...tshirt,
@@ -188,6 +229,7 @@ export async function createTshirt(
     meta_title: seo.metaTitle,
     meta_description: seo.metaDescription,
     seo_auto: true,
+    display_order: displayOrder,
   })
 }
 

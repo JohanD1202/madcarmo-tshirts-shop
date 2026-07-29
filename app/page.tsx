@@ -41,7 +41,11 @@ export default async function Home() {
   // misma tabla pequeña de promociones.
   const allProducts = sections.flatMap((section) => section.products)
   const promotionsByProduct = await getActivePromotionsForProducts(
-    allProducts.map((product) => ({ id: product.id, categoryIds: product.categories.map((category) => category.id) }))
+    allProducts.map((product) => ({
+      id: product.id,
+      categoryIds: product.categories.map((category) => category.id),
+      tagIds: product.tags.map((tag) => tag.id),
+    }))
   )
 
   return (

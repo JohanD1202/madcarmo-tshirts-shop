@@ -18,12 +18,13 @@ export async function createTagAction(_prevState: ActionState, formData: FormDat
     await requireAdmin()
 
     const name = (formData.get('name') as string | null)?.trim() ?? ''
+    const slug = (formData.get('slug') as string | null)?.trim() || undefined
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
 
     if (!name) return { error: 'El nombre es requerido' }
     if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
 
-    await createTag({ name, category_ids: categoryIds })
+    await createTag({ name, slug, category_ids: categoryIds })
 
     revalidateTags()
 

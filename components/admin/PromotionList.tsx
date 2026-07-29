@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
-import type { Category, Promotion } from '@/types/database'
+import type { Category, Tag, Promotion } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
@@ -15,6 +15,7 @@ type PromotionListProps = {
   promotions: Promotion[]
   targetsByPromotion: Record<string, PromotionTargetView[]>
   categories: Category[]
+  tags: Tag[]
   tshirts: { id: string; name: string }[]
 }
 
@@ -31,7 +32,7 @@ function formatWindow(promotion: Promotion): string | null {
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tshirts }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts }: PromotionListProps) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -147,6 +148,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                   promotionId={promotion.id}
                   targets={targetsByPromotion[promotion.id] ?? []}
                   categories={categories}
+                  tags={tags}
                   tshirts={tshirts}
                 />
               </div>

@@ -17,6 +17,11 @@ export type TshirtsPageFilters = {
   // Restringe el resultado a este conjunto de ids (ej. filtro "en Sale",
   // resuelto en la capa de servicio a partir de promotions_service).
   ids?: string[]
+  // Criterio de orden de getTshirtsPage. Default 'created_at' (comportamiento
+  // histórico, usado por la home). El admin (getAdminTshirtsPage) pasa
+  // 'display_order' para reflejar el orden manual (ver
+  // lib/services/tshirts_service.ts).
+  orderBy?: 'created_at' | 'display_order'
 }
 
 export type TshirtsPageParams = {
@@ -36,7 +41,9 @@ export type TshirtRankingRow = {
   id: string
   price: number
   categoryIds: string[]
+  tagIds: string[]
   createdAt: string
+  displayOrder: number
 }
 
 export interface TshirtsDatasource {

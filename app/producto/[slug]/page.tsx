@@ -26,7 +26,11 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
   const product = await getTshirtBySlug(slug)
 
   const promotionsByProduct = await getActivePromotionsForProducts([
-    { id: product.id, categoryIds: product.categories.map((category) => category.id) },
+    {
+      id: product.id,
+      categoryIds: product.categories.map((category) => category.id),
+      tagIds: product.tags.map((tag) => tag.id),
+    },
   ])
   const pricing = computeDiscountedPrice(product.price, promotionsByProduct.get(product.id) ?? [])
 

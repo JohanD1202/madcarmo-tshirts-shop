@@ -22,7 +22,7 @@ const TEMP_OFFSET = 1_000_000
 // restricción UNIQUE) por simplicidad y para no duplicar la lógica.
 export async function persistDisplayOrder(
   supabase: SupabaseServerClient,
-  table: 'tags' | 'categories',
+  table: 'tags' | 'categories' | 'tshirt',
   orderedIds: string[]
 ): Promise<void> {
   const tempResults = await Promise.all(
@@ -44,7 +44,7 @@ export async function persistDisplayOrder(
 // drag & drop (persistDisplayOrder) desde este punto en adelante.
 export async function getNextDisplayOrder(
   supabase: SupabaseServerClient,
-  table: 'tags' | 'categories'
+  table: 'tags' | 'categories' | 'tshirt'
 ): Promise<number> {
   const { data, error } = await supabase
     .from(table)

@@ -134,7 +134,7 @@ export async function createTag(input: TagInsert): Promise<Tag> {
   }
 
   const supabase = await createClient()
-  const slug = await generateUniqueTagSlug(input.name)
+  const slug = await generateUniqueTagSlug(input.slug?.trim() || input.name)
   const displayOrder = await getNextDisplayOrder(supabase, 'tags')
 
   const { data, error } = await supabase

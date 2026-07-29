@@ -11,7 +11,8 @@ import {
   setPromotionActive,
   deletePromotion,
   applyPromotionToTshirt,
-  applyPromotionToCategory,
+  applyPromotionToCategories,
+  applyPromotionToTags,
   removePromotionTarget,
 } from '@/lib/services/promotions_service'
 
@@ -179,11 +180,28 @@ export async function applyPromotionToTshirtAction(promotionId: string, tshirtId
   }
 }
 
-export async function applyPromotionToCategoryAction(promotionId: string, categoryId: string): Promise<{ error?: string }> {
+export async function applyPromotionToCategoriesAction(promotionId: string, categoryIds: string[]): Promise<{ error?: string }> {
   try {
     await requireAdmin()
 
-    await applyPromotionToCategory(promotionId, categoryId)
+    await applyPromotionToCategories(promotionId, categoryIds)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function applyPromotionToTagsAction(promotionId: string, tagIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToTags(promotionId, tagIds)
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin/camisetas')

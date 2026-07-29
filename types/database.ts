@@ -57,6 +57,10 @@ export type Tshirt = {
   // desde `name` (ver lib/services/tshirts_service.ts). Se apaga solo al
   // editar SEO manualmente desde el panel "Modificar SEO".
   seo_auto: boolean
+  // Orden manual del catálogo en /admin/camisetas (drag & drop). No editable
+  // directamente — solo vía reorderTshirtsPage/moveTshirtToPosition (ver
+  // lib/services/tshirts_service.ts).
+  display_order: number
   image: TshirtImage[]
   tshirt_variants: TshirtVariant[]
 }
@@ -94,6 +98,9 @@ export type TshirtInsert = {
   // Opcional (a diferencia de category_ids/gender_ids): una camiseta puede
   // crearse sin etiquetas.
   tag_ids?: string[]
+  // Siempre generado por el servicio al crear (getNextDisplayOrder, ver
+  // tshirts_service.ts) — nunca a mano, igual que en CategoryInsert/TagInsert.
+  display_order?: number
 }
 
 export type TshirtUpdate = Partial<{
@@ -188,12 +195,13 @@ export type PromotionUpdate = Partial<{
 }>
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
-// dos presente (garantizado por el CHECK en la base de datos).
+// tres presente (garantizado por el CHECK en la base de datos).
 export type PromotionTarget = {
   id: string
   promotion_id: string
   tshirt_id: string | null
   category_id: string | null
+  tag_id: string | null
 }
 
 export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'
