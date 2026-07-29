@@ -25,13 +25,22 @@ import {
   reorderTshirtsPage,
   moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
+import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
+import type { Size } from '@/types/database'
+
+// Compartido por addVariantAction y createTshirtAction (variantes extra al
+// crear) para no duplicar el criterio de "mismo color y talla" en dos sitios.
+function isDuplicateVariant(existing: { color: string; size: string }[], color: string, size: string): boolean {
+  return existing.some((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size)
+}
 
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
-  let tshirtId: string
   // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
-  // para poder volver ahí después de terminar de editar la recién creada.
-  // Declarado fuera del try: redirect() debe llamarse después de que el
-  // catch cierra (lanza internamente y no debe ser atrapado por él).
+  // para volver ahí una vez creada — ya no queda nada pendiente por agregar
+  // en otra pantalla (imágenes extra, variantes extra y promociones se
+  // resuelven en esta misma acción). Declarado fuera del try: redirect()
+  // debe llamarse después de que el catch cierra (lanza internamente y no
+  // debe ser atrapado por él).
   let from = '/admin/camisetas'
 
   try {
@@ -45,6 +54,15 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
+    // Imágenes adicionales, variantes extra (fuera de la matriz por defecto)
+    // y promociones: todas opcionales, ya subidas/elegidas en el mismo
+    // formulario de creación (ver TshirtForm.tsx, sección "opcional" de cada
+    // una) — se persisten aquí, en la misma operación, en vez de requerir
+    // una segunda pantalla.
+    const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
+    const variantColors = formData.getAll('variant_colors').map(String)
+    const variantSizes = formData.getAll('variant_sizes').map(String)
+    const promotionIds = formData.getAll('promotion_ids').map(String).filter(Boolean)
     from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -63,22 +81,41 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       id, name, description, price,
       category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
     })
-    tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
 
-    const allVariants = KNOWN_COLORS.flatMap((color) =>
+    for (const [index, url] of extraImageUrls.entries()) {
+      await addTshirtImage(tshirt.id, url, index + 1)
+    }
+
+    const defaultVariants = KNOWN_COLORS.flatMap((color) =>
       SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
     )
-    await addTshirtVariants(allVariants)
+    await addTshirtVariants(defaultVariants)
+
+    // Variantes extra elegidas en el form de creación: mismo criterio de
+    // duplicado que addVariantAction (isDuplicateVariant), comparadas contra
+    // la matriz por defecto ya insertada y entre sí.
+    const extraVariants: { tshirt_id: string; color: string; size: Size; available: true }[] = []
+    variantColors.forEach((color, index) => {
+      const size = variantSizes[index]
+      if (!color || !size || !SIZE_ORDER.includes(size as Size)) return
+      if (isDuplicateVariant(defaultVariants, color, size)) return
+      if (isDuplicateVariant(extraVariants, color, size)) return
+      extraVariants.push({ tshirt_id: tshirt.id, color, size: size as Size, available: true })
+    })
+    if (extraVariants.length > 0) await addTshirtVariants(extraVariants)
+
+    await Promise.all(promotionIds.map((promotionId) => applyPromotionToTshirt(promotionId, tshirt.id)))
 
     revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
     revalidateStorefront()
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
 
-  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}`)
+  redirect(from)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -317,10 +354,9 @@ export async function addVariantAction(_prevState: ActionState, formData: FormDa
     const tshirt = await getTshirt(tshirtId)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
 
-    const isDuplicate = tshirt.tshirt_variants.some(
-      (variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size
-    )
-    if (isDuplicate) return { error: 'Ya existe una variante con ese color y talla' }
+    if (isDuplicateVariant(tshirt.tshirt_variants, color, size)) {
+      return { error: 'Ya existe una variante con ese color y talla' }
+    }
 
     await addTshirtVariant({ tshirt_id: tshirtId, color, size: size as (typeof SIZE_ORDER)[number], available: true })
 
