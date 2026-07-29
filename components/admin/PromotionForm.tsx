@@ -95,7 +95,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Black Friday Rock"
+          placeholder="Ej: Black Friday"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
       </div>

@@ -24,7 +24,9 @@ export type PromotionTargetView = {
 export type PromotionForTshirt = Promotion & {
   targetId: string
   source: 'product' | 'category' | 'tag'
-  categoryName?: string
+  // Nombre de la categoría/etiqueta de la que se heredó (solo para
+  // source !== 'product') — ver getPromotionsForTshirt.
+  sourceName?: string
   inEffect: boolean
 }
 
@@ -229,12 +231,40 @@ export async function getPromotionsForTshirt(
 
   handleError(error)
 
-  return (data ?? []).map((row) => {
+  const rows = data ?? []
+  const categoryIdsToResolve = rows.filter((row) => row.category_id).map((row) => row.category_id as string)
+  const tagIdsToResolve = rows.filter((row) => row.tag_id).map((row) => row.tag_id as string)
+
+  const [categoriesResult, tagsResult] = await Promise.all([
+    categoryIdsToResolve.length
+      ? supabase.from('categories').select('id, name').in('id', categoryIdsToResolve)
+      : Promise.resolve({ data: [], error: null }),
+    tagIdsToResolve.length
+      ? supabase.from('tags').select('id, name').in('id', tagIdsToResolve)
+      : Promise.resolve({ data: [], error: null }),
+  ])
+
+  handleError(categoriesResult.error)
+  handleError(tagsResult.error)
+
+  const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
+  const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+
+  return rows.map((row) => {
     const promotion = row.promotions as unknown as Promotion
+    const source = row.tshirt_id ? ('product' as const) : row.category_id ? ('category' as const) : ('tag' as const)
+    const sourceName =
+      source === 'category'
+        ? categoryNames.get(row.category_id as string)
+        : source === 'tag'
+          ? tagNames.get(row.tag_id as string)
+          : undefined
+
     return {
       ...promotion,
       targetId: row.id as string,
-      source: row.tshirt_id ? ('product' as const) : row.category_id ? ('category' as const) : ('tag' as const),
+      source,
+      sourceName,
       inEffect: isPromotionInEffect(promotion),
     }
   })
