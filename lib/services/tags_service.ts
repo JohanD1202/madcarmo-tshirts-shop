@@ -1,21 +1,161 @@
 import { createClient } from '@/lib/supabase/server'
-import { handleError } from '@/lib/errors/app_error'
+import { handleError, AppError } from '@/lib/errors/app_error'
+import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
-import type { Tag } from '@/types/database'
+import type { Tag, TagInsert, TagUpdate } from '@/types/database'
 
-// Todas las etiquetas disponibles. Sin display_order (a diferencia de
-// categories/genders): el catálogo de tags no tiene CRUD todavía, se ordena
-// alfabéticamente.
+const COLUMNS = 'id, name, slug, display_order, created_at'
+
+// Todas las etiquetas disponibles, ordenadas por display_order (controla el
+// orden de aparición en el dropdown del header y en el selector de tags del
+// formulario de camiseta — ver 20260729000002_tags_display_order.sql).
 export async function getTags(): Promise<Tag[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('tags')
-    .select('id, name, slug, created_at')
-    .order('name', { ascending: true })
+    .select(COLUMNS)
+    .order('display_order', { ascending: true })
 
   handleError(error)
 
   return data ?? []
+}
+
+export async function getTag(id: string): Promise<Tag | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tags')
+    .select(COLUMNS)
+    .eq('id', id)
+    .maybeSingle()
+
+  handleError(error)
+
+  return data
+}
+
+export async function countTshirtsForTag(tagId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('tshirt_tags')
+    .select('tshirt_id', { count: 'exact', head: true })
+    .eq('tag_id', tagId)
+
+  handleError(error)
+
+  return count ?? 0
+}
+
+// Trae cada etiqueta junto a su cantidad de camisetas asociadas, para la
+// tabla de administración (mismo patrón que getCategoriesWithCounts).
+export async function getTagsWithCounts(): Promise<Tag[]> {
+  const tags = await getTags()
+
+  const counts = await Promise.all(tags.map((tag) => countTshirtsForTag(tag.id)))
+
+  return tags.map((tag, index) => ({ ...tag, tshirt_count: counts[index] }))
+}
+
+async function tagSlugExists(slug: string, excludeId?: string): Promise<boolean> {
+  const supabase = await createClient()
+  let query = supabase.from('tags').select('id').eq('slug', slug).limit(1)
+
+  if (excludeId) query = query.neq('id', excludeId)
+
+  const { data, error } = await query
+
+  handleError(error)
+
+  return (data?.length ?? 0) > 0
+}
+
+export async function generateUniqueTagSlug(base: string, excludeId?: string): Promise<string> {
+  return ensureUniqueSlug(slugify(base), (candidate) => tagSlugExists(candidate, excludeId))
+}
+
+async function tagDisplayOrderExists(displayOrder: number, excludeId?: string): Promise<boolean> {
+  const supabase = await createClient()
+  let query = supabase.from('tags').select('id').eq('display_order', displayOrder).limit(1)
+
+  if (excludeId) query = query.neq('id', excludeId)
+
+  const { data, error } = await query
+
+  handleError(error)
+
+  return (data?.length ?? 0) > 0
+}
+
+export async function createTag(input: TagInsert): Promise<Tag> {
+  const orderTaken = await tagDisplayOrderExists(input.display_order)
+  if (orderTaken) {
+    throw new AppError(
+      `Ya existe una etiqueta con el orden ${input.display_order}. Elige otro número.`,
+      'TAG_DISPLAY_ORDER_TAKEN'
+    )
+  }
+
+  const supabase = await createClient()
+  const slug = await generateUniqueTagSlug(input.name)
+
+  const { data, error } = await supabase
+    .from('tags')
+    .insert({ name: input.name, slug, display_order: input.display_order })
+    .select(COLUMNS)
+    .single()
+
+  handleError(error)
+
+  return data as Tag
+}
+
+// Nombre y slug se pueden editar de forma independiente: si `slug` viene
+// explícito se usa tal cual (normalizado), y solo si no viene pero `name`
+// cambió se regenera el slug a partir del nuevo nombre.
+export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
+  const payload: TagUpdate = {}
+
+  if (updates.display_order !== undefined) {
+    const taken = await tagDisplayOrderExists(updates.display_order, id)
+    if (taken) {
+      throw new AppError(
+        `Ya existe otra etiqueta con el orden ${updates.display_order}. Elige otro número.`,
+        'TAG_DISPLAY_ORDER_TAKEN'
+      )
+    }
+    payload.display_order = updates.display_order
+  }
+
+  if (updates.name !== undefined) payload.name = updates.name
+
+  if (updates.slug !== undefined) {
+    payload.slug = await generateUniqueTagSlug(updates.slug, id)
+  } else if (updates.name !== undefined) {
+    payload.slug = await generateUniqueTagSlug(updates.name, id)
+  }
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tags')
+    .update(payload)
+    .eq('id', id)
+    .select(COLUMNS)
+    .single()
+
+  handleError(error)
+
+  return data as Tag
+}
+
+// Borrado físico permitido aunque tenga camisetas asociadas: tshirt_tags.tag_id
+// tiene ON DELETE CASCADE (ver 20260729000001_tshirt_tags.sql), así que
+// eliminar la etiqueta ya elimina únicamente las filas de tshirt_tags sin
+// tocar las camisetas.
+export async function deleteTag(id: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.from('tags').delete().eq('id', id)
+
+  handleError(error)
 }
 
 // Etiquetas agrupadas por categoría, restringidas a camisetas visibles del
@@ -60,7 +200,7 @@ export async function getTagsByCategoryForGender(genderSlug: string): Promise<Ma
 
   const result = new Map<string, Tag[]>()
   for (const [categoryId, tagMap] of tagsByCategory) {
-    result.set(categoryId, Array.from(tagMap.values()).sort((a, b) => a.name.localeCompare(b.name)))
+    result.set(categoryId, Array.from(tagMap.values()).sort((a, b) => a.display_order - b.display_order))
   }
 
   return result
@@ -79,5 +219,5 @@ export async function getTagsForGender(genderSlug: string): Promise<Tag[]> {
     for (const tag of tags) uniqueTags.set(tag.id, tag)
   }
 
-  return Array.from(uniqueTags.values()).sort((a, b) => a.name.localeCompare(b.name))
+  return Array.from(uniqueTags.values()).sort((a, b) => a.display_order - b.display_order)
 }

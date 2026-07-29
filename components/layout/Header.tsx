@@ -43,6 +43,13 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
       {gender.categories.length > 0 && (
         <div className="absolute left-0 top-full pt-2 hidden group-hover/gender:block z-50">
           <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px]">
+            <Link
+              href={basePath}
+              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 transition"
+            >
+              Camisetas
+            </Link>
+            <div className="my-2 border-t border-gray-100" />
             {gender.categories.map((category) => (
               <div key={category.id} className="relative group/cat">
                 <Link

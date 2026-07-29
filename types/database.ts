@@ -9,8 +9,26 @@ export type Tag = {
   id: string
   name: string
   slug: string
+  // Controla el orden de aparición en el dropdown del header y en los
+  // filtros de tienda (ver tags_service.ts). UNIQUE en base de datos.
+  display_order: number
   created_at: string
+  // Solo poblado por getTagsWithCounts(); no existe como columna.
+  tshirt_count?: number
 }
+
+export type TagInsert = {
+  name: string
+  // Siempre generado por el servicio al crear (ver tags_service.ts).
+  slug?: string
+  display_order: number
+}
+
+export type TagUpdate = Partial<{
+  name: string
+  slug: string
+  display_order: number
+}>
 
 export type Tshirt = {
   id: string

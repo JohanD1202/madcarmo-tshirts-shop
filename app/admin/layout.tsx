@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LayoutDashboard, Shirt, Tag, BadgePercent } from 'lucide-react'
+import { LayoutDashboard, Shirt, Tag, Tags, BadgePercent } from 'lucide-react'
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -32,6 +32,13 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <Tag size={18} />
             Categorías
+          </Link>
+          <Link
+            href="/admin/etiquetas"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+          >
+            <Tags size={18} />
+            Etiquetas
           </Link>
           <Link
             href="/admin/promociones"
