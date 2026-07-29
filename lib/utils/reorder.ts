@@ -37,3 +37,23 @@ export async function persistDisplayOrder(
   )
   finalResults.forEach((result) => handleError(result.error))
 }
+
+// display_order para una fila nueva: al final del listado actual (máximo
+// existente + 1). El admin ya no puede elegir el número a mano (ver
+// createCategory/createTag) — display_order es exclusivamente propiedad del
+// drag & drop (persistDisplayOrder) desde este punto en adelante.
+export async function getNextDisplayOrder(
+  supabase: SupabaseServerClient,
+  table: 'tags' | 'categories'
+): Promise<number> {
+  const { data, error } = await supabase
+    .from(table)
+    .select('display_order')
+    .order('display_order', { ascending: false })
+    .limit(1)
+
+  handleError(error)
+
+  const max = (data?.[0]?.display_order as number | undefined) ?? 0
+  return max + 1
+}

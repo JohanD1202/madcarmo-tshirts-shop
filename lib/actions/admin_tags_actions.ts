@@ -18,17 +18,12 @@ export async function createTagAction(_prevState: ActionState, formData: FormDat
     await requireAdmin()
 
     const name = (formData.get('name') as string | null)?.trim() ?? ''
-    const displayOrderRaw = formData.get('display_order') as string | null
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
 
     if (!name) return { error: 'El nombre es requerido' }
-    if (!displayOrderRaw) return { error: 'El orden de visualización es requerido' }
     if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
 
-    const displayOrder = Number(displayOrderRaw)
-    if (Number.isNaN(displayOrder)) return { error: 'El orden debe ser un número' }
-
-    await createTag({ name, display_order: displayOrder, category_ids: categoryIds })
+    await createTag({ name, category_ids: categoryIds })
 
     revalidateTags()
 
@@ -48,7 +43,6 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
     const updates: {
       name?: string
       slug?: string
-      display_order?: number
       category_ids?: string[]
     } = {}
 
@@ -62,12 +56,6 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
       const slug = (formData.get('slug') as string).trim()
       if (!slug) return { error: 'El slug es requerido' }
       updates.slug = slug
-    }
-
-    if (formData.has('display_order')) {
-      const displayOrder = Number(formData.get('display_order'))
-      if (Number.isNaN(displayOrder)) return { error: 'El orden debe ser un número' }
-      updates.display_order = displayOrder
     }
 
     if (formData.has('category_ids')) {

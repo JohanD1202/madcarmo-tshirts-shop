@@ -18,7 +18,6 @@ export default function TagForm(props: TagFormProps) {
 
   const [name, setName] = useState(initial?.name ?? '')
   const [slug, setSlug] = useState(initial?.slug ?? '')
-  const [displayOrder, setDisplayOrder] = useState(String(initial?.display_order ?? ''))
   const [categoryIds, setCategoryIds] = useState<string[]>(
     mode === 'edit' ? props.initialCategoryIds : []
   )
@@ -33,16 +32,11 @@ export default function TagForm(props: TagFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (displayOrder.trim() === '') return setState({ error: 'El orden de visualización es requerido' })
-    const order = Number(displayOrder)
-    if (Number.isNaN(order)) return setState({ error: 'El orden debe ser un número' })
-
     if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una categoría' })
 
     if (mode === 'create') {
       const formData = new FormData()
       formData.set('name', trimmedName)
-      formData.set('display_order', displayOrder)
       categoryIds.forEach((id) => formData.append('category_ids', id))
 
       startTransition(async () => {
@@ -60,7 +54,6 @@ export default function TagForm(props: TagFormProps) {
     formData.set('id', initial!.id)
     formData.set('name', trimmedName)
     formData.set('slug', trimmedSlug)
-    formData.set('display_order', displayOrder)
     categoryIds.forEach((id) => formData.append('category_ids', id))
 
     startTransition(async () => {
@@ -122,20 +115,6 @@ export default function TagForm(props: TagFormProps) {
         <p className="text-xs text-gray-400 mt-2">
           Obligatorio: una etiqueta debe pertenecer al menos a una categoría. Solo aparecerá en el menú y
           los filtros de las categorías seleccionadas.
-        </p>
-      </div>
-
-      <div className="max-w-[220px]">
-        <label className="block text-sm font-medium mb-2">Orden de visualización</label>
-        <input
-          type="number"
-          value={displayOrder}
-          onChange={(e) => setDisplayOrder(e.target.value)}
-          placeholder="Ej: 1"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-        />
-        <p className="text-xs text-gray-400 mt-2">
-          Debe ser único: controla la posición de la etiqueta en el menú y los filtros de la tienda.
         </p>
       </div>
 

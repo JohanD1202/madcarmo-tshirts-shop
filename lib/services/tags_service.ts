@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
-import { persistDisplayOrder } from '@/lib/utils/reorder'
+import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Tag, TagInsert, TagUpdate } from '@/types/database'
 
@@ -74,19 +74,6 @@ export async function generateUniqueTagSlug(base: string, excludeId?: string): P
   return ensureUniqueSlug(slugify(base), (candidate) => tagSlugExists(candidate, excludeId))
 }
 
-async function tagDisplayOrderExists(displayOrder: number, excludeId?: string): Promise<boolean> {
-  const supabase = await createClient()
-  let query = supabase.from('tags').select('id').eq('display_order', displayOrder).limit(1)
-
-  if (excludeId) query = query.neq('id', excludeId)
-
-  const { data, error } = await query
-
-  handleError(error)
-
-  return (data?.length ?? 0) > 0
-}
-
 // Categorías (ids) a las que pertenece estructuralmente una etiqueta, vía
 // category_tags (ver 20260729000003_category_tags.sql). Usado para
 // precargar el ChipMultiSelect del form de edición.
@@ -146,20 +133,13 @@ export async function createTag(input: TagInsert): Promise<Tag> {
     throw new AppError('La etiqueta debe pertenecer al menos a una categoría', 'TAG_REQUIRES_CATEGORY')
   }
 
-  const orderTaken = await tagDisplayOrderExists(input.display_order)
-  if (orderTaken) {
-    throw new AppError(
-      `Ya existe una etiqueta con el orden ${input.display_order}. Elige otro número.`,
-      'TAG_DISPLAY_ORDER_TAKEN'
-    )
-  }
-
   const supabase = await createClient()
   const slug = await generateUniqueTagSlug(input.name)
+  const displayOrder = await getNextDisplayOrder(supabase, 'tags')
 
   const { data, error } = await supabase
     .from('tags')
-    .insert({ name: input.name, slug, display_order: input.display_order })
+    .insert({ name: input.name, slug, display_order: displayOrder })
     .select(COLUMNS)
     .single()
 
@@ -180,17 +160,6 @@ export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
   }
 
   const payload: TagUpdate = {}
-
-  if (updates.display_order !== undefined) {
-    const taken = await tagDisplayOrderExists(updates.display_order, id)
-    if (taken) {
-      throw new AppError(
-        `Ya existe otra etiqueta con el orden ${updates.display_order}. Elige otro número.`,
-        'TAG_DISPLAY_ORDER_TAKEN'
-      )
-    }
-    payload.display_order = updates.display_order
-  }
 
   if (updates.name !== undefined) payload.name = updates.name
 

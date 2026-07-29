@@ -21,19 +21,20 @@ export type TagInsert = {
   name: string
   // Siempre generado por el servicio al crear (ver tags_service.ts).
   slug?: string
-  display_order: number
   // Obligatorio (a diferencia de category_ids en TshirtInsert): una
   // etiqueta debe pertenecer a >= 1 categoría, para evitar combinaciones
   // sin sentido (ej. categoría "Weed Urbano" + tag "Rock") al asignarla a
   // una camiseta. Ver category_tags en
   // 20260729000003_category_tags.sql.
   category_ids: string[]
+  // Nota: display_order NO es parte del input — se asigna automáticamente
+  // al final del listado (ver getNextDisplayOrder) y solo se modifica desde
+  // el drag & drop de /admin/etiquetas (reorderTags), nunca a mano.
 }
 
 export type TagUpdate = Partial<{
   name: string
   slug: string
-  display_order: number
   category_ids: string[]
 }>
 
@@ -139,7 +140,9 @@ export type CategoryInsert = {
   meta_title?: string | null
   meta_description?: string | null
   seo_auto?: boolean
-  display_order?: number
+  // Nota: display_order NO es parte del input — se asigna automáticamente
+  // al final del listado (ver getNextDisplayOrder) y solo se modifica desde
+  // el drag & drop de /admin/categorias (reorderCategories), nunca a mano.
 }
 
 export type CategoryUpdate = Partial<{
@@ -148,7 +151,6 @@ export type CategoryUpdate = Partial<{
   meta_title: string | null
   meta_description: string | null
   seo_auto: boolean
-  display_order: number
   active: boolean
 }>
 

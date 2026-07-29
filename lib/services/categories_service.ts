@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
-import { persistDisplayOrder } from '@/lib/utils/reorder'
+import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
@@ -140,6 +140,7 @@ export async function createCategory(input: CategoryInsert): Promise<Category> {
   const supabase = await createClient()
   const slug = await generateUniqueCategorySlug(input.name)
   const seo = generateCategorySeoText(input.name)
+  const displayOrder = await getNextDisplayOrder(supabase, 'categories')
 
   const { data, error } = await supabase
     .from('categories')
@@ -149,7 +150,7 @@ export async function createCategory(input: CategoryInsert): Promise<Category> {
       meta_title: seo.metaTitle,
       meta_description: seo.metaDescription,
       seo_auto: true,
-      display_order: input.display_order ?? 0,
+      display_order: displayOrder,
     })
     .select(COLUMNS)
     .single()

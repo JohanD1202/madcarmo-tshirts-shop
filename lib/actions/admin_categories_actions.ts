@@ -18,16 +18,10 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
     await requireAdmin()
 
     const name = (formData.get('name') as string | null)?.trim() ?? ''
-    const displayOrderRaw = formData.get('display_order') as string | null
 
     if (!name) return { error: 'El nombre es requerido' }
 
-    const displayOrder = displayOrderRaw ? Number(displayOrderRaw) : undefined
-    if (displayOrder !== undefined && Number.isNaN(displayOrder)) {
-      return { error: 'El orden debe ser un número' }
-    }
-
-    await createCategory({ name, display_order: displayOrder })
+    await createCategory({ name })
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
@@ -48,19 +42,12 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
 
     const updates: {
       name?: string
-      display_order?: number
     } = {}
 
     if (formData.has('name')) {
       const name = (formData.get('name') as string).trim()
       if (!name) return { error: 'El nombre es requerido' }
       updates.name = name
-    }
-
-    if (formData.has('display_order')) {
-      const displayOrder = Number(formData.get('display_order'))
-      if (Number.isNaN(displayOrder)) return { error: 'El orden debe ser un número' }
-      updates.display_order = displayOrder
     }
 
     if (Object.keys(updates).length === 0) {

@@ -91,6 +91,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
                 <thead className="border-b bg-gray-50">
                   <tr>
                     <th className="text-left px-6 py-4 font-medium text-gray-500 w-8"></th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500">Orden</th>
                     <th className="text-left px-6 py-4 font-medium text-gray-500">Nombre</th>
                     <th className="text-left px-6 py-4 font-medium text-gray-500">Slug</th>
                     <th className="text-left px-6 py-4 font-medium text-gray-500">Camisetas</th>
@@ -99,12 +100,13 @@ export default function CategoryList({ categories }: CategoryListProps) {
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((category) => (
+                  {items.map((category, index) => (
                     <Fragment key={category.id}>
                       <SortableRow id={category.id}>
                         <td className="px-6 py-4 text-gray-300">
                           <GripVertical size={16} />
                         </td>
+                        <td className="px-6 py-4 text-gray-600">{index + 1}</td>
                         <td className="px-6 py-4 font-medium">{category.name}</td>
                         <td className="px-6 py-4 text-gray-500">{category.slug}</td>
                         <td className="px-6 py-4 text-gray-600">{category.tshirt_count ?? 0}</td>
@@ -151,7 +153,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
                       </SortableRow>
                       {editingId === category.id && (
                         <tr className="border-b last:border-0">
-                          <td colSpan={6} className="px-6 py-6 bg-gray-50">
+                          <td colSpan={7} className="px-6 py-6 bg-gray-50">
                             <div className="flex flex-col gap-4">
                               <div>
                                 <SeoManageButton

@@ -16,7 +16,6 @@ export default function CategoryForm(props: CategoryFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [displayOrder, setDisplayOrder] = useState(String(initial?.display_order ?? 0))
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -28,14 +27,8 @@ export default function CategoryForm(props: CategoryFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    const order = Number(displayOrder)
-    if (displayOrder !== '' && Number.isNaN(order)) {
-      return setState({ error: 'El orden debe ser un número' })
-    }
-
     const formData = new FormData()
     formData.set('name', trimmedName)
-    formData.set('display_order', displayOrder || '0')
 
     if (mode === 'create') {
       startTransition(async () => {
@@ -72,16 +65,6 @@ export default function CategoryForm(props: CategoryFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Rock"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-        />
-      </div>
-
-      <div className="max-w-[160px]">
-        <label className="block text-sm font-medium mb-2">Orden de aparición</label>
-        <input
-          type="number"
-          value={displayOrder}
-          onChange={(e) => setDisplayOrder(e.target.value)}
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
       </div>

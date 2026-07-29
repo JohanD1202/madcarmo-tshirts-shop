@@ -47,12 +47,12 @@ export default function TagList({ tags }: TagListProps) {
                 </tr>
               </thead>
               <tbody>
-                {items.map((tag) => (
+                {items.map((tag, index) => (
                   <SortableRow key={tag.id} id={tag.id}>
                     <td className="px-6 py-4 text-gray-300">
                       <GripVertical size={16} />
                     </td>
-                    <td className="px-6 py-4 text-gray-600">{tag.display_order}</td>
+                    <td className="px-6 py-4 text-gray-600">{index + 1}</td>
                     <td className="px-6 py-4 font-medium">{tag.name}</td>
                     <td className="px-6 py-4 text-gray-500">{tag.slug}</td>
                     <td className="px-6 py-4 text-gray-600">{tag.tshirt_count ?? 0}</td>
