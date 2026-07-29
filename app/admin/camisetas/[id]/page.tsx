@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getTshirt } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
-import { getTags } from '@/lib/services/tags_service'
+import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import TshirtForm from '@/components/admin/TshirtForm'
@@ -25,7 +25,13 @@ export default async function EditarCamisetaPage({
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp.from)
 
-  const [tshirt, categories, genders, tags] = await Promise.all([getTshirt(id), getCategories(), getGenders(), getTags()])
+  const [tshirt, categories, genders, tags, tagCategoryIds] = await Promise.all([
+    getTshirt(id),
+    getCategories(),
+    getGenders(),
+    getTags(),
+    getAllCategoryTagIds(),
+  ])
 
   if (!tshirt) notFound()
 
@@ -70,6 +76,7 @@ export default async function EditarCamisetaPage({
         categories={categories}
         genders={genders}
         tags={tags}
+        tagCategoryIds={tagCategoryIds}
         tshirt={tshirt}
         returnTo={returnTo}
         images={<TshirtImagesManager tshirtId={tshirt.id} images={tshirt.image} />}

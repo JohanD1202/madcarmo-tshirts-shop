@@ -14,12 +14,24 @@ import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
-  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[]; returnTo?: string; children?: never }
+  | {
+      mode: 'create'
+      categories: Category[]
+      genders: Gender[]
+      tags: Tag[]
+      // tag_id -> category_id[] (ver category_tags / getAllCategoryTagIds) —
+      // acota qué etiquetas se pueden mostrar/elegir según las categorías
+      // seleccionadas, mismo criterio que CategoryFilterBar en la tienda.
+      tagCategoryIds: Record<string, string[]>
+      returnTo?: string
+      children?: never
+    }
   | {
       mode: 'edit'
       categories: Category[]
       genders: Gender[]
       tags: Tag[]
+      tagCategoryIds: Record<string, string[]>
       tshirt: Tshirt
       returnTo?: string
       // TshirtImagesManager (ver app/admin/camisetas/[id]/page.tsx): va antes
@@ -48,7 +60,7 @@ function sameIds(a: string[], b: string[]): boolean {
 // vez creada la fila básica, createTshirtAction redirige ahí (ver
 // lib/actions/admin_tshirts_actions.ts).
 export default function TshirtForm(props: TshirtFormProps) {
-  const { mode, categories, genders, tags, returnTo } = props
+  const { mode, categories, genders, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const images = props.mode === 'edit' ? props.images : null
   const children = props.mode === 'edit' ? props.children : null
@@ -73,6 +85,32 @@ export default function TshirtForm(props: TshirtFormProps) {
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  // Sin categoría seleccionada: ninguna etiqueta (evita combinaciones sin
+  // sentido). Con una o más: solo las que pertenecen (vía category_tags) a
+  // alguna de las categorías seleccionadas — misma unión que ya usa
+  // CategoryFilterBar en la tienda.
+  const visibleTags =
+    categoryIds.length === 0
+      ? []
+      : tags.filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => categoryIds.includes(categoryId)))
+
+  // Al cambiar las categorías, cualquier etiqueta ya elegida que deje de
+  // pertenecer al nuevo conjunto se desmarca automáticamente.
+  function handleCategoryIdsChange(newCategoryIds: string[]) {
+    setCategoryIds(newCategoryIds)
+
+    const stillValid =
+      newCategoryIds.length === 0
+        ? new Set<string>()
+        : new Set(
+            tags
+              .filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => newCategoryIds.includes(categoryId)))
+              .map((tag) => tag.id)
+          )
+
+    setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
+  }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -256,7 +294,7 @@ export default function TshirtForm(props: TshirtFormProps) {
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}
             selectedIds={categoryIds}
-            onChange={setCategoryIds}
+            onChange={handleCategoryIdsChange}
           />
         </div>
       </div>
@@ -286,14 +324,16 @@ export default function TshirtForm(props: TshirtFormProps) {
         )}
       </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Etiquetas</label>
-        <ChipMultiSelect
-          options={tags.map((tag) => ({ id: tag.id, label: tag.name }))}
-          selectedIds={tagIds}
-          onChange={setTagIds}
-        />
-      </div>
+      {visibleTags.length > 0 && (
+        <div>
+          <label className="block text-sm font-medium mb-2">Etiquetas</label>
+          <ChipMultiSelect
+            options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
+            selectedIds={tagIds}
+            onChange={setTagIds}
+          />
+        </div>
+      )}
 
       {mode === 'create' && (
         <button

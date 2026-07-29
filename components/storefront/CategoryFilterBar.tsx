@@ -44,14 +44,28 @@ export default function CategoryFilterBar({
 
   if (categories.length === 0 && tags.length === 0) return null
 
-  // Sin categoría seleccionada: todas las etiquetas del género. Con una o
-  // más seleccionadas: solo las etiquetas que pertenecen a esas categorías
-  // (ver getTagsByCategoryForGender en tags_service.ts) — así no se puede
+  // Sin categoría seleccionada: ninguna etiqueta. Con una o más
+  // seleccionadas: solo las etiquetas que pertenecen a esas categorías (ver
+  // getTagsByCategoryForGender en tags_service.ts) — así no se puede
   // filtrar por una combinación categoría+etiqueta sin sentido.
   const visibleTags =
     selectedCategories.length === 0
-      ? tags
+      ? []
       : dedupeTagsByOrder(selectedCategories.map((slug) => tagsByCategorySlug[slug] ?? []))
+
+  // Al cambiar las categorías, cualquier etiqueta ya elegida que deje de
+  // pertenecer al nuevo conjunto se desmarca automáticamente.
+  function handleCategoriesChange(newSelected: string[]) {
+    setSelectedCategories(newSelected)
+
+    const stillValidSlugs = new Set(
+      newSelected.length === 0
+        ? []
+        : dedupeTagsByOrder(newSelected.map((slug) => tagsByCategorySlug[slug] ?? [])).map((tag) => tag.slug)
+    )
+
+    setSelectedTags((prev) => prev.filter((slug) => stillValidSlugs.has(slug)))
+  }
 
   function handleFilter() {
     const params = new URLSearchParams()
@@ -66,7 +80,7 @@ export default function CategoryFilterBar({
         <ChipMultiSelect
           options={categories.map((category) => ({ id: category.slug, label: category.name }))}
           selectedIds={selectedCategories}
-          onChange={setSelectedCategories}
+          onChange={handleCategoriesChange}
         />
       )}
 

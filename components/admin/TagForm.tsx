@@ -4,6 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Category, Tag } from '@/types/database'
 import { createTagAction, updateTagAction } from '@/lib/actions/admin_tags_actions'
+import { slugify } from '@/lib/utils/slugify'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import FormAlert from './FormAlert'
 
@@ -18,12 +19,28 @@ export default function TagForm(props: TagFormProps) {
 
   const [name, setName] = useState(initial?.name ?? '')
   const [slug, setSlug] = useState(initial?.slug ?? '')
+  // Mientras el admin no haya tocado el slug a mano, se recalcula en vivo a
+  // partir del nombre (misma función slugify que usa el servidor al
+  // guardar, para que la vista previa coincida exactamente con lo que se
+  // va a persistir) — apenas lo edita directamente, deja de seguir al
+  // nombre y queda tal cual lo escribió.
+  const [slugTouched, setSlugTouched] = useState(false)
   const [categoryIds, setCategoryIds] = useState<string[]>(
     mode === 'edit' ? props.initialCategoryIds : []
   )
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  function handleNameChange(value: string) {
+    setName(value)
+    if (!slugTouched) setSlug(slugify(value))
+  }
+
+  function handleSlugChange(value: string) {
+    setSlugTouched(true)
+    setSlug(value)
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -77,7 +94,7 @@ export default function TagForm(props: TagFormProps) {
         <input
           type="text"
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => handleNameChange(e.target.value)}
           placeholder="Ej: Black & White"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
@@ -88,7 +105,7 @@ export default function TagForm(props: TagFormProps) {
         <input
           type="text"
           value={slug}
-          onChange={(e) => setSlug(e.target.value)}
+          onChange={(e) => handleSlugChange(e.target.value)}
           placeholder="Ej: black-and-white"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
