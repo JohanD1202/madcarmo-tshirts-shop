@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
-import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
@@ -54,11 +53,10 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
-    // Imágenes adicionales, variantes extra (fuera de la matriz por defecto)
-    // y promociones: todas opcionales, ya subidas/elegidas en el mismo
-    // formulario de creación (ver TshirtForm.tsx, sección "opcional" de cada
-    // una) — se persisten aquí, en la misma operación, en vez de requerir
-    // una segunda pantalla.
+    // Imágenes adicionales, variantes (color+talla, ver colorRows en
+    // TshirtForm.tsx) y promociones: todas opcionales, ya subidas/elegidas
+    // en el mismo formulario de creación — se persisten aquí, en la misma
+    // operación, en vez de requerir una segunda pantalla.
     const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
     const variantColors = formData.getAll('variant_colors').map(String)
     const variantSizes = formData.getAll('variant_sizes').map(String)
@@ -88,23 +86,19 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       await addTshirtImage(tshirt.id, url, index + 1)
     }
 
-    const defaultVariants = KNOWN_COLORS.flatMap((color) =>
-      SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
-    )
-    await addTshirtVariants(defaultVariants)
-
-    // Variantes extra elegidas en el form de creación: mismo criterio de
-    // duplicado que addVariantAction (isDuplicateVariant), comparadas contra
-    // la matriz por defecto ya insertada y entre sí.
-    const extraVariants: { tshirt_id: string; color: string; size: Size; available: true }[] = []
+    // El form de creación ya envía el conjunto completo de variantes a crear
+    // (por defecto, la grilla de colores/tallas conocidos viene toda
+    // marcada — ver TshirtForm.tsx —, y el admin puede desmarcar o agregar
+    // colores personalizados antes de enviar). Se deduplica por las dudas
+    // (mismo criterio que addVariantAction) antes de insertar.
+    const variants: { tshirt_id: string; color: string; size: Size; available: true }[] = []
     variantColors.forEach((color, index) => {
       const size = variantSizes[index]
       if (!color || !size || !SIZE_ORDER.includes(size as Size)) return
-      if (isDuplicateVariant(defaultVariants, color, size)) return
-      if (isDuplicateVariant(extraVariants, color, size)) return
-      extraVariants.push({ tshirt_id: tshirt.id, color, size: size as Size, available: true })
+      if (isDuplicateVariant(variants, color, size)) return
+      variants.push({ tshirt_id: tshirt.id, color, size: size as Size, available: true })
     })
-    if (extraVariants.length > 0) await addTshirtVariants(extraVariants)
+    if (variants.length > 0) await addTshirtVariants(variants)
 
     await Promise.all(promotionIds.map((promotionId) => applyPromotionToTshirt(promotionId, tshirt.id)))
 

@@ -2,23 +2,23 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, X, Plus, Trash2 } from 'lucide-react'
+import { Upload, X, Plus } from 'lucide-react'
 import type { Category, Gender, Tag, Tshirt, Promotion } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS, getColorValue } from '@/lib/constants/color_map'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
+import ImageLightbox from '@/components/ui/ImageLightbox'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
+import ColorPickerModal from './ColorPickerModal'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
   | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[]; promotions?: Promotion[]; returnTo?: string }
   | { mode: 'edit'; categories: Category[]; genders: Gender[]; tags: Tag[]; tshirt: Tshirt; returnTo?: string }
-
-const OTHER_COLOR = '__other__'
 
 type PendingImage = {
   tempId: string
@@ -27,9 +27,29 @@ type PendingImage = {
   uploading: boolean
 }
 
-type PendingVariant = {
-  color: string
-  size: string
+// Una fila por color en la grilla de variantes: `enabled` es el checkbox
+// maestro del color, `sizes` las tallas marcadas para ese color. Todas las
+// combinaciones del catálogo de colores por defecto (KNOWN_COLORS ×
+// SIZE_ORDER) empiezan marcadas — el admin desmarca lo que no existe, en vez
+// de tener que pedir cada variante una por una.
+type ColorVariantRow = {
+  name: string
+  hex: string
+  enabled: boolean
+  sizes: Record<string, boolean>
+}
+
+function fullSizeSet(checkedSize?: string): Record<string, boolean> {
+  return Object.fromEntries(SIZE_ORDER.map((s) => [s, checkedSize ? s === checkedSize : true]))
+}
+
+function defaultColorRows(): ColorVariantRow[] {
+  return KNOWN_COLORS.map((name) => ({
+    name: name[0].toUpperCase() + name.slice(1),
+    hex: getColorValue(name),
+    enabled: true,
+    sizes: fullSizeSet(),
+  }))
 }
 
 // true si ambos arrays contienen exactamente los mismos ids (sin importar
@@ -59,16 +79,14 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [uploadingImage, setUploadingImage] = useState(false)
 
-  // Imágenes adicionales, variantes extra y promociones: opcionales, solo en
-  // modo create — se resuelven en la misma createTshirtAction (ver
+  // Imágenes adicionales, variantes y promociones: opcionales, solo en modo
+  // create — se resuelven en la misma createTshirtAction (ver
   // lib/actions/admin_tshirts_actions.ts) en vez de requerir la pantalla de
   // edición aparte.
   const [extraImages, setExtraImages] = useState<PendingImage[]>([])
-  const [pendingVariants, setPendingVariants] = useState<PendingVariant[]>([])
-  const [variantColor, setVariantColor] = useState('')
-  const [variantCustomColor, setVariantCustomColor] = useState('')
-  const [variantSize, setVariantSize] = useState('')
-  const [variantError, setVariantError] = useState('')
+  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [colorRows, setColorRows] = useState<ColorVariantRow[]>(() => (mode === 'create' ? defaultColorRows() : []))
+  const [colorPickerOpen, setColorPickerOpen] = useState(false)
   const [promotionIds, setPromotionIds] = useState<string[]>([])
 
   // Generado una sola vez: se usa como ruta en Storage (tshirts/{id}/...) y
@@ -136,31 +154,24 @@ export default function TshirtForm(props: TshirtFormProps) {
     setExtraImages((prev) => prev.filter((img) => img.tempId !== tempId))
   }
 
-  // Variantes extra (opcional, solo create), además de la matriz por
-  // defecto (KNOWN_COLORS × SIZE_ORDER) que ya se crea automáticamente al
-  // guardar — mismo criterio de duplicado que usa VariantManager/
-  // addVariantAction, solo que en memoria hasta el submit final.
-  function handleAddVariant() {
-    setVariantError('')
-    const finalColor = (variantColor === OTHER_COLOR ? variantCustomColor : variantColor).trim()
-
-    if (!finalColor) return setVariantError('Selecciona o escribe un color')
-    if (!variantSize) return setVariantError('Selecciona una talla')
-
-    const inDefaultMatrix = KNOWN_COLORS.some((c) => c.trim().toLowerCase() === finalColor.toLowerCase())
-    const isDuplicate =
-      inDefaultMatrix ||
-      pendingVariants.some((v) => v.color.trim().toLowerCase() === finalColor.toLowerCase() && v.size === variantSize)
-    if (isDuplicate) return setVariantError('Ya existe una variante con ese color y talla')
-
-    setPendingVariants((prev) => [...prev, { color: finalColor, size: variantSize }])
-    setVariantColor('')
-    setVariantCustomColor('')
-    setVariantSize('')
+  // Checkbox maestro de un color: no borra las tallas ya marcadas, así que
+  // volver a marcarlo restaura la selección anterior.
+  function toggleColorEnabled(index: number) {
+    setColorRows((prev) => prev.map((row, i) => (i === index ? { ...row, enabled: !row.enabled } : row)))
   }
 
-  function removeVariant(index: number) {
-    setPendingVariants((prev) => prev.filter((_, i) => i !== index))
+  function toggleSize(index: number, size: string) {
+    setColorRows((prev) =>
+      prev.map((row, i) => (i === index ? { ...row, sizes: { ...row.sizes, [size]: !row.sizes[size] } } : row))
+    )
+  }
+
+  // Color personalizado (ColorPickerModal): se agrega como una fila más de
+  // la misma grilla, ya habilitada y con solo la talla elegida marcada — el
+  // admin puede seguir marcando más tallas para ese color desde la grilla.
+  function handleCreateCustomColor(input: { name: string; hex: string; size: string }) {
+    setColorRows((prev) => [...prev, { name: input.name, hex: input.hex, enabled: true, sizes: fullSizeSet(input.size) }])
+    setColorPickerOpen(false)
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -195,9 +206,13 @@ export default function TshirtForm(props: TshirtFormProps) {
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
       extraImages.forEach((img) => { if (img.url) formData.append('extra_image_urls', img.url) })
-      pendingVariants.forEach((v) => {
-        formData.append('variant_colors', v.color)
-        formData.append('variant_sizes', v.size)
+      colorRows.forEach((row) => {
+        if (!row.enabled) return
+        SIZE_ORDER.forEach((size) => {
+          if (!row.sizes[size]) return
+          formData.append('variant_colors', row.name)
+          formData.append('variant_sizes', size)
+        })
       })
       promotionIds.forEach((id) => formData.append('promotion_ids', id))
       if (returnTo) formData.set('from', returnTo)
@@ -245,14 +260,20 @@ export default function TshirtForm(props: TshirtFormProps) {
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600">*</span>
-          </label>
-          <label className={uploadingImage ? 'cursor-not-allowed' : 'cursor-pointer'}>
+        <div className="flex flex-col sm:flex-row gap-6 items-start">
+          <div className="shrink-0">
+            <label className="block text-sm font-medium mb-2">
+              Imagen principal <span className="text-red-600">*</span>
+            </label>
             {imagePreview ? (
               <div className="relative w-40 h-40">
-                <img src={imagePreview} className="w-40 h-40 object-cover rounded-xl" alt="Vista previa" />
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={imagePreview}
+                  onClick={() => setLightboxSrc(imagePreview)}
+                  className="w-40 h-40 object-cover rounded-xl cursor-pointer"
+                  alt="Vista previa"
+                />
                 {uploadingImage && (
                   <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs rounded-xl">
                     Subiendo...
@@ -261,31 +282,61 @@ export default function TshirtForm(props: TshirtFormProps) {
                 <button
                   type="button"
                   disabled={uploadingImage}
-                  onClick={(e) => { e.preventDefault(); setImagePreview(null); setImageUrl(null) }}
+                  onClick={() => { setImagePreview(null); setImageUrl(null) }}
                   className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
                 >
                   <X size={12} />
                 </button>
               </div>
             ) : (
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-black hover:text-black transition">
-                <Upload size={24} />
-                <span className="text-xs">Subir imagen</span>
-              </div>
+              <label className="cursor-pointer">
+                <div className="w-40 h-40 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-black hover:text-black transition">
+                  <Upload size={24} />
+                  <span className="text-xs">Subir imagen</span>
+                </div>
+                <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
+              </label>
             )}
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handleImage}
-              disabled={uploadingImage}
-              className="hidden"
-            />
-          </label>
-          <p className="text-xs text-gray-400 mt-2">
-            Podrás agregar más imágenes después de crear la camiseta.
-          </p>
+          </div>
+
+          <div className="flex-1 min-w-0">
+            <label className="block text-sm font-medium mb-2">Imágenes adicionales (opcional)</label>
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {extraImages.map((img) => (
+                <div key={img.tempId} className="relative w-24 h-24 shrink-0">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={img.preview}
+                    onClick={() => img.url && setLightboxSrc(img.url)}
+                    className="w-24 h-24 object-cover rounded-xl cursor-pointer"
+                    alt="Vista previa"
+                  />
+                  {img.uploading && (
+                    <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px] rounded-xl">
+                      Subiendo...
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    disabled={img.uploading}
+                    onClick={() => removeExtraImage(img.tempId)}
+                    className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
+                  >
+                    <X size={12} />
+                  </button>
+                </div>
+              ))}
+              <label className="w-24 h-24 shrink-0 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-black hover:text-black transition cursor-pointer">
+                <Upload size={18} />
+                <span className="text-[10px]">Agregar</span>
+                <input type="file" accept="image/*" multiple onChange={handleExtraImages} className="hidden" />
+              </label>
+            </div>
+          </div>
         </div>
       )}
+
+      <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
 
       <div>
         <label className="block text-sm font-medium mb-2">Nombre</label>
@@ -370,111 +421,66 @@ export default function TshirtForm(props: TshirtFormProps) {
       {mode === 'create' && (
         <>
           <div className="border-t pt-6">
-            <label className="block text-sm font-medium mb-2">Imágenes adicionales (opcional)</label>
-            <div className="flex flex-wrap gap-3">
-              {extraImages.map((img) => (
-                <div key={img.tempId} className="relative w-20 h-20">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={img.preview} className="w-20 h-20 object-cover rounded-xl" alt="Vista previa" />
-                  {img.uploading && (
-                    <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px] rounded-xl">
-                      Subiendo...
-                    </div>
-                  )}
-                  <button
-                    type="button"
-                    disabled={img.uploading}
-                    onClick={() => removeExtraImage(img.tempId)}
-                    className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
-                  >
-                    <X size={12} />
-                  </button>
-                </div>
-              ))}
-              <label className="w-20 h-20 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-black hover:text-black transition cursor-pointer">
-                <Upload size={18} />
-                <span className="text-[10px]">Agregar</span>
-                <input type="file" accept="image/*" multiple onChange={handleExtraImages} className="hidden" />
-              </label>
-            </div>
-          </div>
-
-          <div className="border-t pt-6">
-            <label className="block text-sm font-medium mb-2">Variantes adicionales (opcional)</label>
+            <label className="block text-sm font-medium mb-3">Variantes</label>
             <p className="text-xs text-gray-400 mb-3">
-              Se crea automáticamente una variante por cada color y talla estándar. Usa esto solo para agregar un color
-              extra que no esté en esa lista.
+              Empiezan todas seleccionadas. Desmarca el color o la talla que no exista para esta camiseta.
             </p>
 
-            {pendingVariants.length > 0 && (
-              <div className="flex flex-col divide-y mb-3 border rounded-lg">
-                {pendingVariants.map((variant, index) => (
-                  <div key={`${variant.color}-${variant.size}`} className="flex items-center justify-between px-3 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: getColorValue(variant.color) }} />
-                      <span className="text-sm">{variant.color}</span>
-                      <span className="text-xs text-gray-500 border rounded px-2 py-0.5">{variant.size}</span>
-                    </div>
-                    <button type="button" onClick={() => removeVariant(index)} className="text-gray-400 hover:text-red-600 transition">
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {variantError && <p className="text-sm text-red-600 mb-3">{variantError}</p>}
-
-            <div className="flex flex-wrap items-end gap-3 bg-gray-50 p-4 rounded-xl">
-              <div>
-                <label className="block text-xs font-medium mb-1">Color</label>
-                <select
-                  value={variantColor}
-                  onChange={(e) => setVariantColor(e.target.value)}
-                  className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black bg-white"
+            <div className="flex flex-wrap gap-3 mb-4">
+              {colorRows.map((row, rowIndex) => (
+                <label
+                  key={row.name}
+                  className={`flex items-center gap-2 border rounded-lg px-3 py-2 cursor-pointer transition ${
+                    row.enabled ? 'border-black' : 'border-gray-200 text-gray-400'
+                  }`}
                 >
-                  <option value="">Selecciona...</option>
-                  {KNOWN_COLORS.map((c) => (
-                    <option key={c} value={c}>{c[0].toUpperCase() + c.slice(1)}</option>
-                  ))}
-                  <option value={OTHER_COLOR}>Otro...</option>
-                </select>
-              </div>
-
-              {variantColor === OTHER_COLOR && (
-                <div>
-                  <label className="block text-xs font-medium mb-1">Color personalizado</label>
-                  <input
-                    value={variantCustomColor}
-                    onChange={(e) => setVariantCustomColor(e.target.value)}
-                    className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-medium mb-1">Talla</label>
-                <select
-                  value={variantSize}
-                  onChange={(e) => setVariantSize(e.target.value)}
-                  className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black bg-white"
-                >
-                  <option value="">Selecciona...</option>
-                  {SIZE_ORDER.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              </div>
-
+                  <input type="checkbox" checked={row.enabled} onChange={() => toggleColorEnabled(rowIndex)} />
+                  <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: row.hex }} />
+                  <span className="text-sm">{row.name}</span>
+                </label>
+              ))}
               <button
                 type="button"
-                onClick={handleAddVariant}
-                className="flex items-center gap-1 border rounded-lg px-4 py-2 text-sm hover:border-black transition"
+                onClick={() => setColorPickerOpen(true)}
+                className="flex items-center gap-1 text-sm border border-dashed rounded-lg px-3 py-2 hover:border-black transition"
               >
-                <Plus size={14} /> Agregar
+                <Plus size={14} /> Otro color
               </button>
             </div>
+
+            <div className="flex flex-col gap-3">
+              {colorRows.map(
+                (row, rowIndex) =>
+                  row.enabled && (
+                    <div key={row.name} className="bg-gray-50 rounded-xl p-4">
+                      <div className="flex items-center gap-2 mb-3">
+                        <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: row.hex }} />
+                        <span className="text-sm font-medium">{row.name}</span>
+                      </div>
+                      <div className="flex flex-wrap gap-4">
+                        {SIZE_ORDER.map((size) => (
+                          <label key={size} className="flex items-center gap-2 text-sm">
+                            <input
+                              type="checkbox"
+                              checked={!!row.sizes[size]}
+                              onChange={() => toggleSize(rowIndex, size)}
+                            />
+                            {size}
+                          </label>
+                        ))}
+                      </div>
+                    </div>
+                  )
+              )}
+            </div>
           </div>
+
+          <ColorPickerModal
+            open={colorPickerOpen}
+            existingNames={colorRows.map((row) => row.name)}
+            onCancel={() => setColorPickerOpen(false)}
+            onConfirm={handleCreateCustomColor}
+          />
 
           {promotions.length > 0 && (
             <div className="border-t pt-6">
