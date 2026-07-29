@@ -8,6 +8,7 @@ import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
+import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import {
   getTshirt,
   createTshirt,
@@ -25,6 +26,11 @@ import {
 
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let tshirtId: string
+  // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
+  // para poder volver ahí después de terminar de editar la recién creada.
+  // Declarado fuera del try: redirect() debe llamarse después de que el
+  // catch cierra (lanza internamente y no debe ser atrapado por él).
+  let from = '/admin/camisetas'
 
   try {
     await requireAdmin()
@@ -37,6 +43,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
+    from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -69,7 +76,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
 
-  redirect(`/admin/camisetas/${tshirtId}`)
+  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}`)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

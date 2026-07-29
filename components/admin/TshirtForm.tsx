@@ -13,8 +13,8 @@ import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
-  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[] }
-  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tags: Tag[]; tshirt: Tshirt }
+  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[]; returnTo?: string }
+  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tags: Tag[]; tshirt: Tshirt; returnTo?: string }
 
 // true si ambos arrays contienen exactamente los mismos ids (sin importar
 // el orden) — usado para decidir si category_ids/gender_ids cambiaron en
@@ -26,7 +26,7 @@ function sameIds(a: string[], b: string[]): boolean {
 }
 
 export default function TshirtForm(props: TshirtFormProps) {
-  const { mode, categories, genders, tags } = props
+  const { mode, categories, genders, tags, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const router = useRouter()
   const { showToast } = useToast()
@@ -98,6 +98,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
+      if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
         const result = await createTshirtAction({}, formData)
@@ -132,7 +133,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       setState(result)
       if (!result.error) {
         showToast(result.success ?? 'Cambios guardados')
-        router.push('/admin/camisetas')
+        router.push(returnTo || '/admin/camisetas')
       }
     })
   }

@@ -4,15 +4,20 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import type { Category, Gender } from '@/types/database'
+import type { Category, Gender, Tag } from '@/types/database'
 import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 
 type AdminTshirtsFilterFormProps = {
   categories: Category[]
   genders: Gender[]
+  tags: Tag[]
+  // tag_id -> category_id[], usado para acotar los chips de etiqueta a las
+  // categorías seleccionadas (unión si hay varias) — ver category_tags.
+  tagCategoryIds: Record<string, string[]>
   initialQuery: string
   initialCategoryIds: string[]
   initialGenderIds: string[]
+  initialTagIds: string[]
   initialVisibility: TshirtVisibilityFilter
   initialSale: boolean
 }
@@ -20,9 +25,12 @@ type AdminTshirtsFilterFormProps = {
 export default function AdminTshirtsFilterForm({
   categories,
   genders,
+  tags,
+  tagCategoryIds,
   initialQuery,
   initialCategoryIds,
   initialGenderIds,
+  initialTagIds,
   initialVisibility,
   initialSale,
 }: AdminTshirtsFilterFormProps) {
@@ -30,8 +38,17 @@ export default function AdminTshirtsFilterForm({
   const [q, setQ] = useState(initialQuery)
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds)
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
+  const [tagIds, setTagIds] = useState<string[]>(initialTagIds)
   const [visibility, setVisibility] = useState<TshirtVisibilityFilter>(initialVisibility)
   const [sale, setSale] = useState(initialSale)
+
+  // Sin categoría seleccionada: todas las etiquetas. Con una o más: solo las
+  // que pertenecen (vía category_tags) a alguna de las categorías
+  // seleccionadas — mismo criterio de "unión" que el filtro de tienda.
+  const visibleTags =
+    categoryIds.length === 0
+      ? tags
+      : tags.filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => categoryIds.includes(categoryId)))
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -40,6 +57,7 @@ export default function AdminTshirtsFilterForm({
     if (q) params.set('q', q)
     categoryIds.forEach((id) => params.append('category', id))
     genderIds.forEach((id) => params.append('gender', id))
+    tagIds.forEach((id) => params.append('tag', id))
     if (visibility !== 'all') params.set('visibility', visibility)
     if (sale) params.set('sale', '1')
 
@@ -84,6 +102,17 @@ export default function AdminTshirtsFilterForm({
           onChange={setGenderIds}
         />
       </div>
+
+      {visibleTags.length > 0 && (
+        <div>
+          <p className="text-sm font-medium mb-2">Etiquetas</p>
+          <ChipMultiSelect
+            options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
+            selectedIds={tagIds}
+            onChange={setTagIds}
+          />
+        </div>
+      )}
 
       <div className="flex items-center justify-between flex-wrap gap-3">
         <label className="flex items-center gap-2 text-sm">

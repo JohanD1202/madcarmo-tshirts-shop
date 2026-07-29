@@ -4,6 +4,7 @@ import { Plus, Pencil } from 'lucide-react'
 import { getAdminTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
+import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
 import AdminTshirtsFilterForm from '@/components/admin/AdminTshirtsFilterForm'
@@ -39,17 +40,19 @@ export default async function AdminCamisetasPage({
   const q = typeof sp.q === 'string' ? sp.q : ''
   const categoryIds = toArray(sp.category)
   const genderIds = toArray(sp.gender)
+  const tagIds = toArray(sp.tag)
   const visibilityRaw = typeof sp.visibility === 'string' ? sp.visibility : ''
   const visibility: TshirtVisibilityFilter = visibilityRaw === 'visible' || visibilityRaw === 'hidden' ? visibilityRaw : 'all'
   const sale = sp.sale === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const [{ items: camisetas, total }, categories, genders] = await Promise.all([
+  const [{ items: camisetas, total }, categories, genders, tags, tagCategoryIds] = await Promise.all([
     getAdminTshirtsPage(
       {
         search: q || undefined,
         categoryIds: categoryIds.length ? categoryIds : undefined,
         genderIds: genderIds.length ? genderIds : undefined,
+        tagIds: tagIds.length ? tagIds : undefined,
         visibility,
         sale,
       },
@@ -57,6 +60,8 @@ export default async function AdminCamisetasPage({
     ),
     getCategories(),
     getGenders(),
+    getTags(),
+    getAllCategoryTagIds(),
   ])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -64,16 +69,22 @@ export default async function AdminCamisetasPage({
     q,
     category: categoryIds,
     gender: genderIds,
+    tag: tagIds,
     visibility: visibility === 'all' ? '' : visibility,
     sale: sale ? '1' : '',
   }
+  // URL exacta del listado con los filtros y la página actuales — se
+  // propaga como ?from= a "Nueva camiseta"/"Editar" para poder volver acá
+  // con el mismo estado tras crear/editar (ver TshirtForm, admin_tshirts_actions.ts).
+  const listHref = buildPageHref(currentParams, page)
+  const fromParam = encodeURIComponent(listHref)
 
   return (
     <div>
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Camisetas</h1>
         <Link
-          href="/admin/camisetas/nueva"
+          href={`/admin/camisetas/nueva?from=${fromParam}`}
           className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
         >
           <Plus size={16} />
@@ -84,9 +95,12 @@ export default async function AdminCamisetasPage({
       <AdminTshirtsFilterForm
         categories={categories}
         genders={genders}
+        tags={tags}
+        tagCategoryIds={tagCategoryIds}
         initialQuery={q}
         initialCategoryIds={categoryIds}
         initialGenderIds={genderIds}
+        initialTagIds={tagIds}
         initialVisibility={visibility}
         initialSale={sale}
       />
@@ -139,7 +153,7 @@ export default async function AdminCamisetasPage({
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-4">
                         <Link
-                          href={`/admin/camisetas/${camiseta.id}`}
+                          href={`/admin/camisetas/${camiseta.id}?from=${fromParam}`}
                           className="flex items-center gap-1 text-gray-500 hover:text-black transition"
                         >
                           <Pencil size={14} />
@@ -178,7 +192,7 @@ export default async function AdminCamisetasPage({
 
                   <div className="flex items-center gap-4 mt-3">
                     <Link
-                      href={`/admin/camisetas/${camiseta.id}`}
+                      href={`/admin/camisetas/${camiseta.id}?from=${fromParam}`}
                       className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
                     >
                       <Pencil size={14} />

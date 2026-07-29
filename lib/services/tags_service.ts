@@ -99,6 +99,26 @@ export async function getCategoryIdsForTag(tagId: string): Promise<string[]> {
   return (data ?? []).map((row) => row.category_id as string)
 }
 
+// Mapa tag_id -> category_id[] para TODA la tabla category_tags de una sola
+// vez (catálogo pequeño). Usado por el filtro de /admin/camisetas para
+// acotar en el cliente qué chips de etiqueta mostrar según las categorías
+// seleccionadas (unión si hay varias), sin una consulta por cada toggle de
+// categoría.
+export async function getAllCategoryTagIds(): Promise<Record<string, string[]>> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('category_tags').select('tag_id, category_id')
+
+  handleError(error)
+
+  const map: Record<string, string[]> = {}
+  for (const row of data ?? []) {
+    const tagId = row.tag_id as string
+    map[tagId] = [...(map[tagId] ?? []), row.category_id as string]
+  }
+
+  return map
+}
+
 // Reemplaza por completo las categorías asignadas a una etiqueta
 // (delete-then-insert), mismo patrón que syncCategories/syncGenders/syncTags
 // en tshirts_datasource_impl.ts para las tablas puente de tshirt.
