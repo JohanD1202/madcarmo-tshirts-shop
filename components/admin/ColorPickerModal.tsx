@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { X } from 'lucide-react'
 import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { formatColorName } from '@/lib/utils/format_color_name'
 
 type ColorPickerModalProps = {
   open: boolean
@@ -11,16 +12,19 @@ type ColorPickerModalProps = {
   // para no crear dos veces el mismo color comercial.
   existingNames: string[]
   onCancel: () => void
-  onConfirm: (input: { name: string; hex: string; size: string }) => void
+  onConfirm: (input: { name: string; hex: string; sizes: string[] }) => void
 }
 
 // Selector de color para variantes personalizadas: paleta orientada a ropa
 // (no RGB/CMYK) + nombre comercial editable — ver lib/constants/color_palette.ts.
-// Sigue el flujo pedido: elegir/crear el color, elegir talla, agregar.
+// Al cambiar el swatch elegido, el nombre sugerido se actualiza automático
+// (el admin sigue pudiendo escribir el suyo después). Tallas con el mismo
+// patrón de checkbox que la grilla principal — se pueden marcar varias a la
+// vez y se crean todas juntas.
 export default function ColorPickerModal({ open, existingNames, onCancel, onConfirm }: ColorPickerModalProps) {
   const [hex, setHex] = useState<string | null>(null)
   const [name, setName] = useState('')
-  const [size, setSize] = useState('')
+  const [sizes, setSizes] = useState<string[]>([])
   const [error, setError] = useState('')
 
   if (!open) return null
@@ -28,7 +32,7 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
   function reset() {
     setHex(null)
     setName('')
-    setSize('')
+    setSizes([])
     setError('')
   }
 
@@ -38,8 +42,14 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
   }
 
   function handlePick(swatch: { name: string; hex: string }) {
+    // Solo resincroniza el nombre cuando realmente cambia el color elegido
+    // — reclickear el mismo swatch no debe pisar un nombre ya editado a mano.
+    if (swatch.hex !== hex) setName(swatch.name)
     setHex(swatch.hex)
-    if (!name.trim()) setName(swatch.name)
+  }
+
+  function toggleSize(size: string) {
+    setSizes((prev) => (prev.includes(size) ? prev.filter((s) => s !== size) : [...prev, size]))
   }
 
   function handleConfirm() {
@@ -47,12 +57,14 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
 
     if (!hex) return setError('Elige un color de la paleta')
     if (!trimmedName) return setError('Asigna un nombre comercial al color')
-    if (!size) return setError('Selecciona una talla')
+    if (sizes.length === 0) return setError('Selecciona al menos una talla')
     if (existingNames.some((n) => n.trim().toLowerCase() === trimmedName.toLowerCase())) {
       return setError('Ya existe un color con ese nombre')
     }
 
-    onConfirm({ name: trimmedName, hex, size })
+    // Se guarda siempre en Title Case ("azul marino" -> "Azul Marino"), sin
+    // importar cómo lo haya escrito el admin.
+    onConfirm({ name: formatColorName(trimmedName), hex, sizes })
     reset()
   }
 
@@ -97,17 +109,15 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
           className="w-full border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm mb-4"
         />
 
-        <label className="block text-sm font-medium mb-2">Talla</label>
-        <select
-          value={size}
-          onChange={(e) => setSize(e.target.value)}
-          className="w-full border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white mb-6"
-        >
-          <option value="">Selecciona...</option>
+        <label className="block text-sm font-medium mb-2">Tallas</label>
+        <div className="flex flex-wrap gap-4 mb-6">
           {SIZE_ORDER.map((s) => (
-            <option key={s} value={s}>{s}</option>
+            <label key={s} className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={sizes.includes(s)} onChange={() => toggleSize(s)} />
+              {s}
+            </label>
           ))}
-        </select>
+        </div>
 
         <div className="flex justify-end gap-3">
           <button type="button" onClick={handleClose} className="px-4 py-2 rounded-lg text-sm border hover:bg-gray-50 transition">

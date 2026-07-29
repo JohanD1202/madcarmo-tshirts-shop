@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
 import { getColorValue } from '@/lib/constants/color_map'
+import { formatColorName } from '@/lib/utils/format_color_name'
 
 type CartItemRowProps = {
   item: CartItem
@@ -30,7 +31,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
                   className="w-3 h-3 rounded-full border border-gray-300"
                   style={{ backgroundColor: getColorValue(item.color) }}
                 />
-                {item.color}
+                {formatColorName(item.color)}
               </span>
               <span>Talla {item.size}</span>
             </div>

@@ -14,8 +14,23 @@ import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
-  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[]; returnTo?: string }
-  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tags: Tag[]; tshirt: Tshirt; returnTo?: string }
+  | { mode: 'create'; categories: Category[]; genders: Gender[]; tags: Tag[]; returnTo?: string; children?: never }
+  | {
+      mode: 'edit'
+      categories: Category[]
+      genders: Gender[]
+      tags: Tag[]
+      tshirt: Tshirt
+      returnTo?: string
+      // TshirtImagesManager (ver app/admin/camisetas/[id]/page.tsx): va antes
+      // de la info básica, en la misma posición que la imagen principal en
+      // create.
+      images?: React.ReactNode
+      // TshirtVariantsManager/TshirtPromotionsPanel: van después de la info
+      // básica y antes del botón, mismo orden que create tendría si ya
+      // existiera la fila.
+      children?: React.ReactNode
+    }
 
 // true si ambos arrays contienen exactamente los mismos ids (sin importar
 // el orden) — usado para decidir si category_ids/gender_ids cambiaron en
@@ -35,6 +50,8 @@ function sameIds(a: string[], b: string[]): boolean {
 export default function TshirtForm(props: TshirtFormProps) {
   const { mode, categories, genders, tags, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
+  const images = props.mode === 'edit' ? props.images : null
+  const children = props.mode === 'edit' ? props.children : null
   const router = useRouter()
   const { showToast } = useToast()
 
@@ -147,7 +164,10 @@ export default function TshirtForm(props: TshirtFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-6">
+    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white rounded-2xl border p-6 flex flex-col gap-6'}>
+    {images}
+
+    <div className={mode === 'edit' ? 'bg-white rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
@@ -223,6 +243,7 @@ export default function TshirtForm(props: TshirtFormProps) {
             type="number"
             value={price}
             onChange={(e) => setPrice(e.target.value)}
+            onWheel={(e) => e.currentTarget.blur()}
             placeholder="Ej: 79900"
             className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
@@ -274,19 +295,28 @@ export default function TshirtForm(props: TshirtFormProps) {
         />
       </div>
 
+      {mode === 'create' && (
+        <button
+          type="submit"
+          disabled={isPending || uploadingImage}
+          className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
+        >
+          {uploadingImage ? 'Subiendo imagen...' : isPending ? 'Guardando...' : 'Crear camiseta'}
+        </button>
+      )}
+    </div>
+
+    {children}
+
+    {mode === 'edit' && (
       <button
         type="submit"
-        disabled={isPending || uploadingImage}
+        disabled={isPending}
         className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
       >
-        {uploadingImage
-          ? 'Subiendo imagen...'
-          : isPending
-            ? 'Guardando...'
-            : mode === 'create'
-              ? 'Crear camiseta'
-              : 'Guardar cambios'}
+        {isPending ? 'Guardando...' : 'Guardar cambios'}
       </button>
+    )}
     </form>
   )
 }

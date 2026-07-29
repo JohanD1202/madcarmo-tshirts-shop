@@ -65,14 +65,22 @@ export default async function EditarCamisetaPage({
         </div>
       </div>
 
-      <TshirtForm mode="edit" categories={categories} genders={genders} tags={tags} tshirt={tshirt} returnTo={returnTo} />
-      <TshirtImagesManager tshirtId={tshirt.id} images={tshirt.image} />
-      <TshirtVariantsManager tshirtId={tshirt.id} variants={tshirt.tshirt_variants} />
-      <TshirtPromotionsPanel
-        tshirtId={tshirt.id}
-        applied={appliedPromotions}
-        availablePromotions={availablePromotions.filter((p) => p.active)}
-      />
+      <TshirtForm
+        mode="edit"
+        categories={categories}
+        genders={genders}
+        tags={tags}
+        tshirt={tshirt}
+        returnTo={returnTo}
+        images={<TshirtImagesManager tshirtId={tshirt.id} images={tshirt.image} />}
+      >
+        <TshirtVariantsManager tshirtId={tshirt.id} variants={tshirt.tshirt_variants} />
+        <TshirtPromotionsPanel
+          tshirtId={tshirt.id}
+          applied={appliedPromotions}
+          availablePromotions={availablePromotions.filter((p) => p.active)}
+        />
+      </TshirtForm>
     </div>
   )
 }

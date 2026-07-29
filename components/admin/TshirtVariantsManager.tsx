@@ -6,13 +6,9 @@ import { Plus } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS, getColorValue } from '@/lib/constants/color_map'
-import {
-  addVariantAction,
-  toggleVariantAvailabilityAction,
-  deleteVariantAction,
-} from '@/lib/actions/admin_tshirts_actions'
+import { formatColorName } from '@/lib/utils/format_color_name'
+import { addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
 import ColorPickerModal from './ColorPickerModal'
-import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
 
 type TshirtVariantsManagerProps = {
@@ -35,7 +31,10 @@ function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
 
   for (const variant of variants) {
     const key = variant.color.trim().toLowerCase()
-    const group = byKey.get(key) ?? { name: variant.color, hex: getColorValue(variant.color), sizes: {} }
+    // formatColorName aquí para que colores ya guardados en minúscula (datos
+    // previos a este formato) también se muestren en Title Case, sin migrar
+    // la base de datos.
+    const group = byKey.get(key) ?? { name: formatColorName(variant.color), hex: getColorValue(variant.color), sizes: {} }
     group.sizes[variant.size] = variant
     byKey.set(key, group)
   }
@@ -43,7 +42,7 @@ function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
   for (const known of KNOWN_COLORS) {
     const key = known.toLowerCase()
     if (!byKey.has(key)) {
-      byKey.set(key, { name: known[0].toUpperCase() + known.slice(1), hex: getColorValue(known), sizes: {} })
+      byKey.set(key, { name: formatColorName(known), hex: getColorValue(known), sizes: {} })
     }
   }
 
@@ -66,18 +65,16 @@ function isEnabled(group: ColorGroup): boolean {
 
 // Componente compartido por creación (ver /admin/camisetas/[id], una vez ya
 // existe la fila — createTshirtAction ya inserta la matriz completa de
-// KNOWN_COLORS × SIZE_ORDER al crear) y edición: misma grilla horizontal de
+// KNOWN_COLORS × SIZE_ORDER al crear) y edición: grilla horizontal de
 // colores con checkbox + tallas debajo, reutilizando addVariantAction/
-// deleteVariantAction/toggleVariantAvailabilityAction (sin lógica nueva de
-// servidor) — cada marca/desmarca persiste al instante, igual que el resto
-// del panel admin.
+// deleteVariantAction (sin lógica nueva de servidor). Marcar/desmarcar
+// persiste al instante, sin confirmación ni estados adicionales — el
+// checkbox mismo es la acción.
 export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVariantsManagerProps) {
   const router = useRouter()
-  const [isPending, startTransition] = useTransition()
+  const [, startTransition] = useTransition()
   const [busyKey, setBusyKey] = useState<string | null>(null)
   const [colorPickerOpen, setColorPickerOpen] = useState(false)
-  const [confirmRemoveColor, setConfirmRemoveColor] = useState<ColorGroup | null>(null)
-  const [confirmRemoveSize, setConfirmRemoveSize] = useState<{ group: ColorGroup; size: string; variant: TshirtVariant } | null>(null)
   const [state, setState] = useState<{ error?: string; success?: string }>({})
 
   const groups = buildColorGroups(variants)
@@ -109,7 +106,6 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
       const results = await Promise.all(ids.map((id) => deleteVariantAction(id, tshirtId)))
       const firstError = results.find((r) => r.error)
       setBusyKey(null)
-      setConfirmRemoveColor(null)
       if (firstError?.error) setState({ error: firstError.error })
       router.refresh()
     })
@@ -131,30 +127,23 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
     startTransition(async () => {
       const result = await deleteVariantAction(variant.id, tshirtId)
       setBusyKey(null)
-      setConfirmRemoveSize(null)
       if (result.error) setState({ error: result.error })
       router.refresh()
     })
   }
 
-  function handleToggleAvailable(variant: TshirtVariant) {
-    setBusyKey(variant.id)
-    startTransition(async () => {
-      const result = await toggleVariantAvailabilityAction(variant.id, tshirtId, !variant.available)
-      setBusyKey(null)
-      if (result.error) setState({ error: result.error })
-      router.refresh()
-    })
-  }
-
-  function handleCreateCustomColor(input: { name: string; size: string }) {
+  // Crea de una sola vez todas las combinaciones color+talla elegidas para
+  // el color personalizado (ver ColorPickerModal: mismo patrón de checkbox
+  // que la grilla principal, ahora con selección múltiple de tallas).
+  function handleCreateCustomColor(input: { name: string; sizes: string[] }) {
     setColorPickerOpen(false)
     setState({})
     setBusyKey(input.name)
     startTransition(async () => {
-      const result = await addOne(input.name, input.size)
+      const results = await Promise.all(input.sizes.map((size) => addOne(input.name, size)))
+      const firstError = results.find((r) => r.error)
       setBusyKey(null)
-      if (result.error) setState({ error: result.error })
+      if (firstError?.error) setState({ error: firstError.error })
       router.refresh()
     })
   }
@@ -182,7 +171,7 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
                 type="checkbox"
                 checked={enabled}
                 disabled={busy}
-                onChange={() => (enabled ? setConfirmRemoveColor(group) : handleEnableColor(group))}
+                onChange={() => (enabled ? handleDisableColor(group) : handleEnableColor(group))}
               />
               <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
               <span className="text-sm">{group.name}</span>
@@ -212,30 +201,17 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
                   const variant = group.sizes[size]
                   const busy = busyKey === `${group.name}-${size}` || (variant && busyKey === variant.id)
                   return (
-                    <div key={size} className={`flex items-center gap-2 ${busy ? 'opacity-50' : ''}`}>
-                      <label className="flex items-center gap-2 text-sm">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(variant)}
-                          disabled={busy}
-                          onChange={() =>
-                            variant ? setConfirmRemoveSize({ group, size, variant }) : handleAddSize(group, size)
-                          }
-                        />
-                        {size}
-                      </label>
-                      {variant && (
-                        <label className="flex items-center gap-1 text-xs text-gray-500">
-                          <input
-                            type="checkbox"
-                            checked={variant.available}
-                            disabled={busy}
-                            onChange={() => handleToggleAvailable(variant)}
-                          />
-                          Disponible
-                        </label>
-                      )}
-                    </div>
+                    <label key={size} className={`flex items-center gap-2 text-sm ${busy ? 'opacity-50' : ''}`}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(variant)}
+                        disabled={busy}
+                        onChange={() =>
+                          variant ? handleRemoveSize(group, size, variant) : handleAddSize(group, size)
+                        }
+                      />
+                      {size}
+                    </label>
                   )
                 })}
               </div>
@@ -248,30 +224,6 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
         existingNames={groups.filter((g) => isEnabled(g)).map((g) => g.name)}
         onCancel={() => setColorPickerOpen(false)}
         onConfirm={handleCreateCustomColor}
-      />
-
-      <ConfirmDialog
-        open={confirmRemoveColor !== null}
-        title={`Quitar "${confirmRemoveColor?.name ?? ''}"`}
-        description="Se eliminarán todas las tallas de este color. Esta acción no se puede deshacer."
-        confirmLabel="Quitar"
-        danger
-        pending={isPending}
-        onCancel={() => setConfirmRemoveColor(null)}
-        onConfirm={() => confirmRemoveColor && handleDisableColor(confirmRemoveColor)}
-      />
-
-      <ConfirmDialog
-        open={confirmRemoveSize !== null}
-        title="Eliminar variante"
-        description="Esta acción no se puede deshacer."
-        confirmLabel="Eliminar"
-        danger
-        pending={isPending}
-        onCancel={() => setConfirmRemoveSize(null)}
-        onConfirm={() =>
-          confirmRemoveSize && handleRemoveSize(confirmRemoveSize.group, confirmRemoveSize.size, confirmRemoveSize.variant)
-        }
       />
     </div>
   )
