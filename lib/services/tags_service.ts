@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
+import { persistDisplayOrder } from '@/lib/utils/reorder'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Tag, TagInsert, TagUpdate } from '@/types/database'
 
@@ -86,7 +87,45 @@ async function tagDisplayOrderExists(displayOrder: number, excludeId?: string): 
   return (data?.length ?? 0) > 0
 }
 
+// Categorías (ids) a las que pertenece estructuralmente una etiqueta, vía
+// category_tags (ver 20260729000003_category_tags.sql). Usado para
+// precargar el ChipMultiSelect del form de edición.
+export async function getCategoryIdsForTag(tagId: string): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('category_tags').select('category_id').eq('tag_id', tagId)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.category_id as string)
+}
+
+// Reemplaza por completo las categorías asignadas a una etiqueta
+// (delete-then-insert), mismo patrón que syncCategories/syncGenders/syncTags
+// en tshirts_datasource_impl.ts para las tablas puente de tshirt.
+async function syncTagCategories(tagId: string, categoryIds: string[]): Promise<void> {
+  const supabase = await createClient()
+
+  const { error: deleteError } = await supabase.from('category_tags').delete().eq('tag_id', tagId)
+  handleError(deleteError)
+
+  if (categoryIds.length === 0) return
+
+  const { error: insertError } = await supabase
+    .from('category_tags')
+    .insert(categoryIds.map((categoryId) => ({ tag_id: tagId, category_id: categoryId })))
+  handleError(insertError)
+}
+
+// A diferencia de category_ids/gender_ids en tshirt (que son obligatorios a
+// nivel de formulario pero no se re-validan acá), category_ids en una
+// etiqueta se valida también en el servicio: una etiqueta sin categoría
+// volvería a habilitar las combinaciones sin sentido que motivaron
+// category_tags (ver comentario en la migración).
 export async function createTag(input: TagInsert): Promise<Tag> {
+  if (input.category_ids.length === 0) {
+    throw new AppError('La etiqueta debe pertenecer al menos a una categoría', 'TAG_REQUIRES_CATEGORY')
+  }
+
   const orderTaken = await tagDisplayOrderExists(input.display_order)
   if (orderTaken) {
     throw new AppError(
@@ -106,13 +145,20 @@ export async function createTag(input: TagInsert): Promise<Tag> {
 
   handleError(error)
 
-  return data as Tag
+  const tag = data as Tag
+  await syncTagCategories(tag.id, input.category_ids)
+
+  return tag
 }
 
 // Nombre y slug se pueden editar de forma independiente: si `slug` viene
 // explícito se usa tal cual (normalizado), y solo si no viene pero `name`
 // cambió se regenera el slug a partir del nuevo nombre.
 export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
+  if (updates.category_ids !== undefined && updates.category_ids.length === 0) {
+    throw new AppError('La etiqueta debe pertenecer al menos a una categoría', 'TAG_REQUIRES_CATEGORY')
+  }
+
   const payload: TagUpdate = {}
 
   if (updates.display_order !== undefined) {
@@ -144,13 +190,17 @@ export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
 
   handleError(error)
 
+  if (updates.category_ids !== undefined) {
+    await syncTagCategories(id, updates.category_ids)
+  }
+
   return data as Tag
 }
 
 // Borrado físico permitido aunque tenga camisetas asociadas: tshirt_tags.tag_id
 // tiene ON DELETE CASCADE (ver 20260729000001_tshirt_tags.sql), así que
 // eliminar la etiqueta ya elimina únicamente las filas de tshirt_tags sin
-// tocar las camisetas.
+// tocar las camisetas. category_tags.tag_id tiene el mismo ON DELETE CASCADE.
 export async function deleteTag(id: string): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase.from('tags').delete().eq('id', id)
@@ -158,13 +208,31 @@ export async function deleteTag(id: string): Promise<void> {
   handleError(error)
 }
 
+// Reordenamiento drag & drop desde /admin/etiquetas: reasigna display_order
+// = 1..N según el orden recibido (ver lib/utils/reorder.ts sobre por qué
+// necesita dos fases dado el UNIQUE(display_order) de esta tabla).
+export async function reorderTags(orderedIds: string[]): Promise<void> {
+  const supabase = await createClient()
+  await persistDisplayOrder(supabase, 'tags', orderedIds)
+}
+
 // Etiquetas agrupadas por categoría, restringidas a camisetas visibles del
 // género `genderSlug`. Batched para TODAS las categorías del género en una
-// sola llamada (2 queries en paralelo, ninguna por categoría) — usado tanto
+// sola llamada (3 queries en paralelo, ninguna por categoría) — usado tanto
 // por el dropdown del header (categoría -> sus tags, para cada género) como
 // por el filtro de tienda (unión de todos los valores del Map = tags con
 // producto visible en ese género, ver header_nav_service.ts / páginas de
 // género).
+//
+// Una etiqueta solo aparece bajo una categoría si se cumplen DOS
+// condiciones a la vez:
+//   1. Pertenece estructuralmente a esa categoría vía category_tags (evita
+//      combinaciones sin sentido, ej. "Rock" bajo "Weed Urbano" — ver
+//      20260729000003_category_tags.sql).
+//   2. Existe al menos una camiseta visible del género con esa categoría Y
+//      esa etiqueta asignadas (evita enlaces "muertos" hacia un filtro sin
+//      resultados, mismo criterio que ya aplicaba esta función antes de
+//      category_tags).
 export async function getTagsByCategoryForGender(genderSlug: string): Promise<Map<string, Tag[]>> {
   const genderId = await getGenderId(genderSlug)
   const visibleIds = await getVisibleTshirtIdsForGender(genderId)
@@ -172,16 +240,26 @@ export async function getTagsByCategoryForGender(genderSlug: string): Promise<Ma
 
   const supabase = await createClient()
 
-  const [categoryResult, tagResult] = await Promise.all([
+  const [categoryResult, tagResult, categoryTagsResult] = await Promise.all([
     supabase.from('tshirt_categories').select('tshirt_id, category_id').in('tshirt_id', visibleIds),
     supabase.from('tshirt_tags').select('tshirt_id, tags(*)').in('tshirt_id', visibleIds),
+    supabase.from('category_tags').select('category_id, tag_id'),
   ])
 
   handleError(categoryResult.error)
   handleError(tagResult.error)
+  handleError(categoryTagsResult.error)
 
   const categoryRows = (categoryResult.data ?? []) as unknown as { tshirt_id: string; category_id: string }[]
   const tagRows = (tagResult.data ?? []) as unknown as { tshirt_id: string; tags: Tag }[]
+  const categoryTagRows = (categoryTagsResult.data ?? []) as unknown as { category_id: string; tag_id: string }[]
+
+  const allowedTagIdsByCategory = new Map<string, Set<string>>()
+  for (const row of categoryTagRows) {
+    const set = allowedTagIdsByCategory.get(row.category_id) ?? new Set<string>()
+    set.add(row.tag_id)
+    allowedTagIdsByCategory.set(row.category_id, set)
+  }
 
   const tagsByTshirt = new Map<string, Tag[]>()
   for (const row of tagRows) {
@@ -193,13 +271,19 @@ export async function getTagsByCategoryForGender(genderSlug: string): Promise<Ma
     const tshirtTags = tagsByTshirt.get(row.tshirt_id)
     if (!tshirtTags || tshirtTags.length === 0) continue
 
+    const allowedTagIds = allowedTagIdsByCategory.get(row.category_id)
+    if (!allowedTagIds || allowedTagIds.size === 0) continue
+
     const bucket = tagsByCategory.get(row.category_id) ?? new Map<string, Tag>()
-    for (const tag of tshirtTags) bucket.set(tag.id, tag)
+    for (const tag of tshirtTags) {
+      if (allowedTagIds.has(tag.id)) bucket.set(tag.id, tag)
+    }
     tagsByCategory.set(row.category_id, bucket)
   }
 
   const result = new Map<string, Tag[]>()
   for (const [categoryId, tagMap] of tagsByCategory) {
+    if (tagMap.size === 0) continue
     result.set(categoryId, Array.from(tagMap.values()).sort((a, b) => a.display_order - b.display_order))
   }
 

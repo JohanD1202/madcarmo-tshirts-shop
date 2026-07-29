@@ -11,7 +11,18 @@ type CategoryFilterBarProps = {
   categories: Category[]
   selectedCategorySlugs: string[]
   tags: Tag[]
+  // Tags de cada categoría (por slug), para acotar los chips de etiqueta a
+  // las categorías seleccionadas — ver comentario más abajo.
+  tagsByCategorySlug: Record<string, Tag[]>
   selectedTagSlugs: string[]
+}
+
+function dedupeTagsByOrder(tagLists: Tag[][]): Tag[] {
+  const byId = new Map<string, Tag>()
+  for (const list of tagLists) {
+    for (const tag of list) byId.set(tag.id, tag)
+  }
+  return Array.from(byId.values()).sort((a, b) => a.display_order - b.display_order)
 }
 
 // Filtro de categoría + etiqueta, ambos multi-select: el estado local se
@@ -24,6 +35,7 @@ export default function CategoryFilterBar({
   categories,
   selectedCategorySlugs,
   tags,
+  tagsByCategorySlug,
   selectedTagSlugs,
 }: CategoryFilterBarProps) {
   const router = useRouter()
@@ -31,6 +43,15 @@ export default function CategoryFilterBar({
   const [selectedTags, setSelectedTags] = useState<string[]>(selectedTagSlugs)
 
   if (categories.length === 0 && tags.length === 0) return null
+
+  // Sin categoría seleccionada: todas las etiquetas del género. Con una o
+  // más seleccionadas: solo las etiquetas que pertenecen a esas categorías
+  // (ver getTagsByCategoryForGender en tags_service.ts) — así no se puede
+  // filtrar por una combinación categoría+etiqueta sin sentido.
+  const visibleTags =
+    selectedCategories.length === 0
+      ? tags
+      : dedupeTagsByOrder(selectedCategories.map((slug) => tagsByCategorySlug[slug] ?? []))
 
   function handleFilter() {
     const params = new URLSearchParams()
@@ -49,9 +70,9 @@ export default function CategoryFilterBar({
         />
       )}
 
-      {tags.length > 0 && (
+      {visibleTags.length > 0 && (
         <ChipMultiSelect
-          options={tags.map((tag) => ({ id: tag.slug, label: tag.name }))}
+          options={visibleTags.map((tag) => ({ id: tag.slug, label: tag.name }))}
           selectedIds={selectedTags}
           onChange={setSelectedTags}
         />

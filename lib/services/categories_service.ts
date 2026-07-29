@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
+import { persistDisplayOrder } from '@/lib/utils/reorder'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
@@ -194,6 +195,13 @@ export async function updateCategory(id: string, updates: CategoryUpdate): Promi
 
 export async function setCategoryActive(id: string, active: boolean): Promise<Category> {
   return updateCategory(id, { active })
+}
+
+// Reordenamiento drag & drop desde /admin/categorias: reasigna display_order
+// = 1..N según el orden recibido (ver lib/utils/reorder.ts).
+export async function reorderCategories(orderedIds: string[]): Promise<void> {
+  const supabase = await createClient()
+  await persistDisplayOrder(supabase, 'categories', orderedIds)
 }
 
 // Usado exclusivamente por el panel "Modificar SEO". `seoAuto: true`

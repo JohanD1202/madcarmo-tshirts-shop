@@ -5,7 +5,8 @@ import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategoriesForGender } from '@/lib/services/categories_service'
 import { getGenderId } from '@/lib/services/genders_service'
-import { getTagsForGender } from '@/lib/services/tags_service'
+import { getTagsForGender, getTagsByCategoryForGender } from '@/lib/services/tags_service'
+import type { Tag } from '@/types/database'
 
 export const revalidate = 60
 
@@ -47,13 +48,18 @@ export default async function UnisexPage({ searchParams }: PageProps) {
   const categoriaSlugs = toArray(sp.categoria)
   const tagSlugs = toArray(sp.tag)
 
-  const [categories, genderId, tags] = await Promise.all([
+  const [categories, genderId, tags, tagsByCategoryId] = await Promise.all([
     getCategoriesForGender(GENDER_SLUG),
     getGenderId(GENDER_SLUG),
     getTagsForGender(GENDER_SLUG),
+    getTagsByCategoryForGender(GENDER_SLUG),
   ])
   const selectedCategories = categories.filter((c) => categoriaSlugs.includes(c.slug))
   const selectedTags = tags.filter((t) => tagSlugs.includes(t.slug))
+  const tagsByCategorySlug: Record<string, Tag[]> = {}
+  for (const category of categories) {
+    tagsByCategorySlug[category.slug] = tagsByCategoryId.get(category.id) ?? []
+  }
 
   const { items: products, total, promotionsByProduct } = await getSortedPublicTshirtsPage(
     {
@@ -83,6 +89,7 @@ export default async function UnisexPage({ searchParams }: PageProps) {
         categories={categories}
         selectedCategorySlugs={categoriaSlugs}
         tags={tags}
+        tagsByCategorySlug={tagsByCategorySlug}
         selectedTagSlugs={tagSlugs}
       />
 

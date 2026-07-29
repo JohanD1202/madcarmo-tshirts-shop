@@ -10,6 +10,7 @@ import {
   updateCategorySeo,
   deleteCategory,
   setCategoryActive,
+  reorderCategories,
 } from '@/lib/services/categories_service'
 
 export async function createCategoryAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -137,5 +138,23 @@ export async function deleteCategoryAction(id: string): Promise<{ error?: string
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al eliminar la categoría') }
+  }
+}
+
+// Drag & drop en /admin/categorias: sin botón "Guardar", persiste apenas se
+// suelta la fila.
+export async function reorderCategoriesAction(orderedIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await reorderCategories(orderedIds)
+
+    revalidatePath('/admin/categorias')
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al reordenar las categorías') }
   }
 }

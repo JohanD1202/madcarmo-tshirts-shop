@@ -2,22 +2,26 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Tag } from '@/types/database'
+import type { Category, Tag } from '@/types/database'
 import { createTagAction, updateTagAction } from '@/lib/actions/admin_tags_actions'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import FormAlert from './FormAlert'
 
 type TagFormProps =
-  | { mode: 'create' }
-  | { mode: 'edit'; tag: Tag }
+  | { mode: 'create'; categories: Category[] }
+  | { mode: 'edit'; tag: Tag; categories: Category[]; initialCategoryIds: string[] }
 
 export default function TagForm(props: TagFormProps) {
-  const { mode } = props
+  const { mode, categories } = props
   const initial = mode === 'edit' ? props.tag : null
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
   const [slug, setSlug] = useState(initial?.slug ?? '')
   const [displayOrder, setDisplayOrder] = useState(String(initial?.display_order ?? ''))
+  const [categoryIds, setCategoryIds] = useState<string[]>(
+    mode === 'edit' ? props.initialCategoryIds : []
+  )
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -33,10 +37,13 @@ export default function TagForm(props: TagFormProps) {
     const order = Number(displayOrder)
     if (Number.isNaN(order)) return setState({ error: 'El orden debe ser un número' })
 
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una categoría' })
+
     if (mode === 'create') {
       const formData = new FormData()
       formData.set('name', trimmedName)
       formData.set('display_order', displayOrder)
+      categoryIds.forEach((id) => formData.append('category_ids', id))
 
       startTransition(async () => {
         const result = await createTagAction({}, formData)
@@ -54,6 +61,7 @@ export default function TagForm(props: TagFormProps) {
     formData.set('name', trimmedName)
     formData.set('slug', trimmedSlug)
     formData.set('display_order', displayOrder)
+    categoryIds.forEach((id) => formData.append('category_ids', id))
 
     startTransition(async () => {
       const result = await updateTagAction({}, formData)
@@ -97,6 +105,25 @@ export default function TagForm(props: TagFormProps) {
           />
         </div>
       )}
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Categorías</label>
+        {categories.length === 0 ? (
+          <p className="text-sm text-gray-400">
+            No hay categorías creadas todavía. Crea una categoría antes de asignar esta etiqueta.
+          </p>
+        ) : (
+          <ChipMultiSelect
+            options={categories.map((category) => ({ id: category.id, label: category.name }))}
+            selectedIds={categoryIds}
+            onChange={setCategoryIds}
+          />
+        )}
+        <p className="text-xs text-gray-400 mt-2">
+          Obligatorio: una etiqueta debe pertenecer al menos a una categoría. Solo aparecerá en el menú y
+          los filtros de las categorías seleccionadas.
+        </p>
+      </div>
 
       <div className="max-w-[220px]">
         <label className="block text-sm font-medium mb-2">Orden de visualización</label>
