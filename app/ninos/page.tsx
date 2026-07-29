@@ -4,25 +4,33 @@ import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategoriesForGender } from '@/lib/services/categories_service'
+import { getGenderId } from '@/lib/services/genders_service'
 
 export const revalidate = 60
 
 const PAGE_SIZE = 12
 const BASE_PATH = '/ninos'
+const GENDER_SLUG = 'niños'
 
 type PageProps = {
-  searchParams: Promise<{ categoria?: string; page?: string }>
+  searchParams: Promise<{ categoria?: string | string[]; page?: string }>
+}
+
+function toArray(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) return value
+  return value ? [value] : []
 }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
   const sp = await searchParams
-  const categories = await getCategoriesForGender('niños')
-  const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria) : undefined
+  const categoriaSlugs = toArray(sp.categoria)
+  const categories = await getCategoriesForGender(GENDER_SLUG)
+  const selected = categories.filter((c) => categoriaSlugs.includes(c.slug))
 
-  if (selected) {
+  if (selected.length === 1) {
     return {
-      title: selected.meta_title || `${selected.name} para Niños`,
-      description: selected.meta_description || `Camisetas de ${selected.name} para niños en Madcarmo.`,
+      title: selected[0].meta_title || `${selected[0].name} para Niños`,
+      description: selected[0].meta_description || `Camisetas de ${selected[0].name} para niños en Madcarmo.`,
     }
   }
 
@@ -35,17 +43,23 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 export default async function NinosPage({ searchParams }: PageProps) {
   const sp = await searchParams
   const page = Math.max(1, Number(sp.page) || 1)
+  const categoriaSlugs = toArray(sp.categoria)
 
-  const categories = await getCategoriesForGender('niños')
-  const selected = sp.categoria ? categories.find((c) => c.slug === sp.categoria) : undefined
+  const [categories, genderId] = await Promise.all([
+    getCategoriesForGender(GENDER_SLUG),
+    getGenderId(GENDER_SLUG),
+  ])
+  const selected = categories.filter((c) => categoriaSlugs.includes(c.slug))
 
   const { items: products, total, promotionsByProduct } = await getSortedPublicTshirtsPage(
-    { gender: 'niños', categoryId: selected?.id },
+    { genderIds: [genderId], categoryIds: selected.length ? selected.map((c) => c.id) : undefined },
     { page, pageSize: PAGE_SIZE }
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const queryPrefix = selected ? `?categoria=${selected.slug}&` : '?'
+  const queryPrefix = categoriaSlugs.length
+    ? `?${categoriaSlugs.map((slug) => `categoria=${slug}`).join('&')}&`
+    : '?'
 
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10">
@@ -54,7 +68,7 @@ export default async function NinosPage({ searchParams }: PageProps) {
         Camisetas resistentes y cómodas, pensadas para el día a día de los más pequeños, con diseños divertidos y de calidad.
       </p>
 
-      <CategoryFilterBar basePath={BASE_PATH} categories={categories} selectedSlug={selected?.slug} />
+      <CategoryFilterBar basePath={BASE_PATH} categories={categories} selectedSlugs={categoriaSlugs} />
 
       {products.length === 0 ? (
         <div className="text-gray-400 py-16 text-center">No hay camisetas disponibles en esta categoría todavía.</div>

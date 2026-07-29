@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation'
 import { getTshirt } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
+import { getGenders } from '@/lib/services/genders_service'
 import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
 import TshirtForm from '@/components/admin/TshirtForm'
 import ImageManager from '@/components/admin/ImageManager'
@@ -16,13 +17,13 @@ export default async function EditarCamisetaPage({
 }) {
   const { id } = await params
 
-  const [tshirt, categories] = await Promise.all([getTshirt(id), getCategories()])
+  const [tshirt, categories, genders] = await Promise.all([getTshirt(id), getCategories(), getGenders()])
 
   if (!tshirt) notFound()
 
   const [availablePromotions, appliedPromotions] = await Promise.all([
     getPromotions(),
-    getPromotionsForTshirt(tshirt.id, tshirt.category_id),
+    getPromotionsForTshirt(tshirt.id, tshirt.categories.map((category) => category.id)),
   ])
 
   return (
@@ -43,7 +44,7 @@ export default async function EditarCamisetaPage({
         </div>
       </div>
 
-      <TshirtForm mode="edit" categories={categories} tshirt={tshirt} />
+      <TshirtForm mode="edit" categories={categories} genders={genders} tshirt={tshirt} />
       <ImageManager tshirtId={tshirt.id} images={tshirt.image} />
       <VariantManager tshirtId={tshirt.id} variants={tshirt.tshirt_variants} />
       <TshirtPromotionsPanel

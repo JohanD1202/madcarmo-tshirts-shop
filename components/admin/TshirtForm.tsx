@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
 import type { Category, Gender, Tshirt } from '@/types/database'
-import { GENDER_OPTIONS } from '@/lib/constants/gender'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
@@ -13,11 +13,20 @@ import { useToast } from '@/contexts/ToastContext'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
-  | { mode: 'create'; categories: Category[] }
-  | { mode: 'edit'; categories: Category[]; tshirt: Tshirt }
+  | { mode: 'create'; categories: Category[]; genders: Gender[] }
+  | { mode: 'edit'; categories: Category[]; genders: Gender[]; tshirt: Tshirt }
+
+// true si ambos arrays contienen exactamente los mismos ids (sin importar
+// el orden) — usado para decidir si category_ids/gender_ids cambiaron en
+// modo edición, ya no alcanza con !== porque ahora son arrays.
+function sameIds(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const setB = new Set(b)
+  return a.every((id) => setB.has(id))
+}
 
 export default function TshirtForm(props: TshirtFormProps) {
-  const { mode, categories } = props
+  const { mode, categories, genders } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const router = useRouter()
   const { showToast } = useToast()
@@ -25,8 +34,8 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
-  const [categoryId, setCategoryId] = useState(initial?.category_id ?? '')
-  const [gender, setGender] = useState<Gender>(initial?.gender ?? 'unisex')
+  const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
+  const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -72,7 +81,8 @@ export default function TshirtForm(props: TshirtFormProps) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
     }
 
-    if (!categoryId) return setState({ error: 'La categoría es requerida' })
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una categoría' })
+    if (genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
 
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
@@ -82,8 +92,8 @@ export default function TshirtForm(props: TshirtFormProps) {
       formData.set('name', trimmedName)
       formData.set('description', description.trim())
       formData.set('price', price)
-      formData.set('category_id', categoryId)
-      formData.set('gender', gender)
+      categoryIds.forEach((id) => formData.append('category_ids', id))
+      genderIds.forEach((id) => formData.append('gender_ids', id))
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
 
@@ -99,8 +109,12 @@ export default function TshirtForm(props: TshirtFormProps) {
     if (trimmedName !== initial!.name) formData.set('name', trimmedName)
     if (description.trim() !== (initial!.description ?? '')) formData.set('description', description.trim())
     if (priceNumber !== initial!.price) formData.set('price', price)
-    if ((categoryId || null) !== initial!.category_id) formData.set('category_id', categoryId)
-    if (gender !== initial!.gender) formData.set('gender', gender)
+    if (!sameIds(categoryIds, initial!.categories.map((c) => c.id))) {
+      categoryIds.forEach((id) => formData.append('category_ids', id))
+    }
+    if (!sameIds(genderIds, initial!.genders.map((g) => g.id))) {
+      genderIds.forEach((id) => formData.append('gender_ids', id))
+    }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
     startTransition(async () => {
@@ -166,7 +180,7 @@ export default function TshirtForm(props: TshirtFormProps) {
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Camiseta The Warning"
+          placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
         />
       </div>
@@ -196,36 +210,26 @@ export default function TshirtForm(props: TshirtFormProps) {
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Categoría <span className="text-red-600">*</span>
+            Categorías <span className="text-red-600">*</span>
           </label>
-          <select
-            required
-            value={categoryId ?? ''}
-            onChange={(e) => setCategoryId(e.target.value)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
-          >
-            <option value="" disabled>Selecciona una categoría...</option>
-            {categories.map((category) => (
-              <option key={category.id} value={category.id}>
-                {category.name}
-              </option>
-            ))}
-          </select>
+          <ChipMultiSelect
+            options={categories.map((category) => ({ id: category.id, label: category.name }))}
+            selectedIds={categoryIds}
+            onChange={setCategoryIds}
+          />
         </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
-          <label className="block text-sm font-medium mb-2">Género</label>
-          <select
-            value={gender}
-            onChange={(e) => setGender(e.target.value as Gender)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
-          >
-            {GENDER_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>{option.label}</option>
-            ))}
-          </select>
+          <label className="block text-sm font-medium mb-2">
+            Géneros <span className="text-red-600">*</span>
+          </label>
+          <ChipMultiSelect
+            options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+            selectedIds={genderIds}
+            onChange={setGenderIds}
+          />
         </div>
 
         {mode === 'edit' && (

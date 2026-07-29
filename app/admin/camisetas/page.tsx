@@ -3,17 +3,27 @@ import Image from 'next/image'
 import { Plus, Pencil } from 'lucide-react'
 import { getAdminTshirtsPage } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
-import { GENDER_OPTIONS, isGender } from '@/lib/constants/gender'
+import { getGenders } from '@/lib/services/genders_service'
 import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
+import AdminTshirtsFilterForm from '@/components/admin/AdminTshirtsFilterForm'
 
 const PAGE_SIZE = 20
 
-function buildPageHref(current: Record<string, string | undefined>, page: number): string {
+function toArray(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) return value
+  return value ? [value] : []
+}
+
+function buildPageHref(current: Record<string, string | string[] | undefined>, page: number): string {
   const params = new URLSearchParams()
 
   for (const [key, value] of Object.entries(current)) {
-    if (value) params.set(key, value)
+    if (Array.isArray(value)) {
+      value.forEach((v) => params.append(key, v))
+    } else if (value) {
+      params.set(key, value)
+    }
   }
   params.set('page', String(page))
 
@@ -27,24 +37,36 @@ export default async function AdminCamisetasPage({
 }) {
   const sp = await searchParams
   const q = typeof sp.q === 'string' ? sp.q : ''
-  const category = typeof sp.category === 'string' ? sp.category : ''
-  const genderRaw = typeof sp.gender === 'string' ? sp.gender : ''
-  const gender = isGender(genderRaw) ? genderRaw : undefined
+  const categoryIds = toArray(sp.category)
+  const genderIds = toArray(sp.gender)
   const visibilityRaw = typeof sp.visibility === 'string' ? sp.visibility : ''
   const visibility: TshirtVisibilityFilter = visibilityRaw === 'visible' || visibilityRaw === 'hidden' ? visibilityRaw : 'all'
   const sale = sp.sale === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const [{ items: camisetas, total }, categories] = await Promise.all([
+  const [{ items: camisetas, total }, categories, genders] = await Promise.all([
     getAdminTshirtsPage(
-      { search: q || undefined, categoryId: category || undefined, gender, visibility, sale },
+      {
+        search: q || undefined,
+        categoryIds: categoryIds.length ? categoryIds : undefined,
+        genderIds: genderIds.length ? genderIds : undefined,
+        visibility,
+        sale,
+      },
       { page, pageSize: PAGE_SIZE }
     ),
     getCategories(),
+    getGenders(),
   ])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const currentParams = { q, category, gender, visibility: visibility === 'all' ? '' : visibility, sale: sale ? '1' : '' }
+  const currentParams = {
+    q,
+    category: categoryIds,
+    gender: genderIds,
+    visibility: visibility === 'all' ? '' : visibility,
+    sale: sale ? '1' : '',
+  }
 
   return (
     <div>
@@ -59,39 +81,15 @@ export default async function AdminCamisetasPage({
         </Link>
       </div>
 
-      <form className="bg-white rounded-2xl border p-4 mb-6 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-        <input
-          type="text"
-          name="q"
-          defaultValue={q}
-          placeholder="Buscar por nombre..."
-          className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black lg:col-span-2"
-        />
-        <select name="category" defaultValue={category} className="border rounded-lg px-3 py-2 text-sm bg-white">
-          <option value="">Todas las categorías</option>
-          {categories.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-        <select name="gender" defaultValue={gender ?? ''} className="border rounded-lg px-3 py-2 text-sm bg-white">
-          <option value="">Todos los géneros</option>
-          {GENDER_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>{option.label}</option>
-          ))}
-        </select>
-        <select name="visibility" defaultValue={visibility} className="border rounded-lg px-3 py-2 text-sm bg-white">
-          <option value="all">Visibles y ocultas</option>
-          <option value="visible">Solo visibles</option>
-          <option value="hidden">Solo ocultas</option>
-        </select>
-        <label className="flex items-center gap-2 text-sm px-1">
-          <input type="checkbox" name="sale" value="1" defaultChecked={sale} className="rounded" />
-          Solo en Sale
-        </label>
-        <button type="submit" className="border rounded-lg px-4 py-2 text-sm hover:bg-gray-50 transition lg:col-start-5">
-          Filtrar
-        </button>
-      </form>
+      <AdminTshirtsFilterForm
+        categories={categories}
+        genders={genders}
+        initialQuery={q}
+        initialCategoryIds={categoryIds}
+        initialGenderIds={genderIds}
+        initialVisibility={visibility}
+        initialSale={sale}
+      />
 
       {camisetas.length === 0 ? (
         <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">

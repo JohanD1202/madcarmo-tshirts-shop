@@ -1,4 +1,9 @@
-export type Gender = 'hombre' | 'mujer' | 'niños' | 'unisex'
+export type Gender = {
+  id: string
+  slug: string
+  name: string
+  display_order: number
+}
 
 export type Tshirt = {
   id: string
@@ -7,8 +12,8 @@ export type Tshirt = {
   price: number
   description: string
   created_at: string
-  category_id: string | null
-  gender: Gender
+  categories: Category[]
+  genders: Gender[]
   is_visible: boolean
   meta_title: string | null
   meta_description: string | null
@@ -48,8 +53,8 @@ export type TshirtInsert = {
   seo_auto?: boolean
   price: number
   description: string
-  category_id: string
-  gender: Gender
+  category_ids: string[]
+  gender_ids: string[]
 }
 
 export type TshirtUpdate = Partial<{
@@ -60,8 +65,8 @@ export type TshirtUpdate = Partial<{
   seo_auto: boolean
   price: number
   description: string
-  category_id: string
-  gender: Gender
+  category_ids: string[]
+  gender_ids: string[]
   is_visible: boolean
 }>
 

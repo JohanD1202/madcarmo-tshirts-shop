@@ -178,18 +178,19 @@ export async function removePromotionTarget(targetId: string): Promise<void> {
   handleError(error)
 }
 
-// Promociones que aplican a una camiseta, directas o heredadas de su
-// categoría, usadas en la ficha de producto del admin.
-export async function getPromotionsForTshirt(tshirtId: string, categoryId: string | null): Promise<PromotionForTshirt[]> {
+// Promociones que aplican a una camiseta, directas o heredadas de
+// CUALQUIERA de sus categorías (unión/OR — una camiseta con 2 categorías
+// hereda el descuento aunque solo una de ellas esté en promoción), usadas en
+// la ficha de producto del admin.
+export async function getPromotionsForTshirt(tshirtId: string, categoryIds: string[]): Promise<PromotionForTshirt[]> {
   const supabase = await createClient()
-  const orFilter = categoryId
-    ? `tshirt_id.eq.${tshirtId},category_id.eq.${categoryId}`
-    : `tshirt_id.eq.${tshirtId}`
+  const orParts = [`tshirt_id.eq.${tshirtId}`]
+  if (categoryIds.length > 0) orParts.push(`category_id.in.(${categoryIds.join(',')})`)
 
   const { data, error } = await supabase
     .from('promotion_products')
     .select('id, tshirt_id, category_id, promotions(*)')
-    .or(orFilter)
+    .or(orParts.join(','))
 
   handleError(error)
 
@@ -232,13 +233,13 @@ export async function getTshirtIdsOnSale(): Promise<Set<string>> {
 
   if (categoryIds.length > 0) {
     const { data: categoryTshirts, error: categoryError } = await supabase
-      .from('tshirt')
-      .select('id')
+      .from('tshirt_categories')
+      .select('tshirt_id')
       .in('category_id', categoryIds)
 
     handleError(categoryError)
 
-    for (const row of categoryTshirts ?? []) tshirtIds.add(row.id)
+    for (const row of categoryTshirts ?? []) tshirtIds.add(row.tshirt_id)
   }
 
   return tshirtIds
@@ -251,11 +252,12 @@ export async function countTshirtsOnSale(): Promise<number> {
 
 // Resuelve, para un lote de productos (típicamente una página de listado),
 // qué promociones vigentes le aplican a cada uno (directas o heredadas de
-// su categoría). Igual que getTshirtIdsOnSale(), esto es como máximo 2
-// queries en total sin importar cuántos productos traiga `items` — nunca
-// una consulta por producto (evita N+1 en las páginas de género/home/sale).
+// CUALQUIERA de sus categorías — unión/OR, deduplicada por id de promoción).
+// Igual que getTshirtIdsOnSale(), esto es como máximo 2 queries en total sin
+// importar cuántos productos traiga `items` — nunca una consulta por
+// producto (evita N+1 en las páginas de género/home/sale).
 export async function getActivePromotionsForProducts(
-  items: { id: string; categoryId: string | null }[]
+  items: { id: string; categoryIds: string[] }[]
 ): Promise<Map<string, Promotion[]>> {
   const result = new Map<string, Promotion[]>()
   if (items.length === 0) return result
@@ -293,9 +295,12 @@ export async function getActivePromotionsForProducts(
 
   for (const item of items) {
     const direct = tshirtPromotions.get(item.id) ?? []
-    const inherited = item.categoryId ? categoryPromotions.get(item.categoryId) ?? [] : []
-    const combined = [...direct, ...inherited]
-    if (combined.length > 0) result.set(item.id, combined)
+    const inherited = item.categoryIds.flatMap((categoryId) => categoryPromotions.get(categoryId) ?? [])
+
+    const combinedById = new Map<string, Promotion>()
+    for (const promotion of [...direct, ...inherited]) combinedById.set(promotion.id, promotion)
+
+    if (combinedById.size > 0) result.set(item.id, Array.from(combinedById.values()))
   }
 
   return result

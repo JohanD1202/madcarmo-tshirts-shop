@@ -6,8 +6,6 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
-import { isGender } from '@/lib/constants/gender'
-import type { Gender } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import {
@@ -34,10 +32,10 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const name = (formData.get('name') as string | null)?.trim() ?? ''
     const description = (formData.get('description') as string | null)?.trim() ?? ''
     const priceRaw = formData.get('price') as string | null
-    const categoryId = (formData.get('category_id') as string | null) || ''
+    const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+    const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
-    const genderRaw = (formData.get('gender') as string | null) || ''
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -46,12 +44,12 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       return { error: 'El precio debe ser un número mayor a 0' }
     }
 
-    if (!categoryId) return { error: 'La categoría es requerida' }
+    if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+    if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
-    if (!isGender(genderRaw)) return { error: 'Selecciona un género válido' }
 
-    const tshirt = await createTshirt({ id, name, description, price, category_id: categoryId, gender: genderRaw })
+    const tshirt = await createTshirt({ id, name, description, price, category_ids: categoryIds, gender_ids: genderIds })
     tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
@@ -81,8 +79,8 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       name?: string
       description?: string
       price?: number
-      category_id?: string
-      gender?: Gender
+      category_ids?: string[]
+      gender_ids?: string[]
       is_visible?: boolean
     } = {}
 
@@ -102,16 +100,16 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       updates.price = price
     }
 
-    if (formData.has('category_id')) {
-      const categoryId = (formData.get('category_id') as string) || ''
-      if (!categoryId) return { error: 'La categoría es requerida' }
-      updates.category_id = categoryId
+    if (formData.has('category_ids')) {
+      const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+      if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+      updates.category_ids = categoryIds
     }
 
-    if (formData.has('gender')) {
-      const gender = (formData.get('gender') as string) || ''
-      if (!isGender(gender)) return { error: 'Selecciona un género válido' }
-      updates.gender = gender
+    if (formData.has('gender_ids')) {
+      const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
+      if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
+      updates.gender_ids = genderIds
     }
 
     if (formData.has('is_visible')) {

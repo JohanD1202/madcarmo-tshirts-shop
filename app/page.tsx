@@ -3,6 +3,7 @@ import HeroSection from '@/components/home/HeroSection'
 import ProductCard from '@/components/ui/ProductCard'
 import { getPublicTshirtsPage, getSaleTshirtsPage } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { getGenderId } from '@/lib/services/genders_service'
 import type { Tshirt } from '@/types/database'
 
 export const revalidate = 60
@@ -12,11 +13,18 @@ const SECTION_SIZE = 8
 type Section = { title: string; subtitle: string; href: string; products: Tshirt[] }
 
 export default async function Home() {
+  const [hombreId, mujerId, ninosId, unisexId] = await Promise.all([
+    getGenderId('hombre'),
+    getGenderId('mujer'),
+    getGenderId('niños'),
+    getGenderId('unisex'),
+  ])
+
   const [hombre, mujer, ninos, unisex, sale] = await Promise.all([
-    getPublicTshirtsPage({ gender: 'hombre' }, { pageSize: SECTION_SIZE }),
-    getPublicTshirtsPage({ gender: 'mujer' }, { pageSize: SECTION_SIZE }),
-    getPublicTshirtsPage({ gender: 'niños' }, { pageSize: SECTION_SIZE }),
-    getPublicTshirtsPage({ gender: 'unisex' }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ genderIds: [hombreId] }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ genderIds: [mujerId] }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ genderIds: [ninosId] }, { pageSize: SECTION_SIZE }),
+    getPublicTshirtsPage({ genderIds: [unisexId] }, { pageSize: SECTION_SIZE }),
     getSaleTshirtsPage({ pageSize: SECTION_SIZE }),
   ])
 
@@ -33,7 +41,7 @@ export default async function Home() {
   // misma tabla pequeña de promociones.
   const allProducts = sections.flatMap((section) => section.products)
   const promotionsByProduct = await getActivePromotionsForProducts(
-    allProducts.map((product) => ({ id: product.id, categoryId: product.category_id }))
+    allProducts.map((product) => ({ id: product.id, categoryIds: product.categories.map((category) => category.id) }))
   )
 
   return (

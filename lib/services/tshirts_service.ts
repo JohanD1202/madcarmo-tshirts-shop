@@ -115,7 +115,7 @@ export async function getSortedPublicTshirtsPage(
   if (rows.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
 
   const promotionsByProduct = await getActivePromotionsForProducts(
-    rows.map((row) => ({ id: row.id, categoryId: row.categoryId }))
+    rows.map((row) => ({ id: row.id, categoryIds: row.categoryIds }))
   )
 
   const ranked = rows

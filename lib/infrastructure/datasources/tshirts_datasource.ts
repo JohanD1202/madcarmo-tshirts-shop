@@ -1,13 +1,16 @@
-import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Gender } from "@/types/database"
+import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from "@/types/database"
 
 export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
 
 export type TshirtsPageFilters = {
   search?: string
-  categoryId?: string
-  gender?: Gender
+  // Ids de categorías/géneros (many-to-many vía tshirt_categories/
+  // tshirt_genders): coincide si la camiseta tiene AL MENOS UNA de las
+  // categorías/géneros listados (semántica OR/unión).
+  categoryIds?: string[]
+  genderIds?: string[]
   visibility?: TshirtVisibilityFilter
-  // Restringe a is_visible = true Y categoría activa (uso storefront).
+  // Restringe a is_visible = true Y al menos una categoría activa (uso storefront).
   onlyPublic?: boolean
   // Restringe el resultado a este conjunto de ids (ej. filtro "en Sale",
   // resuelto en la capa de servicio a partir de promotions_service).
@@ -30,7 +33,7 @@ export type TshirtsPageResult = {
 export type TshirtRankingRow = {
   id: string
   price: number
-  categoryId: string | null
+  categoryIds: string[]
   createdAt: string
 }
 

@@ -2,7 +2,8 @@ import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
-import type { Category, CategoryInsert, CategoryUpdate, Gender } from '@/types/database'
+import { getGenderId } from '@/lib/services/genders_service'
+import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
 
 const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
 
@@ -45,8 +46,8 @@ export async function getCategory(id: string): Promise<Category | null> {
 async function countTshirtsInCategory(categoryId: string): Promise<number> {
   const supabase = await createClient()
   const { count, error } = await supabase
-    .from('tshirt')
-    .select('id', { count: 'exact', head: true })
+    .from('tshirt_categories')
+    .select('tshirt_id', { count: 'exact', head: true })
     .eq('category_id', categoryId)
 
   handleError(error)
@@ -70,36 +71,62 @@ export async function getCategoriesWithCounts(): Promise<Category[]> {
   return categories.map((category, index) => ({ ...category, tshirt_count: counts[index] }))
 }
 
-// Ids de categorías con al menos una camiseta visible de `gender` dentro de
-// una categoría activa. Reutiliza el mismo patrón `categories!inner(active)`
-// que tshirts_datasource_impl usa para el storefront (tshirt -> categories,
-// la dirección de FK que sí está probada en producción) en vez de un embed
-// inverso categories -> tshirt, que dependería de esa misma FK sin versionar
-// pero en el sentido que este código nunca ha ejercitado.
-async function getCategoryIdsWithVisibleTshirts(gender: Gender): Promise<Set<string>> {
+// Ids de categorías con al menos una camiseta visible de género `genderId`
+// dentro de una categoría activa. Camino: tshirt_genders (filtra por género)
+// -> tshirt (filtra por visibilidad) -> tshirt_categories + categories
+// (filtra por categoría activa). Tres queries secuenciales en vez de un
+// embed PostgREST profundamente anidado (tshirt_genders -> tshirt ->
+// tshirt_categories -> categories), más legible y sin depender de los
+// filtros dotted-path multi-nivel de PostgREST sobre relaciones anidadas.
+async function getCategoryIdsWithVisibleTshirts(genderId: string): Promise<Set<string>> {
   const supabase = await createClient()
-  const { data, error } = await supabase
+
+  const { data: genderRows, error: genderError } = await supabase
+    .from('tshirt_genders')
+    .select('tshirt_id')
+    .eq('gender_id', genderId)
+
+  handleError(genderError)
+
+  const genderTshirtIds = (genderRows ?? []).map((row) => row.tshirt_id as string)
+  if (genderTshirtIds.length === 0) return new Set()
+
+  const { data: visibleRows, error: visibleError } = await supabase
     .from('tshirt')
-    .select('category_id, categories!inner(active)')
-    .eq('gender', gender)
+    .select('id')
     .eq('is_visible', true)
+    .in('id', genderTshirtIds)
+
+  handleError(visibleError)
+
+  const visibleIds = (visibleRows ?? []).map((row) => row.id as string)
+  if (visibleIds.length === 0) return new Set()
+
+  const { data: categoryRows, error: categoryError } = await supabase
+    .from('tshirt_categories')
+    .select('category_id, categories!inner(active)')
+    .in('tshirt_id', visibleIds)
     .eq('categories.active', true)
 
-  handleError(error)
+  handleError(categoryError)
 
-  const ids = (data ?? []) as unknown as { category_id: string | null }[]
-  return new Set(ids.map((row) => row.category_id).filter((id): id is string => id !== null))
+  const rows = (categoryRows ?? []) as unknown as { category_id: string }[]
+  return new Set(rows.map((row) => row.category_id))
 }
 
-// Categorías activas que tienen al menos una camiseta visible para `gender`,
-// calculado automáticamente a partir del catálogo (sin atributo manual de
-// categoría-por-género). Se recalcula en cada llamada, así que agregar,
-// eliminar, ocultar o cambiar el género de una camiseta —o desactivar una
-// categoría— se refleja de inmediato, sin mantenimiento manual.
-export async function getCategoriesForGender(gender: Gender): Promise<Category[]> {
+// Categorías activas que tienen al menos una camiseta visible para el género
+// de slug `genderSlug`, calculado automáticamente a partir del catálogo (sin
+// atributo manual de categoría-por-género). Se recalcula en cada llamada,
+// así que agregar, eliminar, ocultar o cambiar los géneros de una camiseta
+// —o desactivar una categoría— se refleja de inmediato, sin mantenimiento
+// manual. `genderSlug` sigue siendo string (no un id) porque las 4 rutas de
+// género siguen hardcodeadas por slug ('hombre', 'mujer', 'niños', 'unisex').
+export async function getCategoriesForGender(genderSlug: string): Promise<Category[]> {
+  const genderId = await getGenderId(genderSlug)
+
   const [categories, categoryIds] = await Promise.all([
     getCategories(),
-    getCategoryIdsWithVisibleTshirts(gender),
+    getCategoryIdsWithVisibleTshirts(genderId),
   ])
 
   return categories.filter((category) => category.active && categoryIds.has(category.id))
