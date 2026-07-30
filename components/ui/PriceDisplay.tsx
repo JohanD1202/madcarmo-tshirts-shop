@@ -1,0 +1,43 @@
+import type { DiscountedPrice } from '@/lib/pricing/promotion_pricing'
+
+type PriceDisplayProps = {
+  pricing: DiscountedPrice
+  size?: 'sm' | 'lg'
+}
+
+export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps) {
+  const { originalPrice, finalPrice, hasDiscount, discountType, discountValue, discountLabel, freeShipping } = pricing
+  const priceClass = size === 'lg' ? 'text-2xl font-semibold' : 'text-lg font-medium'
+
+  const badgeText = discountType === 'percentage' ? `${discountValue}%` : discountLabel
+
+  return (
+    <div className="flex items-center gap-2 flex-wrap">
+      {hasDiscount ? (
+        <>
+          {badgeText && (
+            <span className={`bg-red-600 text-white ${priceClass} px-2.5 py-0.5 rounded-md leading-none`}>
+              {badgeText}
+            </span>
+          )}
+          <span className={`text-red-600 ${priceClass}`}>
+            ${finalPrice.toLocaleString('es-CO')}
+          </span>
+          <span className={`text-gray-400 line-through ${priceClass}`}>
+            ${originalPrice.toLocaleString('es-CO')}
+          </span>
+        </>
+      ) : (
+        <span className={`text-gray-800 ${priceClass}`}>
+          ${finalPrice.toLocaleString('es-CO')}
+        </span>
+      )}
+
+      {freeShipping && (
+        <span className={`ml-auto uppercase text-red-600 ${priceClass}`}>
+          Envío gratis
+        </span>
+      )}
+    </div>
+  )
+}

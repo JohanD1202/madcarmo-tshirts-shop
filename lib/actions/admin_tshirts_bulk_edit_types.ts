@@ -1,0 +1,29 @@
+// Tipos e input compartidos entre BulkEditForm (cliente) y
+// bulkUpdateTshirtsAction (servidor). En un archivo aparte y SIN 'use
+// server' por la misma razón que admin_tshirts_bulk_types.ts (Carga
+// Masiva): un módulo con esa directiva solo puede exportar funciones async.
+
+export type BulkEditVariantInput = { color: string; size: string }
+
+// Cada campo es opcional: AUSENTE significa "no tocar este campo para esta
+// camiseta" (ni el override individual ni la configuración global la
+// afectan); PRESENTE (resuelto en el cliente — ver BulkEditForm: override
+// individual de la tarjeta si lo tiene, si no el valor de "Configuración
+// global" si está activado) es el valor definitivo a aplicar. La Server
+// Function ya no distingue "global" de "individual": solo recibe, por
+// camiseta, los campos que sí cambian.
+export type BulkEditItemInput = {
+  tshirtId: string
+  name?: string
+  description?: string
+  price?: number
+  categoryIds?: string[]
+  genderIds?: string[]
+  tagIds?: string[]
+  variants?: BulkEditVariantInput[]
+  promotionId?: string | null
+}
+
+export type BulkEditInput = {
+  items: BulkEditItemInput[]
+}

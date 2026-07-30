@@ -3,14 +3,17 @@
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import { AppError } from '@/lib/errors/app_error'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
+import { type ActionState, errorMessage } from './action_state'
+import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
+import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import {
   getTshirt,
   createTshirt,
   updateTshirt,
+  updateTshirtSeo,
   deleteTshirt,
   addTshirtImage,
   deleteTshirtImage,
@@ -19,19 +22,31 @@ import {
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
+  reorderTshirtsPage,
+  moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
 
-export type ActionState = {
-  error?: string
-  success?: string
+// Compartido por addVariantAction (usado tanto por el flujo de creación
+// básica como por TshirtVariantsManager en edición) para no duplicar el
+// criterio de "mismo color y talla" en dos sitios.
+function isDuplicateVariant(existing: { color: string; size: string }[], color: string, size: string): boolean {
+  return existing.some((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size)
 }
 
-function errorMessage(err: unknown, fallback: string): string {
-  return err instanceof AppError ? err.message : fallback
-}
-
+// Creación mínima: nombre/descripción/precio/categorías/géneros/etiquetas +
+// imagen principal + la matriz de variantes por defecto (KNOWN_COLORS ×
+// SIZE_ORDER). Imágenes adicionales, ajustes de variantes y promociones se
+// gestionan después, en /admin/camisetas/{id} — que ahora usa exactamente
+// los mismos componentes (TshirtImagesManager, TshirtVariantsManager,
+// TshirtPromotionsPanel) que antes solo existían en edición, así que no hace
+// falta duplicar esa lógica aquí ni pedirla en el mismo formulario.
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let tshirtId: string
+  // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
+  // para poder volver ahí después de terminar de editar la recién creada.
+  // Declarado fuera del try: redirect() debe llamarse después de que el
+  // catch cierra (lanza internamente y no debe ser atrapado por él).
+  let from = '/admin/camisetas'
 
   try {
     await requireAdmin()
@@ -39,9 +54,12 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const name = (formData.get('name') as string | null)?.trim() ?? ''
     const description = (formData.get('description') as string | null)?.trim() ?? ''
     const priceRaw = formData.get('price') as string | null
-    const categoryId = (formData.get('category_id') as string | null) || ''
+    const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+    const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
+    const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
+    from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -50,11 +68,15 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       return { error: 'El precio debe ser un número mayor a 0' }
     }
 
-    if (!categoryId) return { error: 'La categoría es requerida' }
+    if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+    if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
 
-    const tshirt = await createTshirt({ id, name, description, price, category_id: categoryId })
+    const tshirt = await createTshirt({
+      id, name, description, price,
+      category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
+    })
     tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
@@ -65,11 +87,12 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     await addTshirtVariants(allVariants)
 
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
 
-  redirect(`/admin/camisetas/${tshirtId}`)
+  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}`)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -79,7 +102,15 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
     const id = formData.get('id') as string | null
     if (!id) return { error: 'Falta el identificador de la camiseta' }
 
-    const updates: { name?: string; description?: string; price?: number; category_id?: string } = {}
+    const updates: {
+      name?: string
+      description?: string
+      price?: number
+      category_ids?: string[]
+      gender_ids?: string[]
+      tag_ids?: string[]
+      is_visible?: boolean
+    } = {}
 
     if (formData.has('name')) {
       const name = (formData.get('name') as string).trim()
@@ -97,10 +128,28 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       updates.price = price
     }
 
-    if (formData.has('category_id')) {
-      const categoryId = (formData.get('category_id') as string) || ''
-      if (!categoryId) return { error: 'La categoría es requerida' }
-      updates.category_id = categoryId
+    if (formData.has('category_ids')) {
+      const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+      if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+      updates.category_ids = categoryIds
+    }
+
+    if (formData.has('gender_ids')) {
+      const genderIds = formData.getAll('gender_ids').map(String).filter(Boolean)
+      if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
+      updates.gender_ids = genderIds
+    }
+
+    // tag_ids no usa formData.has('tag_ids') como gate (a diferencia de
+    // category_ids/gender_ids): tags puede vaciarse por completo, y en ese
+    // caso no se appendea ningún id — el sentinel 'tag_ids_touched' es lo
+    // único que distingue "se quitaron todas las etiquetas" de "sin cambios".
+    if (formData.has('tag_ids_touched')) {
+      updates.tag_ids = formData.getAll('tag_ids').map(String).filter(Boolean)
+    }
+
+    if (formData.has('is_visible')) {
+      updates.is_visible = (formData.get('is_visible') as string) === 'true'
     }
 
     if (Object.keys(updates).length === 0) {
@@ -111,10 +160,81 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
 
     revalidatePath('/admin/camisetas')
     revalidatePath(`/admin/camisetas/${id}`)
+    revalidateStorefront()
 
     return { success: 'Cambios guardados' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+// Usada por el panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+// Separada de updateTshirtAction porque cambia slug (afecta la URL pública
+// /producto/[slug]) y siempre debe invalidar el storefront, sin importar
+// qué otro campo del form principal haya cambiado en paralelo.
+export async function updateTshirtSeoAction(
+  tshirtId: string,
+  input: { slug?: string; metaTitle?: string; metaDescription?: string; seoAuto: boolean }
+): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    if (!input.seoAuto) {
+      if (input.slug !== undefined && !input.slug.trim()) return { error: 'El slug es requerido' }
+      if (input.metaTitle !== undefined && !input.metaTitle.trim()) return { error: 'El meta title es requerido' }
+      if (input.metaDescription !== undefined && !input.metaDescription.trim()) {
+        return { error: 'El meta description es requerido' }
+      }
+    }
+
+    await updateTshirtSeo(tshirtId, input)
+
+    revalidatePath('/admin/camisetas')
+    revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
+
+    return { success: 'SEO actualizado' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el SEO') }
+  }
+}
+
+// Drag & drop en /admin/camisetas (solo disponible sin filtros activos, ver
+// AdminCamisetasPage): sin botón "Guardar", persiste apenas se suelta la
+// fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
+export async function reorderTshirtsPageAction(orderedIds: string[], pageOffset: number): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await reorderTshirtsPage(orderedIds, pageOffset)
+
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al reordenar las camisetas') }
+  }
+}
+
+// Botón "Mover...": reubica una camiseta a una posición 1..N del catálogo
+// completo sin depender de arrastrar a través de la paginación.
+export async function moveTshirtToPositionAction(tshirtId: string, position: number): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    if (!Number.isFinite(position) || position < 1) {
+      return { error: 'La posición debe ser un número mayor o igual a 1' }
+    }
+
+    await moveTshirtToPosition(tshirtId, position)
+
+    revalidatePath('/admin/camisetas')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al mover la camiseta') }
   }
 }
 
@@ -131,6 +251,7 @@ export async function deleteTshirtAction(id: string): Promise<{ error?: string }
     await deleteTshirt(id)
 
     revalidatePath('/admin/camisetas')
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -150,6 +271,7 @@ export async function addTshirtImageAction(tshirtId: string, imageUrl: string): 
     await addTshirtImage(tshirtId, imageUrl, tshirt.image.length)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -169,6 +291,7 @@ export async function deleteTshirtImageAction(
     await deleteStorageObjectByUrl(imageUrl)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -183,6 +306,7 @@ export async function setMainImageAction(tshirtId: string, imageId: string): Pro
     await setMainTshirtImage(tshirtId, imageId)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -207,14 +331,14 @@ export async function addVariantAction(_prevState: ActionState, formData: FormDa
     const tshirt = await getTshirt(tshirtId)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
 
-    const isDuplicate = tshirt.tshirt_variants.some(
-      (variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size
-    )
-    if (isDuplicate) return { error: 'Ya existe una variante con ese color y talla' }
+    if (isDuplicateVariant(tshirt.tshirt_variants, color, size)) {
+      return { error: 'Ya existe una variante con ese color y talla' }
+    }
 
     await addTshirtVariant({ tshirt_id: tshirtId, color, size: size as (typeof SIZE_ORDER)[number], available: true })
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return { success: 'Variante agregada' }
   } catch (err) {
@@ -233,6 +357,7 @@ export async function toggleVariantAvailabilityAction(
     await updateTshirtVariant(variantId, available)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {
@@ -247,6 +372,7 @@ export async function deleteVariantAction(variantId: string, tshirtId: string): 
     await deleteTshirtVariant(variantId)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidateStorefront()
 
     return {}
   } catch (err) {

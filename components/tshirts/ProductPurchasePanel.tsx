@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { Heart, ShoppingCart } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
 import { getColorValue } from '@/lib/constants/color_map'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { useCart } from '@/contexts/CartContext'
@@ -16,6 +17,8 @@ type ProductPurchasePanelProps = {
   tshirtId: string
   name: string
   price: number
+  originalPrice: number
+  freeShipping: boolean
   image: string
   variants: TshirtVariant[]
 }
@@ -24,6 +27,8 @@ export default function ProductPurchasePanel({
   tshirtId,
   name,
   price,
+  originalPrice,
+  freeShipping,
   image,
   variants,
 }: ProductPurchasePanelProps) {
@@ -89,6 +94,8 @@ export default function ProductPurchasePanel({
       color: variant.color,
       size: variant.size,
       price,
+      originalPrice,
+      freeShipping,
       image,
       quantity,
       stock: DEFAULT_VARIANT_STOCK,
@@ -113,9 +120,9 @@ export default function ProductPurchasePanel({
                   key={`color-${color}`}
                   type="button"
                   onClick={() => handleSelectColor(color)}
-                  aria-label={color}
+                  aria-label={formatColorName(color)}
                   aria-pressed={isSelected}
-                  title={color}
+                  title={formatColorName(color)}
                   className={`
                     w-9 h-9 rounded-full border transition
                     ${isSelected

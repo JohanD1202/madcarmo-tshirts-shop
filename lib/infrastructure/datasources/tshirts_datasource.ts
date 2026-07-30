@@ -1,8 +1,59 @@
 import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from "@/types/database"
 
+export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
+
+export type TshirtsPageFilters = {
+  search?: string
+  // Ids de categorías/géneros/etiquetas (many-to-many vía tshirt_categories/
+  // tshirt_genders/tshirt_tags): coincide si la camiseta tiene AL MENOS UNA
+  // de las categorías/géneros/etiquetas listados dentro de cada dimensión
+  // (OR), combinado con AND entre dimensiones (ej. categoryIds AND tagIds).
+  categoryIds?: string[]
+  genderIds?: string[]
+  tagIds?: string[]
+  visibility?: TshirtVisibilityFilter
+  // Restringe a is_visible = true Y al menos una categoría activa (uso storefront).
+  onlyPublic?: boolean
+  // Restringe el resultado a este conjunto de ids (ej. filtro "en Sale",
+  // resuelto en la capa de servicio a partir de promotions_service).
+  ids?: string[]
+  // Criterio de orden de getTshirtsPage. Default 'created_at' (comportamiento
+  // histórico, usado por la home). El admin (getAdminTshirtsPage) pasa
+  // 'display_order' para reflejar el orden manual (ver
+  // lib/services/tshirts_service.ts).
+  orderBy?: 'created_at' | 'display_order'
+}
+
+export type TshirtsPageParams = {
+  page: number
+  pageSize: number
+}
+
+export type TshirtsPageResult = {
+  items: Tshirt[]
+  total: number
+}
+
+// Fila liviana (sin joins de imagen/variantes) usada para calcular el orden
+// por promoción sobre todo el conjunto filtrado antes de paginar — ver
+// tshirts_service.getSortedPublicTshirtsPage.
+export type TshirtRankingRow = {
+  id: string
+  price: number
+  categoryIds: string[]
+  tagIds: string[]
+  createdAt: string
+  displayOrder: number
+}
+
 export interface TshirtsDatasource {
   getAllTshirts(): Promise<Tshirt[]>
+  getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
+  getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]>
+  getTshirtsByIds(ids: string[]): Promise<Tshirt[]>
   getTshirtById(id: string): Promise<Tshirt | null>
+  getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
+  slugExists(slug: string, excludeId?: string): Promise<boolean>
   createTshirt(product: TshirtInsert): Promise<Tshirt>
   updateTshirt(id: string, updates: TshirtUpdate): Promise<Tshirt>
   deleteTshirt(id: string): Promise<void>

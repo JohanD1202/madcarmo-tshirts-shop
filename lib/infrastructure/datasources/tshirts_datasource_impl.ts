@@ -1,72 +1,353 @@
 import { createClient } from '@/lib/supabase/server'
-import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
+import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Category, Gender, Tag } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
-import type { TshirtsDatasource } from './tshirts_datasource'
+import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from './tshirts_datasource'
 
 const TABLE = 'tshirt'
 const IMAGE_TABLE = 'image'
 const VARIANTS_TABLE = 'tshirt_variants'
+const CATEGORIES_JUNCTION = 'tshirt_categories'
+const GENDERS_JUNCTION = 'tshirt_genders'
+const TAGS_JUNCTION = 'tshirt_tags'
+
+const FULL_SELECT_COLUMNS = `
+  *,
+  image (id, tshirt_id, url, sequence),
+  tshirt_variants (id, tshirt_id, color, size, available),
+  tshirt_categories (categories (*)),
+  tshirt_genders (genders (*)),
+  tshirt_tags (tags (*))
+`
+
+// Shape crudo que devuelve Supabase antes de aplanar las tablas puente — ver
+// mapTshirtRow. `tshirt_categories`/`tshirt_genders`/`tshirt_tags` llegan
+// como arrays de filas de la tabla puente con el recurso embebido, no como
+// el array plano que espera el tipo Tshirt de la app.
+type RawTshirtRow = Omit<Tshirt, 'categories' | 'genders' | 'tags'> & {
+  tshirt_categories?: { categories: Category }[] | null
+  tshirt_genders?: { genders: Gender }[] | null
+  tshirt_tags?: { tags: Tag }[] | null
+}
+
+function mapTshirtRow(row: RawTshirtRow): Tshirt {
+  const { tshirt_categories, tshirt_genders, tshirt_tags, ...rest } = row
+  return {
+    ...rest,
+    categories: (tshirt_categories ?? []).map((entry) => entry.categories),
+    genders: (tshirt_genders ?? []).map((entry) => entry.genders),
+    tags: (tshirt_tags ?? []).map((entry) => entry.tags),
+  } as Tshirt
+}
 
 export class TshirtsDatasourceImpl implements TshirtsDatasource {
+
+  // Ids de camisetas cuya tabla puente tshirt_categories contiene alguna de
+  // estas categorías (semántica OR: cualquiera de las categoryIds listadas).
+  private async tshirtIdsForCategoryIds(categoryIds: string[]): Promise<string[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(CATEGORIES_JUNCTION)
+      .select('tshirt_id')
+      .in('category_id', categoryIds)
+
+    handleError(error)
+
+    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  }
+
+  // Mismo criterio que tshirtIdsForCategoryIds, para géneros.
+  private async tshirtIdsForGenderIds(genderIds: string[]): Promise<string[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(GENDERS_JUNCTION)
+      .select('tshirt_id')
+      .in('gender_id', genderIds)
+
+    handleError(error)
+
+    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  }
+
+  // Mismo criterio que tshirtIdsForCategoryIds, para etiquetas.
+  private async tshirtIdsForTagIds(tagIds: string[]): Promise<string[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(TAGS_JUNCTION)
+      .select('tshirt_id')
+      .in('tag_id', tagIds)
+
+    handleError(error)
+
+    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  }
+
+  // Camisetas con AL MENOS UNA categoría activa (semántica OR: agregar una
+  // segunda categoría inactiva a un producto nunca lo oculta si la otra
+  // sigue activa). Reemplaza el antiguo join `categories!inner(active)`
+  // directo sobre tshirt.category_id.
+  private async tshirtIdsWithActiveCategory(): Promise<string[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(CATEGORIES_JUNCTION)
+      .select('tshirt_id, categories!inner(active)')
+      .eq('categories.active', true)
+
+    handleError(error)
+
+    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  }
+
+  // Intersecta todos los criterios de id aplicables (ids explícitos, filtro
+  // por categorías, por géneros, y visibilidad pública) en un único set de
+  // ids a aplicar con `.in('id', ...)` sobre la query principal. Devuelve
+  // null si ningún filtro de este tipo aplica (no restringe por id en
+  // absoluto, distinto de un array vacío que sí restringe a "ningún resultado").
+  private async resolveFilterIds(filters: TshirtsPageFilters): Promise<string[] | null> {
+    const sets: string[][] = []
+
+    if (filters.ids) sets.push(filters.ids)
+    if (filters.categoryIds?.length) sets.push(await this.tshirtIdsForCategoryIds(filters.categoryIds))
+    if (filters.genderIds?.length) sets.push(await this.tshirtIdsForGenderIds(filters.genderIds))
+    if (filters.tagIds?.length) sets.push(await this.tshirtIdsForTagIds(filters.tagIds))
+    if (filters.onlyPublic) sets.push(await this.tshirtIdsWithActiveCategory())
+
+    if (sets.length === 0) return null
+
+    return sets.reduce((acc, current) => {
+      const currentSet = new Set(current)
+      return acc.filter((id) => currentSet.has(id))
+    })
+  }
+
+  // Reemplaza por completo las filas de una tabla puente para una camiseta
+  // (delete-then-insert), usado tanto en creación como en edición — mismo
+  // patrón simple de "reemplazo total" que ya usa el código para reordenar
+  // imágenes, en vez de calcular un diff fila por fila.
+  private async syncJunction(
+    table: typeof CATEGORIES_JUNCTION | typeof GENDERS_JUNCTION | typeof TAGS_JUNCTION,
+    tshirtIdColumn: 'tshirt_id',
+    otherColumn: 'category_id' | 'gender_id' | 'tag_id',
+    tshirtId: string,
+    ids: string[]
+  ): Promise<void> {
+    const supabase = await createClient()
+
+    const { error: deleteError } = await supabase.from(table).delete().eq(tshirtIdColumn, tshirtId)
+    handleError(deleteError)
+
+    if (ids.length === 0) return
+
+    const { error: insertError } = await supabase
+      .from(table)
+      .insert(ids.map((id) => ({ [tshirtIdColumn]: tshirtId, [otherColumn]: id })))
+
+    handleError(insertError)
+  }
+
+  private syncCategories(tshirtId: string, categoryIds: string[]): Promise<void> {
+    return this.syncJunction(CATEGORIES_JUNCTION, 'tshirt_id', 'category_id', tshirtId, categoryIds)
+  }
+
+  private syncGenders(tshirtId: string, genderIds: string[]): Promise<void> {
+    return this.syncJunction(GENDERS_JUNCTION, 'tshirt_id', 'gender_id', tshirtId, genderIds)
+  }
+
+  private syncTags(tshirtId: string, tagIds: string[]): Promise<void> {
+    return this.syncJunction(TAGS_JUNCTION, 'tshirt_id', 'tag_id', tshirtId, tagIds)
+  }
 
   async getAllTshirts(): Promise<Tshirt[]> {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from(TABLE)
-      .select(`
-        *,
-        image (id, tshirt_id, url, sequence),
-        tshirt_variants (size, available)
-        `
-      )
+      .select(FULL_SELECT_COLUMNS)
 
-      handleError(error)
+    handleError(error)
 
-    return data ?? []
+    return ((data ?? []) as unknown as RawTshirtRow[]).map(mapTshirtRow)
+  }
+
+  async getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult> {
+    const supabase = await createClient()
+    const from = (params.page - 1) * params.pageSize
+    const to = from + params.pageSize - 1
+
+    const filterIds = await this.resolveFilterIds(filters)
+    if (filterIds !== null && filterIds.length === 0) return { items: [], total: 0 }
+
+    let query = supabase.from(TABLE).select(FULL_SELECT_COLUMNS, { count: 'exact' })
+
+    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filterIds !== null) query = query.in('id', filterIds)
+
+    if (filters.onlyPublic) {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'visible') {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'hidden') {
+      query = query.eq('is_visible', false)
+    }
+
+    const { data, error, count } = await query
+      .order(filters.orderBy === 'display_order' ? 'display_order' : 'created_at', {
+        ascending: filters.orderBy === 'display_order',
+      })
+      .range(from, to)
+
+    handleError(error)
+
+    return { items: ((data ?? []) as unknown as RawTshirtRow[]).map(mapTshirtRow), total: count ?? 0 }
+  }
+
+  // SELECT liviano (sin joins de imagen/variantes) sobre todo el conjunto
+  // filtrado, sin range() — usado por tshirts_service.getSortedPublicTshirtsPage
+  // para calcular el orden por promoción antes de paginar. Los filtros deben
+  // mantenerse en sync con getTshirtsPage (mismo criterio, distinta columna set).
+  async getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]> {
+    const supabase = await createClient()
+
+    const filterIds = await this.resolveFilterIds(filters)
+    if (filterIds !== null && filterIds.length === 0) return []
+
+    let query = supabase
+      .from(TABLE)
+      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id)')
+
+    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filterIds !== null) query = query.in('id', filterIds)
+
+    if (filters.onlyPublic) {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'visible') {
+      query = query.eq('is_visible', true)
+    } else if (filters.visibility === 'hidden') {
+      query = query.eq('is_visible', false)
+    }
+
+    const { data, error } = await query.order('created_at', { ascending: false })
+
+    handleError(error)
+
+    const rows = (data ?? []) as unknown as {
+      id: string
+      price: number
+      created_at: string
+      display_order: number
+      tshirt_categories: { category_id: string }[] | null
+      tshirt_tags: { tag_id: string }[] | null
+    }[]
+
+    return rows.map((row) => ({
+      id: row.id,
+      price: row.price,
+      categoryIds: (row.tshirt_categories ?? []).map((entry) => entry.category_id),
+      tagIds: (row.tshirt_tags ?? []).map((entry) => entry.tag_id),
+      createdAt: row.created_at,
+      displayOrder: row.display_order,
+    }))
+  }
+
+  // Filas completas (imagen + variantes) para un conjunto de ids ya elegido
+  // (ej. la página resultante de getTshirtRankingRows ordenado + recortado).
+  async getTshirtsByIds(ids: string[]): Promise<Tshirt[]> {
+    const supabase = await createClient()
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select(FULL_SELECT_COLUMNS)
+      .in('id', ids)
+
+    handleError(error)
+
+    return ((data ?? []) as unknown as RawTshirtRow[]).map(mapTshirtRow)
+  }
+
+  async getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {
+    const supabase = await createClient()
+
+    let query = supabase.from(TABLE).select(FULL_SELECT_COLUMNS).eq('slug', slug)
+
+    if (onlyPublic) {
+      const activeIds = await this.tshirtIdsWithActiveCategory()
+      if (activeIds.length === 0) return null
+      query = query.eq('is_visible', true).in('id', activeIds)
+    }
+
+    const { data, error } = await query.maybeSingle()
+
+    handleError(error)
+
+    return data ? mapTshirtRow(data as unknown as RawTshirtRow) : null
+  }
+
+  async slugExists(slug: string, excludeId?: string): Promise<boolean> {
+    const supabase = await createClient()
+    let query = supabase.from(TABLE).select('id').eq('slug', slug).limit(1)
+
+    if (excludeId) query = query.neq('id', excludeId)
+
+    const { data, error } = await query
+
+    handleError(error)
+
+    return (data?.length ?? 0) > 0
   }
 
   async getTshirtById(id: string): Promise<Tshirt | null> {
     const supabase = await createClient()
     const { data, error } = await supabase
       .from(TABLE)
-      .select(`
-        *,
-        image (id, tshirt_id, url, sequence),
-        tshirt_variants (id, tshirt_id, color, size, available)`
-      )
+      .select(FULL_SELECT_COLUMNS)
       .eq('id', id)
       .maybeSingle()
 
-      handleError(error)
+    handleError(error)
 
-    return data
+    return data ? mapTshirtRow(data as unknown as RawTshirtRow) : null
   }
 
   async createTshirt(tshirt: TshirtInsert): Promise<Tshirt> {
+    const { category_ids, gender_ids, tag_ids, ...rest } = tshirt
     const supabase = await createClient()
+
     const { data, error } = await supabase
       .from(TABLE)
-      .insert(tshirt)
-      .select()
+      .insert(rest)
+      .select('id')
       .single()
 
-      handleError(error)
+    handleError(error)
 
-    return data
+    const newId = (data as { id: string }).id
+    await this.syncCategories(newId, category_ids)
+    await this.syncGenders(newId, gender_ids)
+    // A diferencia de category_ids/gender_ids (siempre presentes y no
+    // vacíos), tag_ids es opcional — se sincroniza siempre con `?? []` para
+    // que crear sin etiquetas no sea un caso especial (delete no-op, sin insert).
+    await this.syncTags(newId, tag_ids ?? [])
+
+    const created = await this.getTshirtById(newId)
+    return created as Tshirt
   }
 
   async updateTshirt(id: string, updates: TshirtUpdate): Promise<Tshirt> {
+    const { category_ids, gender_ids, tag_ids, ...rest } = updates
     const supabase = await createClient()
-    const { data, error } = await supabase
-      .from(TABLE)
-      .update(updates)
-      .eq('id', id)
-      .select()
-      .single()
 
+    if (Object.keys(rest).length > 0) {
+      const { error } = await supabase.from(TABLE).update(rest).eq('id', id)
       handleError(error)
+    }
 
-    return data
+    if (category_ids) await this.syncCategories(id, category_ids)
+    if (gender_ids) await this.syncGenders(id, gender_ids)
+    // tag_ids sí puede ser legítimamente [] (vaciar todas las etiquetas), a
+    // diferencia de category_ids/gender_ids que nunca son vacíos — por eso
+    // se distingue explícitamente "no vino en el payload" (undefined) de
+    // "vino vacío" ([]), en vez de un chequeo truthy.
+    if (tag_ids !== undefined) await this.syncTags(id, tag_ids)
+
+    const updated = await this.getTshirtById(id)
+    return updated as Tshirt
   }
 
   async deleteTshirt(id: string): Promise<void> {

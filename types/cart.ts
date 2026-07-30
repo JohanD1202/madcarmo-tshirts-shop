@@ -6,7 +6,14 @@ export type CartItem = {
   name: string
   color: string
   size: Size
+  // Precio final ya con descuento aplicado (el que efectivamente se cobra).
   price: number
+  // Precio antes de descuento, capturado al agregar al carrito (misma
+  // promoción vigente que ya calculó `price` — ver computeDiscountedPrice).
+  // Igual a `price` cuando el producto no tenía descuento vigente.
+  originalPrice: number
+  // Si el producto tenía una promoción de envío gratis vigente al agregarlo.
+  freeShipping: boolean
   image: string
   quantity: number
   stock: number
@@ -14,6 +21,15 @@ export type CartItem = {
 
 export type CartTotals = {
   itemCount: number
+  // Suma de price * qty (ya con descuento aplicado).
   subtotal: number
+  // Suma de originalPrice * qty, antes de descuento.
+  originalSubtotal: number
+  // originalSubtotal - subtotal.
+  discount: number
+  // % efectivo de descuento sobre originalSubtotal (0 si no hay descuento).
+  discountPercent: number
+  // true si algún item del carrito tiene envío gratis vigente.
+  freeShipping: boolean
   total: number
 }

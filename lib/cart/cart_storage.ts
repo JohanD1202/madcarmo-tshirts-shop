@@ -1,7 +1,7 @@
 import type { CartItem } from '@/types/cart'
 import { CART_STORAGE_KEY } from './cart_constants'
 
-function isValidCartItem(value: unknown): value is CartItem {
+function isValidCartItem(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Record<string, unknown>
 
@@ -18,6 +18,19 @@ function isValidCartItem(value: unknown): value is CartItem {
   )
 }
 
+// originalPrice/freeShipping son posteriores al esquema original del
+// carrito: un carrito guardado en localStorage antes de ese cambio no los
+// trae. Se rellenan con el equivalente "sin descuento" en vez de descartar
+// el item, para no perder el carrito de un usuario que ya tenía productos
+// agregados.
+function normalizeCartItem(item: Record<string, unknown>): CartItem {
+  return {
+    ...item,
+    originalPrice: typeof item.originalPrice === 'number' ? item.originalPrice : (item.price as number),
+    freeShipping: typeof item.freeShipping === 'boolean' ? item.freeShipping : false,
+  } as CartItem
+}
+
 export function loadCart(): CartItem[] {
   if (typeof window === 'undefined') return []
 
@@ -28,7 +41,7 @@ export function loadCart(): CartItem[] {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
 
-    return parsed.filter(isValidCartItem)
+    return parsed.filter(isValidCartItem).map(normalizeCartItem)
   } catch {
     return []
   }

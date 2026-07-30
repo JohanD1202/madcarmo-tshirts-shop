@@ -1,0 +1,232 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireAdmin } from '@/lib/auth/require_admin'
+import type { PromotionDiscountType } from '@/types/database'
+import { type ActionState, errorMessage } from './action_state'
+import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
+import {
+  createPromotion,
+  updatePromotion,
+  setPromotionActive,
+  deletePromotion,
+  applyPromotionToTshirt,
+  applyPromotionToCategories,
+  applyPromotionToTags,
+  removePromotionTarget,
+} from '@/lib/services/promotions_service'
+
+const DISCOUNT_TYPES: PromotionDiscountType[] = ['percentage', 'fixed_amount', 'free_shipping']
+
+function isDiscountType(value: string): value is PromotionDiscountType {
+  return DISCOUNT_TYPES.includes(value as PromotionDiscountType)
+}
+
+function parseDateInput(value: string | null): string | null {
+  return value ? new Date(value).toISOString() : null
+}
+
+export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    const name = (formData.get('name') as string | null)?.trim() ?? ''
+    const description = (formData.get('description') as string | null)?.trim() ?? ''
+    const discountType = (formData.get('discount_type') as string | null) ?? ''
+    const discountValueRaw = formData.get('discount_value') as string | null
+    const startsAt = formData.get('starts_at') as string | null
+    const endsAt = formData.get('ends_at') as string | null
+
+    if (!name) return { error: 'El nombre es requerido' }
+    if (!isDiscountType(discountType)) return { error: 'Selecciona un tipo de descuento válido' }
+
+    const discountValue = Number(discountValueRaw)
+    if (!discountValueRaw || Number.isNaN(discountValue) || discountValue < 0) {
+      return { error: 'El valor del descuento debe ser un número válido' }
+    }
+    if (discountType === 'percentage' && discountValue > 100) {
+      return { error: 'Un descuento porcentual no puede superar 100' }
+    }
+
+    await createPromotion({
+      name,
+      description: description || null,
+      discount_type: discountType,
+      discount_value: discountValue,
+      starts_at: parseDateInput(startsAt),
+      ends_at: parseDateInput(endsAt),
+    })
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return { success: 'Promoción creada' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al crear la promoción') }
+  }
+}
+
+export async function updatePromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    const id = formData.get('id') as string | null
+    if (!id) return { error: 'Falta el identificador de la promoción' }
+
+    const updates: {
+      name?: string
+      description?: string | null
+      discount_type?: PromotionDiscountType
+      discount_value?: number
+      starts_at?: string | null
+      ends_at?: string | null
+    } = {}
+
+    if (formData.has('name')) {
+      const name = (formData.get('name') as string).trim()
+      if (!name) return { error: 'El nombre es requerido' }
+      updates.name = name
+    }
+
+    if (formData.has('description')) {
+      updates.description = (formData.get('description') as string).trim() || null
+    }
+
+    if (formData.has('discount_type')) {
+      const discountType = formData.get('discount_type') as string
+      if (!isDiscountType(discountType)) return { error: 'Selecciona un tipo de descuento válido' }
+      updates.discount_type = discountType
+    }
+
+    if (formData.has('discount_value')) {
+      const discountValue = Number(formData.get('discount_value'))
+      if (Number.isNaN(discountValue) || discountValue < 0) {
+        return { error: 'El valor del descuento debe ser un número válido' }
+      }
+      updates.discount_value = discountValue
+    }
+
+    if (formData.has('starts_at')) {
+      updates.starts_at = parseDateInput(formData.get('starts_at') as string)
+    }
+
+    if (formData.has('ends_at')) {
+      updates.ends_at = parseDateInput(formData.get('ends_at') as string)
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return { success: 'No hay cambios para guardar' }
+    }
+
+    await updatePromotion(id, updates)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return { success: 'Cambios guardados' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+export async function togglePromotionActiveAction(id: string, active: boolean): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await setPromotionActive(id, active)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la promoción') }
+  }
+}
+
+export async function deletePromotionAction(id: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await deletePromotion(id)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al eliminar la promoción') }
+  }
+}
+
+export async function applyPromotionToTshirtAction(promotionId: string, tshirtId: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToTshirt(promotionId, tshirtId)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath(`/admin/camisetas/${tshirtId}`)
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function applyPromotionToCategoriesAction(promotionId: string, categoryIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToCategories(promotionId, categoryIds)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function applyPromotionToTagsAction(promotionId: string, tagIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToTags(promotionId, tagIds)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function removePromotionTargetAction(targetId: string, tshirtId?: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await removePromotionTarget(targetId)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+    if (tshirtId) revalidatePath(`/admin/camisetas/${tshirtId}`)
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al quitar la promoción') }
+  }
+}

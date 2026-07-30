@@ -1,23 +1,293 @@
+import { cache } from 'react'
+import { notFound } from 'next/navigation'
 import { TshirtsRepositoryImpl } from '@/lib/infrastructure/repositories/tshirts_repository_impl'
 import { TshirtsDatasourceImpl } from '../infrastructure/datasources/tshirts_datasource_impl'
-import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert } from '@/types/database'
+import { createClient } from '@/lib/supabase/server'
+import { handleError, AppError } from '@/lib/errors/app_error'
+import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt, Promotion } from '@/types/database'
+import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
+import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
+import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
+import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
+
+// Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
+export type TshirtSeoInput = {
+  slug?: string
+  metaTitle?: string
+  metaDescription?: string
+  seoAuto: boolean
+}
 
 const repo = new TshirtsRepositoryImpl(new TshirtsDatasourceImpl())
 
+const DEFAULT_PAGE_SIZE = 20
+
+export type AdminTshirtFilters = Omit<TshirtsPageFilters, 'onlyPublic' | 'ids'> & { sale?: boolean }
+
 export async function getTshirts() {
   return repo.getTshirts()
+}
+
+// Listado mínimo (id, name) para selects del admin (ej. asignar una
+// promoción a una camiseta puntual) sin traer imágenes/variantes de cada
+// una — evita pagar el costo del join completo solo para poblar un <select>.
+export async function getTshirtsLite(): Promise<{ id: string; name: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('tshirt').select('id, name').order('name')
+
+  handleError(error)
+
+  return data ?? []
 }
 
 export async function getTshirt(id: string) {
   return repo.getTshirt(id)
 }
 
-export async function createTshirt(tshirt: TshirtInsert) {
-  return repo.createTshirt(tshirt)
+// Listado para el admin: sin filtro de visibilidad (el admin debe poder ver
+// y gestionar camisetas ocultas o de categorías desactivadas). `sale` se
+// resuelve aquí (no en el datasource, que no debe conocer `promotions`) a
+// un conjunto de ids antes de delegar la query paginada al repositorio.
+export async function getAdminTshirtsPage(
+  filters: AdminTshirtFilters,
+  params: Partial<TshirtsPageParams> = {}
+): Promise<TshirtsPageResult> {
+  const { sale, ...rest } = filters
+  const pageParams = { page: params.page ?? 1, pageSize: params.pageSize ?? DEFAULT_PAGE_SIZE }
+
+  if (sale) {
+    const ids = Array.from(await getTshirtIdsOnSale())
+    if (ids.length === 0) return { items: [], total: 0 }
+    return repo.getTshirtsPage({ ...rest, ids, orderBy: 'display_order' }, pageParams)
+  }
+
+  return repo.getTshirtsPage({ ...rest, orderBy: 'display_order' }, pageParams)
 }
 
+// Ids de TODAS las camisetas ordenados por display_order — usado tanto para
+// reordenar (reorderTshirtsPage/moveTshirtToPosition, que necesitan la
+// secuencia completa del catálogo sin importar filtros/paginación) como para
+// calcular el rango real de cada fila (getTshirtOrderRanks).
+async function getFullTshirtOrderIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string[]> {
+  const { data, error } = await supabase.from('tshirt').select('id').order('display_order', { ascending: true })
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.id as string)
+}
+
+// Rango (posición 1..N dentro del catálogo completo) de cada camiseta según
+// display_order — usado por la columna "Orden" de /admin/camisetas, que debe
+// mostrar la posición real aunque el listado esté filtrado/paginado.
+export async function getTshirtOrderRanks(): Promise<Map<string, number>> {
+  const supabase = await createClient()
+  const ids = await getFullTshirtOrderIds(supabase)
+
+  return new Map(ids.map((id, index) => [id, index + 1]))
+}
+
+// Reordenamiento drag & drop dentro de una página de /admin/camisetas (solo
+// disponible sin filtros activos, ver AdminCamisetasPage): `orderedIds` es el
+// nuevo orden de la página arrastrada, `pageOffset` su posición
+// ((page - 1) * pageSize) dentro del catálogo completo. Se reemplaza ese
+// tramo del orden global y se persiste con el mismo two-phase que usan
+// categorías/etiquetas — evita duplicar lógica de reasignación.
+export async function reorderTshirtsPage(orderedIds: string[], pageOffset: number): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullTshirtOrderIds(supabase)
+
+  fullIds.splice(pageOffset, orderedIds.length, ...orderedIds)
+
+  await persistDisplayOrder(supabase, 'tshirt', fullIds)
+}
+
+// "Mover a posición": reubica una camiseta a la posición 1..N indicada dentro
+// del catálogo completo (ver botón "Mover..." en /admin/camisetas), sin
+// depender de arrastrar a través de la paginación.
+export async function moveTshirtToPosition(tshirtId: string, targetPosition: number): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullTshirtOrderIds(supabase)
+
+  const currentIndex = fullIds.indexOf(tshirtId)
+  if (currentIndex === -1) throw new AppError('La camiseta ya no existe', 'TSHIRT_NOT_FOUND')
+
+  const targetIndex = Math.min(Math.max(Math.trunc(targetPosition), 1), fullIds.length) - 1
+
+  fullIds.splice(currentIndex, 1)
+  fullIds.splice(targetIndex, 0, tshirtId)
+
+  await persistDisplayOrder(supabase, 'tshirt', fullIds)
+}
+
+// Listado para el storefront: solo camisetas visibles cuya categoría esté
+// activa (ver migraciones de tshirt.is_visible / categories.active).
+export async function getPublicTshirtsPage(
+  filters: Omit<TshirtsPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<TshirtsPageParams> = {}
+): Promise<TshirtsPageResult> {
+  return repo.getTshirtsPage(
+    { ...filters, onlyPublic: true },
+    { page: params.page ?? 1, pageSize: params.pageSize ?? DEFAULT_PAGE_SIZE }
+  )
+}
+
+export type SortedTshirtsPageResult = TshirtsPageResult & {
+  promotionsByProduct: Map<string, Promotion[]>
+}
+
+// Listado público ordenado por promoción: primero las camisetas con al menos
+// una promoción vigente, luego el resto — ambos grupos ordenados por
+// display_order (orden manual del admin, ver lib/utils/reorder.ts). El orden
+// y la paginación se resuelven sobre el conjunto filtrado completo
+// (getTshirtRankingRows, sin range()) — no reordenando una página ya
+// recortada, que daría un resultado incorrecto en la página 2 en adelante.
+export async function getSortedPublicTshirtsPage(
+  filters: Omit<TshirtsPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<TshirtsPageParams> = {}
+): Promise<SortedTshirtsPageResult> {
+  const page = params.page ?? 1
+  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE
+
+  const rows = await repo.getTshirtRankingRows({ ...filters, onlyPublic: true })
+  if (rows.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
+
+  const promotionsByProduct = await getActivePromotionsForProducts(
+    rows.map((row) => ({ id: row.id, categoryIds: row.categoryIds, tagIds: row.tagIds }))
+  )
+
+  const ranked = rows
+    .map((row) => ({
+      id: row.id,
+      hasPromotion: (promotionsByProduct.get(row.id)?.length ?? 0) > 0,
+      displayOrder: row.displayOrder,
+    }))
+    .sort((a, b) => (a.hasPromotion !== b.hasPromotion ? (a.hasPromotion ? -1 : 1) : a.displayOrder - b.displayOrder))
+
+  const total = ranked.length
+  const from = (page - 1) * pageSize
+  const pageIds = ranked.slice(from, from + pageSize).map((row) => row.id)
+
+  if (pageIds.length === 0) return { items: [], total, promotionsByProduct: new Map() }
+
+  const pageItems = await repo.getTshirtsByIds(pageIds)
+  const itemById = new Map(pageItems.map((item) => [item.id, item]))
+  const items = pageIds.map((id) => itemById.get(id)).filter((item): item is Tshirt => Boolean(item))
+
+  const pagePromotions = new Map(pageIds.map((id) => [id, promotionsByProduct.get(id) ?? []]))
+
+  return { items, total, promotionsByProduct: pagePromotions }
+}
+
+// Listado público de "Sale": mismo criterio que usa getAdminTshirtsPage
+// para su filtro `sale` (ids resueltos por promotions_service), pero siempre
+// filtrando por visibilidad pública y ordenado por % de descuento vigente
+// (ver getSortedPublicTshirtsPage). getTshirtIdsOnSale() ya deduplica
+// productos cubiertos por promoción directa o heredada de categoría.
+export async function getSaleTshirtsPage(params: Partial<TshirtsPageParams> = {}): Promise<SortedTshirtsPageResult> {
+  const ids = Array.from(await getTshirtIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0, promotionsByProduct: new Map() }
+
+  return getSortedPublicTshirtsPage({ ids }, params)
+}
+
+// Ficha pública de producto: aplica el mismo filtro de visibilidad que el
+// listado público, para que un link directo a un producto oculto no lo
+// exponga igual. Llama notFound() en vez de devolver null para que las
+// páginas consumidoras no tengan que repetir la validación. Envuelta en
+// React cache(): generateMetadata y el propio page component la llaman con
+// el mismo slug dentro del mismo request, y así se resuelve con una sola
+// consulta en vez de dos.
+export const getTshirtBySlug = cache(async (slug: string): Promise<Tshirt> => {
+  const tshirt = await repo.getTshirtBySlug(slug, true)
+  if (!tshirt) notFound()
+  return tshirt
+})
+
+// Genera un slug único a partir de un texto base (nombre o slug propuesto
+// por el admin). `excludeId` evita que una camiseta choque contra su
+// propio slug actual al editar sin cambiarlo.
+export async function generateUniqueTshirtSlug(base: string, excludeId?: string): Promise<string> {
+  return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
+}
+
+// El SEO nunca se personaliza al crear (ver "Modo Automático" en los
+// requisitos): slug/meta_title/meta_description siempre se generan desde
+// `name` y quedan con seo_auto = true. Si el admin quiere SEO manual, lo
+// hace después desde el panel "Modificar SEO" (ver updateTshirtSeo).
+export async function createTshirt(
+  tshirt: Omit<TshirtInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
+) {
+  const supabase = await createClient()
+  const slug = await generateUniqueTshirtSlug(tshirt.name)
+  const seo = generateTshirtSeoText(tshirt.name)
+  // Se inserta al final (getNextDisplayOrder) y de inmediato se reubica en la
+  // posición 1 reutilizando moveTshirtToPosition — mismo resultado que si el
+  // admin la hubiera arrastrado al inicio del catálogo, sin duplicar el
+  // two-phase de persistDisplayOrder.
+  const displayOrder = await getNextDisplayOrder(supabase, 'tshirt')
+
+  const created = await repo.createTshirt({
+    ...tshirt,
+    slug,
+    meta_title: seo.metaTitle,
+    meta_description: seo.metaDescription,
+    seo_auto: true,
+    display_order: displayOrder,
+  })
+
+  await moveTshirtToPosition(created.id, 1)
+
+  return { ...created, display_order: 1 }
+}
+
+// Si `name` cambia y la camiseta sigue en seo_auto, regenera
+// slug/meta_title/meta_description junto con el nombre — así el SEO nunca
+// queda desactualizado mientras el admin no lo haya personalizado a mano.
 export async function updateTshirt(id: string, updates: TshirtUpdate) {
-  return repo.updateTshirt(id, updates)
+  const payload: TshirtUpdate = { ...updates }
+
+  if (updates.slug) {
+    payload.slug = await generateUniqueTshirtSlug(updates.slug, id)
+  }
+
+  if (updates.name) {
+    const current = await repo.getTshirt(id)
+    if (current?.seo_auto) {
+      const seo = generateTshirtSeoText(updates.name)
+      payload.slug = await generateUniqueTshirtSlug(updates.name, id)
+      payload.meta_title = seo.metaTitle
+      payload.meta_description = seo.metaDescription
+    }
+  }
+
+  return repo.updateTshirt(id, payload)
+}
+
+// Usado exclusivamente por el panel "Modificar SEO". `seoAuto: true`
+// regenera todo desde el nombre vigente (y reactiva el modo automático);
+// `seoAuto: false` guarda tal cual lo que el admin escribió y apaga el modo
+// automático para que updateTshirt no lo vuelva a sobrescribir.
+export async function updateTshirtSeo(id: string, input: TshirtSeoInput) {
+  if (input.seoAuto) {
+    const current = await repo.getTshirt(id)
+    if (!current) throw new AppError('La camiseta ya no existe', 'TSHIRT_NOT_FOUND')
+
+    const seo = generateTshirtSeoText(current.name)
+    return updateTshirt(id, {
+      seo_auto: true,
+      slug: current.name,
+      meta_title: seo.metaTitle,
+      meta_description: seo.metaDescription,
+    })
+  }
+
+  const payload: TshirtUpdate = { seo_auto: false }
+  if (input.slug !== undefined) payload.slug = input.slug
+  if (input.metaTitle !== undefined) payload.meta_title = input.metaTitle.trim() || null
+  if (input.metaDescription !== undefined) payload.meta_description = input.metaDescription.trim() || null
+
+  return updateTshirt(id, payload)
 }
 
 export async function deleteTshirt(id: string) {

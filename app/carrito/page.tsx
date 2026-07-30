@@ -1,61 +1,117 @@
 'use client'
 
-import Link from 'next/link'
+import { useMemo, useState } from 'react'
 import { useCart } from '@/contexts/CartContext'
-import CartItemRow from '@/components/cart/CartItemRow'
+import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
+import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
+import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
+import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
+import Accordion from '@/components/ui/Accordion'
+import CheckoutStepCard from '@/components/checkout/CheckoutStepCard'
+import CheckoutSummaryStep from '@/components/checkout/CheckoutSummaryStep'
+import BuyerInfoForm from '@/components/checkout/BuyerInfoForm'
+import DeliveryMethodStep from '@/components/checkout/DeliveryMethodStep'
+import PaymentMethodStep from '@/components/checkout/PaymentMethodStep'
+import OrderSummarySidebar from '@/components/checkout/OrderSummarySidebar'
 
 export default function CarritoPage() {
-  const { items, totals, isHydrated, setQuantity, removeItem } = useCart()
+  const { items, isHydrated, setQuantity, removeItem } = useCart()
+  const buyerInfo = useCheckoutBuyerInfo()
+  const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>(null)
+
+  const summary = useMemo(() => computeCheckoutSummary(items), [items])
 
   if (isHydrated && items.length === 0) {
     return <EmptyCart />
   }
 
+  function handleContinueBuyerInfo() {
+    buyerInfo.markSubmitted()
+    if (buyerInfo.isValid) {
+      void syncBuyerInfoToProfile(buyerInfo.data.customer)
+    }
+  }
+
+  const deliveryConfirmed = deliveryMethod !== null && buyerInfo.isShippingValid
+
+  const summaryStatus: CheckoutStepStatus = 'complete'
+  const buyerStepStatus: CheckoutStepStatus = buyerInfo.isValid ? 'complete' : 'active'
+  const deliveryStepStatus: CheckoutStepStatus = !buyerInfo.isValid ? 'locked' : deliveryConfirmed ? 'complete' : 'active'
+  const paymentStepStatus: CheckoutStepStatus = !deliveryConfirmed ? 'locked' : 'active'
+
   return (
-    <div className="max-w-4xl mx-auto px-6 py-16">
-      <h1 className="text-3xl font-semibold mb-10">Tu carrito</h1>
+    <div className="max-w-6xl mx-auto px-6 py-16">
+      <h1 className="text-3xl font-semibold mb-10">Checkout</h1>
+
+      <div className="md:hidden mb-8">
+        <Accordion title={`Ver resumen del pedido · $${summary.total.toLocaleString('es-CO')}`}>
+          <OrderSummarySidebar items={items} summary={summary} />
+        </Accordion>
+      </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-        <div className="md:col-span-2">
-          {items.map((item) => (
-            <CartItemRow
-              key={`${item.tshirtId}-${item.variantId}`}
-              item={item}
-              onChangeQuantity={(quantity) => setQuantity(item.tshirtId, item.variantId, quantity)}
-              onRemove={() => removeItem(item.tshirtId, item.variantId)}
+        <div className="md:col-span-2 flex flex-col gap-6">
+          <CheckoutStepCard step={1} title="Resumen de compra" status={summaryStatus}>
+            <CheckoutSummaryStep
+              items={items}
+              summary={summary}
+              onChangeQuantity={setQuantity}
+              onRemove={removeItem}
             />
-          ))}
+          </CheckoutStepCard>
+
+          <CheckoutStepCard step={2} title="Información del comprador" status={buyerStepStatus}>
+            <BuyerInfoForm
+              data={buyerInfo.data}
+              errors={buyerInfo.errors}
+              touched={buyerInfo.touched}
+              submitted={buyerInfo.submitted}
+              setCustomerField={buyerInfo.setCustomerField}
+              setDocumentType={buyerInfo.setDocumentType}
+              setAgeConfirmed={buyerInfo.setAgeConfirmed}
+              setHabeasDataAccepted={buyerInfo.setHabeasDataAccepted}
+              handleBlur={buyerInfo.handleBlur}
+              onContinue={handleContinueBuyerInfo}
+            />
+          </CheckoutStepCard>
+
+          <CheckoutStepCard
+            step={3}
+            title="Método de entrega"
+            status={deliveryStepStatus}
+            lockedMessage="Completa tus datos de comprador para continuar."
+          >
+            <DeliveryMethodStep
+              value={deliveryMethod}
+              onChange={setDeliveryMethod}
+              address={buyerInfo.data.shippingAddress}
+              setAddressField={buyerInfo.setAddressField}
+              recipient={buyerInfo.data.recipient}
+              setRecipientName={buyerInfo.setRecipientName}
+              notes={buyerInfo.data.notes}
+              setNotes={buyerInfo.setNotes}
+              errors={buyerInfo.shippingErrors}
+              touched={buyerInfo.touched}
+              submitted={buyerInfo.shippingSubmitted}
+              handleBlur={buyerInfo.handleBlur}
+              onContinue={buyerInfo.markShippingSubmitted}
+            />
+          </CheckoutStepCard>
+
+          <CheckoutStepCard
+            step={4}
+            title="Método de pago"
+            status={paymentStepStatus}
+            lockedMessage="Completa el método de entrega para continuar."
+          >
+            <PaymentMethodStep />
+          </CheckoutStepCard>
         </div>
 
-        <div className="md:col-span-1">
+        <div className="hidden md:block md:col-span-1">
           <div className="bg-gray-50 rounded-2xl p-6 sticky top-6">
-            <h2 className="font-semibold mb-4">Resumen</h2>
-
-            <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
-              <span>Subtotal</span>
-              <span>${totals.subtotal.toLocaleString('es-CO')}</span>
-            </div>
-
-            <div className="flex items-center justify-between text-base font-medium border-t border-gray-200 mt-4 pt-4">
-              <span>Total</span>
-              <span>${totals.total.toLocaleString('es-CO')}</span>
-            </div>
-
-            <button
-              type="button"
-              disabled={items.length === 0}
-              className="w-full mt-6 bg-black text-white py-4 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition disabled:opacity-40 disabled:hover:bg-black"
-            >
-              CONTINUAR COMPRA
-            </button>
-
-            <Link
-              href="/"
-              className="block text-center text-sm text-gray-500 mt-4 hover:text-black transition"
-            >
-              Seguir comprando
-            </Link>
+            <OrderSummarySidebar items={items} summary={summary} />
           </div>
         </div>
       </div>

@@ -154,9 +154,30 @@ export default function CartDrawer() {
 
             <div className="border-t border-gray-100 px-6 py-6 shrink-0">
               <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
-                <span>Subtotal</span>
-                <span>${totals.subtotal.toLocaleString('es-CO')}</span>
+                <span>Precio original</span>
+                <span>${totals.originalSubtotal.toLocaleString('es-CO')}</span>
               </div>
+
+              {totals.discount > 0 && (
+                <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+                  <span className="flex items-center gap-2">
+                    Descuento aplicado
+                    <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
+                      {totals.discountPercent}%
+                    </span>
+                  </span>
+                  <span className="text-red-600 font-medium">
+                    -${totals.discount.toLocaleString('es-CO')}
+                  </span>
+                </div>
+              )}
+
+              {totals.freeShipping && (
+                <div className="flex items-center justify-between text-sm mb-2">
+                  <span className="text-gray-600">Envío</span>
+                  <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
+                </div>
+              )}
 
               <div className="flex items-center justify-between text-base font-medium border-t border-gray-200 mt-4 pt-4 mb-6">
                 <span>Total</span>

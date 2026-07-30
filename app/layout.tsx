@@ -5,6 +5,7 @@ import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import CartDrawer from '@/components/cart/CartDrawer'
+import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -21,11 +22,13 @@ export const metadata: Metadata = {
   description: 'Oversized streetwear',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
+  const navData = await getHeaderNavData()
+
   return (
     <html lang="es">
       <body className={`${fredoka.variable} font-sans`}>
@@ -33,7 +36,7 @@ export default function RootLayout({
           <ToastProvider>
             <CartDrawerProvider>
               {/* HEADER GLOBAL */}
-              <Header />
+              <Header navData={navData} />
 
               {/* CONTENIDO DE CADA PÁGINA */}
               {children}

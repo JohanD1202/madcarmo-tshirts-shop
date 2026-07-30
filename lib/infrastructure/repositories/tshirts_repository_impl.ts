@@ -1,20 +1,16 @@
 import type { TshirtsRepository } from '@/lib/domain/repositories/tshirts_repository'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
-import type { TshirtsDatasource } from '../datasources/tshirts_datasource'
+import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from '../datasources/tshirts_datasource'
 
-// tshirt_variants tiene una fila por combinación color+talla; la card solo
-// necesita una fila por talla, disponible si algún color de esa talla lo está.
-function dedupeVariantsBySize(variants: TshirtVariant[]): TshirtVariant[] {
-  const bySize = new Map<string, TshirtVariant>()
+const CARD_DEFAULT_COLOR = 'negro'
 
-  for (const variant of variants) {
-    const existing = bySize.get(variant.size)
-    if (!existing || (variant.available && !existing.available)) {
-      bySize.set(variant.size, variant)
-    }
-  }
-
-  return Array.from(bySize.values())
+// tshirt_variants tiene una fila por combinación color+talla; la card de
+// listado no ofrece selector de color, así que el flujo de "agregar al
+// carrito" desde el hover usa siempre CARD_DEFAULT_COLOR — solo necesita las
+// variantes de ese color (no una por talla del mejor color disponible, que
+// podía no coincidir con el color que realmente se agrega).
+function selectCardVariants(variants: TshirtVariant[]): TshirtVariant[] {
+  return variants.filter((variant) => variant.color.trim().toLowerCase() === CARD_DEFAULT_COLOR)
 }
 
 export class TshirtsRepositoryImpl implements TshirtsRepository {
@@ -24,11 +20,42 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
     const tshirts = await this.datasource.getAllTshirts()
     return tshirts.map((tshirt) => ({
       ...tshirt,
-      tshirt_variants: dedupeVariantsBySize(tshirt.tshirt_variants ?? []),
+      tshirt_variants: selectCardVariants(tshirt.tshirt_variants ?? []),
+    }))
+  }
+  async getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult> {
+    const result = await this.datasource.getTshirtsPage(filters, params)
+    return {
+      ...result,
+      items: result.items.map((tshirt) => ({
+        ...tshirt,
+        tshirt_variants: selectCardVariants(tshirt.tshirt_variants ?? []),
+      })),
+    }
+  }
+  getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]> {
+    return this.datasource.getTshirtRankingRows(filters)
+  }
+  async getTshirtsByIds(ids: string[]): Promise<Tshirt[]> {
+    const items = await this.datasource.getTshirtsByIds(ids)
+    return items.map((tshirt) => ({
+      ...tshirt,
+      tshirt_variants: selectCardVariants(tshirt.tshirt_variants ?? []),
     }))
   }
   getTshirt(id: string): Promise<Tshirt | null> {
     return this.datasource.getTshirtById(id)
+  }
+  // Sin selectCardVariants a propósito: la ficha de producto
+  // (ProductPurchasePanel) necesita la matriz completa color×talla para
+  // poder ofrecer selector de color, a diferencia de ProductCard en los
+  // listados (getTshirts/getTshirtsPage/getTshirtsByIds), que solo agrega en
+  // CARD_DEFAULT_COLOR.
+  getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {
+    return this.datasource.getTshirtBySlug(slug, onlyPublic)
+  }
+  slugExists(slug: string, excludeId?: string): Promise<boolean> {
+    return this.datasource.slugExists(slug, excludeId)
   }
   createTshirt(tshirt: TshirtInsert): Promise<Tshirt> {
     return this.datasource.createTshirt(tshirt)

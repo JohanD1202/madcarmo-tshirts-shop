@@ -1,0 +1,215 @@
+'use client'
+
+import { useState, useTransition } from 'react'
+import { useRouter } from 'next/navigation'
+import { X } from 'lucide-react'
+import type { Category, Tag } from '@/types/database'
+import type { PromotionTargetView } from '@/lib/services/promotions_service'
+import {
+  applyPromotionToTshirtAction,
+  applyPromotionToCategoriesAction,
+  applyPromotionToTagsAction,
+  removePromotionTargetAction,
+} from '@/lib/actions/admin_promotions_actions'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
+import ConfirmDialog from './ConfirmDialog'
+import FormAlert from './FormAlert'
+
+type PromotionTargetPickerProps = {
+  promotionId: string
+  targets: PromotionTargetView[]
+  categories: Category[]
+  tags: Tag[]
+  tshirts: { id: string; name: string }[]
+}
+
+export default function PromotionTargetPicker({ promotionId, targets, categories, tags, tshirts }: PromotionTargetPickerProps) {
+  const router = useRouter()
+  const [picker, setPicker] = useState<'category' | 'tag' | 'tshirt' | null>(null)
+  const [selectedIds, setSelectedIds] = useState<string[]>([])
+  const [confirmApply, setConfirmApply] = useState(false)
+  const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
+  const [state, setState] = useState<{ error?: string; success?: string }>({})
+  const [isPending, startTransition] = useTransition()
+
+  const appliedCategoryIds = targets.filter((t) => t.type === 'category').map((t) => t.refId)
+  const appliedTagIds = targets.filter((t) => t.type === 'tag').map((t) => t.refId)
+
+  const availableCategories = categories.filter((c) => !appliedCategoryIds.includes(c.id))
+  const availableTags = tags.filter((t) => !appliedTagIds.includes(t.id))
+
+  const selectedNames =
+    picker === 'category'
+      ? categories.filter((c) => selectedIds.includes(c.id)).map((c) => c.name)
+      : picker === 'tag'
+        ? tags.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
+        : tshirts.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
+
+  function handleApply() {
+    if (!picker || selectedIds.length === 0) return
+
+    startTransition(async () => {
+      const result =
+        picker === 'category'
+          ? await applyPromotionToCategoriesAction(promotionId, selectedIds)
+          : picker === 'tag'
+            ? await applyPromotionToTagsAction(promotionId, selectedIds)
+            : await applyPromotionToTshirtAction(promotionId, selectedIds[0])
+
+      setConfirmApply(false)
+
+      if (result.error) {
+        setState({ error: result.error })
+        return
+      }
+
+      setState({ success: 'Promoción aplicada' })
+      setPicker(null)
+      setSelectedIds([])
+      router.refresh()
+    })
+  }
+
+  function handleRemove() {
+    if (!confirmRemoveId) return
+
+    startTransition(async () => {
+      const result = await removePromotionTargetAction(confirmRemoveId)
+      setConfirmRemoveId(null)
+
+      if (result.error) {
+        setState({ error: result.error })
+        return
+      }
+
+      router.refresh()
+    })
+  }
+
+  return (
+    <div className="mt-4 border-t pt-4">
+      <FormAlert error={state.error} success={state.success} />
+
+      <p className="text-sm font-medium mb-3">Aplicado a</p>
+
+      {targets.length === 0 ? (
+        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, categoría ni etiqueta</p>
+      ) : (
+        <ul className="flex flex-col gap-2 mb-4">
+          {targets.map((target) => (
+            <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 rounded-lg px-3 py-2">
+              <span>
+                <span className="text-gray-400 mr-2">
+                  {target.type === 'category' ? 'Categoría' : target.type === 'tag' ? 'Etiqueta' : 'Camiseta'}
+                </span>
+                {target.name}
+              </span>
+              <button
+                type="button"
+                onClick={() => setConfirmRemoveId(target.id)}
+                className="text-gray-400 hover:text-red-600 transition"
+                aria-label={`Quitar ${target.name}`}
+              >
+                <X size={14} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {picker ? (
+        <div className="flex flex-col gap-3">
+          {picker === 'tshirt' ? (
+            <select
+              value={selectedIds[0] ?? ''}
+              onChange={(e) => setSelectedIds(e.target.value ? [e.target.value] : [])}
+              className="flex-1 border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+            >
+              <option value="">Selecciona una camiseta...</option>
+              {tshirts.map((item) => (
+                <option key={item.id} value={item.id}>{item.name}</option>
+              ))}
+            </select>
+          ) : (
+            (() => {
+              const options = picker === 'category' ? availableCategories : availableTags
+              return options.length === 0 ? (
+                <p className="text-sm text-gray-400">
+                  {picker === 'category' ? 'Todas las categorías ya tienen esta promoción aplicada.' : 'Todas las etiquetas ya tienen esta promoción aplicada.'}
+                </p>
+              ) : (
+                <ChipMultiSelect
+                  options={options.map((item) => ({ id: item.id, label: item.name }))}
+                  selectedIds={selectedIds}
+                  onChange={setSelectedIds}
+                />
+              )
+            })()
+          )}
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={selectedIds.length === 0}
+              onClick={() => setConfirmApply(true)}
+              className="bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition disabled:opacity-50"
+            >
+              Aplicar
+            </button>
+            <button
+              type="button"
+              onClick={() => { setPicker(null); setSelectedIds([]) }}
+              className="border px-4 py-2 rounded-lg text-sm hover:bg-gray-50 transition"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => setPicker('category')}
+            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+          >
+            Aplicar a categoría
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicker('tag')}
+            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+          >
+            Aplicar a etiqueta
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicker('tshirt')}
+            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+          >
+            Aplicar a producto
+          </button>
+        </div>
+      )}
+
+      <ConfirmDialog
+        open={confirmApply}
+        title="Aplicar promoción"
+        description={selectedNames.length > 0 ? `Se aplicará esta promoción a "${selectedNames.join('", "')}".` : undefined}
+        confirmLabel="Aplicar"
+        pending={isPending}
+        onCancel={() => setConfirmApply(false)}
+        onConfirm={handleApply}
+      />
+
+      <ConfirmDialog
+        open={confirmRemoveId !== null}
+        title="Quitar promoción"
+        description="Esta acción no se puede deshacer."
+        confirmLabel="Quitar"
+        danger
+        pending={isPending}
+        onCancel={() => setConfirmRemoveId(null)}
+        onConfirm={handleRemove}
+      />
+    </div>
+  )
+}
