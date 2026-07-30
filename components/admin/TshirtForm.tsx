@@ -11,6 +11,7 @@ import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
+import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -86,30 +87,14 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
-  // Sin categoría seleccionada: ninguna etiqueta (evita combinaciones sin
-  // sentido). Con una o más: solo las que pertenecen (vía category_tags) a
-  // alguna de las categorías seleccionadas — misma unión que ya usa
-  // CategoryFilterBar en la tienda.
-  const visibleTags =
-    categoryIds.length === 0
-      ? []
-      : tags.filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => categoryIds.includes(categoryId)))
+  // Filtrado de etiquetas por categoría(s) seleccionada(s) — lógica
+  // compartida con BulkGlobalConfigForm (Carga Masiva), ver
+  // lib/utils/category_tag_filter.ts.
+  const visibleTags = getVisibleTags(tags, tagCategoryIds, categoryIds)
 
-  // Al cambiar las categorías, cualquier etiqueta ya elegida que deje de
-  // pertenecer al nuevo conjunto se desmarca automáticamente.
   function handleCategoryIdsChange(newCategoryIds: string[]) {
     setCategoryIds(newCategoryIds)
-
-    const stillValid =
-      newCategoryIds.length === 0
-        ? new Set<string>()
-        : new Set(
-            tags
-              .filter((tag) => (tagCategoryIds[tag.id] ?? []).some((categoryId) => newCategoryIds.includes(categoryId)))
-              .map((tag) => tag.id)
-          )
-
-    setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
+    setTagIds((prev) => pruneTagIdsForCategories(tags, tagCategoryIds, newCategoryIds, prev))
   }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {

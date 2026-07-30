@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { Plus } from 'lucide-react'
+import { Layers, Plus } from 'lucide-react'
 import { getAdminTshirtsPage, getTshirtOrderRanks } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
@@ -91,13 +91,22 @@ export default async function AdminCamisetasPage({
     <div>
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Camisetas</h1>
-        <Link
-          href={`/admin/camisetas/nueva?from=${fromParam}`}
-          className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
-        >
-          <Plus size={16} />
-          Nueva camiseta
-        </Link>
+        <div className="flex items-center gap-3">
+          <Link
+            href={`/admin/camisetas/carga-masiva?from=${fromParam}`}
+            className="flex items-center gap-2 border px-4 py-2 rounded-lg text-sm hover:border-black transition"
+          >
+            <Layers size={16} />
+            Carga masiva
+          </Link>
+          <Link
+            href={`/admin/camisetas/nueva?from=${fromParam}`}
+            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
+          >
+            <Plus size={16} />
+            Nueva camiseta
+          </Link>
+        </div>
       </div>
 
       <AdminTshirtsFilterForm

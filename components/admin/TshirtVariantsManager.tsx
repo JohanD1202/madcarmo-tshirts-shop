@@ -5,9 +5,8 @@ import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
-import { KNOWN_COLORS, getColorValue } from '@/lib/constants/color_map'
-import { formatColorName } from '@/lib/utils/format_color_name'
 import { addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
+import { buildColorGroups, type ColorGroup } from '@/lib/utils/tshirt_variant_groups'
 import ColorPickerModal from './ColorPickerModal'
 import FormAlert from './FormAlert'
 
@@ -16,45 +15,14 @@ type TshirtVariantsManagerProps = {
   variants: TshirtVariant[]
 }
 
-type ColorGroup = {
-  name: string
-  hex: string
-  sizes: Partial<Record<string, TshirtVariant>>
-}
-
-// Agrupa las variantes REALMENTE existentes por color — a propósito, esta es
-// la única fuente de verdad: ya no se inyectan colores conocidos (KNOWN_COLORS)
-// como filas "fantasma" sin ninguna variante creada. Para agregar un color
-// nuevo (conocido o personalizado) se usa "Otro color" (ColorPickerModal),
-// que crea variantes reales de inmediato — nunca aparece un color que no
-// tenga al menos una variante asociada a esta camiseta.
-function buildColorGroups(variants: TshirtVariant[]): ColorGroup[] {
-  const byKey = new Map<string, ColorGroup>()
-
-  for (const variant of variants) {
-    const key = variant.color.trim().toLowerCase()
-    // formatColorName aquí para que colores ya guardados en minúscula (datos
-    // previos a este formato) también se muestren en Title Case, sin migrar
-    // la base de datos.
-    const group = byKey.get(key) ?? { name: formatColorName(variant.color), hex: getColorValue(variant.color), sizes: {} }
-    group.sizes[variant.size] = variant
-    byKey.set(key, group)
-  }
-
-  // Colores "clásicos" primero y en su orden habitual; el resto (personalizados)
-  // alfabético — solo afecta el orden de despliegue, no cuáles aparecen.
-  const knownOrder = KNOWN_COLORS.map((c) => c.toLowerCase())
-  return Array.from(byKey.entries())
-    .sort(([a], [b]) => {
-      const ia = knownOrder.indexOf(a)
-      const ib = knownOrder.indexOf(b)
-      if (ia !== -1 && ib !== -1) return ia - ib
-      if (ia !== -1) return -1
-      if (ib !== -1) return 1
-      return a.localeCompare(b)
-    })
-    .map(([, group]) => group)
-}
+// Agrupa las variantes REALMENTE existentes por color (buildColorGroups, ver
+// lib/utils/tshirt_variant_groups.ts — compartido con BulkVariantsPicker en
+// Carga Masiva) — a propósito, esta es la única fuente de verdad: ya no se
+// inyectan colores conocidos (KNOWN_COLORS) como filas "fantasma" sin
+// ninguna variante creada. Para agregar un color nuevo (conocido o
+// personalizado) se usa "Otro color" (ColorPickerModal), que crea variantes
+// reales de inmediato — nunca aparece un color que no tenga al menos una
+// variante asociada a esta camiseta.
 
 // Componente compartido por creación (ver /admin/camisetas/[id], una vez ya
 // existe la fila — createTshirtAction ya inserta la matriz completa de
@@ -83,7 +51,7 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
   // Desmarcar el color completo elimina todas sus tallas — al no quedar
   // ninguna variante de ese color, buildColorGroups deja de mostrarlo por
   // completo (no queda como fila vacía).
-  function handleRemoveColor(group: ColorGroup) {
+  function handleRemoveColor(group: ColorGroup<TshirtVariant>) {
     setBusyKey(group.name)
     startTransition(async () => {
       const ids = Object.values(group.sizes).filter((v): v is TshirtVariant => Boolean(v)).map((v) => v.id)
@@ -95,7 +63,7 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
     })
   }
 
-  function handleAddSize(group: ColorGroup, size: string) {
+  function handleAddSize(group: ColorGroup<TshirtVariant>, size: string) {
     setState({})
     setBusyKey(`${group.name}-${size}`)
     startTransition(async () => {
@@ -106,7 +74,7 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
     })
   }
 
-  function handleRemoveSize(group: ColorGroup, size: string, variant: TshirtVariant) {
+  function handleRemoveSize(group: ColorGroup<TshirtVariant>, size: string, variant: TshirtVariant) {
     setBusyKey(`${group.name}-${size}`)
     startTransition(async () => {
       const result = await deleteVariantAction(variant.id, tshirtId)

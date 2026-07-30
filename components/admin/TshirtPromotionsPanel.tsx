@@ -5,18 +5,13 @@ import { useRouter } from 'next/navigation'
 import type { Promotion } from '@/types/database'
 import type { PromotionForTshirt } from '@/lib/services/promotions_service'
 import { applyPromotionToTshirtAction, removePromotionTargetAction } from '@/lib/actions/admin_promotions_actions'
+import { formatDiscount } from '@/lib/utils/format_discount'
 import FormAlert from './FormAlert'
 
 type TshirtPromotionsPanelProps = {
   tshirtId: string
   applied: PromotionForTshirt[]
   availablePromotions: Promotion[]
-}
-
-function formatDiscount(promotion: Pick<Promotion, 'discount_type' | 'discount_value'>): string {
-  if (promotion.discount_type === 'free_shipping') return 'Envío gratis'
-  if (promotion.discount_type === 'percentage') return `${promotion.discount_value}%`
-  return `$${promotion.discount_value.toLocaleString('es-CO')}`
 }
 
 // Una camiseta solo puede tener una promoción EFECTIVA a la vez: heredada
