@@ -12,6 +12,7 @@ import { reorderTshirtsPageAction, moveTshirtToPositionAction } from '@/lib/acti
 import { useDragReorder } from '@/lib/hooks/useDragReorder'
 import DeleteProductButton from './DeleteProductButton'
 import MoveTshirtDialog from './MoveTshirtDialog'
+import BulkTshirtActionsBar from './BulkTshirtActionsBar'
 import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
 
@@ -38,6 +39,38 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
   const { items, handleDragEnd, error: reorderError } = useDragReorder(tshirts, persist)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
 
+  // Selección múltiple del Dashboard (checkboxes + barra superior, ver
+  // BulkTshirtActionsBar) — vive acá porque TshirtList ya es quien conoce el
+  // listado visible de la página actual. Se reinicia cada vez que cambia el
+  // listado (nueva página, filtro, o tras editar/eliminar en lote) para no
+  // arrastrar ids que ya no están en pantalla — ajustado durante el render
+  // (patrón "Adjusting some state when a prop changes" de React, ver
+  // https://react.dev/learn/you-might-not-need-an-effect) en vez de un
+  // useEffect, para no disparar un setState dentro de un efecto.
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
+  const [prevTshirts, setPrevTshirts] = useState(tshirts)
+  if (tshirts !== prevTshirts) {
+    setPrevTshirts(tshirts)
+    setSelectedIds(new Set())
+  }
+
+  const allSelected = items.length > 0 && items.every((camiseta) => selectedIds.has(camiseta.id))
+
+  function toggleSelectAll() {
+    setSelectedIds(allSelected ? new Set() : new Set(items.map((camiseta) => camiseta.id)))
+  }
+
+  function toggleSelected(id: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      return next
+    })
+  }
+
+  const editSelectedHref = `/admin/camisetas/edicion-masiva?ids=${encodeURIComponent(Array.from(selectedIds).join(','))}&from=${fromParam}`
+
   function handleMoveConfirm(position: number) {
     if (!moveTarget) return
     setMoveError('')
@@ -55,6 +88,14 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
   function renderRowContent(camiseta: Tshirt) {
     return (
       <>
+        <td className="px-6 py-4">
+          <input
+            type="checkbox"
+            checked={selectedIds.has(camiseta.id)}
+            onChange={() => toggleSelected(camiseta.id)}
+            aria-label={`Seleccionar ${camiseta.name}`}
+          />
+        </td>
         {isDefaultView && (
           <td className="px-6 py-4 text-gray-300">
             <GripVertical size={16} />
@@ -112,6 +153,14 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
   const tableHead = (
     <thead className="border-b bg-gray-50">
       <tr>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 w-8">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            onChange={toggleSelectAll}
+            aria-label="Seleccionar todas las camisetas visibles"
+          />
+        </th>
         {isDefaultView && <th className="text-left px-6 py-4 font-medium text-gray-500 w-8"></th>}
         <th className="text-left px-6 py-4 font-medium text-gray-500">Orden</th>
         <th className="text-left px-6 py-4 font-medium text-gray-500">Foto</th>
@@ -125,6 +174,15 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
 
   return (
     <>
+      {selectedIds.size > 0 && (
+        <BulkTshirtActionsBar
+          selectedIds={Array.from(selectedIds)}
+          editHref={editSelectedHref}
+          onCancel={() => setSelectedIds(new Set())}
+          onDeleted={() => setSelectedIds(new Set())}
+        />
+      )}
+
       {reorderError && <FormAlert error={reorderError} />}
 
       {/* Tabla — desktop */}
@@ -162,6 +220,13 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
       <div className="md:hidden flex flex-col gap-4">
         {items.map((camiseta) => (
           <div key={camiseta.id} className="bg-white rounded-2xl border p-4 flex gap-4">
+            <input
+              type="checkbox"
+              checked={selectedIds.has(camiseta.id)}
+              onChange={() => toggleSelected(camiseta.id)}
+              aria-label={`Seleccionar ${camiseta.name}`}
+              className="mt-1 shrink-0"
+            />
             {camiseta.image[0] ? (
               <Image
                 src={camiseta.image[0].url}

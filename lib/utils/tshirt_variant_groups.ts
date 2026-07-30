@@ -1,5 +1,6 @@
 import { KNOWN_COLORS, getColorValue } from '@/lib/constants/color_map'
 import { formatColorName } from '@/lib/utils/format_color_name'
+import { SIZE_ORDER } from '@/lib/constants/size_order'
 
 export type ColorGroup<T> = {
   name: string
@@ -38,4 +39,12 @@ export function buildColorGroups<T extends { color: string; size: string }>(vari
       return a.localeCompare(b)
     })
     .map(([, group]) => group)
+}
+
+// Mismo default que createTshirtAction inserta automáticamente para una
+// camiseta creada por el CRUD individual (KNOWN_COLORS × SIZE_ORDER) —
+// punto de partida al activar un picker de variantes en borrador (Carga
+// Masiva, Edición Masiva) antes de que el admin lo ajuste.
+export function defaultKnownVariants(): { color: string; size: string }[] {
+  return KNOWN_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size })))
 }
