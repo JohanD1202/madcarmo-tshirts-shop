@@ -5,7 +5,7 @@ import { getTshirt } from '@/lib/services/tshirts_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
-import { getPromotions } from '@/lib/services/promotions_service'
+import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import BulkEditForm from '@/components/admin/BulkEditForm'
 import type { Tshirt } from '@/types/database'
@@ -40,6 +40,23 @@ export default async function EdicionMasivaCamisetasPage({
   const tshirts = tshirtResults.filter((tshirt): tshirt is Tshirt => tshirt !== null)
   if (tshirts.length === 0) notFound()
 
+  // Promoción MANUAL actualmente aplicada a cada camiseta (source ===
+  // 'product', ver TshirtPromotionsPanel — nunca la heredada de categoría/
+  // etiqueta), para que el modal "Asignar promoción individual" abra
+  // mostrando lo que ya tiene guardado esa camiseta.
+  const manualPromotionIdEntries = await Promise.all(
+    tshirts.map(async (tshirt) => {
+      const applied = await getPromotionsForTshirt(
+        tshirt.id,
+        tshirt.categories.map((category) => category.id),
+        tshirt.tags.map((tag) => tag.id)
+      )
+      const manual = applied.find((promotion) => promotion.source === 'product')
+      return [tshirt.id, manual?.id ?? null] as const
+    })
+  )
+  const manualPromotionIdByTshirtId = Object.fromEntries(manualPromotionIdEntries)
+
   return (
     <div className="max-w-4xl">
       <Link
@@ -61,6 +78,7 @@ export default async function EdicionMasivaCamisetasPage({
         tags={tags}
         tagCategoryIds={tagCategoryIds}
         availablePromotions={promotions.filter((promotion) => promotion.active)}
+        manualPromotionIdByTshirtId={manualPromotionIdByTshirtId}
         returnTo={returnTo}
       />
     </div>

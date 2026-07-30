@@ -3,8 +3,9 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import type { Tshirt } from '@/types/database'
+import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import TshirtImagesManager from './TshirtImagesManager'
+import TshirtFieldOverridesPanel, { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
 
 export type BulkEditDraft = { name: string; description: string }
 
@@ -12,20 +13,47 @@ type BulkEditCardProps = {
   tshirt: Tshirt
   draft: BulkEditDraft
   onDraftChange: (next: BulkEditDraft) => void
+  categories: Category[]
+  genders: Gender[]
+  tags: Tag[]
+  tagCategoryIds: Record<string, string[]>
+  availablePromotions: Promotion[]
+  overrides: DraftTshirtOverrides
+  onOverridesChange: (next: DraftTshirtOverrides) => void
+  currentPromotionId: string | null
 }
 
 // Fila expandible de una camiseta dentro de "Configuración individual"
 // (Edición Masiva) — colapsada muestra lo esencial (miniatura, nombre,
 // precio) para que la pantalla siga siendo manejable con muchas camisetas
-// seleccionadas; expandida permite editar nombre/descripción y reutiliza
+// seleccionadas; expandida permite editar nombre/descripción, reutiliza
 // TshirtImagesManager TAL CUAL — el mismo componente del CRUD individual
 // (ver /admin/camisetas/[id]) — para imagen principal e imágenes
-// secundarias. Como la camiseta ya existe en la base de datos (a diferencia
-// de Carga Masiva, donde todavía no existía la fila), no hace falta ninguna
-// versión "borrador": los cambios de imagen persisten de inmediato, igual
-// que en la edición individual, sin esperar al botón "Guardar cambios" de
-// esta pantalla (que solo agrupa nombre/descripción/configuración global).
-export default function BulkEditCard({ tshirt, draft, onDraftChange }: BulkEditCardProps) {
+// secundarias, y debajo de Descripción los mismos botones "Asignar ...
+// individual" y modales que Carga Masiva (TshirtFieldOverridesPanel,
+// compartido, no una segunda implementación). Como la camiseta ya existe en
+// la base de datos (a diferencia de Carga Masiva, donde todavía no existía
+// la fila), no hace falta ninguna versión "borrador" de imágenes: los
+// cambios persisten de inmediato, igual que en la edición individual, sin
+// esperar al botón "Guardar cambios" de esta pantalla (que solo agrupa
+// nombre/descripción/configuración global/overrides individuales). Cada
+// modal de override abre mostrando el valor ACTUALMENTE guardado de esta
+// camiseta (precio, categorías, géneros, etiquetas, variantes, promoción
+// manual) como fallback cuando todavía no tiene un override propio — ver
+// los `fallback*` que arma BulkEditForm a partir de `tshirt`.
+export default function BulkEditCard({
+  tshirt,
+  draft,
+  onDraftChange,
+  categories,
+  genders,
+  tags,
+  tagCategoryIds,
+  availablePromotions,
+  overrides,
+  onOverridesChange,
+  currentPromotionId,
+}: BulkEditCardProps) {
   const [expanded, setExpanded] = useState(false)
   const mainImage = tshirt.image[0] ?? null
 
@@ -73,6 +101,22 @@ export default function BulkEditCard({ tshirt, draft, onDraftChange }: BulkEditC
               className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
             />
           </div>
+
+          <TshirtFieldOverridesPanel
+            overrides={overrides}
+            onOverridesChange={onOverridesChange}
+            categories={categories}
+            genders={genders}
+            tags={tags}
+            tagCategoryIds={tagCategoryIds}
+            availablePromotions={availablePromotions}
+            fallbackPrice={String(tshirt.price)}
+            fallbackVariants={tshirt.tshirt_variants.map((variant) => ({ color: variant.color, size: variant.size }))}
+            fallbackPromotionId={currentPromotionId}
+            fallbackCategoryIds={tshirt.categories.map((category) => category.id)}
+            fallbackGenderIds={tshirt.genders.map((gender) => gender.id)}
+            fallbackTagIds={tshirt.tags.map((tag) => tag.id)}
+          />
         </div>
       )}
     </div>

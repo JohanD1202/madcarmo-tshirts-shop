@@ -6,8 +6,10 @@ import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import { useToast } from '@/contexts/ToastContext'
 import { defaultKnownVariants } from '@/lib/utils/tshirt_variant_groups'
 import { bulkUpdateTshirtsAction } from '@/lib/actions/admin_tshirts_bulk_edit_actions'
+import type { BulkEditItemInput } from '@/lib/actions/admin_tshirts_bulk_edit_types'
 import BulkEditGlobalConfigForm, { type BulkEditGlobalConfig } from './BulkEditGlobalConfigForm'
 import BulkEditCard, { type BulkEditDraft } from './BulkEditCard'
+import { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
 import FormAlert from './FormAlert'
 
 type BulkEditFormProps = {
@@ -17,6 +19,11 @@ type BulkEditFormProps = {
   tags: Tag[]
   tagCategoryIds: Record<string, string[]>
   availablePromotions: Promotion[]
+  // Promoción manual (source === 'product') actualmente aplicada a cada
+  // camiseta — ver page.tsx (getPromotionsForTshirt). Se pasa hacia abajo
+  // hasta BulkEditCard para que el modal de promoción abra mostrando el
+  // valor real ya guardado, no la configuración global.
+  manualPromotionIdByTshirtId: Record<string, string | null>
   returnTo: string
 }
 
@@ -33,13 +40,15 @@ function emptyGlobalConfig(): BulkEditGlobalConfig {
 // Masiva, solo para editar/eliminar camisetas YA EXISTENTES seleccionadas
 // desde el Dashboard (ver BulkTshirtActionsBar en TshirtList.tsx). Combina:
 // "Configuración global" (BulkEditGlobalConfigForm, opt-in por campo) y
-// "Configuración individual" (una BulkEditCard expandible por camiseta,
-// con nombre/descripción/imágenes propias — imágenes vía TshirtImagesManager
-// tal cual, persistencia inmediata igual que el CRUD individual). Al
-// guardar, arma un único payload (nombre/descripción por camiseta +
-// configuración global activada) y lo envía en una sola llamada a
-// bulkUpdateTshirtsAction — el CRUD individual (TshirtForm) y Carga Masiva
-// (BulkTshirtForm) siguen existiendo sin cambios.
+// "Configuración individual" (una BulkEditCard expandible por camiseta, con
+// nombre/descripción/imágenes propias, más los mismos botones "Asignar ...
+// individual" y modales que Carga Masiva — TshirtFieldOverridesPanel,
+// compartido, ver DraftTshirtOverrides). Para cada camiseta, el override
+// individual (si lo tiene) gana sobre el campo global activado, que a su
+// vez gana sobre "no tocar" — se resuelve acá mismo antes de armar un único
+// payload y enviarlo en una sola llamada a bulkUpdateTshirtsAction. El CRUD
+// individual (TshirtForm) y Carga Masiva (BulkTshirtForm) siguen existiendo
+// sin cambios.
 export default function BulkEditForm({
   tshirts,
   categories,
@@ -47,6 +56,7 @@ export default function BulkEditForm({
   tags,
   tagCategoryIds,
   availablePromotions,
+  manualPromotionIdByTshirtId,
   returnTo,
 }: BulkEditFormProps) {
   const router = useRouter()
@@ -55,12 +65,17 @@ export default function BulkEditForm({
   const [drafts, setDrafts] = useState<Record<string, BulkEditDraft>>(() =>
     Object.fromEntries(tshirts.map((tshirt) => [tshirt.id, { name: tshirt.name, description: tshirt.description ?? '' }]))
   )
+  const [overridesByTshirtId, setOverridesByTshirtId] = useState<Record<string, DraftTshirtOverrides>>({})
   const [globalConfig, setGlobalConfig] = useState<BulkEditGlobalConfig>(emptyGlobalConfig)
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
   function handleDraftChange(tshirtId: string, next: BulkEditDraft) {
     setDrafts((prev) => ({ ...prev, [tshirtId]: next }))
+  }
+
+  function handleOverridesChange(tshirtId: string, next: DraftTshirtOverrides) {
+    setOverridesByTshirtId((prev) => ({ ...prev, [tshirtId]: next }))
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -70,6 +85,23 @@ export default function BulkEditForm({
     for (const tshirt of tshirts) {
       const draft = drafts[tshirt.id]
       if (!draft?.name.trim()) return setState({ error: `${tshirt.name}: el nombre es requerido` })
+
+      const overrides = overridesByTshirtId[tshirt.id]
+      if (overrides?.price !== undefined) {
+        const overridePrice = Number(overrides.price)
+        if (!overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {
+          return setState({ error: `${tshirt.name}: el precio individual debe ser un número mayor a 0` })
+        }
+      }
+      if (overrides?.variants !== undefined && overrides.variants.length === 0) {
+        return setState({ error: `${tshirt.name}: selecciona al menos una variante individual` })
+      }
+      if (overrides?.categoryIds !== undefined && overrides.categoryIds.length === 0) {
+        return setState({ error: `${tshirt.name}: selecciona una categoría individual` })
+      }
+      if (overrides?.genderIds !== undefined && overrides.genderIds.length === 0) {
+        return setState({ error: `${tshirt.name}: selecciona al menos un género individual` })
+      }
     }
 
     if (globalConfig.price.enabled) {
@@ -90,19 +122,46 @@ export default function BulkEditForm({
       const result = await bulkUpdateTshirtsAction({
         items: tshirts.map((tshirt) => {
           const draft = drafts[tshirt.id]
-          const item: { tshirtId: string; name?: string; description?: string } = { tshirtId: tshirt.id }
+          const overrides = overridesByTshirtId[tshirt.id] ?? {}
+          const item: BulkEditItemInput = { tshirtId: tshirt.id }
+
           const trimmedName = draft.name.trim()
           const trimmedDescription = draft.description.trim()
           if (trimmedName !== tshirt.name) item.name = trimmedName
           if (trimmedDescription !== (tshirt.description ?? '')) item.description = trimmedDescription
+
+          // Prioridad por camiseta: override individual > campo global
+          // activado > no tocar (ver comentario del componente).
+          if (overrides.price !== undefined) {
+            item.price = Number(overrides.price)
+          } else if (globalConfig.price.enabled) {
+            item.price = Number(globalConfig.price.value)
+          }
+
+          if (overrides.categoryIds !== undefined) {
+            item.categoryIds = overrides.categoryIds
+            item.genderIds = overrides.genderIds
+            item.tagIds = overrides.tagIds
+          } else if (globalConfig.category.enabled) {
+            item.categoryIds = globalConfig.category.categoryIds
+            item.genderIds = globalConfig.category.genderIds
+            item.tagIds = globalConfig.category.tagIds
+          }
+
+          if (overrides.variants !== undefined) {
+            item.variants = overrides.variants
+          } else if (globalConfig.variants.enabled) {
+            item.variants = globalConfig.variants.value
+          }
+
+          if (overrides.promotionId !== undefined) {
+            item.promotionId = overrides.promotionId
+          } else if (globalConfig.promotion.enabled) {
+            item.promotionId = globalConfig.promotion.value
+          }
+
           return item
         }),
-        global: {
-          price: { enabled: globalConfig.price.enabled, value: Number(globalConfig.price.value) || 0 },
-          category: globalConfig.category,
-          variants: globalConfig.variants,
-          promotion: globalConfig.promotion,
-        },
       })
 
       if (result.error) return setState({ error: result.error })
@@ -134,6 +193,14 @@ export default function BulkEditForm({
             tshirt={tshirt}
             draft={drafts[tshirt.id] ?? { name: tshirt.name, description: tshirt.description ?? '' }}
             onDraftChange={(next) => handleDraftChange(tshirt.id, next)}
+            categories={categories}
+            genders={genders}
+            tags={tags}
+            tagCategoryIds={tagCategoryIds}
+            availablePromotions={availablePromotions}
+            overrides={overridesByTshirtId[tshirt.id] ?? {}}
+            onOverridesChange={(next) => handleOverridesChange(tshirt.id, next)}
+            currentPromotionId={manualPromotionIdByTshirtId[tshirt.id] ?? null}
           />
         ))}
       </div>

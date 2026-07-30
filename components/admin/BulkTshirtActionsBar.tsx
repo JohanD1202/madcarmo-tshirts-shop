@@ -2,7 +2,6 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { X } from 'lucide-react'
 import { deleteTshirtAction } from '@/lib/actions/admin_tshirts_actions'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
@@ -60,20 +59,23 @@ export default function BulkTshirtActionsBar({ selectedIds, editHref, onCancel, 
         >
           Editar seleccionadas
         </button>
+        {/* "Cancelar": fondo negro + texto blanco pedidos explícitamente,
+            con borde blanco para que siga siendo distinguible sobre la
+            barra (que también es negra) — misma altura (px-4 py-2) que
+            Eliminar, inmediatamente a su izquierda. */}
+        <button
+          type="button"
+          onClick={onCancel}
+          className="bg-black text-white border border-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-gray-900 transition"
+        >
+          Cancelar
+        </button>
         <button
           type="button"
           onClick={() => setConfirmOpen(true)}
           className="border border-white/40 px-4 py-2 rounded-lg text-sm hover:bg-white/10 transition"
         >
           Eliminar seleccionadas
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="flex items-center gap-1 text-sm text-white/70 hover:text-white transition"
-        >
-          <X size={14} />
-          Cancelar selección
         </button>
       </div>
 

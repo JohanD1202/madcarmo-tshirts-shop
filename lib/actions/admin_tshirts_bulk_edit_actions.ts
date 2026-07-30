@@ -16,11 +16,11 @@ function isValidSize(size: string): size is Size {
 
 // Edita hasta N camisetas EXISTENTES en una sola operación (Dashboard →
 // selección múltiple → "Editar seleccionadas", ver BulkEditForm): cada
-// `item` trae solo los campos que el admin tocó para ESA camiseta
-// (nombre/descripción — igual que updateTshirtAction, que ya distingue
-// "no vino" de "vino vacío"), y `global` son los campos opt-in de
-// "Configuración global" que se aplican por igual a TODAS las
-// seleccionadas cuando están activados.
+// `item` ya llega con solo los campos que realmente cambian para ESA
+// camiseta — resueltos en el cliente combinando el override individual de
+// su tarjeta (ver DraftTshirtOverrides/TshirtFieldOverridesPanel, el mismo
+// panel que usa Carga Masiva) con "Configuración global" cuando el campo
+// está activado. Un campo ausente en `item` significa "no tocar".
 //
 // Reutiliza las mismas funciones de servicio que ya usan
 // updateTshirtAction/addVariantAction/deleteVariantAction/
@@ -35,52 +35,73 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
   try {
     await requireAdmin()
 
-    const { items, global } = input
+    const { items } = input
 
     if (!Array.isArray(items) || items.length === 0) {
       return { error: 'No hay camisetas seleccionadas para editar' }
     }
 
+    type ValidatedItem = {
+      tshirtId: string
+      name?: string
+      description?: string
+      price?: number
+      categoryIds?: string[]
+      genderIds?: string[]
+      tagIds?: string[]
+      variants?: { color: string; size: Size }[]
+      promotionId?: string | null
+    }
+
+    const validatedItems: ValidatedItem[] = []
     const seenIds = new Set<string>()
+
     for (const [index, item] of items.entries()) {
       const label = `Camiseta ${index + 1}`
       if (!item.tshirtId) return { error: `${label}: falta el identificador` }
       if (seenIds.has(item.tshirtId)) return { error: `${label}: identificador duplicado` }
       seenIds.add(item.tshirtId)
+
       if (item.name !== undefined && !item.name.trim()) return { error: `${label}: el nombre es requerido` }
-    }
+      if (item.price !== undefined && (!Number.isFinite(item.price) || item.price <= 0)) {
+        return { error: `${label}: el precio debe ser un número mayor a 0` }
+      }
+      if (item.categoryIds !== undefined && item.categoryIds.length === 0) {
+        return { error: `${label}: selecciona una categoría` }
+      }
+      if (item.genderIds !== undefined && item.genderIds.length === 0) {
+        return { error: `${label}: selecciona al menos un género` }
+      }
 
-    if (global.price.enabled && (!Number.isFinite(global.price.value) || global.price.value <= 0)) {
-      return { error: 'El precio debe ser un número mayor a 0' }
-    }
-    if (global.category.enabled) {
-      if (!global.category.categoryIds || global.category.categoryIds.length === 0) {
-        return { error: 'Selecciona una categoría' }
-      }
-      if (!global.category.genderIds || global.category.genderIds.length === 0) {
-        return { error: 'Selecciona al menos un género' }
-      }
-    }
-
-    // Mismas reglas que addVariantAction: color no vacío + talla dentro de
-    // SIZE_ORDER, deduplicando color+talla repetidos (esto es una Server
-    // Function alcanzable por POST directo — ver require_admin.ts).
-    const dedupedVariants: { color: string; size: Size }[] = []
-    if (global.variants.enabled) {
-      if (!global.variants.value || global.variants.value.length === 0) {
-        return { error: 'Selecciona al menos una variante (color y talla)' }
-      }
-      const seenVariants = new Set<string>()
-      for (const variant of global.variants.value) {
-        const color = variant.color?.trim()
-        if (!color || !isValidSize(variant.size)) {
-          return { error: 'Hay una variante inválida en la configuración global' }
+      // Mismas reglas que addVariantAction: color no vacío + talla dentro de
+      // SIZE_ORDER, deduplicando color+talla repetidos (esto es una Server
+      // Function alcanzable por POST directo — ver require_admin.ts).
+      let dedupedVariants: { color: string; size: Size }[] | undefined
+      if (item.variants !== undefined) {
+        if (item.variants.length === 0) return { error: `${label}: selecciona al menos una variante (color y talla)` }
+        dedupedVariants = []
+        const seenVariants = new Set<string>()
+        for (const variant of item.variants) {
+          const color = variant.color?.trim()
+          if (!color || !isValidSize(variant.size)) return { error: `${label}: hay una variante inválida` }
+          const key = `${color.toLowerCase()}__${variant.size}`
+          if (seenVariants.has(key)) continue
+          seenVariants.add(key)
+          dedupedVariants.push({ color, size: variant.size })
         }
-        const key = `${color.toLowerCase()}__${variant.size}`
-        if (seenVariants.has(key)) continue
-        seenVariants.add(key)
-        dedupedVariants.push({ color, size: variant.size })
       }
+
+      validatedItems.push({
+        tshirtId: item.tshirtId,
+        name: item.name,
+        description: item.description,
+        price: item.price,
+        categoryIds: item.categoryIds,
+        genderIds: item.genderIds,
+        tagIds: item.tagIds,
+        variants: dedupedVariants,
+        promotionId: item.promotionId,
+      })
     }
 
     // Sin transacción real que abarque las N camisetas ni rollback: a
@@ -90,32 +111,30 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
     // actualizadas y las siguientes sin tocar, lo cual es preferible a
     // revertir cambios válidos ya guardados. El error reportado indica en
     // qué camiseta se detuvo.
-    for (const [index, item] of items.entries()) {
+    for (const [index, item] of validatedItems.entries()) {
       const label = `Camiseta ${index + 1}`
 
       const updates: TshirtUpdate = {}
       if (item.name !== undefined) updates.name = item.name.trim()
       if (item.description !== undefined) updates.description = item.description.trim()
-      if (global.price.enabled) updates.price = global.price.value
-      if (global.category.enabled) {
-        updates.category_ids = global.category.categoryIds
-        updates.gender_ids = global.category.genderIds
-        updates.tag_ids = global.category.tagIds ?? []
-      }
+      if (item.price !== undefined) updates.price = item.price
+      if (item.categoryIds !== undefined) updates.category_ids = item.categoryIds
+      if (item.genderIds !== undefined) updates.gender_ids = item.genderIds
+      if (item.tagIds !== undefined) updates.tag_ids = item.tagIds
 
       try {
         if (Object.keys(updates).length > 0) {
           await updateTshirt(item.tshirtId, updates)
         }
 
-        if (global.variants.enabled || global.promotion.enabled) {
+        if (item.variants !== undefined || item.promotionId !== undefined) {
           const tshirt = await getTshirt(item.tshirtId)
           if (!tshirt) return { error: `${label}: la camiseta ya no existe` }
 
-          if (global.variants.enabled) {
+          if (item.variants !== undefined) {
             await Promise.all(tshirt.tshirt_variants.map((variant) => deleteTshirtVariant(variant.id)))
             await addTshirtVariants(
-              dedupedVariants.map((variant) => ({
+              item.variants.map((variant) => ({
                 tshirt_id: item.tshirtId,
                 color: variant.color,
                 size: variant.size,
@@ -124,7 +143,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
             )
           }
 
-          if (global.promotion.enabled) {
+          if (item.promotionId !== undefined) {
             const applied = await getPromotionsForTshirt(
               item.tshirtId,
               tshirt.categories.map((category) => category.id),
@@ -132,7 +151,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
             )
             const manual = applied.find((promotion) => promotion.source === 'product')
             if (manual) await removePromotionTarget(manual.targetId)
-            if (global.promotion.value) await applyPromotionToTshirt(global.promotion.value, item.tshirtId)
+            if (item.promotionId) await applyPromotionToTshirt(item.promotionId, item.tshirtId)
           }
         }
       } catch (err) {
