@@ -102,6 +102,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
           </td>
         )}
         <td className="px-6 py-4 text-gray-600">{ranksById[camiseta.id] ?? '—'}</td>
+        <td className="px-6 py-4 text-gray-500 font-mono text-xs">{camiseta.reference}</td>
         <td className="px-6 py-4">
           {camiseta.image[0] ? (
             <Image
@@ -163,6 +164,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
         </th>
         {isDefaultView && <th className="text-left px-6 py-4 font-medium text-gray-500 w-8"></th>}
         <th className="text-left px-6 py-4 font-medium text-gray-500">Orden</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500">Referencia</th>
         <th className="text-left px-6 py-4 font-medium text-gray-500">Foto</th>
         <th className="text-left px-6 py-4 font-medium text-gray-500">Nombre</th>
         <th className="text-left px-6 py-4 font-medium text-gray-500">Precio</th>
@@ -244,6 +246,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, pageOffset,
                 <span className="text-xs text-gray-400">#{ranksById[camiseta.id] ?? '—'}</span>
                 <p className="font-medium truncate">{camiseta.name}</p>
               </div>
+              <p className="text-xs text-gray-400 font-mono mt-0.5">{camiseta.reference}</p>
               <p className="text-gray-600 text-sm mt-1">
                 ${camiseta.price.toLocaleString('es-CO')}
               </p>

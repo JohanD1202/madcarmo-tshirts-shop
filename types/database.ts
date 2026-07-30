@@ -42,6 +42,12 @@ export type Tshirt = {
   id: string
   name: string
   slug: string
+  // Identificador corto autogenerado por el sistema (MDC-0001...).
+  // Protegido a nivel de base de datos (ver
+  // supabase/migrations/20260730000000_tshirt_reference_auto_generation.sql):
+  // nunca forma parte de TshirtInsert/TshirtUpdate a propósito, para que no
+  // haya forma de compilar código que intente asignarlo o modificarlo.
+  reference: string
   price: number
   description: string
   created_at: string

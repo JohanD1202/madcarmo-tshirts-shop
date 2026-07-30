@@ -55,7 +55,10 @@ export default async function EditarCamisetaPage({
           Volver a la lista
         </Link>
         <div className="flex items-center justify-between">
-          <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
+          <div>
+            <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
+            <p className="text-xs text-gray-400 font-mono mt-1">{tshirt.reference}</p>
+          </div>
           <div className="flex items-center gap-3">
             <SeoManageButton
               entityType="tshirt"
