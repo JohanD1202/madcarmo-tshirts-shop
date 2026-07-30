@@ -154,21 +154,7 @@ export default function TshirtFieldOverridesPanel({
           onClick={() => setOpenModal('category')}
           className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
         >
-          Asignar categoría individual
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpenModal('category')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
-        >
-          Asignar género individual
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpenModal('category')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
-        >
-          Asignar etiquetas individuales
+          Asignar categoría, género y etiquetas
         </button>
       </div>
 
