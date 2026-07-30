@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LayoutDashboard, Shirt, Tag, Tags, BadgePercent, Layers } from 'lucide-react'
+import { LayoutDashboard, Shirt, Tag, Tags, BadgePercent } from 'lucide-react'
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -25,13 +25,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <Shirt size={18} />
             Camisetas
-          </Link>
-          <Link
-            href="/admin/camisetas/carga-masiva"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
-          >
-            <Layers size={18} />
-            Carga Masiva
           </Link>
           <Link
             href="/admin/categorias"
