@@ -3,6 +3,8 @@ import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtV
 export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
 
 export type TshirtsPageFilters = {
+  // Matchea `name` O `reference` (ej. "MDC-0042") — ver
+  // buildNameOrReferenceFilter en tshirts_datasource_impl.ts.
   search?: string
   // Ids de categorías/géneros/etiquetas (many-to-many vía tshirt_categories/
   // tshirt_genders/tshirt_tags): coincide si la camiseta tiene AL MENOS UNA

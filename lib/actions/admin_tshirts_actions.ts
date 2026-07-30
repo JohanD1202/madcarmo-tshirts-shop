@@ -92,7 +92,12 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
 
-  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}`)
+  // `created=1`: le indica a la página de edición que muestre el banner de
+  // confirmación con la referencia recién generada por la base de datos
+  // (ver EditarCamisetaPage) — la Server Function nunca la genera ni la
+  // conoce de antemano, solo la lee de vuelta en `tshirt.reference` tras el
+  // INSERT (ver createTshirt en tshirts_service.ts).
+  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}&created=1`)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

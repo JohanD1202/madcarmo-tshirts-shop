@@ -87,7 +87,7 @@ export default function AdminTshirtsFilterForm({
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por nombre..."
+          placeholder="Buscar por nombre o referencia (MDC-0001)..."
           className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
         />
         <select

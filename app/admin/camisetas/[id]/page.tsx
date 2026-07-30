@@ -13,17 +13,22 @@ import TshirtVariantsManager from '@/components/admin/TshirtVariantsManager'
 import TshirtPromotionsPanel from '@/components/admin/TshirtPromotionsPanel'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
 import SeoManageButton from '@/components/admin/SeoManageButton'
+import TshirtReferenceBadge from '@/components/admin/TshirtReferenceBadge'
 
 export default async function EditarCamisetaPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string }>
+  searchParams: Promise<{ from?: string; created?: string }>
 }) {
   const { id } = await params
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp.from)
+  // Solo aparece justo después de crear (ver redirect en
+  // createTshirtAction) — la referencia mostrada acá viene del registro ya
+  // insertado (tshirt.reference), nunca de un valor calculado en el cliente.
+  const justCreated = sp.created === '1'
 
   const [tshirt, categories, genders, tags, tagCategoryIds] = await Promise.all([
     getTshirt(id),
@@ -54,10 +59,23 @@ export default async function EditarCamisetaPage({
           <ArrowLeft size={14} />
           Volver a la lista
         </Link>
+
+        {justCreated && (
+          <div className="bg-green-50 text-green-700 rounded-lg p-4 text-sm mb-4">
+            <p className="font-medium">Camiseta creada correctamente.</p>
+            <p className="mt-1 flex items-center gap-2">
+              Referencia: <TshirtReferenceBadge reference={tshirt.reference} />
+            </p>
+          </div>
+        )}
+
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
-            <p className="text-xs text-gray-400 font-mono mt-1">{tshirt.reference}</p>
+            <p className="flex items-center gap-2 text-xs text-gray-400 mt-1">
+              Referencia: <TshirtReferenceBadge reference={tshirt.reference} />
+              <span>(Identificador generado por el sistema)</span>
+            </p>
           </div>
           <div className="flex items-center gap-3">
             <SeoManageButton

@@ -10,6 +10,17 @@ const CATEGORIES_JUNCTION = 'tshirt_categories'
 const GENDERS_JUNCTION = 'tshirt_genders'
 const TAGS_JUNCTION = 'tshirt_tags'
 
+// El buscador del admin matchea tanto `name` como `reference` (ej. "MDC-0042")
+// en un único input (ver AdminTshirtsFilterForm) — un OR de dos ilike sobre la
+// misma query, sin round-trips adicionales ni segunda consulta. La coma se
+// escapa porque `.or()` la usa como separador de condiciones a nivel de
+// PostgREST: sin escapar, un término con coma (ej. un nombre parcial) cortaría
+// el filtro en dos condiciones inválidas en vez de buscarse literalmente.
+function buildNameOrReferenceFilter(search: string): string {
+  const term = search.replace(/,/g, '\\,')
+  return `name.ilike.%${term}%,reference.ilike.%${term}%`
+}
+
 const FULL_SELECT_COLUMNS = `
   *,
   image (id, tshirt_id, url, sequence),
@@ -177,7 +188,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     let query = supabase.from(TABLE).select(FULL_SELECT_COLUMNS, { count: 'exact' })
 
-    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {
@@ -213,7 +224,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(TABLE)
       .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id)')
 
-    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {

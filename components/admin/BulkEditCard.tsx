@@ -6,6 +6,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import TshirtImagesManager from './TshirtImagesManager'
 import TshirtFieldOverridesPanel, { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
+import TshirtReferenceBadge from './TshirtReferenceBadge'
 
 export type BulkEditDraft = { name: string; description: string }
 
@@ -59,10 +60,17 @@ export default function BulkEditCard({
 
   return (
     <div className="bg-white rounded-2xl border overflow-hidden">
-      <button
-        type="button"
+      <div
+        role="button"
+        tabIndex={0}
         onClick={() => setExpanded((prev) => !prev)}
-        className="w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-gray-50 transition"
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            setExpanded((prev) => !prev)
+          }
+        }}
+        className="w-full flex items-center gap-4 px-4 py-3 text-left hover:bg-gray-50 transition cursor-pointer"
       >
         {mainImage ? (
           <Image src={mainImage.url} alt="" width={40} height={40} className="w-10 h-10 object-cover rounded-lg shrink-0" />
@@ -71,10 +79,14 @@ export default function BulkEditCard({
         )}
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{draft.name || tshirt.name}</p>
-          <p className="text-xs text-gray-400">${tshirt.price.toLocaleString('es-CO')}</p>
+          <div className="flex items-center gap-2 text-xs text-gray-400">
+            <span>${tshirt.price.toLocaleString('es-CO')}</span>
+            <span>·</span>
+            <TshirtReferenceBadge reference={tshirt.reference} />
+          </div>
         </div>
         {expanded ? <ChevronUp size={16} className="text-gray-400 shrink-0" /> : <ChevronDown size={16} className="text-gray-400 shrink-0" />}
-      </button>
+      </div>
 
       {expanded && (
         <div className="border-t px-4 py-4 flex flex-col gap-4">
