@@ -47,14 +47,17 @@ function emptyConfig(): BulkGlobalConfig {
 
 // Orquestador de "Carga Masiva de Camisetas": sube hasta MAX_BULK_TSHIRTS
 // imágenes principales (cada una genera una tarjeta/camiseta), permite
-// editar nombre/descripción/imágenes por tarjeta (BulkTshirtCard) y reúne el
-// resto de los campos en una única "Configuración para todas las camisetas"
-// (BulkGlobalConfigForm) que reutiliza los mismos componentes/validaciones
-// que el CRUD individual. Al guardar, combina cada tarjeta con la
-// configuración global y crea todo en una sola llamada a
-// createTshirtsBulkAction — el CRUD individual (TshirtForm) sigue existiendo
-// sin cambios y sigue siendo el único lugar donde editar un campo puntual
-// después de creada.
+// editar nombre/imágenes por tarjeta y descripción (opcional) (BulkTshirtCard)
+// y reúne el resto de los campos en una única "Configuración para todas las
+// camisetas" (BulkGlobalConfigForm, sin cambios) que reutiliza los mismos
+// componentes/validaciones que el CRUD individual. Cada tarjeta puede además
+// sobrescribir precio/variantes/promoción/categoría/género/etiquetas solo
+// para sí misma (ver DraftTshirtOverrides en BulkTshirtCard.tsx) — al
+// guardar, se resuelve acá mismo (override de la tarjeta si existe, si no el
+// valor global) antes de llamar a createTshirtsBulkAction, que ya recibe
+// cada camiseta con sus campos definitivos. El CRUD individual (TshirtForm)
+// sigue existiendo sin cambios y sigue siendo el único lugar donde editar un
+// campo puntual después de creada.
 export default function BulkTshirtForm({
   categories,
   genders,
@@ -99,7 +102,13 @@ export default function BulkTshirtForm({
       const tshirtId = crypto.randomUUID()
       try {
         const { url } = await uploadTshirtImage(supabase, tshirtId, file)
-        newCards.push({ tshirtId, images: [{ tempId: crypto.randomUUID(), url }], name: '', description: '' })
+        newCards.push({
+          tshirtId,
+          images: [{ tempId: crypto.randomUUID(), url }],
+          name: '',
+          description: '',
+          overrides: {},
+        })
       } catch (err) {
         setState({ error: err instanceof AppError ? err.message : 'No se pudo subir una de las imágenes' })
       }
@@ -129,10 +138,28 @@ export default function BulkTshirtForm({
 
     for (const [index, card] of cards.entries()) {
       if (!card.name.trim()) return setState({ error: `Camiseta ${index + 1}: el nombre es requerido` })
-      if (!card.description.trim()) return setState({ error: `Camiseta ${index + 1}: la descripción es requerida` })
       if (!card.images[0]) return setState({ error: `Camiseta ${index + 1}: la imagen principal es requerida` })
+      if (card.overrides.price !== undefined) {
+        const overridePrice = Number(card.overrides.price)
+        if (!card.overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {
+          return setState({ error: `Camiseta ${index + 1}: el precio individual debe ser un número mayor a 0` })
+        }
+      }
+      if (card.overrides.variants !== undefined && card.overrides.variants.length === 0) {
+        return setState({ error: `Camiseta ${index + 1}: selecciona al menos una variante individual` })
+      }
+      if (card.overrides.categoryIds !== undefined && card.overrides.categoryIds.length === 0) {
+        return setState({ error: `Camiseta ${index + 1}: selecciona una categoría individual` })
+      }
+      if (card.overrides.genderIds !== undefined && card.overrides.genderIds.length === 0) {
+        return setState({ error: `Camiseta ${index + 1}: selecciona al menos un género individual` })
+      }
     }
 
+    // La "Configuración para todas las camisetas" debe seguir siendo válida
+    // siempre, sin importar cuántas tarjetas la sobrescriban — es el valor
+    // por defecto de cualquier camiseta sin override (ver BulkGlobalConfigForm,
+    // sin cambios).
     const priceNumber = Number(config.price)
     if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
@@ -148,15 +175,13 @@ export default function BulkTshirtForm({
           name: card.name.trim(),
           description: card.description.trim(),
           images: card.images.map((image) => image.url),
+          price: card.overrides.price !== undefined ? Number(card.overrides.price) : priceNumber,
+          categoryIds: card.overrides.categoryIds ?? config.categoryIds,
+          genderIds: card.overrides.genderIds ?? config.genderIds,
+          tagIds: card.overrides.tagIds ?? config.tagIds,
+          variants: card.overrides.variants ?? config.variants,
+          promotionId: card.overrides.promotionId !== undefined ? card.overrides.promotionId : config.promotionId,
         })),
-        config: {
-          price: priceNumber,
-          categoryIds: config.categoryIds,
-          genderIds: config.genderIds,
-          tagIds: config.tagIds,
-          variants: config.variants,
-          promotionId: config.promotionId,
-        },
       })
 
       if (result.error) return setState({ error: result.error })
@@ -203,6 +228,12 @@ export default function BulkTshirtForm({
               key={card.tshirtId}
               index={index}
               card={card}
+              categories={categories}
+              genders={genders}
+              tags={tags}
+              tagCategoryIds={tagCategoryIds}
+              availablePromotions={availablePromotions}
+              globalConfig={config}
               onChange={handleCardChange}
               onRemove={() => handleRemoveCard(card.tshirtId)}
             />

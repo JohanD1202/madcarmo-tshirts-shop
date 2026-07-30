@@ -16,11 +16,14 @@ function isValidSize(size: string): size is Size {
 }
 
 // Crea hasta MAX_BULK_TSHIRTS camisetas en una sola operación (ver "Carga
-// Masiva", BulkTshirtForm): cada `item` del lote aporta nombre, descripción
-// e imágenes propias; `config` es la misma información que ya comparte el
-// CRUD individual (precio, categoría, género, etiquetas, variantes,
-// promoción, ver TshirtForm/TshirtVariantsManager/TshirtPromotionsPanel) y
-// se aplica por igual a todas.
+// Masiva", BulkTshirtForm): cada `item` del lote ya llega con nombre,
+// descripción, imágenes y los campos precio/categoría/género/etiquetas/
+// variantes/promoción totalmente resueltos (override individual de la
+// tarjeta si lo tiene — ver DraftTshirtOverrides en BulkTshirtCard.tsx — o
+// el valor de "Configuración para todas las camisetas" si no). La
+// resolución global-vs-individual ocurre en el cliente (BulkTshirtForm); acá
+// solo se valida y aplica, camiseta por camiseta, exactamente igual que
+// antes cuando todas compartían un único `config`.
 //
 // Reutiliza las mismas funciones de servicio que ya usan
 // createTshirtAction/addTshirtImageAction/addVariantAction/
@@ -31,7 +34,7 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
   try {
     await requireAdmin()
 
-    const { items, config } = input
+    const { items } = input
 
     if (!Array.isArray(items) || items.length === 0) {
       return { error: 'Agrega al menos una camiseta al lote' }
@@ -40,45 +43,67 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
       return { error: `No puedes importar más de ${MAX_BULK_TSHIRTS} camisetas por operación` }
     }
 
-    if (!Number.isFinite(config.price) || config.price <= 0) {
-      return { error: 'El precio debe ser un número mayor a 0' }
-    }
-    if (!config.categoryIds || config.categoryIds.length === 0) {
-      return { error: 'Selecciona una categoría' }
-    }
-    if (!config.genderIds || config.genderIds.length === 0) {
-      return { error: 'Selecciona al menos un género' }
-    }
-    if (!config.variants || config.variants.length === 0) {
-      return { error: 'Selecciona al menos una variante (color y talla)' }
-    }
-
-    // Mismas reglas que addVariantAction: color no vacío + talla dentro de
-    // SIZE_ORDER, deduplicando color+talla repetidos en vez de rechazarlos
-    // (el picker de variantes no debería producir duplicados, pero esto es
-    // una Server Function alcanzable por POST directo — ver require_admin.ts).
-    const dedupedVariants: { color: string; size: Size }[] = []
-    const seenVariants = new Set<string>()
-    for (const variant of config.variants) {
-      const color = variant.color?.trim()
-      if (!color || !isValidSize(variant.size)) {
-        return { error: 'Hay una variante inválida en la configuración global' }
-      }
-      const key = `${color.toLowerCase()}__${variant.size}`
-      if (seenVariants.has(key)) continue
-      seenVariants.add(key)
-      dedupedVariants.push({ color, size: variant.size })
+    type ValidatedItem = {
+      tshirtId: string
+      name: string
+      description: string
+      images: string[]
+      price: number
+      categoryIds: string[]
+      genderIds: string[]
+      tagIds: string[]
+      variants: { color: string; size: Size }[]
+      promotionId: string | null
     }
 
+    const validatedItems: ValidatedItem[] = []
     const seenIds = new Set<string>()
+
     for (const [index, item] of items.entries()) {
       const label = `Camiseta ${index + 1}`
       if (!item.tshirtId) return { error: `${label}: falta el identificador` }
       if (seenIds.has(item.tshirtId)) return { error: `${label}: identificador duplicado` }
       seenIds.add(item.tshirtId)
       if (!item.name?.trim()) return { error: `${label}: el nombre es requerido` }
-      if (!item.description?.trim()) return { error: `${label}: la descripción es requerida` }
       if (!item.images?.[0]) return { error: `${label}: la imagen principal es requerida` }
+      if (!Number.isFinite(item.price) || item.price <= 0) {
+        return { error: `${label}: el precio debe ser un número mayor a 0` }
+      }
+      if (!item.categoryIds || item.categoryIds.length === 0) return { error: `${label}: selecciona una categoría` }
+      if (!item.genderIds || item.genderIds.length === 0) return { error: `${label}: selecciona al menos un género` }
+      if (!item.variants || item.variants.length === 0) {
+        return { error: `${label}: selecciona al menos una variante (color y talla)` }
+      }
+
+      // Mismas reglas que addVariantAction: color no vacío + talla dentro de
+      // SIZE_ORDER, deduplicando color+talla repetidos en vez de rechazarlos
+      // (el picker de variantes no debería producir duplicados, pero esto es
+      // una Server Function alcanzable por POST directo — ver require_admin.ts).
+      const dedupedVariants: { color: string; size: Size }[] = []
+      const seenVariants = new Set<string>()
+      for (const variant of item.variants) {
+        const color = variant.color?.trim()
+        if (!color || !isValidSize(variant.size)) {
+          return { error: `${label}: hay una variante inválida` }
+        }
+        const key = `${color.toLowerCase()}__${variant.size}`
+        if (seenVariants.has(key)) continue
+        seenVariants.add(key)
+        dedupedVariants.push({ color, size: variant.size })
+      }
+
+      validatedItems.push({
+        tshirtId: item.tshirtId,
+        name: item.name.trim(),
+        description: (item.description ?? '').trim(),
+        images: item.images,
+        price: item.price,
+        categoryIds: item.categoryIds,
+        genderIds: item.genderIds,
+        tagIds: item.tagIds ?? [],
+        variants: dedupedVariants,
+        promotionId: item.promotionId,
+      })
     }
 
     // Sin transacción real que abarque las N camisetas (el mismo patrón que
@@ -91,22 +116,22 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
     const createdIds: string[] = []
 
     try {
-      for (const item of items) {
+      for (const item of validatedItems) {
         const tshirt = await createTshirt({
           id: item.tshirtId,
-          name: item.name.trim(),
-          description: item.description.trim(),
-          price: config.price,
-          category_ids: config.categoryIds,
-          gender_ids: config.genderIds,
-          tag_ids: config.tagIds,
+          name: item.name,
+          description: item.description,
+          price: item.price,
+          category_ids: item.categoryIds,
+          gender_ids: item.genderIds,
+          tag_ids: item.tagIds,
         })
         createdIds.push(tshirt.id)
 
         await Promise.all(item.images.map((url, sequence) => addTshirtImage(tshirt.id, url, sequence)))
 
         await addTshirtVariants(
-          dedupedVariants.map((variant) => ({
+          item.variants.map((variant) => ({
             tshirt_id: tshirt.id,
             color: variant.color,
             size: variant.size,
@@ -114,8 +139,8 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
           }))
         )
 
-        if (config.promotionId) {
-          await applyPromotionToTshirt(config.promotionId, tshirt.id)
+        if (item.promotionId) {
+          await applyPromotionToTshirt(item.promotionId, tshirt.id)
         }
       }
     } catch (err) {

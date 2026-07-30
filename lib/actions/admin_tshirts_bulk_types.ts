@@ -10,6 +10,8 @@
 // createTshirtsBulkAction lo vuelve a validar server-side.
 export const MAX_BULK_TSHIRTS = 30
 
+export type BulkVariantInput = { color: string; size: string }
+
 export type BulkTshirtItemInput = {
   // Generado en el cliente (crypto.randomUUID()) al subir la imagen
   // principal — misma técnica que TshirtForm en modo creación: se usa como
@@ -20,11 +22,12 @@ export type BulkTshirtItemInput = {
   // Urls ya subidas a Storage, en orden: la primera es la imagen principal
   // (sequence 0), el resto son adicionales.
   images: string[]
-}
-
-export type BulkVariantInput = { color: string; size: string }
-
-export type BulkGlobalConfigInput = {
+  // Ya resueltos en el cliente (BulkTshirtForm): si la tarjeta tiene un
+  // override individual (ver DraftTshirtOverrides en BulkTshirtCard.tsx) se
+  // usa ese valor, si no, el de "Configuración para todas las camisetas" —
+  // la Server Function ya no necesita conocer esa distinción, solo valida y
+  // aplica lo que llega por camiseta (igual de riguroso que antes, ver
+  // createTshirtsBulkAction).
   price: number
   categoryIds: string[]
   genderIds: string[]
@@ -35,5 +38,4 @@ export type BulkGlobalConfigInput = {
 
 export type BulkCreateInput = {
   items: BulkTshirtItemInput[]
-  config: BulkGlobalConfigInput
 }
