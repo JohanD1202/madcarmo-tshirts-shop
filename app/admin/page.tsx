@@ -5,7 +5,7 @@ export default async function AdminPage() {
 
   const cards = [
     { label: 'Camisetas', value: stats.totalTshirts },
-    { label: 'Categorías', value: stats.totalCategories },
+    { label: 'Colecciones', value: stats.totalCategories },
     { label: 'Clientes', value: stats.totalCustomers },
     { label: 'Etiquetas', value: stats.totalTags },
     { label: 'En Sale', value: stats.onSale },

@@ -80,7 +80,7 @@ export default function BulkGlobalConfigForm({
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Categoría <span className="text-red-600">*</span>
+            Colección <span className="text-red-600">*</span>
           </label>
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}

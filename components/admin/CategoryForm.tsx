@@ -75,7 +75,7 @@ export default function CategoryForm(props: CategoryFormProps) {
           disabled={isPending}
           className="bg-black text-white px-5 py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
         >
-          {isPending ? 'Guardando...' : mode === 'create' ? 'Crear categoría' : 'Guardar cambios'}
+          {isPending ? 'Guardando...' : mode === 'create' ? 'Crear colección' : 'Guardar cambios'}
         </button>
         <button
           type="button"

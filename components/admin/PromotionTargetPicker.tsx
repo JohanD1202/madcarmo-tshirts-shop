@@ -93,14 +93,14 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
       <p className="text-sm font-medium mb-3">Aplicado a</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, categoría ni etiqueta</p>
+        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección ni etiqueta</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (
             <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 rounded-lg px-3 py-2">
               <span>
                 <span className="text-gray-400 mr-2">
-                  {target.type === 'category' ? 'Categoría' : target.type === 'tag' ? 'Etiqueta' : 'Camiseta'}
+                  {target.type === 'category' ? 'Colección' : target.type === 'tag' ? 'Etiqueta' : 'Camiseta'}
                 </span>
                 {target.name}
               </span>
@@ -135,7 +135,7 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
               const options = picker === 'category' ? availableCategories : availableTags
               return options.length === 0 ? (
                 <p className="text-sm text-gray-400">
-                  {picker === 'category' ? 'Todas las categorías ya tienen esta promoción aplicada.' : 'Todas las etiquetas ya tienen esta promoción aplicada.'}
+                  {picker === 'category' ? 'Todas las colecciones ya tienen esta promoción aplicada.' : 'Todas las etiquetas ya tienen esta promoción aplicada.'}
                 </p>
               ) : (
                 <ChipMultiSelect
@@ -171,7 +171,7 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
             onClick={() => setPicker('category')}
             className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
           >
-            Aplicar a categoría
+            Aplicar a colección
           </button>
           <button
             type="button"

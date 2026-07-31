@@ -130,7 +130,7 @@ async function syncTagCategories(tagId: string, categoryIds: string[]): Promise<
 // category_tags (ver comentario en la migración).
 export async function createTag(input: TagInsert): Promise<Tag> {
   if (input.category_ids.length === 0) {
-    throw new AppError('La etiqueta debe pertenecer al menos a una categoría', 'TAG_REQUIRES_CATEGORY')
+    throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
   }
 
   const supabase = await createClient()
@@ -156,7 +156,7 @@ export async function createTag(input: TagInsert): Promise<Tag> {
 // cambió se regenera el slug a partir del nuevo nombre.
 export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
   if (updates.category_ids !== undefined && updates.category_ids.length === 0) {
-    throw new AppError('La etiqueta debe pertenecer al menos a una categoría', 'TAG_REQUIRES_CATEGORY')
+    throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
   }
 
   const payload: TagUpdate = {}

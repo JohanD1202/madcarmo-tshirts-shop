@@ -149,7 +149,7 @@ export default function BulkTshirtForm({
         return setState({ error: `Camiseta ${index + 1}: selecciona al menos una variante individual` })
       }
       if (card.overrides.categoryIds !== undefined && card.overrides.categoryIds.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona una categoría individual` })
+        return setState({ error: `Camiseta ${index + 1}: selecciona una colección individual` })
       }
       if (card.overrides.genderIds !== undefined && card.overrides.genderIds.length === 0) {
         return setState({ error: `Camiseta ${index + 1}: selecciona al menos un género individual` })
@@ -164,7 +164,7 @@ export default function BulkTshirtForm({
     if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
     }
-    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una categoría' })
+    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
     if (config.genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
     if (config.variants.length === 0) return setState({ error: 'Selecciona al menos una variante (color y talla)' })
 

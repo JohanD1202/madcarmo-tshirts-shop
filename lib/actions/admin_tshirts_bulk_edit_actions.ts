@@ -67,7 +67,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }
       if (item.categoryIds !== undefined && item.categoryIds.length === 0) {
-        return { error: `${label}: selecciona una categoría` }
+        return { error: `${label}: selecciona una colección` }
       }
       if (item.genderIds !== undefined && item.genderIds.length === 0) {
         return { error: `${label}: selecciona al menos un género` }

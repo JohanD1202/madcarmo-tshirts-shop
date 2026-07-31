@@ -94,7 +94,7 @@ export default async function UnisexPage({ searchParams }: PageProps) {
       />
 
       {products.length === 0 ? (
-        <div className="text-gray-400 py-16 text-center">No hay camisetas disponibles en esta categoría todavía.</div>
+        <div className="text-gray-400 py-16 text-center">No hay camisetas disponibles en esta colección todavía.</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5">
           {products.map((product, index) => (

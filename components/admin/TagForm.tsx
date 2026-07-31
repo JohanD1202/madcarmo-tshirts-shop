@@ -49,7 +49,7 @@ export default function TagForm(props: TagFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una categoría' })
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una colección' })
 
     if (mode === 'create') {
       const formData = new FormData()
@@ -115,10 +115,10 @@ export default function TagForm(props: TagFormProps) {
       </div>
 
       <div>
-        <label className="block text-sm font-medium mb-2">Categorías</label>
+        <label className="block text-sm font-medium mb-2">Colecciones</label>
         {categories.length === 0 ? (
           <p className="text-sm text-gray-400">
-            No hay categorías creadas todavía. Crea una categoría antes de asignar esta etiqueta.
+            No hay colecciones creadas todavía. Crea una colección antes de asignar esta etiqueta.
           </p>
         ) : (
           <ChipMultiSelect
@@ -128,8 +128,8 @@ export default function TagForm(props: TagFormProps) {
           />
         )}
         <p className="text-xs text-gray-400 mt-2">
-          Obligatorio: una etiqueta debe pertenecer al menos a una categoría. Solo aparecerá en el menú y
-          los filtros de las categorías seleccionadas.
+          Obligatorio: una etiqueta debe pertenecer al menos a una colección. Solo aparecerá en el menú y
+          los filtros de las colecciones seleccionadas.
         </p>
       </div>
 

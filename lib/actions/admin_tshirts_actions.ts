@@ -68,7 +68,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       return { error: 'El precio debe ser un número mayor a 0' }
     }
 
-    if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+    if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
     if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
@@ -135,7 +135,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
 
     if (formData.has('category_ids')) {
       const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
-      if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+      if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
       updates.category_ids = categoryIds
     }
 

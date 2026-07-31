@@ -42,6 +42,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
       <div className="flex flex-col gap-6">
         <div>
           <h1 className="text-3xl font-semibold">{product.name}</h1>
+          <p className="text-sm text-gray-400 mt-1">Referencia: {product.reference}</p>
           <div className="mt-3">
             <PriceDisplay pricing={pricing} size="lg" />
           </div>

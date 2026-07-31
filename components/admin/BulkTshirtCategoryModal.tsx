@@ -57,7 +57,7 @@ export default function BulkTshirtCategoryModal({
   }
 
   function handleSave() {
-    if (categoryIds.length === 0) return setError('Selecciona una categoría')
+    if (categoryIds.length === 0) return setError('Selecciona una colección')
     if (genderIds.length === 0) return setError('Selecciona al menos un género')
     onSave({ categoryIds, genderIds, tagIds })
   }
@@ -65,7 +65,7 @@ export default function BulkTshirtCategoryModal({
   return (
     <Modal
       open
-      title="Categoría, género y etiquetas individuales"
+      title="Colección, género y etiquetas individuales"
       size="lg"
       onClose={onCancel}
       footer={
@@ -92,7 +92,7 @@ export default function BulkTshirtCategoryModal({
       <div className="flex flex-col gap-6">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Categoría <span className="text-red-600">*</span>
+            Colección <span className="text-red-600">*</span>
           </label>
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}

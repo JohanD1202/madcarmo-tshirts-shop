@@ -97,7 +97,7 @@ export default function BulkEditForm({
         return setState({ error: `${tshirt.name}: selecciona al menos una variante individual` })
       }
       if (overrides?.categoryIds !== undefined && overrides.categoryIds.length === 0) {
-        return setState({ error: `${tshirt.name}: selecciona una categoría individual` })
+        return setState({ error: `${tshirt.name}: selecciona una colección individual` })
       }
       if (overrides?.genderIds !== undefined && overrides.genderIds.length === 0) {
         return setState({ error: `${tshirt.name}: selecciona al menos un género individual` })
@@ -111,7 +111,7 @@ export default function BulkEditForm({
       }
     }
     if (globalConfig.category.enabled) {
-      if (globalConfig.category.categoryIds.length === 0) return setState({ error: 'Selecciona una categoría' })
+      if (globalConfig.category.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
       if (globalConfig.category.genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
     }
     if (globalConfig.variants.enabled && globalConfig.variants.value.length === 0) {

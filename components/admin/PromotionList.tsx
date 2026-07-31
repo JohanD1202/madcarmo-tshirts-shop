@@ -163,7 +163,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
 
         const targetCount = (targetsByPromotion[deletingPromotion.id] ?? []).length
         const description = targetCount > 0
-          ? `Esta promoción está aplicada a ${targetCount} producto${targetCount === 1 ? '' : 's'}/categoría${targetCount === 1 ? '' : 's'}. Al eliminarla, esos productos dejarán de mostrar el descuento automáticamente. Esta acción no se puede deshacer.`
+          ? `Esta promoción está aplicada a ${targetCount} producto${targetCount === 1 ? '' : 's'}/${targetCount === 1 ? 'colección' : 'colecciones'}. Al eliminarla, esos productos dejarán de mostrar el descuento automáticamente. Esta acción no se puede deshacer.`
           : '¿Está seguro de eliminar esta promoción? Esta acción no se puede deshacer.'
 
         return (

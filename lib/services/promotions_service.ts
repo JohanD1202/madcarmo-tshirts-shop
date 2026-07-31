@@ -144,7 +144,7 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
       return { id: row.id, type: 'tshirt' as const, refId: row.tshirt_id, name: tshirtNames.get(row.tshirt_id) ?? 'Camiseta eliminada' }
     }
     if (row.category_id) {
-      return { id: row.id, type: 'category' as const, refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Categoría eliminada' }
+      return { id: row.id, type: 'category' as const, refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
     }
     return { id: row.id, type: 'tag' as const, refId: row.tag_id as string, name: tagNames.get(row.tag_id as string) ?? 'Etiqueta eliminada' }
   })
@@ -183,7 +183,7 @@ export async function applyPromotionToCategories(promotionId: string, categoryId
     .insert(categoryIds.map((categoryId) => ({ promotion_id: promotionId, category_id: categoryId })))
 
   if (error?.code === '23505') {
-    throw new AppError('Alguna de estas categorías ya tenía la promoción aplicada', 'PROMOTION_ALREADY_APPLIED')
+    throw new AppError('Alguna de estas colecciones ya tenía la promoción aplicada', 'PROMOTION_ALREADY_APPLIED')
   }
   handleError(error)
 }

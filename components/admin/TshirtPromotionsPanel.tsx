@@ -65,7 +65,7 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
                 <span className="text-gray-500"> — {formatDiscount(promotion)}</span>
                 {!promotion.inEffect && <span className="text-gray-400 ml-2">(no vigente aún/ya)</span>}
                 <p className="text-xs text-gray-400 mt-1 ml-6">
-                  Heredada desde {promotion.source === 'category' ? 'categoría' : 'etiqueta'} {promotion.sourceName ?? ''}
+                  Heredada desde {promotion.source === 'category' ? 'colección' : 'etiqueta'} {promotion.sourceName ?? ''}
                 </p>
               </li>
             ))}

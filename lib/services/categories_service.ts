@@ -212,7 +212,7 @@ export async function reorderCategories(orderedIds: string[]): Promise<void> {
 export async function updateCategorySeo(id: string, input: CategorySeoInput): Promise<Category> {
   if (input.seoAuto) {
     const current = await getCategory(id)
-    if (!current) throw new AppError('La categoría ya no existe', 'CATEGORY_NOT_FOUND')
+    if (!current) throw new AppError('La colección ya no existe', 'CATEGORY_NOT_FOUND')
 
     const seo = generateCategorySeoText(current.name)
     return updateCategory(id, {

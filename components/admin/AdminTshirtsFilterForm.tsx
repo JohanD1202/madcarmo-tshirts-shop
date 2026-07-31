@@ -102,7 +102,7 @@ export default function AdminTshirtsFilterForm({
       </div>
 
       <div>
-        <p className="text-sm font-medium mb-2">Categoría</p>
+        <p className="text-sm font-medium mb-2">Colección</p>
         <ChipMultiSelect
           options={categories.map((category) => ({ id: category.id, label: category.name }))}
           selectedIds={categoryIds}

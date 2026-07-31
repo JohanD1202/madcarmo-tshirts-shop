@@ -102,14 +102,14 @@ export default function BulkEditGlobalConfigForm({
       </ToggleSection>
 
       <ToggleSection
-        label="Categoría, género y etiquetas"
+        label="Colección, género y etiquetas"
         enabled={value.category.enabled}
         onToggle={(enabled) => onChange({ ...value, category: { ...value.category, enabled } })}
       >
         <div className="flex flex-col gap-6">
           <div>
             <label className="block text-sm font-medium mb-2">
-              Categoría <span className="text-red-600">*</span>
+              Colección <span className="text-red-600">*</span>
             </label>
             <ChipMultiSelect
               options={categories.map((category) => ({ id: category.id, label: category.name }))}

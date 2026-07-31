@@ -61,7 +61,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Categorías</h1>
+        <h1 className="text-2xl font-semibold">Colecciones</h1>
         {!creating && (
           <button
             type="button"
@@ -69,7 +69,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
             className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
           >
             <Plus size={16} />
-            Nueva categoría
+            Nueva colección
           </button>
         )}
       </div>
@@ -81,7 +81,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
 
       {items.length === 0 ? (
         <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
-          No hay categorías aún
+          No hay colecciones aún
         </div>
       ) : (
         <div className="bg-white rounded-2xl border overflow-hidden">

@@ -27,9 +27,9 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
     revalidatePath('/admin/camisetas')
     revalidateStorefront()
 
-    return { success: 'Categoría creada' }
+    return { success: 'Colección creada' }
   } catch (err) {
-    return { error: errorMessage(err, 'Ocurrió un error al crear la categoría') }
+    return { error: errorMessage(err, 'Ocurrió un error al crear la colección') }
   }
 }
 
@@ -38,7 +38,7 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
     await requireAdmin()
 
     const id = formData.get('id') as string | null
-    if (!id) return { error: 'Falta el identificador de la categoría' }
+    if (!id) return { error: 'Falta el identificador de la colección' }
 
     const updates: {
       name?: string
@@ -109,7 +109,7 @@ export async function toggleCategoryActiveAction(id: string, active: boolean): P
 
     return {}
   } catch (err) {
-    return { error: errorMessage(err, 'Ocurrió un error al actualizar la categoría') }
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la colección') }
   }
 }
 
@@ -124,7 +124,7 @@ export async function deleteCategoryAction(id: string): Promise<{ error?: string
 
     return {}
   } catch (err) {
-    return { error: errorMessage(err, 'Ocurrió un error al eliminar la categoría') }
+    return { error: errorMessage(err, 'Ocurrió un error al eliminar la colección') }
   }
 }
 
@@ -142,6 +142,6 @@ export async function reorderCategoriesAction(orderedIds: string[]): Promise<{ e
 
     return {}
   } catch (err) {
-    return { error: errorMessage(err, 'Ocurrió un error al reordenar las categorías') }
+    return { error: errorMessage(err, 'Ocurrió un error al reordenar las colecciones') }
   }
 }

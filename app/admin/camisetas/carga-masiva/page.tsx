@@ -39,7 +39,7 @@ export default async function CargaMasivaCamisetasPage({
       <h1 className="text-2xl font-semibold mb-2">Carga masiva de camisetas</h1>
       <p className="text-sm text-gray-500 mb-8">
         Crea hasta 30 camisetas a la vez a partir de sus imágenes principales. Nombre, descripción e imágenes se
-        editan por camiseta; precio, categoría, género, etiquetas, variantes y promoción se comparten entre todas
+        editan por camiseta; precio, colección, género, etiquetas, variantes y promoción se comparten entre todas
         salvo que asignes un valor individual desde los botones de cada tarjeta.
       </p>
       <BulkTshirtForm

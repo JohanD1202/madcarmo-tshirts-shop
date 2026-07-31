@@ -22,7 +22,7 @@ export async function createTagAction(_prevState: ActionState, formData: FormDat
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
 
     if (!name) return { error: 'El nombre es requerido' }
-    if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+    if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
 
     await createTag({ name, slug, category_ids: categoryIds })
 
@@ -61,7 +61,7 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
 
     if (formData.has('category_ids')) {
       const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
-      if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+      if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
       updates.category_ids = categoryIds
     }
 

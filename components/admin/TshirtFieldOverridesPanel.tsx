@@ -154,7 +154,7 @@ export default function TshirtFieldOverridesPanel({
           onClick={() => setOpenModal('category')}
           className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
         >
-          Asignar categoría, género y etiquetas
+          Asignar colección, género y etiquetas
         </button>
       </div>
 
@@ -163,7 +163,7 @@ export default function TshirtFieldOverridesPanel({
           {hasPriceOverride && <Badge>Precio individual asignado</Badge>}
           {hasVariantsOverride && <Badge>Variantes individuales asignadas</Badge>}
           {hasPromotionOverride && <Badge>Promoción individual asignada</Badge>}
-          {hasCategoryOverride && <Badge>Categoría/género/etiquetas individuales</Badge>}
+          {hasCategoryOverride && <Badge>Colección/género/etiquetas individuales</Badge>}
         </div>
       )}
 

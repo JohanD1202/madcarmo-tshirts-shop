@@ -51,7 +51,7 @@ export default function SeoManageButton({
 
       <SeoEditor
         open={open}
-        entityLabel={isTshirt ? 'camiseta' : 'categoría'}
+        entityLabel={isTshirt ? 'camiseta' : 'colección'}
         name={name}
         initialSlug={slug}
         initialMetaTitle={metaTitle}
