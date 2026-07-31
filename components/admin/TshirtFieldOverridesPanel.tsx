@@ -154,7 +154,7 @@ export default function TshirtFieldOverridesPanel({
           onClick={() => setOpenModal('category')}
           className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
         >
-          Asignar colección, género y etiquetas
+          Asignar género, colección y etiquetas
         </button>
       </div>
 

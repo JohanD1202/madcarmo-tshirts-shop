@@ -102,11 +102,23 @@ export default function BulkEditGlobalConfigForm({
       </ToggleSection>
 
       <ToggleSection
-        label="Colección, género y etiquetas"
+        label="Género, colección y etiquetas"
         enabled={value.category.enabled}
         onToggle={(enabled) => onChange({ ...value, category: { ...value.category, enabled } })}
       >
         <div className="flex flex-col gap-6">
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Género <span className="text-red-600">*</span>
+            </label>
+            <ChipMultiSelect
+              options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+              selectedIds={value.category.genderIds}
+              onChange={(genderIds) => onChange({ ...value, category: { ...value.category, genderIds } })}
+              singleSelect
+            />
+          </div>
+
           <div>
             <label className="block text-sm font-medium mb-2">
               Colección <span className="text-red-600">*</span>
@@ -116,17 +128,6 @@ export default function BulkEditGlobalConfigForm({
               selectedIds={value.category.categoryIds}
               onChange={handleCategoryIdsChange}
               singleSelect
-            />
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">
-              Géneros <span className="text-red-600">*</span>
-            </label>
-            <ChipMultiSelect
-              options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-              selectedIds={value.category.genderIds}
-              onChange={(genderIds) => onChange({ ...value, category: { ...value.category, genderIds } })}
             />
           </div>
 

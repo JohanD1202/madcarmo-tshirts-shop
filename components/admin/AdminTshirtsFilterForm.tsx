@@ -102,21 +102,22 @@ export default function AdminTshirtsFilterForm({
       </div>
 
       <div>
+        <p className="text-sm font-medium mb-2">Género</p>
+        <ChipMultiSelect
+          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+          selectedIds={genderIds}
+          onChange={setGenderIds}
+          singleSelect
+        />
+      </div>
+
+      <div>
         <p className="text-sm font-medium mb-2">Colección</p>
         <ChipMultiSelect
           options={categories.map((category) => ({ id: category.id, label: category.name }))}
           selectedIds={categoryIds}
           onChange={handleCategoryIdsChange}
           singleSelect
-        />
-      </div>
-
-      <div>
-        <p className="text-sm font-medium mb-2">Géneros</p>
-        <ChipMultiSelect
-          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-          selectedIds={genderIds}
-          onChange={setGenderIds}
         />
       </div>
 

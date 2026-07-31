@@ -131,7 +131,7 @@ export default function TshirtForm(props: TshirtFormProps) {
     }
 
     if (categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
-    if (genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
+    if (genderIds.length === 0) return setState({ error: 'Selecciona un género' })
 
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
@@ -259,6 +259,32 @@ export default function TshirtForm(props: TshirtFormProps) {
         />
       </div>
 
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+        <div>
+          <label className="block text-sm font-medium mb-2">
+            Género <span className="text-red-600">*</span>
+          </label>
+          <ChipMultiSelect
+            options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+            selectedIds={genderIds}
+            onChange={setGenderIds}
+            singleSelect
+          />
+        </div>
+
+        {mode === 'edit' && (
+          <label className="flex items-center gap-2 text-sm pb-3">
+            <input
+              type="checkbox"
+              checked={isVisible}
+              onChange={(e) => setIsVisible(e.target.checked)}
+              className="rounded"
+            />
+            Visible en la tienda
+          </label>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <div>
           <label className="block text-sm font-medium mb-2">Precio (COP)</label>
@@ -283,31 +309,6 @@ export default function TshirtForm(props: TshirtFormProps) {
             singleSelect
           />
         </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Géneros <span className="text-red-600">*</span>
-          </label>
-          <ChipMultiSelect
-            options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-            selectedIds={genderIds}
-            onChange={setGenderIds}
-          />
-        </div>
-
-        {mode === 'edit' && (
-          <label className="flex items-center gap-2 text-sm pb-3">
-            <input
-              type="checkbox"
-              checked={isVisible}
-              onChange={(e) => setIsVisible(e.target.checked)}
-              className="rounded"
-            />
-            Visible en la tienda
-          </label>
-        )}
       </div>
 
       {visibleTags.length > 0 && (

@@ -63,6 +63,18 @@ export default function BulkGlobalConfigForm({
         </p>
       </div>
 
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Género <span className="text-red-600">*</span>
+        </label>
+        <ChipMultiSelect
+          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+          selectedIds={value.genderIds}
+          onChange={(genderIds) => onChange({ ...value, genderIds })}
+          singleSelect
+        />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <div>
           <label className="block text-sm font-medium mb-2">
@@ -89,17 +101,6 @@ export default function BulkGlobalConfigForm({
             singleSelect
           />
         </div>
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Géneros <span className="text-red-600">*</span>
-        </label>
-        <ChipMultiSelect
-          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-          selectedIds={value.genderIds}
-          onChange={(genderIds) => onChange({ ...value, genderIds })}
-        />
       </div>
 
       {visibleTags.length > 0 && (
