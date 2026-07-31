@@ -136,7 +136,6 @@ export default function Header({ navData }: HeaderProps) {
           <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
-          <ButtonTextBar text="Guía de Tallas" onClick={() => setIndiceWidget(8)} />
         </div>
 
         {/* 🔹 CENTRO */}
