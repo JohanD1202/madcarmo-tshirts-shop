@@ -16,7 +16,7 @@ type MoveTshirtDialogProps = {
 // Mecanismo de reorden "cross-page": en vez de arrastrar una fila a través
 // de la paginación (frágil, requiere mantener vivo el drag mientras cambia
 // de página), el admin escribe directamente la posición destino dentro del
-// catálogo completo. Ver reorderTshirtsPage/moveTshirtToPosition en
+// catálogo completo. Ver reorderTshirtsSubset/moveTshirtToPosition en
 // lib/services/tshirts_service.ts.
 export default function MoveTshirtDialog({
   open,

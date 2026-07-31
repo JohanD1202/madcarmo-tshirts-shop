@@ -45,13 +45,6 @@ export default async function AdminCamisetasPage({
   const sale = sp.sale === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  // Orden manual (drag & drop / "Mover...") solo tiene sentido bien definido
-  // sobre el catálogo completo ordenado por display_order — con cualquier
-  // filtro activo, el listado visible es un subconjunto no contiguo de ese
-  // orden (ver reorderTshirtsPage en lib/services/tshirts_service.ts).
-  const isDefaultView =
-    !q && categoryIds.length === 0 && genderIds.length === 0 && tagIds.length === 0 && visibility === 'all' && !sale
-
   const [{ items: camisetas, total }, categories, genders, tags, tagCategoryIds, ranks] = await Promise.all([
     getAdminTshirtsPage(
       {
@@ -132,8 +125,6 @@ export default async function AdminCamisetasPage({
             tshirts={camisetas}
             ranksById={ranksById}
             totalCount={ranks.size}
-            pageOffset={(page - 1) * PAGE_SIZE}
-            isDefaultView={isDefaultView}
             fromParam={fromParam}
           />
 

@@ -66,7 +66,7 @@ export async function getAdminTshirtsPage(
 }
 
 // Ids de TODAS las camisetas ordenados por display_order — usado tanto para
-// reordenar (reorderTshirtsPage/moveTshirtToPosition, que necesitan la
+// reordenar (reorderTshirtsSubset/moveTshirtToPosition, que necesitan la
 // secuencia completa del catálogo sin importar filtros/paginación) como para
 // calcular el rango real de cada fila (getTshirtOrderRanks).
 async function getFullTshirtOrderIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string[]> {
@@ -87,19 +87,38 @@ export async function getTshirtOrderRanks(): Promise<Map<string, number>> {
   return new Map(ids.map((id, index) => [id, index + 1]))
 }
 
-// Reordenamiento drag & drop dentro de una página de /admin/camisetas (solo
-// disponible sin filtros activos, ver AdminCamisetasPage): `orderedIds` es el
-// nuevo orden de la página arrastrada, `pageOffset` su posición
-// ((page - 1) * pageSize) dentro del catálogo completo. Se reemplaza ese
-// tramo del orden global y se persiste con el mismo two-phase que usan
-// categorías/etiquetas — evita duplicar lógica de reasignación.
-export async function reorderTshirtsPage(orderedIds: string[], pageOffset: number): Promise<void> {
+// Reordenamiento drag & drop del subconjunto visible en /admin/camisetas —
+// una página del catálogo completo (sin filtros) o un resultado
+// filtrado/buscado (subconjunto disperso dentro del catálogo completo, ver
+// AdminCamisetasPage). `orderedIds` es el nuevo orden de las camisetas
+// actualmente visibles tras el drag.
+//
+// En vez de reemplazar un tramo contiguo del orden completo por posición
+// (válido solo si lo visible ES ese tramo, es decir sin filtros), se recorre
+// el orden completo y, cada vez que aparece una camiseta visible, se
+// sustituye por la siguiente del nuevo orden: las camisetas no visibles
+// (filtradas o en otra página) conservan exactamente su posición relativa, y
+// las visibles quedan intercaladas entre ellas según el nuevo orden. Esto
+// reproduce el mismo resultado que el reemplazo por tramo cuando lo visible
+// es contiguo (listado sin filtros), y además funciona correctamente cuando
+// no lo es (listado filtrado/buscado) — una sola implementación para ambos
+// casos, se persiste con el mismo two-phase que usan categorías/etiquetas.
+export async function reorderTshirtsSubset(orderedIds: string[]): Promise<void> {
   const supabase = await createClient()
   const fullIds = await getFullTshirtOrderIds(supabase)
 
-  fullIds.splice(pageOffset, orderedIds.length, ...orderedIds)
+  // Descarta ids que ya no existan (otro admin borró esa camiseta entre que
+  // se cargó la página y se soltó el drag) — si no, `cursor` se desalinea y
+  // una camiseta real termina perdiendo su lugar en el fusionado de abajo.
+  // Mismo criterio defensivo que moveTshirtToPosition.
+  const fullIdsSet = new Set(fullIds)
+  const stillVisibleIds = orderedIds.filter((id) => fullIdsSet.has(id))
 
-  await persistDisplayOrder(supabase, 'tshirt', fullIds)
+  const visibleIds = new Set(stillVisibleIds)
+  let cursor = 0
+  const nextFullIds = fullIds.map((id) => (visibleIds.has(id) ? stillVisibleIds[cursor++] : id))
+
+  await persistDisplayOrder(supabase, 'tshirt', nextFullIds)
 }
 
 // "Mover a posición": reubica una camiseta a la posición 1..N indicada dentro

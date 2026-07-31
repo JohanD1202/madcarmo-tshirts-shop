@@ -64,7 +64,7 @@ export type Tshirt = {
   // editar SEO manualmente desde el panel "Modificar SEO".
   seo_auto: boolean
   // Orden manual del catálogo en /admin/camisetas (drag & drop). No editable
-  // directamente — solo vía reorderTshirtsPage/moveTshirtToPosition (ver
+  // directamente — solo vía reorderTshirtsSubset/moveTshirtToPosition (ver
   // lib/services/tshirts_service.ts).
   display_order: number
   image: TshirtImage[]

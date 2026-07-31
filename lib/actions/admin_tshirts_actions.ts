@@ -22,7 +22,7 @@ import {
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
-  reorderTshirtsPage,
+  reorderTshirtsSubset,
   moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
 
@@ -204,14 +204,14 @@ export async function updateTshirtSeoAction(
   }
 }
 
-// Drag & drop en /admin/camisetas (solo disponible sin filtros activos, ver
-// AdminCamisetasPage): sin botón "Guardar", persiste apenas se suelta la
-// fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
-export async function reorderTshirtsPageAction(orderedIds: string[], pageOffset: number): Promise<{ error?: string }> {
+// Drag & drop en /admin/camisetas (con o sin filtros/búsqueda activos, ver
+// AdminCamisetasPage/TshirtList): sin botón "Guardar", persiste apenas se
+// suelta la fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
+export async function reorderTshirtsSubsetAction(orderedIds: string[]): Promise<{ error?: string }> {
   try {
     await requireAdmin()
 
-    await reorderTshirtsPage(orderedIds, pageOffset)
+    await reorderTshirtsSubset(orderedIds)
 
     revalidatePath('/admin/camisetas')
     revalidateStorefront()
