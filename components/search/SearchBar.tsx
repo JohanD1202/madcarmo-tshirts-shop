@@ -8,6 +8,11 @@ import SearchPanel from './SearchPanel'
 
 export default function SearchBar() {
   const router = useRouter()
+  // Ya no es `position: relative` a propósito: así el panel (ver
+  // SearchPanel) puede anclarse al contenedor del navbar completo en
+  // Header.tsx (position: relative, ancho completo) en vez de a este div
+  // angosto, y queda centrado respecto a la página en vez de pegado al
+  // input — ver containerRef solo se usa para detectar clicks afuera.
   const containerRef = useRef<HTMLDivElement>(null)
   // Independiente del `isOpen` del hook (que solo se activa con texto): en
   // mobile el buscador se abre a pantalla completa desde un botón, antes de
@@ -24,7 +29,6 @@ export default function SearchBar() {
     isOpen,
     minQueryLength,
     hoverSuggestion,
-    selectSuggestion,
     close,
     open,
   } = useProductSearch()
@@ -36,11 +40,23 @@ export default function SearchBar() {
     setMobileOpen(false)
   }
 
-  function handleSubmit() {
-    const term = query.trim()
-    if (term.length === 0) return
+  function goToResults(term: string) {
+    const trimmed = term.trim()
+    if (trimmed.length === 0) return
     handleClose()
-    router.push(`/buscar?q=${encodeURIComponent(term)}`)
+    router.push(`/buscar?q=${encodeURIComponent(trimmed)}`)
+  }
+
+  function handleSubmit() {
+    goToResults(query)
+  }
+
+  // Click en una sugerencia: refleja el valor en el input y navega directo
+  // a la página de resultados (a diferencia del hover, que solo previsualiza
+  // productos sin salir del panel).
+  function handleSuggestionClick(suggestion: string) {
+    setQuery(suggestion)
+    goToResults(suggestion)
   }
 
   // Cierra el panel al hacer click fuera del buscador.
@@ -72,7 +88,7 @@ export default function SearchBar() {
   }, [panelOpen])
 
   return (
-    <div ref={containerRef} className="relative">
+    <div ref={containerRef}>
       {/* Desktop / tablet: input visible en el header */}
       <div className="relative hidden md:block">
         <input
@@ -115,7 +131,7 @@ export default function SearchBar() {
           loading={loading}
           minQueryLength={minQueryLength}
           onHoverSuggestion={hoverSuggestion}
-          onSelectSuggestion={selectSuggestion}
+          onSelectSuggestion={handleSuggestionClick}
           onSubmit={handleSubmit}
           onClose={handleClose}
         />

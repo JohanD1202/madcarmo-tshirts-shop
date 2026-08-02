@@ -37,10 +37,6 @@ export function useProductSearch() {
   // resultado de una petición más nueva — se compara contra el id vigente
   // cuando la respuesta llega, no solo se cancela la anterior.
   const requestIdRef = useRef(0)
-  // selectSuggestion ya dispara su propia búsqueda inmediata; evita que el
-  // efecto de abajo dispare una segunda búsqueda redundante 300ms después
-  // por el cambio de `query` que ese mismo click produce.
-  const skipNextDebounceRef = useRef(false)
 
   const isOpen = query.trim().length > 0 && !userClosed
 
@@ -86,11 +82,6 @@ export function useProductSearch() {
       return
     }
 
-    if (skipNextDebounceRef.current) {
-      skipNextDebounceRef.current = false
-      return
-    }
-
     debounceRef.current = setTimeout(() => runSearch(term, term), DEBOUNCE_MS)
 
     return () => {
@@ -112,16 +103,6 @@ export function useProductSearch() {
     }, HOVER_DEBOUNCE_MS)
   }, [runSearch])
 
-  // Click en una sugerencia: el input toma ese valor y el panel muestra de
-  // inmediato (sin esperar el debounce) los productos correspondientes.
-  const selectSuggestion = useCallback((suggestion: string) => {
-    if (hoverDebounceRef.current) clearTimeout(hoverDebounceRef.current)
-    skipNextDebounceRef.current = true
-    setUserClosed(false)
-    setQueryState(suggestion)
-    runSearch(suggestion, suggestion)
-  }, [runSearch])
-
   const close = useCallback(() => {
     abortRef.current?.abort()
     if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -130,17 +111,6 @@ export function useProductSearch() {
   }, [])
 
   const open = useCallback(() => {
-    setUserClosed(false)
-  }, [])
-
-  const reset = useCallback(() => {
-    abortRef.current?.abort()
-    if (debounceRef.current) clearTimeout(debounceRef.current)
-    if (hoverDebounceRef.current) clearTimeout(hoverDebounceRef.current)
-    setQueryState('')
-    setSuggestions([])
-    setProducts([])
-    setActiveLabel('')
     setUserClosed(false)
   }, [])
 
@@ -163,9 +133,7 @@ export function useProductSearch() {
     isOpen,
     minQueryLength: MIN_QUERY_LENGTH,
     hoverSuggestion,
-    selectSuggestion,
     close,
     open,
-    reset,
   }
 }

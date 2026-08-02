@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import type { Category, Tag } from '@/types/database'
+import type { Category, Gender, Tag } from '@/types/database'
 
 type CategoryFilterBarProps = {
   basePath: string
@@ -15,20 +15,33 @@ type CategoryFilterBarProps = {
   // las categorías seleccionadas — ver comentario más abajo.
   tagsByCategorySlug: Record<string, Tag[]>
   selectedTagSlugs: string[]
+  // Nivel opcional de género, por ENCIMA de colección — solo lo usa /buscar,
+  // que (a diferencia de /hombre, /mujer, /ninos, /unisex) no tiene un
+  // género fijo por ruta. Cuando `genders` no se pasa, este componente se
+  // comporta exactamente igual que antes de agregar este nivel (usa
+  // `categories`/`tagsByCategorySlug` tal cual).
+  genders?: Gender[]
+  selectedGenderSlugs?: string[]
+  categoriesByGenderSlug?: Record<string, Category[]>
+  tagsByCategorySlugByGenderSlug?: Record<string, Record<string, Tag[]>>
+  // Parámetros a preservar en la URL al filtrar, además de los propios de
+  // este componente (genero/categoria/tag) — ej. `q` en /buscar.
+  extraParams?: Record<string, string>
 }
 
-function dedupeTagsByOrder(tagLists: Tag[][]): Tag[] {
-  const byId = new Map<string, Tag>()
-  for (const list of tagLists) {
-    for (const tag of list) byId.set(tag.id, tag)
+function dedupeByDisplayOrder<T extends { id: string; display_order: number }>(lists: T[][]): T[] {
+  const byId = new Map<string, T>()
+  for (const list of lists) {
+    for (const item of list) byId.set(item.id, item)
   }
   return Array.from(byId.values()).sort((a, b) => a.display_order - b.display_order)
 }
 
-// Filtro de categoría (selección única, ver singleSelect) + etiqueta
-// (multi-select): el estado local se aplica recién al pulsar "Filtrar"
-// (navega con router.push repitiendo ?categoria= y ?tag= por cada valor
-// elegido, aunque categoría nunca sea más de uno).
+// Filtro de género (opcional, selección única) + categoría (selección
+// única) + etiqueta (multi-select): el estado local se aplica recién al
+// pulsar "Filtrar" (navega con router.push repitiendo ?genero=/?categoria=/
+// ?tag= por cada valor elegido, aunque género y categoría nunca sean más de
+// uno).
 export default function CategoryFilterBar({
   basePath,
   categories,
@@ -36,38 +49,82 @@ export default function CategoryFilterBar({
   tags,
   tagsByCategorySlug,
   selectedTagSlugs,
+  genders,
+  selectedGenderSlugs = [],
+  categoriesByGenderSlug,
+  tagsByCategorySlugByGenderSlug,
+  extraParams = {},
 }: CategoryFilterBarProps) {
   const router = useRouter()
+  const hasGenderLevel = Boolean(genders && genders.length > 0)
+
+  const [selectedGenders, setSelectedGenders] = useState<string[]>(selectedGenderSlugs)
   const [selectedCategories, setSelectedCategories] = useState<string[]>(selectedCategorySlugs)
   const [selectedTags, setSelectedTags] = useState<string[]>(selectedTagSlugs)
 
-  if (categories.length === 0 && tags.length === 0) return null
+  if (hasGenderLevel ? genders!.length === 0 : categories.length === 0 && tags.length === 0) return null
 
-  // Sin categoría seleccionada: ninguna etiqueta. Con una o más
-  // seleccionadas: solo las etiquetas que pertenecen a esas categorías (ver
-  // getTagsByCategoryForGender en tags_service.ts) — así no se puede
-  // filtrar por una combinación categoría+etiqueta sin sentido.
+  function categoriesForGenders(genderSlugs: string[]): Category[] {
+    if (genderSlugs.length === 0) return []
+    return dedupeByDisplayOrder(genderSlugs.map((slug) => categoriesByGenderSlug?.[slug] ?? []))
+  }
+
+  // Fusiona los mapas categoría->etiquetas de cada género seleccionado (en la
+  // práctica, a lo sumo uno: género es selección única) en un único mapa,
+  // con la misma forma que `tagsByCategorySlug` para el modo sin género.
+  function tagsByCategorySlugForGenders(genderSlugs: string[]): Record<string, Tag[]> {
+    if (genderSlugs.length === 0) return {}
+    return genderSlugs.reduce<Record<string, Tag[]>>(
+      (merged, slug) => ({ ...merged, ...(tagsByCategorySlugByGenderSlug?.[slug] ?? {}) }),
+      {}
+    )
+  }
+
+  // Categorías/etiquetas "efectivas": si hay nivel de género, dependen del
+  // género elegido (misma regla que categoría -> etiqueta, un nivel más
+  // arriba: sin género, ninguna categoría). Sin nivel de género, son las que
+  // llegaron por props — comportamiento idéntico al de antes de este nivel.
+  const visibleCategories = hasGenderLevel ? categoriesForGenders(selectedGenders) : categories
+  const effectiveTagsByCategorySlug = hasGenderLevel ? tagsByCategorySlugForGenders(selectedGenders) : tagsByCategorySlug
+
   const visibleTags =
     selectedCategories.length === 0
       ? []
-      : dedupeTagsByOrder(selectedCategories.map((slug) => tagsByCategorySlug[slug] ?? []))
+      : dedupeByDisplayOrder(selectedCategories.map((slug) => effectiveTagsByCategorySlug[slug] ?? []))
+
+  // Al cambiar el género, cualquier categoría ya elegida que deje de existir
+  // para el nuevo género se desmarca, y en cascada, sus etiquetas también.
+  function handleGendersChange(newSelected: string[]) {
+    setSelectedGenders(newSelected)
+
+    const validCategorySlugs = new Set(categoriesForGenders(newSelected).map((c) => c.slug))
+    const nextCategories = selectedCategories.filter((slug) => validCategorySlugs.has(slug))
+    setSelectedCategories(nextCategories)
+
+    const nextTagsByCategory = tagsByCategorySlugForGenders(newSelected)
+    const validTagSlugs = new Set(
+      dedupeByDisplayOrder(nextCategories.map((slug) => nextTagsByCategory[slug] ?? [])).map((tag) => tag.slug)
+    )
+    setSelectedTags((prev) => prev.filter((slug) => validTagSlugs.has(slug)))
+  }
 
   // Al cambiar las categorías, cualquier etiqueta ya elegida que deje de
   // pertenecer al nuevo conjunto se desmarca automáticamente.
   function handleCategoriesChange(newSelected: string[]) {
     setSelectedCategories(newSelected)
 
-    const stillValidSlugs = new Set(
-      newSelected.length === 0
-        ? []
-        : dedupeTagsByOrder(newSelected.map((slug) => tagsByCategorySlug[slug] ?? [])).map((tag) => tag.slug)
+    const validTagSlugs = new Set(
+      dedupeByDisplayOrder(newSelected.map((slug) => effectiveTagsByCategorySlug[slug] ?? [])).map((tag) => tag.slug)
     )
-
-    setSelectedTags((prev) => prev.filter((slug) => stillValidSlugs.has(slug)))
+    setSelectedTags((prev) => prev.filter((slug) => validTagSlugs.has(slug)))
   }
 
   function handleFilter() {
     const params = new URLSearchParams()
+    Object.entries(extraParams).forEach(([key, value]) => {
+      if (value) params.set(key, value)
+    })
+    selectedGenders.forEach((slug) => params.append('genero', slug))
     selectedCategories.forEach((slug) => params.append('categoria', slug))
     selectedTags.forEach((slug) => params.append('tag', slug))
     router.push(params.toString() ? `${basePath}?${params.toString()}` : basePath)
@@ -75,9 +132,18 @@ export default function CategoryFilterBar({
 
   return (
     <div className="flex flex-col gap-3 py-4">
-      {categories.length > 0 && (
+      {hasGenderLevel && (
         <ChipMultiSelect
-          options={categories.map((category) => ({ id: category.slug, label: category.name }))}
+          options={genders!.map((gender) => ({ id: gender.slug, label: gender.name }))}
+          selectedIds={selectedGenders}
+          onChange={handleGendersChange}
+          singleSelect
+        />
+      )}
+
+      {visibleCategories.length > 0 && (
+        <ChipMultiSelect
+          options={visibleCategories.map((category) => ({ id: category.slug, label: category.name }))}
           selectedIds={selectedCategories}
           onChange={handleCategoriesChange}
           singleSelect

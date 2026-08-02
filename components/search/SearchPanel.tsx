@@ -21,18 +21,24 @@ type SearchPanelProps = {
 
 function ProductsGrid({ products }: { products: SearchProduct[] }) {
   return (
-    <div className="grid grid-cols-2 gap-4">
+    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
       {products.map((product) => (
-        <ProductCard
-          key={product.id}
-          id={product.id}
-          slug={product.slug}
-          image={product.image[0]?.url || '/images/banner3.png'}
-          name={product.name}
-          price={product.price}
-          variants={product.tshirt_variants ?? []}
-          promotions={product.promotions}
-        />
+        // `zoom` (no `transform: scale`) porque ProductCard tiene alto de
+        // imagen fijo en px (h-[420px]) — con zoom, el tamaño reservado en el
+        // grid encoge junto con el render, así varias tarjetas caben cómodas
+        // sin dejar huecos ni deformar el aspect ratio. Sigue siendo
+        // exactamente el mismo componente, con toda su lógica intacta.
+        <div key={product.id} className="[zoom:0.72]">
+          <ProductCard
+            id={product.id}
+            slug={product.slug}
+            image={product.image[0]?.url || '/images/banner3.png'}
+            name={product.name}
+            price={product.price}
+            variants={product.tshirt_variants ?? []}
+            promotions={product.promotions}
+          />
+        </div>
       ))}
     </div>
   )
@@ -108,10 +114,15 @@ export default function SearchPanel({
     <div
       role="dialog"
       aria-label="Resultados de búsqueda"
+      // Ancla en `position: absolute` respecto al navbar (contenedor
+      // `relative` de ancho completo en Header.tsx, no al input) para que el
+      // panel quede centrado frente al contenido de la página en vez de
+      // pegado a la esquina donde vive el input — ver comentario en
+      // SearchBar.tsx sobre por qué containerRef ya no es `relative`.
       className="
         fixed inset-0 z-[120] bg-white flex flex-col
         md:absolute md:inset-auto md:top-full md:left-1/2 md:-translate-x-1/2 md:mt-2
-        md:w-[720px] md:max-w-[90vw] md:max-h-[70vh] md:rounded-2xl md:shadow-2xl
+        md:w-[min(1040px,92vw)] md:max-h-[75vh] md:rounded-2xl md:shadow-2xl
         md:border md:border-gray-100 md:flex-none
       "
     >
