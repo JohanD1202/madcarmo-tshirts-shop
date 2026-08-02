@@ -1,0 +1,164 @@
+'use client'
+
+import { Search, X } from 'lucide-react'
+import ProductCard from '@/components/ui/ProductCard'
+import SearchSuggestions from './SearchSuggestions'
+import type { SearchProduct } from '@/lib/services/search_service'
+
+type SearchPanelProps = {
+  query: string
+  onQueryChange: (value: string) => void
+  suggestions: string[]
+  products: SearchProduct[]
+  activeLabel: string
+  loading: boolean
+  minQueryLength: number
+  onHoverSuggestion: (suggestion: string) => void
+  onSelectSuggestion: (suggestion: string) => void
+  onSubmit: () => void
+  onClose: () => void
+}
+
+function ProductsGrid({ products }: { products: SearchProduct[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      {products.map((product) => (
+        <ProductCard
+          key={product.id}
+          id={product.id}
+          slug={product.slug}
+          image={product.image[0]?.url || '/images/banner3.png'}
+          name={product.name}
+          price={product.price}
+          variants={product.tshirt_variants ?? []}
+          promotions={product.promotions}
+        />
+      ))}
+    </div>
+  )
+}
+
+function ResultsBody({
+  suggestions,
+  products,
+  activeLabel,
+  loading,
+  minQueryLength,
+  query,
+  onHoverSuggestion,
+  onSelectSuggestion,
+  onProductClick,
+}: Pick<
+  SearchPanelProps,
+  'suggestions' | 'products' | 'activeLabel' | 'loading' | 'minQueryLength' | 'query' | 'onHoverSuggestion' | 'onSelectSuggestion'
+> & { onProductClick: () => void }) {
+  if (query.trim().length < minQueryLength) {
+    return (
+      <p className="px-4 py-8 text-sm text-gray-400 text-center">
+        Escribe al menos {minQueryLength} caracteres para buscar
+      </p>
+    )
+  }
+
+  return (
+    <div className="grid md:grid-cols-[30%_70%] md:divide-x md:divide-gray-100 divide-y md:divide-y-0 divide-gray-100">
+      <SearchSuggestions
+        suggestions={suggestions}
+        activeSuggestion={activeLabel}
+        loading={loading}
+        onHover={onHoverSuggestion}
+        onSelect={onSelectSuggestion}
+      />
+
+      <div className="flex flex-col min-w-0">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 px-4 pt-4 pb-2 truncate">
+          {activeLabel ? `Productos para "${activeLabel}"` : 'Productos'}
+        </h3>
+
+        {/* Clicks en una tarjeta (Link) burbujean hasta acá y cierran el
+            panel — sin interferir con la navegación del Link. */}
+        <div className="px-4 pb-4 overflow-y-auto" onClick={onProductClick}>
+          {products.length === 0 ? (
+            <p className="py-8 text-sm text-gray-400 text-center">
+              {loading ? 'Buscando…' : 'No se encontraron productos'}
+            </p>
+          ) : (
+            <ProductsGrid products={products} />
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+export default function SearchPanel({
+  query,
+  onQueryChange,
+  suggestions,
+  products,
+  activeLabel,
+  loading,
+  minQueryLength,
+  onHoverSuggestion,
+  onSelectSuggestion,
+  onSubmit,
+  onClose,
+}: SearchPanelProps) {
+  return (
+    <div
+      role="dialog"
+      aria-label="Resultados de búsqueda"
+      className="
+        fixed inset-0 z-[120] bg-white flex flex-col
+        md:absolute md:inset-auto md:top-full md:left-1/2 md:-translate-x-1/2 md:mt-2
+        md:w-[720px] md:max-w-[90vw] md:max-h-[70vh] md:rounded-2xl md:shadow-2xl
+        md:border md:border-gray-100 md:flex-none
+      "
+    >
+      {/* Cabecera solo mobile: input + cerrar (drawer a pantalla completa) */}
+      <div className="flex items-center gap-2 p-4 border-b border-gray-100 md:hidden shrink-0">
+        <div className="relative flex-1">
+          <input
+            autoFocus
+            type="text"
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
+            placeholder="¿Qué estás buscando?"
+            className="w-full border border-gray-200 rounded-full py-2.5 pl-4 pr-10 text-sm outline-none focus:border-black transition"
+          />
+          <button
+            type="button"
+            aria-label="Buscar"
+            onClick={onSubmit}
+            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 transition"
+          >
+            <Search size={16} />
+          </button>
+        </div>
+        <button
+          type="button"
+          aria-label="Cerrar búsqueda"
+          onClick={onClose}
+          className="p-2 rounded hover:bg-gray-100 transition shrink-0"
+        >
+          <X size={20} />
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto md:overflow-hidden md:flex md:flex-col">
+        <ResultsBody
+          suggestions={suggestions}
+          products={products}
+          activeLabel={activeLabel}
+          loading={loading}
+          minQueryLength={minQueryLength}
+          query={query}
+          onHoverSuggestion={onHoverSuggestion}
+          onSelectSuggestion={onSelectSuggestion}
+          onProductClick={onClose}
+        />
+      </div>
+    </div>
+  )
+}

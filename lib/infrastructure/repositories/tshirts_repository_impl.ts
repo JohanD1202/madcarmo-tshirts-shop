@@ -46,6 +46,9 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
   getTshirt(id: string): Promise<Tshirt | null> {
     return this.datasource.getTshirtById(id)
   }
+  searchTitleSuggestions(query: string, limit: number): Promise<string[]> {
+    return this.datasource.searchTitleSuggestions(query, limit)
+  }
   // Sin selectCardVariants a propósito: la ficha de producto
   // (ProductPurchasePanel) necesita la matriz completa color×talla para
   // poder ofrecer selector de color, a diferencia de ProductCard en los

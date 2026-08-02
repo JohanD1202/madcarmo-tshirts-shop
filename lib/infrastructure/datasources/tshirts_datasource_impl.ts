@@ -272,6 +272,46 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     return ((data ?? []) as unknown as RawTshirtRow[]).map(mapTshirtRow)
   }
 
+  // Títulos distintos de camisetas públicas (visibles + categoría activa)
+  // que matchean `query` — fuente de la columna "Sugerencias" del buscador.
+  // Solo busca por `name` hoy; nuevos campos (descripción, etiquetas,
+  // colección, artista, género) se agregan como funciones hermanas y se
+  // combinan en lib/services/search_service.ts, sin tocar esta.
+  async searchTitleSuggestions(query: string, limit: number): Promise<string[]> {
+    const supabase = await createClient()
+
+    const activeIds = await this.tshirtIdsWithActiveCategory()
+    if (activeIds.length === 0) return []
+
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('name')
+      .eq('is_visible', true)
+      .in('id', activeIds)
+      .ilike('name', `%${query}%`)
+      .order('name')
+      // Trae un margen por encima de `limit` porque varias camisetas pueden
+      // compartir el mismo `name` — se deduplica después en JS (Supabase no
+      // ofrece DISTINCT vía el cliente JS).
+      .limit(limit * 4)
+
+    handleError(error)
+
+    const seen = new Set<string>()
+    const suggestions: string[] = []
+
+    for (const row of (data ?? []) as { name: string }[]) {
+      const name = row.name.trim()
+      const key = name.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      suggestions.push(name)
+      if (suggestions.length >= limit) break
+    }
+
+    return suggestions
+  }
+
   async getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {
     const supabase = await createClient()
 

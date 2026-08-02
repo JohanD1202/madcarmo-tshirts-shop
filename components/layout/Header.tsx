@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
+import SearchBar from '../search/SearchBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
@@ -145,6 +146,9 @@ export default function Header({ navData }: HeaderProps) {
 
         {/* 🔹 DERECHA */}
         <div className="flex items-center gap-1">
+
+        {/* 🔎 Buscador */}
+        <SearchBar />
 
         {/* 🛒 Carrito */}
         <CartIcon />

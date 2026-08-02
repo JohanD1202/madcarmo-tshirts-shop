@@ -53,6 +53,9 @@ export interface TshirtsDatasource {
   getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
   getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]>
   getTshirtsByIds(ids: string[]): Promise<Tshirt[]>
+  // Títulos distintos (camisetas públicas) que matchean `query`, usados como
+  // sugerencias del buscador — ver lib/services/search_service.ts.
+  searchTitleSuggestions(query: string, limit: number): Promise<string[]>
   getTshirtById(id: string): Promise<Tshirt | null>
   getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
   slugExists(slug: string, excludeId?: string): Promise<boolean>
