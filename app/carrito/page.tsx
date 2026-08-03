@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react'
 import { useCart } from '@/contexts/CartContext'
+import { useToast } from '@/contexts/ToastContext'
 import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
@@ -21,6 +22,7 @@ const STEP_TITLES = ['Pedido', 'Información del cliente', 'Método de entrega',
 
 export default function CarritoPage() {
   const { items, isHydrated, setQuantity, removeItem, clear } = useCart()
+  const { showToast } = useToast()
   const buyerInfo = useCheckoutBuyerInfo()
   // 'standard' por defecto: hoy es el único método de entrega que existe
   // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
@@ -83,7 +85,16 @@ export default function CarritoPage() {
   function handleContinueBuyerInfo() {
     buyerInfo.markSubmitted()
     if (buyerInfo.isValid) {
-      void syncBuyerInfoToProfile(buyerInfo.data.customer)
+      // No se espera (avanzar no depende de esto): sincronizar el perfil
+      // es una comodidad aparte, nunca un requisito para continuar. Si
+      // falla por documento duplicado, se avisa con un toast no bloqueante
+      // — el pedido igual usa los datos del checkout, no los de profiles
+      // (ver checkout_order_payload.ts).
+      syncBuyerInfoToProfile(buyerInfo.data.customer).then((result) => {
+        if (result.status === 'document_conflict') {
+          showToast(result.message, 'error')
+        }
+      })
       setCurrentStep(3)
     }
   }
