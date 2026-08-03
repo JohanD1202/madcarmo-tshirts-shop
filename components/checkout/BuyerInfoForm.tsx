@@ -231,12 +231,16 @@ export default function BuyerInfoForm({
         </CheckboxField>
       </div>
 
+      {/* No se deshabilita cuando es inválido: a propósito, para que el
+          click siga funcionando y dispare onContinue -> markSubmitted(),
+          que revela los mensajes de error de todos los campos (incluidos
+          los que el usuario nunca tocó) en vez de dejarlo sin ninguna
+          pista de qué falta. onContinue decide si de verdad avanza. */}
       <button
         type="button"
         onClick={onContinue}
-        disabled={!isValid}
         className={`self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide transition ${
-          isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 cursor-not-allowed'
+          isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 hover:opacity-60'
         }`}
       >
         Continuar

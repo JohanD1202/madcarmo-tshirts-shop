@@ -293,3 +293,64 @@ export type OrderItemInsert = {
   size: Size
   image_url: string
 }
+
+// Único status que este código escribe. El CHECK real de payment.status en
+// la base de datos puede admitir más valores (ej. 'approved', 'rejected'),
+// pero esos los escribirá la futura integración con la pasarela, no el
+// checkout.
+export type PaymentStatus = 'pending'
+
+// Payload de inserción para payment, creado junto con el pedido pero antes
+// de cualquier integración real de pago. Todas las columnas relacionadas
+// con el proveedor (provider_transaction_id, external_reference,
+// webhook_payload, provider_response, provider_fee, net_amount,
+// payment_method_detail, failure_reason, checkout_session_id, refunded_at)
+// se omiten a propósito y quedan NULL: todavía no existe transacción real
+// que las llene — las completará la futura integración con Wompi.
+export type PaymentInsert = {
+  order_id: string
+  status: PaymentStatus
+  amount: number
+  // Pasarela prevista (ver lib/checkout/checkout_order_payload.ts); no hay
+  // integración real todavía, así que ningún campo específico del
+  // proveedor se llena aquí.
+  provider: string
+}
+
+// Item tal como lo espera el parámetro p_items de la función
+// create_checkout_order (ver
+// 20260803000000_checkout_create_order_rpc.sql): mismas columnas que
+// OrderItemInsert, sin order_id — lo asigna la función internamente, no
+// existe todavía cuando se arma este payload en el cliente.
+export type CheckoutOrderItemPayload = Omit<OrderItemInsert, 'order_id'>
+
+// Parámetros de la RPC create_checkout_order — única forma en la que el
+// checkout crea orders + order_items + payment (una sola llamada,
+// atómica: ver la función en Postgres). Los campos opcionales del
+// formulario (documento del destinatario, complemento, notas) se envían
+// como '' cuando están vacíos; la función los normaliza a NULL con
+// NULLIF, así que este tipo no necesita `| null` en ningún campo.
+export type CreateCheckoutOrderParams = {
+  p_recipient_name: string
+  p_recipient_document_type: string
+  p_recipient_document_number: string
+  p_shipping_department: string
+  p_shipping_city: string
+  p_shipping_address: string
+  p_shipping_complement: string
+  p_shipping_notes: string
+  p_shipping_phone: string
+  p_customer_name: string
+  p_customer_document: string
+  p_customer_phone: string
+  p_subtotal: number
+  p_discount: number
+  p_total: number
+  p_payment_provider: string
+  p_items: CheckoutOrderItemPayload[]
+}
+
+export type CreateCheckoutOrderResult = {
+  id: string
+  reference: string
+}

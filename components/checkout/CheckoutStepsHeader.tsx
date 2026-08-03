@@ -5,6 +5,12 @@ export type CheckoutStepHeaderItem = {
   step: number
   label: string
   status: CheckoutStepStatus
+  // Independiente de `status`: un paso futuro puede ya ser navegable (el
+  // usuario validó todos los anteriores) sin por eso estar 'complete' ni
+  // ser el 'active' — status sigue controlando el color (evidente cuál es
+  // el actual/completados/faltan), clickable controla si responde al click.
+  clickable: boolean
+  onSelect: () => void
 }
 
 type CheckoutStepsHeaderProps = {
@@ -27,7 +33,15 @@ export default function CheckoutStepsHeader({ steps }: CheckoutStepsHeaderProps)
 
         return (
           <li key={item.step} className="flex items-center gap-2 sm:gap-4 shrink-0">
-            <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={item.onSelect}
+              disabled={!item.clickable}
+              aria-current={isActive ? 'step' : undefined}
+              className={`flex items-center gap-2 rounded-full transition ${
+                item.clickable ? 'cursor-pointer hover:opacity-70' : 'cursor-not-allowed'
+              }`}
+            >
               <span
                 className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-medium transition ${
                   isActive
@@ -46,7 +60,7 @@ export default function CheckoutStepsHeader({ steps }: CheckoutStepsHeaderProps)
               >
                 {item.label}
               </span>
-            </div>
+            </button>
 
             {index < steps.length - 1 && <span className="w-4 sm:w-10 h-px bg-gray-200" aria-hidden="true" />}
           </li>

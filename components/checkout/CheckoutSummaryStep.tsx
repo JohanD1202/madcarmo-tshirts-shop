@@ -10,9 +10,14 @@ type CheckoutSummaryStepProps = {
   summary: CheckoutSummary
   onChangeQuantity: (tshirtId: string, variantId: string, quantity: number) => void
   onRemove: (tshirtId: string, variantId: string) => void
+  onContinue: () => void
 }
 
-export default function CheckoutSummaryStep({ items, summary, onChangeQuantity, onRemove }: CheckoutSummaryStepProps) {
+// Sin validación propia (a diferencia de los otros pasos): revisar el
+// pedido no tiene reglas que puedan fallar más allá de "el carrito no
+// está vacío", ya garantizado antes de llegar al checkout (ver
+// app/carrito/page.tsx). Continuar siempre avanza.
+export default function CheckoutSummaryStep({ items, summary, onChangeQuantity, onRemove, onContinue }: CheckoutSummaryStepProps) {
   return (
     <div>
       {items.map((item) => (
@@ -27,6 +32,14 @@ export default function CheckoutSummaryStep({ items, summary, onChangeQuantity, 
       <div className="pt-4">
         <CheckoutTotals summary={summary} />
       </div>
+
+      <button
+        type="button"
+        onClick={onContinue}
+        className="mt-6 self-start bg-black text-white px-8 py-3 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+      >
+        Continuar
+      </button>
     </div>
   )
 }

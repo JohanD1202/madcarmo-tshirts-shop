@@ -17,11 +17,17 @@ import OrderSummarySidebar from '@/components/checkout/OrderSummarySidebar'
 import CheckoutSuccess from '@/components/checkout/CheckoutSuccess'
 import CheckoutStepsHeader from '@/components/checkout/CheckoutStepsHeader'
 
+const STEP_TITLES = ['Pedido', 'Información del cliente', 'Método de entrega', 'Pago'] as const
+
 export default function CarritoPage() {
   const { items, isHydrated, setQuantity, removeItem, clear } = useCart()
   const buyerInfo = useCheckoutBuyerInfo()
-  const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>(null)
+  // 'standard' por defecto: hoy es el único método de entrega que existe
+  // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
+  // click extra sobre un radio de una sola opción no aporta nada.
+  const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>('standard')
   const [orderReference, setOrderReference] = useState<string | null>(null)
+  const [currentStep, setCurrentStep] = useState(1)
 
   const summary = useMemo(() => computeCheckoutSummary(items), [items])
 
@@ -38,34 +44,69 @@ export default function CarritoPage() {
     return <EmptyCart />
   }
 
+  // Validez propia de cada paso, reutilizando exactamente las mismas
+  // validaciones que ya usa cada formulario (validateCheckoutBuyerInfo /
+  // validateCheckoutShipping vía el hook) — nada se recalcula aparte.
+  // El paso 1 (Pedido) no tiene validación propia: llegar al checkout ya
+  // garantiza carrito no vacío (ver el return de EmptyCart arriba).
+  const stepValid: Record<number, boolean> = {
+    1: true,
+    2: buyerInfo.isValid,
+    3: deliveryMethod !== null && buyerInfo.isShippingValid,
+    4: false, // sin paso posterior que dependa de esto; no se usa para gating
+  }
+
+  // Un paso es alcanzable si todos los anteriores ya son válidos — recorre
+  // la cadena en vez de solo mirar el paso previo, así un paso no queda
+  // "desbloqueado" por error si algún paso más atrás se invalida después
+  // de haber sido completado (ej. el usuario vuelve y borra un campo).
+  function isReachable(step: number): boolean {
+    for (let s = 1; s < step; s++) {
+      if (!stepValid[s]) return false
+    }
+    return true
+  }
+
+  function stepStatus(step: number): CheckoutStepStatus {
+    if (step === currentStep) return 'active'
+    return stepValid[step] ? 'complete' : 'locked'
+  }
+
+  function goToStep(step: number) {
+    if (isReachable(step)) setCurrentStep(step)
+  }
+
+  function handleContinuePedido() {
+    setCurrentStep(2)
+  }
+
   function handleContinueBuyerInfo() {
     buyerInfo.markSubmitted()
     if (buyerInfo.isValid) {
       void syncBuyerInfoToProfile(buyerInfo.data.customer)
+      setCurrentStep(3)
     }
   }
 
-  const deliveryConfirmed = deliveryMethod !== null && buyerInfo.isShippingValid
-
-  // Orden del flujo: 1) información personal, 2) resumen del pedido (sin
-  // gating propio: solo lectura/edición de cantidades, siempre accesible),
-  // 3) envío (gateado por 1), 4) pago (gateado por 3).
-  const buyerStepStatus: CheckoutStepStatus = buyerInfo.isValid ? 'complete' : 'active'
-  const summaryStatus: CheckoutStepStatus = 'complete'
-  const deliveryStepStatus: CheckoutStepStatus = !buyerInfo.isValid ? 'locked' : deliveryConfirmed ? 'complete' : 'active'
-  const paymentStepStatus: CheckoutStepStatus = !deliveryConfirmed ? 'locked' : 'active'
+  function handleContinueDelivery() {
+    buyerInfo.markShippingSubmitted()
+    if (deliveryMethod !== null && buyerInfo.isShippingValid) {
+      setCurrentStep(4)
+    }
+  }
 
   return (
     <div className="max-w-6xl mx-auto px-6 py-16">
       <h1 className="text-3xl font-semibold mb-6">Checkout</h1>
 
       <CheckoutStepsHeader
-        steps={[
-          { step: 1, label: 'Información personal', status: buyerStepStatus },
-          { step: 2, label: 'Resumen del pedido', status: summaryStatus },
-          { step: 3, label: 'Envío', status: deliveryStepStatus },
-          { step: 4, label: 'Pago', status: paymentStepStatus },
-        ]}
+        steps={[1, 2, 3, 4].map((step) => ({
+          step,
+          label: STEP_TITLES[step - 1],
+          status: stepStatus(step),
+          clickable: isReachable(step),
+          onSelect: () => goToStep(step),
+        }))}
       />
 
       <div className="md:hidden mb-8">
@@ -75,70 +116,74 @@ export default function CarritoPage() {
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-12">
-        <div className="md:col-span-2 flex flex-col gap-6">
-          <CheckoutStepCard step={1} title="Información personal" status={buyerStepStatus}>
-            <BuyerInfoForm
-              data={buyerInfo.data}
-              errors={buyerInfo.errors}
-              touched={buyerInfo.touched}
-              submitted={buyerInfo.submitted}
-              setCustomerField={buyerInfo.setCustomerField}
-              setDocumentType={buyerInfo.setDocumentType}
-              setAgeConfirmed={buyerInfo.setAgeConfirmed}
-              setHabeasDataAccepted={buyerInfo.setHabeasDataAccepted}
-              handleBlur={buyerInfo.handleBlur}
-              onContinue={handleContinueBuyerInfo}
-            />
-          </CheckoutStepCard>
+        {/* Carrusel de un solo paso visible a la vez (no todos apilados en
+            columna): solo se renderiza la tarjeta de currentStep. El
+            estado de cada formulario vive en useCheckoutBuyerInfo/useCart,
+            no en estos componentes, así que cambiar cuál se renderiza no
+            pierde nada ya ingresado. */}
+        <div className="md:col-span-2">
+          {currentStep === 1 && (
+            <CheckoutStepCard step={1} title={STEP_TITLES[0]} status={stepStatus(1)}>
+              <CheckoutSummaryStep
+                items={items}
+                summary={summary}
+                onChangeQuantity={setQuantity}
+                onRemove={removeItem}
+                onContinue={handleContinuePedido}
+              />
+            </CheckoutStepCard>
+          )}
 
-          <CheckoutStepCard step={2} title="Resumen del pedido" status={summaryStatus}>
-            <CheckoutSummaryStep
-              items={items}
-              summary={summary}
-              onChangeQuantity={setQuantity}
-              onRemove={removeItem}
-            />
-          </CheckoutStepCard>
+          {currentStep === 2 && (
+            <CheckoutStepCard step={2} title={STEP_TITLES[1]} status={stepStatus(2)}>
+              <BuyerInfoForm
+                data={buyerInfo.data}
+                errors={buyerInfo.errors}
+                touched={buyerInfo.touched}
+                submitted={buyerInfo.submitted}
+                setCustomerField={buyerInfo.setCustomerField}
+                setDocumentType={buyerInfo.setDocumentType}
+                setAgeConfirmed={buyerInfo.setAgeConfirmed}
+                setHabeasDataAccepted={buyerInfo.setHabeasDataAccepted}
+                handleBlur={buyerInfo.handleBlur}
+                onContinue={handleContinueBuyerInfo}
+              />
+            </CheckoutStepCard>
+          )}
 
-          <CheckoutStepCard
-            step={3}
-            title="Envío"
-            status={deliveryStepStatus}
-            lockedMessage="Completa tu información personal para continuar."
-          >
-            <DeliveryMethodStep
-              value={deliveryMethod}
-              onChange={setDeliveryMethod}
-              address={buyerInfo.data.shippingAddress}
-              setAddressField={buyerInfo.setAddressField}
-              setDepartment={buyerInfo.setDepartment}
-              recipient={buyerInfo.data.recipient}
-              setRecipientName={buyerInfo.setRecipientName}
-              setRecipientDocumentType={buyerInfo.setRecipientDocumentType}
-              setRecipientDocumentNumber={buyerInfo.setRecipientDocumentNumber}
-              notes={buyerInfo.data.notes}
-              setNotes={buyerInfo.setNotes}
-              errors={buyerInfo.shippingErrors}
-              touched={buyerInfo.touched}
-              submitted={buyerInfo.shippingSubmitted}
-              handleBlur={buyerInfo.handleBlur}
-              onContinue={buyerInfo.markShippingSubmitted}
-            />
-          </CheckoutStepCard>
+          {currentStep === 3 && (
+            <CheckoutStepCard step={3} title={STEP_TITLES[2]} status={stepStatus(3)}>
+              <DeliveryMethodStep
+                value={deliveryMethod}
+                onChange={setDeliveryMethod}
+                address={buyerInfo.data.shippingAddress}
+                setAddressField={buyerInfo.setAddressField}
+                setDepartment={buyerInfo.setDepartment}
+                recipient={buyerInfo.data.recipient}
+                setRecipientName={buyerInfo.setRecipientName}
+                setRecipientDocumentType={buyerInfo.setRecipientDocumentType}
+                setRecipientDocumentNumber={buyerInfo.setRecipientDocumentNumber}
+                notes={buyerInfo.data.notes}
+                setNotes={buyerInfo.setNotes}
+                errors={buyerInfo.shippingErrors}
+                touched={buyerInfo.touched}
+                submitted={buyerInfo.shippingSubmitted}
+                handleBlur={buyerInfo.handleBlur}
+                onContinue={handleContinueDelivery}
+              />
+            </CheckoutStepCard>
+          )}
 
-          <CheckoutStepCard
-            step={4}
-            title="Pago"
-            status={paymentStepStatus}
-            lockedMessage="Completa el envío para continuar."
-          >
-            <PaymentMethodStep
-              buyerInfo={buyerInfo.data}
-              items={items}
-              summary={summary}
-              onOrderCreated={handleOrderCreated}
-            />
-          </CheckoutStepCard>
+          {currentStep === 4 && (
+            <CheckoutStepCard step={4} title={STEP_TITLES[3]} status={stepStatus(4)}>
+              <PaymentMethodStep
+                buyerInfo={buyerInfo.data}
+                items={items}
+                summary={summary}
+                onOrderCreated={handleOrderCreated}
+              />
+            </CheckoutStepCard>
+          )}
         </div>
 
         <div className="hidden md:block md:col-span-1">

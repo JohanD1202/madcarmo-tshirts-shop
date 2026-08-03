@@ -93,7 +93,13 @@ function Select({ label, value, options, placeholder, disabled = false, error, s
             : `bg-white ${hasError ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'}`
         }`}
       >
-        <option value="" disabled>
+        {/* Solo deshabilitada cuando el campo es obligatorio (Departamento/
+            Municipio): así el usuario no puede "quedarse" en un placeholder
+            inválido. Si es opcional (ej. tipo de documento del
+            destinatario), el placeholder debe seguir siendo una opción
+            elegible en todo momento — de lo contrario, una vez elegido un
+            valor real, ya no habría forma de volver a "sin selección". */}
+        <option value="" disabled={required}>
           {placeholder}
         </option>
         {options.map((option) => (
@@ -286,12 +292,15 @@ export default function DeliveryMethodStep({
             />
           </div>
 
+          {/* No se deshabilita cuando es inválido: el click debe seguir
+              disparando onContinue -> markShippingSubmitted(), que revela
+              los errores de todos los campos (ver mismo criterio en
+              BuyerInfoForm). onContinue decide si de verdad avanza. */}
           <button
             type="button"
             onClick={onContinue}
-            disabled={!isValid}
             className={`self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide transition ${
-              isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 cursor-not-allowed'
+              isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 hover:opacity-60'
             }`}
           >
             Continuar

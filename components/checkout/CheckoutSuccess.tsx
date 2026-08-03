@@ -17,12 +17,12 @@ export default function CheckoutSuccess({ reference }: CheckoutSuccessProps) {
         <CheckCircle2 size={32} className="text-black" />
       </div>
 
-      <h2 className="text-xl font-semibold mb-2">¡Tu pedido fue registrado!</h2>
+      <h2 className="text-xl font-semibold mb-2">¡Tu pedido fue creado correctamente!</h2>
       <p className="text-gray-500 mb-1 max-w-sm">
         Referencia <span className="font-medium text-black">{reference}</span>
       </p>
       <p className="text-gray-500 mb-8 max-w-sm">
-        Nos pondremos en contacto para coordinar el pago y el envío de tu pedido.
+        Tu pedido quedó registrado y pendiente de pago. El siguiente paso será completar el pago — nos pondremos en contacto para coordinarlo (todavía no hay pago en línea disponible).
       </p>
 
       <Link
