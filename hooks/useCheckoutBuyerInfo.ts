@@ -38,7 +38,10 @@ type UseCheckoutBuyerInfoResult = {
   setCustomerField: (field: keyof Omit<CheckoutBuyerInfo['customer'], 'documentType'>, value: string) => void
   setDocumentType: (value: CheckoutDocumentType) => void
   setAddressField: (field: keyof CheckoutBuyerInfo['shippingAddress'], value: string) => void
+  setDepartment: (value: string) => void
   setRecipientName: (value: string) => void
+  setRecipientDocumentType: (value: CheckoutDocumentType) => void
+  setRecipientDocumentNumber: (value: string) => void
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
@@ -88,8 +91,25 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, shippingAddress: { ...data.shippingAddress, [field]: value } })
   }
 
+  // Cambiar de departamento invalida cualquier municipio ya elegido (los
+  // municipios pertenecen a un solo departamento) — se limpia `city` en la
+  // misma actualización de estado, no en una llamada aparte a
+  // setAddressField, para no perder el nuevo `department` por una carrera
+  // entre dos updates que parten del mismo `data` cerrado en este render.
+  function setDepartment(value: string) {
+    setCheckoutBuyerInfo({ ...data, shippingAddress: { ...data.shippingAddress, department: value, city: '' } })
+  }
+
   function setRecipientName(value: string) {
-    setCheckoutBuyerInfo({ ...data, recipient: { name: value, editedManually: true } })
+    setCheckoutBuyerInfo({ ...data, recipient: { ...data.recipient, name: value, editedManually: true } })
+  }
+
+  function setRecipientDocumentType(value: CheckoutDocumentType) {
+    setCheckoutBuyerInfo({ ...data, recipient: { ...data.recipient, documentType: value } })
+  }
+
+  function setRecipientDocumentNumber(value: string) {
+    setCheckoutBuyerInfo({ ...data, recipient: { ...data.recipient, documentNumber: value } })
   }
 
   function setNotes(value: string) {
@@ -129,7 +149,10 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCustomerField,
     setDocumentType,
     setAddressField,
+    setDepartment,
     setRecipientName,
+    setRecipientDocumentType,
+    setRecipientDocumentNumber,
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,

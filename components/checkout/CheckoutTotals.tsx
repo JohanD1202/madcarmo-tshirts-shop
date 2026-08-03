@@ -31,7 +31,7 @@ export default function CheckoutTotals({ summary }: CheckoutTotalsProps) {
         {summary.freeShipping ? (
           <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
         ) : (
-          <span>{summary.shippingCost === null ? 'Se calculará' : `$${summary.shippingCost.toLocaleString('es-CO')}`}</span>
+          <span>{summary.shippingCost === null ? 'Por calcular' : `$${summary.shippingCost.toLocaleString('es-CO')}`}</span>
         )}
       </div>
 

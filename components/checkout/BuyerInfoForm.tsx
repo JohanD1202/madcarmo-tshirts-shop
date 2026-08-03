@@ -98,6 +98,8 @@ export default function BuyerInfoForm({
     return submitted || !!touched[field]
   }
 
+  const isValid = Object.keys(errors).length === 0
+
   return (
     <div className="flex flex-col gap-5">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -232,7 +234,10 @@ export default function BuyerInfoForm({
       <button
         type="button"
         onClick={onContinue}
-        className="self-start bg-black text-white px-8 py-3 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+        disabled={!isValid}
+        className={`self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide transition ${
+          isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 cursor-not-allowed'
+        }`}
       >
         Continuar
       </button>

@@ -53,10 +53,11 @@ function ResultsBody({
   query,
   onHoverSuggestion,
   onSelectSuggestion,
+  onSubmit,
   onProductClick,
 }: Pick<
   SearchPanelProps,
-  'suggestions' | 'products' | 'activeLabel' | 'loading' | 'minQueryLength' | 'query' | 'onHoverSuggestion' | 'onSelectSuggestion'
+  'suggestions' | 'products' | 'activeLabel' | 'loading' | 'minQueryLength' | 'query' | 'onHoverSuggestion' | 'onSelectSuggestion' | 'onSubmit'
 > & { onProductClick: () => void }) {
   if (query.trim().length < minQueryLength) {
     return (
@@ -77,9 +78,23 @@ function ResultsBody({
       />
 
       <div className="flex flex-col min-w-0">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 px-4 pt-4 pb-2 truncate">
-          {activeLabel ? `Productos para "${activeLabel}"` : 'Productos'}
-        </h3>
+        <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 truncate">
+            {activeLabel ? `Resultados para: ${activeLabel}` : 'Resultados'}
+          </h3>
+
+          {/* Mismo comportamiento que Enter/lupa: usa el texto tipeado
+              (onSubmit), no `activeLabel` (que puede venir de un hover
+              sobre una sugerencia) — no depende de haber seleccionado
+              ninguna sugerencia. */}
+          <button
+            type="button"
+            onClick={onSubmit}
+            className="shrink-0 text-xs font-medium text-black underline hover:text-gray-600 transition"
+          >
+            Ver todos los productos
+          </button>
+        </div>
 
         {/* Clicks en una tarjeta (Link) burbujean hasta acá y cierran el
             panel — sin interferir con la navegación del Link. */}
@@ -167,6 +182,7 @@ export default function SearchPanel({
           query={query}
           onHoverSuggestion={onHoverSuggestion}
           onSelectSuggestion={onSelectSuggestion}
+          onSubmit={onSubmit}
           onProductClick={onClose}
         />
       </div>

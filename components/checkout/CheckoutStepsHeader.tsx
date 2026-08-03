@@ -1,0 +1,57 @@
+import { Check } from 'lucide-react'
+import type { CheckoutStepStatus } from '@/types/checkout'
+
+export type CheckoutStepHeaderItem = {
+  step: number
+  label: string
+  status: CheckoutStepStatus
+}
+
+type CheckoutStepsHeaderProps = {
+  steps: CheckoutStepHeaderItem[]
+}
+
+// Encabezado de progreso horizontal, independiente de los badges numerados
+// que ya tiene cada CheckoutStepCard: ese número interno se pisa con un
+// check en cuanto el paso queda 'complete' (correcto ahí, para no mostrar
+// un "2" tachado dentro de su propia tarjeta), pero eso hacía que los
+// pasos ya completos "desaparecieran" como número en la vista general.
+// Este header sí necesita mostrar los 4 números/etiquetas siempre,
+// distinguiendo completado (check) / actual (relleno) / futuro (apagado).
+export default function CheckoutStepsHeader({ steps }: CheckoutStepsHeaderProps) {
+  return (
+    <ol className="flex flex-nowrap items-center justify-center gap-2 sm:gap-4 overflow-x-auto pb-2 mb-8 -mx-6 px-6 sm:mx-0 sm:px-0">
+      {steps.map((item, index) => {
+        const isComplete = item.status === 'complete'
+        const isActive = item.status === 'active'
+
+        return (
+          <li key={item.step} className="flex items-center gap-2 sm:gap-4 shrink-0">
+            <div className="flex items-center gap-2">
+              <span
+                className={`w-6 h-6 shrink-0 rounded-full flex items-center justify-center text-xs font-medium transition ${
+                  isActive
+                    ? 'bg-black text-white'
+                    : isComplete
+                      ? 'bg-gray-200 text-gray-600'
+                      : 'bg-gray-100 text-gray-300'
+                }`}
+              >
+                {isComplete ? <Check size={12} /> : item.step}
+              </span>
+              <span
+                className={`text-xs sm:text-sm font-medium whitespace-nowrap transition ${
+                  isActive ? 'text-black' : isComplete ? 'text-gray-500' : 'text-gray-300'
+                }`}
+              >
+                {item.label}
+              </span>
+            </div>
+
+            {index < steps.length - 1 && <span className="w-4 sm:w-10 h-px bg-gray-200" aria-hidden="true" />}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}

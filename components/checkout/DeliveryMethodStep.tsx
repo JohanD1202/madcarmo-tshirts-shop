@@ -1,7 +1,9 @@
 'use client'
 
-import type { CheckoutAddress, CheckoutDeliveryMethod, CheckoutRecipient } from '@/types/checkout'
+import type { CheckoutAddress, CheckoutDeliveryMethod, CheckoutDocumentType, CheckoutRecipient } from '@/types/checkout'
 import type { CheckoutBuyerInfoErrors, CheckoutBuyerInfoField } from '@/lib/checkout/checkout_validation'
+import { DOCUMENT_TYPE_OPTIONS } from '@/lib/checkout/checkout_constants'
+import { getDepartments, getMunicipalitiesByDepartment } from '@/lib/data/colombia_locations'
 
 type DeliveryOption = {
   value: CheckoutDeliveryMethod
@@ -20,6 +22,8 @@ const DELIVERY_OPTIONS: DeliveryOption[] = [
   },
 ]
 
+const DEPARTMENTS = getDepartments()
+
 type FieldProps = {
   label: string
   value: string
@@ -28,10 +32,11 @@ type FieldProps = {
   onChange: (value: string) => void
   onBlur?: () => void
   placeholder?: string
+  type?: string
   required?: boolean
 }
 
-function Field({ label, value, error, showError, onChange, onBlur, placeholder, required = true }: FieldProps) {
+function Field({ label, value, error, showError, onChange, onBlur, placeholder, type = 'text', required = true }: FieldProps) {
   const hasError = showError && !!error
 
   return (
@@ -40,7 +45,7 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
         {label} {required && <span className="text-red-600">*</span>}
       </label>
       <input
-        type="text"
+        type={type}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
@@ -54,13 +59,64 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
   )
 }
 
+type SelectOption = { value: string; label: string }
+
+type SelectProps = {
+  label: string
+  value: string
+  options: SelectOption[]
+  placeholder: string
+  disabled?: boolean
+  error?: string
+  showError: boolean
+  onChange: (value: string) => void
+  onBlur?: () => void
+  required?: boolean
+}
+
+function Select({ label, value, options, placeholder, disabled = false, error, showError, onChange, onBlur, required = true }: SelectProps) {
+  const hasError = showError && !!error
+
+  return (
+    <div>
+      <label className={`block text-sm font-medium mb-2 ${disabled ? 'text-gray-400' : ''}`}>
+        {label} {required && <span className="text-red-600">*</span>}
+      </label>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        disabled={disabled}
+        className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm ${
+          disabled
+            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
+            : `bg-white ${hasError ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'}`
+        }`}
+      >
+        <option value="" disabled>
+          {placeholder}
+        </option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {hasError && <p className="text-xs text-red-600 mt-1">{error}</p>}
+    </div>
+  )
+}
+
 type DeliveryMethodStepProps = {
   value: CheckoutDeliveryMethod | null
   onChange: (value: CheckoutDeliveryMethod) => void
   address: CheckoutAddress
   setAddressField: (field: keyof CheckoutAddress, value: string) => void
+  setDepartment: (value: string) => void
   recipient: CheckoutRecipient
   setRecipientName: (value: string) => void
+  setRecipientDocumentType: (value: CheckoutDocumentType) => void
+  setRecipientDocumentNumber: (value: string) => void
   notes: string
   setNotes: (value: string) => void
   errors: CheckoutBuyerInfoErrors
@@ -75,8 +131,11 @@ export default function DeliveryMethodStep({
   onChange,
   address,
   setAddressField,
+  setDepartment,
   recipient,
   setRecipientName,
+  setRecipientDocumentType,
+  setRecipientDocumentNumber,
   notes,
   setNotes,
   errors,
@@ -88,6 +147,13 @@ export default function DeliveryMethodStep({
   function shouldShow(field: CheckoutBuyerInfoField) {
     return submitted || !!touched[field]
   }
+
+  const departmentOptions: SelectOption[] = DEPARTMENTS.map((d) => ({ value: d.name, label: d.name }))
+  const municipalityOptions: SelectOption[] = getMunicipalitiesByDepartment(address.department).map((m) => ({
+    value: m,
+    label: m,
+  }))
+  const isValid = Object.keys(errors).length === 0
 
   return (
     <div className="flex flex-col gap-5">
@@ -116,24 +182,77 @@ export default function DeliveryMethodStep({
 
       {value === 'standard' && (
         <div className="flex flex-col gap-5 pt-2">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <h3 className="text-sm font-semibold text-gray-900 -mb-1">Datos de envío</h3>
+
+          <div>
             <Field
-              label="Departamento"
-              value={address.department}
-              error={errors.department}
-              showError={shouldShow('department')}
-              onChange={(v) => setAddressField('department', v)}
-              onBlur={() => handleBlur('department')}
-              placeholder="Ej: Antioquia"
+              label="Destinatario"
+              value={recipient.name}
+              error={errors.recipientName}
+              showError={shouldShow('recipientName')}
+              onChange={setRecipientName}
+              onBlur={() => handleBlur('recipientName')}
+              placeholder="Nombre de quien recibe el pedido"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              Se completa automáticamente con tu nombre; puedes editarlo si el pedido lo recibirá otra persona.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <Select
+              label="Tipo de documento del destinatario"
+              value={recipient.documentType}
+              options={DOCUMENT_TYPE_OPTIONS}
+              placeholder="Selecciona un tipo (opcional)"
+              required={false}
+              showError={false}
+              onChange={(v) => setRecipientDocumentType(v as CheckoutDocumentType)}
             />
             <Field
-              label="Ciudad"
+              label="Documento del destinatario"
+              value={recipient.documentNumber}
+              error={errors.recipientDocumentNumber}
+              showError={shouldShow('recipientDocumentNumber')}
+              onChange={setRecipientDocumentNumber}
+              onBlur={() => handleBlur('recipientDocumentNumber')}
+              placeholder="Ej: 1020304050 (opcional)"
+              required={false}
+            />
+          </div>
+
+          <Field
+            label="Teléfono de envío"
+            type="tel"
+            value={address.phone}
+            error={errors.shippingPhone}
+            showError={shouldShow('shippingPhone')}
+            onChange={(v) => setAddressField('phone', v)}
+            onBlur={() => handleBlur('shippingPhone')}
+            placeholder="Ej: 3001234567"
+          />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <Select
+              label="Departamento"
+              value={address.department}
+              options={departmentOptions}
+              placeholder="Seleccione departamento"
+              error={errors.department}
+              showError={shouldShow('department')}
+              onChange={setDepartment}
+              onBlur={() => handleBlur('department')}
+            />
+            <Select
+              label="Municipio"
               value={address.city}
+              options={municipalityOptions}
+              placeholder="Seleccione municipio"
+              disabled={!address.department}
               error={errors.city}
               showError={shouldShow('city')}
               onChange={(v) => setAddressField('city', v)}
               onBlur={() => handleBlur('city')}
-              placeholder="Ej: Medellín"
             />
           </div>
 
@@ -157,7 +276,7 @@ export default function DeliveryMethodStep({
           />
 
           <div>
-            <label className="block text-sm font-medium mb-2">Observaciones del pedido</label>
+            <label className="block text-sm font-medium mb-2">Notas de envío</label>
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -167,25 +286,13 @@ export default function DeliveryMethodStep({
             />
           </div>
 
-          <div>
-            <Field
-              label="Destinatario"
-              value={recipient.name}
-              error={errors.recipientName}
-              showError={shouldShow('recipientName')}
-              onChange={setRecipientName}
-              onBlur={() => handleBlur('recipientName')}
-              placeholder="Nombre de quien recibe el pedido"
-            />
-            <p className="text-xs text-gray-500 mt-1">
-              Se completa automáticamente con tu nombre; puedes editarlo si el pedido lo recibirá otra persona.
-            </p>
-          </div>
-
           <button
             type="button"
             onClick={onContinue}
-            className="self-start bg-black text-white px-8 py-3 rounded-full text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+            disabled={!isValid}
+            className={`self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide transition ${
+              isValid ? 'bg-black text-white hover:bg-gray-800' : 'bg-black text-white opacity-40 cursor-not-allowed'
+            }`}
           >
             Continuar
           </button>

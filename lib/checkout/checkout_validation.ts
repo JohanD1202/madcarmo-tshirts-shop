@@ -16,6 +16,8 @@ export type CheckoutBuyerInfoField =
   | 'city'
   | 'address'
   | 'recipientName'
+  | 'shippingPhone'
+  | 'recipientDocumentNumber'
 
 export type CheckoutBuyerInfoErrors = Partial<Record<CheckoutBuyerInfoField, string>>
 
@@ -82,27 +84,39 @@ export function validateCheckoutBuyerInfo(data: CheckoutBuyerInfo): CheckoutBuye
   return errors
 }
 
-// Validación del paso "Método de entrega": dirección de envío y
-// destinatario. Se evalúa aparte porque solo aplica una vez que el
-// usuario seleccionó el método de entrega.
+// Validación del paso "Método de entrega": datos de envío y destinatario.
+// Se evalúa aparte porque solo aplica una vez que el usuario seleccionó el
+// método de entrega. El documento del destinatario es opcional (igual que
+// en la base de datos: recipient_document_type/number son nullable) —
+// solo se valida el formato si el usuario lo llena.
 export function validateCheckoutShipping(data: CheckoutBuyerInfo): CheckoutBuyerInfoErrors {
   const errors: CheckoutBuyerInfoErrors = {}
   const { shippingAddress, recipient } = data
+
+  if (!NAME_REGEX.test(recipient.name.trim())) {
+    errors.recipientName = 'Ingresa un nombre de destinatario válido'
+  }
+
+  const recipientDocumentNumber = recipient.documentNumber.trim()
+  if (recipientDocumentNumber && !DOCUMENT_NUMBER_REGEX.test(recipientDocumentNumber)) {
+    errors.recipientDocumentNumber = 'Ingresa un número de documento válido (sin espacios ni caracteres especiales)'
+  }
+
+  const shippingPhoneDigits = shippingAddress.phone.replace(/\D/g, '')
+  if (!PHONE_REGEX.test(shippingAddress.phone.trim()) || shippingPhoneDigits.length < 7) {
+    errors.shippingPhone = 'Ingresa un teléfono de envío válido'
+  }
 
   if (!shippingAddress.department.trim()) {
     errors.department = 'El departamento es requerido'
   }
 
   if (!shippingAddress.city.trim()) {
-    errors.city = 'La ciudad es requerida'
+    errors.city = 'El municipio es requerido'
   }
 
   if (!shippingAddress.address.trim()) {
     errors.address = 'La dirección es requerida'
-  }
-
-  if (!NAME_REGEX.test(recipient.name.trim())) {
-    errors.recipientName = 'Ingresa un nombre de destinatario válido'
   }
 
   return errors

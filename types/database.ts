@@ -236,3 +236,60 @@ export type ProfileUpdate = Partial<{
   document_type: DocumentType | null
   document_number: string | null
 }>
+
+// Mismos valores que el CHECK de order_status_history.status (ver
+// 20260726150000_checkout_database_refactor.sql). 'pending' es el status
+// inicial de todo pedido nuevo, antes de que exista pago confirmado.
+export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled'
+
+// Payload de inserción para orders. `reference` NO es parte de este tipo a
+// propósito (igual que Tshirt.reference): la genera exclusivamente el
+// trigger orders_set_reference (ver
+// 20260802000000_orders_payment_structure_improvement.sql), nunca el
+// cliente. `shipping_cost`/`currency` tampoco se envían: shipping_cost
+// queda NULL (sin lógica de tarifas todavía) y currency usa el DEFAULT
+// 'COP' de la base de datos.
+export type OrderInsert = {
+  profile_id: string
+  recipient_name: string
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string
+  shipping_city: string
+  shipping_address: string
+  shipping_complement: string | null
+  shipping_notes: string | null
+  shipping_phone: string
+  customer_name: string
+  customer_document: string
+  customer_phone: string
+  subtotal: number
+  discount: number
+  shipping_cost: null
+  total: number
+  status: OrderStatus
+}
+
+export type Order = OrderInsert & {
+  id: string
+  reference: string
+}
+
+// Snapshot del producto comprado al momento de la compra (ver
+// 20260726150000_checkout_database_refactor.sql /
+// 20260802000000_orders_payment_structure_improvement.sql). variant_id
+// identifica la variante real comprada (color + talla); product_id es el
+// vínculo vivo al producto (tshirt), nulo si se elimina después — el
+// historial de la compra sigue viviendo en las columnas congeladas
+// (product_name/color/size/image_url/unit_price), no en estos vínculos.
+export type OrderItemInsert = {
+  order_id: string
+  variant_id: string
+  product_id: string
+  quantity: number
+  unit_price: number
+  product_name: string
+  color: string
+  size: Size
+  image_url: string
+}
