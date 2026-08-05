@@ -2,6 +2,7 @@ import Image from 'next/image'
 import type { PublicOrderDetail } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
+import { maskFullName, maskPhone, maskDocument } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
 
@@ -24,7 +25,8 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export default function OrderTrackingResult({ order }: { order: PublicOrderDetail }) {
-  const documentLine = [order.recipient_document_type, order.recipient_document_number].filter(Boolean).join(' ')
+  const maskedDocumentNumber = maskDocument(order.recipient_document_number)
+  const documentLine = [order.recipient_document_type, maskedDocumentNumber].filter(Boolean).join(' ')
   const deliveryMethodLabel = order.delivery_method ? DELIVERY_METHOD_LABELS[order.delivery_method] : null
   const hasDiscount = order.discount > 0
   const hasShippingCost = order.shipping_cost != null && order.shipping_cost > 0
@@ -45,14 +47,11 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
 
       <Card title="Destinatario">
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Field label="Nombre" value={order.recipient_name} />
+          <Field label="Nombre" value={maskFullName(order.recipient_name)} />
           {documentLine && <Field label="Documento" value={documentLine} />}
-          <Field label="Teléfono" value={order.shipping_phone} />
-          <Field label="Dirección" value={order.shipping_address} />
+          <Field label="Teléfono" value={maskPhone(order.shipping_phone)} />
           <Field label="Departamento" value={order.shipping_department} />
           <Field label="Municipio" value={order.shipping_city} />
-          {order.shipping_complement && <Field label="Complemento" value={order.shipping_complement} />}
-          {order.shipping_notes && <Field label="Notas" value={order.shipping_notes} />}
         </div>
       </Card>
 

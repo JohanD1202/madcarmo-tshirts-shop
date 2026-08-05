@@ -154,15 +154,22 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 }
 
 // Ficha pública de /rastrear-pedido: una sola llamada a la RPC
-// get_order_tracking (ver 20260805000000_public_order_tracking_rpc.sql),
-// que corre SECURITY DEFINER y devuelve únicamente el whitelist de
-// columnas seguras para el comprador (nunca profile_id/ids internos/
-// payment) — a diferencia de getAdminOrder, esta consulta debe funcionar
-// para un visitante sin sesión, y la policy "customer sees own orders" de
-// `orders` no lo permitiría con un SELECT directo.
-export async function getOrderTracking(reference: string): Promise<PublicOrderDetail | null> {
+// get_order_tracking (ver
+// 20260805010000_public_order_tracking_require_document.sql), que corre
+// SECURITY DEFINER y valida reference + customerDocument en una única
+// consulta — nunca busca primero por referencia sola, para no filtrar
+// (por respuesta o temporización) cuál de los dos datos falló. Devuelve
+// únicamente el whitelist de columnas seguras para el comprador (nunca
+// profile_id/ids internos/payment/dirección exacta) — a diferencia de
+// getAdminOrder, esta consulta debe funcionar para un visitante sin
+// sesión, y la policy "customer sees own orders" de `orders` no lo
+// permitiría con un SELECT directo.
+export async function getOrderTracking(reference: string, customerDocument: string): Promise<PublicOrderDetail | null> {
   const supabase = await createClient()
-  const { data, error } = await supabase.rpc('get_order_tracking', { p_reference: reference })
+  const { data, error } = await supabase.rpc('get_order_tracking', {
+    p_reference: reference,
+    p_customer_document: customerDocument,
+  })
 
   handleError(error)
 

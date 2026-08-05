@@ -1,35 +1,63 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { useRouter } from 'next/navigation'
 import {
   ORDER_REFERENCE_PATTERN,
   ORDER_REFERENCE_EMPTY_ERROR,
   ORDER_REFERENCE_INVALID_FORMAT_ERROR,
+  CUSTOMER_DOCUMENT_EMPTY_ERROR,
 } from '@/lib/constants/order_reference'
+import { trackOrderAction } from '@/lib/actions/order_tracking_actions'
+import type { PublicOrderDetail } from '@/types/database'
+import OrderTrackingResult from './OrderTrackingResult'
 
-export default function RastrearPedidoForm({ initialReference = '' }: { initialReference?: string }) {
-  const router = useRouter()
-  const [reference, setReference] = useState(initialReference)
+export default function RastrearPedidoForm() {
+  const [reference, setReference] = useState('')
+  const [customerDocument, setCustomerDocument] = useState('')
   const [error, setError] = useState('')
+  const [order, setOrder] = useState<PublicOrderDetail | null>(null)
+  const [loading, setLoading] = useState(false)
 
-  function handleSubmit(e: FormEvent) {
+  async function handleSubmit(e: FormEvent) {
     e.preventDefault()
 
-    const value = reference.trim()
+    const refValue = reference.trim()
+    const documentValue = customerDocument.trim()
 
-    if (!value) {
+    if (!refValue) {
+      setOrder(null)
       setError(ORDER_REFERENCE_EMPTY_ERROR)
       return
     }
 
-    if (!ORDER_REFERENCE_PATTERN.test(value)) {
+    if (!ORDER_REFERENCE_PATTERN.test(refValue)) {
+      setOrder(null)
       setError(ORDER_REFERENCE_INVALID_FORMAT_ERROR)
       return
     }
 
+    if (!documentValue) {
+      setOrder(null)
+      setError(CUSTOMER_DOCUMENT_EMPTY_ERROR)
+      return
+    }
+
     setError('')
-    router.push(`/rastrear-pedido?ref=${encodeURIComponent(value)}`)
+    setOrder(null)
+    setLoading(true)
+
+    // Server Action, no navegación por URL: la cédula es un dato personal
+    // y no debe terminar en un query param (ver trackOrderAction).
+    const result = await trackOrderAction(refValue, documentValue)
+
+    setLoading(false)
+
+    if ('error' in result) {
+      setError(result.error)
+      return
+    }
+
+    setOrder(result.order)
   }
 
   return (
@@ -45,16 +73,33 @@ export default function RastrearPedidoForm({ initialReference = '' }: { initialR
           placeholder="Ingresa tu número de pedido"
           className="flex-1 border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black"
         />
+        <input
+          type="text"
+          value={customerDocument}
+          onChange={(e) => {
+            setCustomerDocument(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Cédula del comprador"
+          className="flex-1 border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black"
+        />
         <button
           type="submit"
-          className="bg-black text-white px-6 py-3 rounded-lg hover:bg-gray-800 transition whitespace-nowrap"
+          disabled={loading}
+          className="bg-black text-white px-6 py-3 rounded-lg hover:bg-gray-800 transition whitespace-nowrap disabled:opacity-50"
         >
-          Consultar pedido
+          {loading ? 'Consultando...' : 'Consultar pedido'}
         </button>
       </form>
 
       {error && (
         <p className="text-red-500 text-sm mt-3 bg-red-50 p-3 rounded-lg">{error}</p>
+      )}
+
+      {order && (
+        <div className="mt-10">
+          <OrderTrackingResult order={order} />
+        </div>
       )}
     </>
   )

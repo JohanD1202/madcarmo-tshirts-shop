@@ -419,12 +419,19 @@ export type AdminOrderPayment = {
 }
 
 // Ficha pública de /rastrear-pedido (ver get_order_tracking en
-// 20260805000000_public_order_tracking_rpc.sql). Deliberadamente más
-// angosto que AdminOrderDetail: sin id/profile_id, sin customer_*
-// (nombre/email/documento del comprador logueado) y sin payment — la RPC
-// que la alimenta jamás selecciona esas columnas, así que este tipo nunca
-// podría rellenarlas aunque quisiera. items reutiliza AdminOrderItem: la
-// RPC devuelve exactamente las mismas columnas por producto.
+// 20260805010000_public_order_tracking_require_document.sql). Requiere
+// referencia + customer_document coincidiendo, validados en una única
+// consulta dentro de la RPC. Deliberadamente más angosto que
+// AdminOrderDetail: sin id/profile_id, sin customer_* (el documento del
+// comprador es solo un parámetro de búsqueda, nunca se devuelve), sin
+// payment y sin shipping_address/shipping_complement/shipping_notes — la
+// RPC que la alimenta jamás selecciona esas columnas, así que este tipo
+// nunca podría rellenarlas aunque quisiera. recipient_name/
+// recipient_document_number/shipping_phone viajan completos hasta el
+// server component para poder enmascararse de forma consistente en la UI
+// (ver lib/utils/mask_personal_data.ts) — nunca se renderizan tal cual.
+// items reutiliza AdminOrderItem: la RPC devuelve las mismas columnas por
+// producto.
 export type PublicOrderDetail = {
   reference: string
   created_at: string
@@ -439,9 +446,6 @@ export type PublicOrderDetail = {
   recipient_document_number: string | null
   shipping_department: string | null
   shipping_city: string | null
-  shipping_address: string | null
-  shipping_complement: string | null
-  shipping_notes: string | null
   shipping_phone: string
   items: AdminOrderItem[]
 }
