@@ -114,6 +114,7 @@ export default async function AdminPedidoDetallePage({
         <Section title="Información del cliente">
           <div className="flex flex-col gap-3">
             <Field label="Nombre" value={order.customer_name} />
+            <Field label="Correo electrónico" value={order.customer_email} />
             <Field label="Documento" value={order.customer_document} />
             <Field label="Teléfono" value={order.customer_phone} />
           </div>

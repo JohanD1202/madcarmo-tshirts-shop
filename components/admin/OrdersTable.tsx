@@ -36,7 +36,12 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
           <tbody>
             {orders.map((order) => (
               <tr key={order.id} className="border-b last:border-0">
-                <td className="px-6 py-4 font-medium whitespace-nowrap">{order.reference}</td>
+                <td className="px-6 py-4 font-medium whitespace-nowrap">
+                  <div className="flex items-center gap-2">
+                    {order.reference}
+                    <CopyReferenceButton reference={order.reference} />
+                  </div>
+                </td>
                 <td className="px-6 py-4 text-gray-600 whitespace-nowrap">
                   <p>{formatOrderDate(order.created_at)}</p>
                   <p className="text-xs text-gray-400">{formatOrderTime(order.created_at)}</p>
@@ -53,13 +58,10 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
                 <td className="px-6 py-4">
                   <PaymentStatusBadge status={order.payment_status} />
                 </td>
-                <td className="px-6 py-4">
-                  <div className="flex items-center justify-end gap-4">
-                    <CopyReferenceButton reference={order.reference} />
-                    <Link href={`/admin/pedidos/${order.id}`} className="text-gray-500 hover:text-black transition">
-                      Ver
-                    </Link>
-                  </div>
+                <td className="px-6 py-4 text-right">
+                  <Link href={`/admin/pedidos/${order.id}`} className="text-gray-500 hover:text-black transition">
+                    Ver
+                  </Link>
                 </td>
               </tr>
             ))}
@@ -72,7 +74,10 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
         {orders.map((order) => (
           <div key={order.id} className="bg-white rounded-2xl border p-4 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-medium truncate">{order.reference}</p>
+              <div className="flex items-center gap-2 min-w-0">
+                <p className="font-medium truncate">{order.reference}</p>
+                <CopyReferenceButton reference={order.reference} />
+              </div>
               <p className="text-sm text-gray-600 shrink-0">{formatMoney(order.total)}</p>
             </div>
             <p className="text-sm text-gray-700 truncate">{order.customer_name ?? '—'}</p>
@@ -86,14 +91,10 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
               <PaymentStatusBadge status={order.payment_status} />
             </div>
 
-            {/* Fuera del área "Ver detalle" a propósito: un <button> anidado
-                dentro de un <Link> es HTML inválido y rompería el click de
-                copiar (heredaría la navegación) — ver CopyReferenceButton. */}
-            <div className="flex items-center justify-between mt-2 pt-2 border-t">
+            <div className="mt-2 pt-2 border-t">
               <Link href={`/admin/pedidos/${order.id}`} className="text-sm text-gray-500 hover:text-black transition">
                 Ver detalle →
               </Link>
-              <CopyReferenceButton reference={order.reference} />
             </div>
           </div>
         ))}
