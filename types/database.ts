@@ -369,10 +369,10 @@ export type CreateCheckoutOrderResult = {
 // integración de pasarela puede llegar a escribir.
 export type OrderPaymentStatus = 'pending' | 'approved' | 'rejected' | 'refunded'
 
-// Fila de /admin/pedidos. payment_status sale de `payment`, una tabla
-// distinta de `orders` (ver getAdminOrdersPage) — null solo si un pedido
-// nunca tuvo fila de payment asociada (no debería ocurrir en pedidos creados
-// por create_checkout_order, pero no se asume).
+// Fila de /admin/pedidos. payment_status/payment_provider salen de
+// `payment`, una tabla distinta de `orders` (ver getAdminOrdersPage) — null
+// solo si un pedido nunca tuvo fila de payment asociada (no debería ocurrir
+// en pedidos creados por create_checkout_order, pero no se asume).
 export type AdminOrderListItem = {
   id: string
   reference: string
@@ -382,6 +382,10 @@ export type AdminOrderListItem = {
   total: number
   status: OrderStatus
   payment_status: OrderPaymentStatus | null
+  // Valor real de payment.provider ('wompi' hoy; cualquier otro proveedor
+  // futuro se muestra tal cual, sin mapeo hardcodeado — ver columna "Método
+  // de pago" en OrdersTable).
+  payment_provider: string | null
 }
 
 // Producto comprado, tal como quedó congelado en order_items al momento de

@@ -5,13 +5,10 @@ import { ArrowLeft } from 'lucide-react'
 import { getAdminOrder } from '@/lib/services/orders_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
+import { formatMoney } from '@/lib/utils/format_money'
+import { formatPaymentProvider } from '@/lib/utils/format_payment_provider'
 import { PAYMENT_STATUS_LABELS } from '@/lib/constants/order_status'
-import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
-import OrderStatusSelect from '@/components/admin/OrderStatusSelect'
-
-function money(value: number): string {
-  return `$${value.toLocaleString('es-CO')}`
-}
+import OrderStatusManager from '@/components/admin/OrderStatusManager'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -58,17 +55,11 @@ export default async function AdminPedidoDetallePage({
           Volver a la lista
         </Link>
 
-        <div className="flex items-center justify-between flex-wrap gap-3">
-          <div>
-            <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
-            <p className="text-xs text-gray-400 mt-1">
-              {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <OrderStatusBadge status={order.status} />
-            <OrderStatusSelect orderId={order.id} status={order.status} />
-          </div>
+        <div>
+          <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
+          <p className="text-xs text-gray-400 mt-1">
+            {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
+          </p>
         </div>
       </div>
 
@@ -76,11 +67,14 @@ export default async function AdminPedidoDetallePage({
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Field label="Referencia" value={order.reference} />
           <Field label="Fecha" value={`${formatOrderDate(order.created_at)} ${formatOrderTime(order.created_at)}`} />
-          <Field label="Estado" value={<OrderStatusBadge status={order.status} />} />
-          <Field label="Subtotal" value={money(order.subtotal)} />
-          <Field label="Descuento" value={money(order.discount)} />
-          <Field label="Envío" value={money(order.shipping_cost)} />
-          <Field label="Total" value={<span className="font-semibold">{money(order.total)}</span>} />
+          <div className="col-span-2 sm:col-span-1">
+            <p className="text-xs text-gray-400 mb-1">Estado</p>
+            <OrderStatusManager orderId={order.id} reference={order.reference} status={order.status} />
+          </div>
+          <Field label="Subtotal" value={formatMoney(order.subtotal)} />
+          <Field label="Descuento" value={formatMoney(order.discount)} />
+          <Field label="Envío" value={formatMoney(order.shipping_cost)} />
+          <Field label="Total" value={<span className="font-semibold">{formatMoney(order.total)}</span>} />
         </div>
       </Section>
 
@@ -108,8 +102,8 @@ export default async function AdminPedidoDetallePage({
               </div>
 
               <div className="text-sm text-gray-600 text-right shrink-0">
-                <p>{item.quantity} × {money(item.unit_price)}</p>
-                <p className="font-medium text-black">{money(item.quantity * item.unit_price)}</p>
+                <p>{item.quantity} × {formatMoney(item.unit_price)}</p>
+                <p className="font-medium text-black">{formatMoney(item.quantity * item.unit_price)}</p>
               </div>
             </div>
           ))}
@@ -135,12 +129,16 @@ export default async function AdminPedidoDetallePage({
       </div>
 
       <Section title="Dirección de envío">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          <Field label="Departamento" value={order.shipping_department} />
-          <Field label="Ciudad" value={order.shipping_city} />
-          <Field label="Dirección" value={order.shipping_address} />
-          <Field label="Complemento" value={order.shipping_complement} />
-        </div>
+        {order.delivery_method === 'pickup' ? (
+          <p className="text-sm text-gray-600">Este pedido es para recoger en tienda — no tiene dirección de envío.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <Field label="Departamento" value={order.shipping_department} />
+            <Field label="Municipio" value={order.shipping_city} />
+            <Field label="Dirección" value={order.shipping_address} />
+            <Field label="Complemento" value={order.shipping_complement} />
+          </div>
+        )}
         {order.shipping_notes && (
           <div className="mt-4">
             <Field label="Notas" value={order.shipping_notes} />
@@ -152,8 +150,8 @@ export default async function AdminPedidoDetallePage({
         {order.payment ? (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Field label="Estado" value={PAYMENT_STATUS_LABELS[order.payment.status]} />
-            <Field label="Proveedor" value={order.payment.provider} />
-            <Field label="Monto" value={money(order.payment.amount)} />
+            <Field label="Proveedor" value={formatPaymentProvider(order.payment.provider)} />
+            <Field label="Monto" value={formatMoney(order.payment.amount)} />
             <Field label="Moneda" value={order.payment.currency} />
             {order.payment.method && <Field label="Método" value={order.payment.method} />}
             {order.payment.payment_method_detail && (
@@ -170,9 +168,11 @@ export default async function AdminPedidoDetallePage({
             )}
             {order.payment.failure_reason && <Field label="Motivo del fallo" value={order.payment.failure_reason} />}
             {order.payment.provider_fee != null && (
-              <Field label="Comisión del proveedor" value={money(order.payment.provider_fee)} />
+              <Field label="Comisión del proveedor" value={formatMoney(order.payment.provider_fee)} />
             )}
-            {order.payment.net_amount != null && <Field label="Monto neto" value={money(order.payment.net_amount)} />}
+            {order.payment.net_amount != null && (
+              <Field label="Monto neto" value={formatMoney(order.payment.net_amount)} />
+            )}
             {order.payment.payment_date && (
               <Field
                 label="Fecha de pago"

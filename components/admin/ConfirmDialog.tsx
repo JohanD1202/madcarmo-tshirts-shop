@@ -3,7 +3,10 @@
 type ConfirmDialogProps = {
   open: boolean
   title: string
-  description?: string
+  // ReactNode (no solo string): permite contenido estructurado, ej. los
+  // pares "Estado actual"/"Nuevo estado" de OrderStatusManager, sin crear un
+  // diálogo de confirmación paralelo solo para eso.
+  description?: React.ReactNode
   confirmLabel?: string
   cancelLabel?: string
   pending?: boolean
@@ -33,7 +36,7 @@ export default function ConfirmDialog({
     >
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-sm p-6">
         <h2 className="text-lg font-semibold">{title}</h2>
-        {description && <p className="text-sm text-gray-600 mt-2">{description}</p>}
+        {description && <div className="text-sm text-gray-600 mt-2">{description}</div>}
 
         <div className="flex justify-end gap-3 mt-6">
           <button

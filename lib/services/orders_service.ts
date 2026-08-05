@@ -29,20 +29,29 @@ function buildOrdersSearchFilter(search: string): string {
   return `reference.ilike.%${term}%,customer_name.ilike.%${term}%,customer_document.ilike.%${term}%,customer_phone.ilike.%${term}%`
 }
 
+type OrderPaymentSummary = { status: OrderPaymentStatus; provider: string | null }
+
 // `payment` es una tabla con drift (nunca se creó con un CREATE TABLE
 // versionado) y no hay certeza de que PostgREST tenga detectada una relación
-// embebible hacia `orders`, así que el estado de pago se resuelve con una
-// consulta por LOTE (`.in('order_id', ids)`) en vez de un embed o una
-// consulta por fila — nunca N+1.
-async function getPaymentStatusByOrderIds(orderIds: string[]): Promise<Map<string, OrderPaymentStatus>> {
+// embebible hacia `orders`, así que estado + proveedor de pago se resuelven
+// con UNA sola consulta por LOTE (`.in('order_id', ids)`) en vez de un embed
+// o una consulta por fila — nunca N+1. `provider` viaja en la misma consulta
+// que `status` (no una segunda) para alimentar tanto PaymentStatusBadge como
+// la columna "Método de pago" (ver OrdersTable) sin duplicar el roundtrip.
+async function getPaymentSummaryByOrderIds(orderIds: string[]): Promise<Map<string, OrderPaymentSummary>> {
   if (orderIds.length === 0) return new Map()
 
   const supabase = await createClient()
-  const { data, error } = await supabase.from('payment').select('order_id, status').in('order_id', orderIds)
+  const { data, error } = await supabase.from('payment').select('order_id, status, provider').in('order_id', orderIds)
 
   handleError(error)
 
-  return new Map((data ?? []).map((row) => [row.order_id as string, row.status as OrderPaymentStatus]))
+  return new Map(
+    (data ?? []).map((row) => [
+      row.order_id as string,
+      { status: row.status as OrderPaymentStatus, provider: row.provider as string | null },
+    ])
+  )
 }
 
 // Ids de pedidos cuyo pago tiene el estado indicado — usado por el filtro
@@ -87,12 +96,13 @@ export async function getAdminOrdersPage(
 
   handleError(error)
 
-  const orders = (data ?? []) as Omit<AdminOrderListItem, 'payment_status'>[]
-  const paymentStatusByOrder = await getPaymentStatusByOrderIds(orders.map((order) => order.id))
+  const orders = (data ?? []) as Omit<AdminOrderListItem, 'payment_status' | 'payment_provider'>[]
+  const paymentByOrder = await getPaymentSummaryByOrderIds(orders.map((order) => order.id))
 
   const items: AdminOrderListItem[] = orders.map((order) => ({
     ...order,
-    payment_status: paymentStatusByOrder.get(order.id) ?? null,
+    payment_status: paymentByOrder.get(order.id)?.status ?? null,
+    payment_provider: paymentByOrder.get(order.id)?.provider ?? null,
   }))
 
   return { items, total: count ?? 0 }
