@@ -134,9 +134,10 @@ export default async function AdminPedidoDetallePage({
           <p className="text-sm text-gray-600">Este pedido es para recoger en tienda — no tiene dirección de envío.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-            <Field label="Departamento" value={order.shipping_department} />
-            <Field label="Municipio" value={order.shipping_city} />
             <Field label="Dirección" value={order.shipping_address} />
+            <Field label="Barrio / Conjunto" value={order.shipping_neighborhood} />
+            <Field label="Municipio" value={order.shipping_city} />
+            <Field label="Departamento" value={order.shipping_department} />
             <Field label="Complemento" value={order.shipping_complement} />
           </div>
         )}

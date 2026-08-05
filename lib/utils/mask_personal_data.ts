@@ -42,3 +42,18 @@ export function maskDocument(document: string | null): string | null {
   const last4 = value.slice(-4)
   return `${'*'.repeat(value.length - 4)}${last4}`
 }
+
+// "El Poblado" -> "El *******" (primeras 3 letras visibles, resto
+// enmascarado). Usado para shipping_neighborhood en /rastrear-pedido:
+// misma razón que la dirección exacta no se muestra — una ubicación
+// aproximada basta para el comprador, sin revelar el barrio completo a
+// quien solo conoce referencia + cédula. 3 caracteres o menos se
+// enmascara completo (no queda nada por ocultar si se muestran todos).
+export function maskWithPrefix(value: string | null, visibleChars = 3): string | null {
+  if (!value) return value
+
+  const trimmed = value.trim()
+  if (trimmed.length <= visibleChars) return '*'.repeat(trimmed.length)
+
+  return `${trimmed.slice(0, visibleChars)}${'*'.repeat(trimmed.length - visibleChars)}`
+}

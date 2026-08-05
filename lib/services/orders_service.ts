@@ -113,7 +113,7 @@ const DETAIL_COLUMNS = `
   subtotal, discount, shipping_cost, total, currency, delivery_method,
   customer_name, customer_email, customer_document, customer_phone,
   recipient_name, recipient_document_type, recipient_document_number,
-  shipping_department, shipping_city, shipping_address, shipping_complement, shipping_notes, shipping_phone,
+  shipping_department, shipping_city, shipping_address, shipping_neighborhood, shipping_complement, shipping_notes, shipping_phone,
   paid_at, delivered_at, cancelled_at, refunded_at
 `
 

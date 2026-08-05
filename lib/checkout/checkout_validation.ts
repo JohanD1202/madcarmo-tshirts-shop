@@ -15,6 +15,7 @@ export type CheckoutBuyerInfoField =
   | 'department'
   | 'city'
   | 'address'
+  | 'neighborhood'
   | 'recipientName'
   | 'shippingPhone'
   | 'recipientDocumentNumber'
@@ -117,6 +118,10 @@ export function validateCheckoutShipping(data: CheckoutBuyerInfo): CheckoutBuyer
 
   if (!shippingAddress.address.trim()) {
     errors.address = 'La dirección es requerida'
+  }
+
+  if (!shippingAddress.neighborhood.trim()) {
+    errors.neighborhood = 'El barrio o conjunto es requerido'
   }
 
   return errors

@@ -12,7 +12,7 @@ export const EMPTY_BUYER_INFO: CheckoutBuyerInfo = {
     documentType: '',
     documentNumber: '',
   },
-  shippingAddress: { department: '', city: '', address: '', complement: '', phone: '' },
+  shippingAddress: { department: '', city: '', address: '', neighborhood: '', complement: '', phone: '' },
   recipient: { name: '', editedManually: false, documentType: '', documentNumber: '' },
   notes: '',
   ageConfirmed: false,
@@ -42,6 +42,7 @@ function isValidBuyerInfo(value: unknown): value is CheckoutBuyerInfo {
     typeof address.department === 'string' &&
     typeof address.city === 'string' &&
     typeof address.address === 'string' &&
+    typeof address.neighborhood === 'string' &&
     typeof address.complement === 'string' &&
     typeof address.phone === 'string' &&
     typeof recipient.name === 'string' &&

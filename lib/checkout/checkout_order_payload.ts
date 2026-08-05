@@ -43,6 +43,7 @@ export function buildCreateCheckoutOrderParams(
     p_shipping_department: shippingAddress.department,
     p_shipping_city: shippingAddress.city,
     p_shipping_address: shippingAddress.address.trim(),
+    p_shipping_neighborhood: shippingAddress.neighborhood.trim(),
     p_shipping_complement: shippingAddress.complement.trim(),
     p_shipping_notes: notes.trim(),
     p_shipping_phone: shippingAddress.phone.trim(),

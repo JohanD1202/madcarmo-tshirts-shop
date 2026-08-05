@@ -257,6 +257,7 @@ export type OrderInsert = {
   shipping_department: string
   shipping_city: string
   shipping_address: string
+  shipping_neighborhood: string
   shipping_complement: string | null
   shipping_notes: string | null
   shipping_phone: string
@@ -337,6 +338,7 @@ export type CreateCheckoutOrderParams = {
   p_shipping_department: string
   p_shipping_city: string
   p_shipping_address: string
+  p_shipping_neighborhood: string
   p_shipping_complement: string
   p_shipping_notes: string
   p_shipping_phone: string
@@ -419,7 +421,7 @@ export type AdminOrderPayment = {
 }
 
 // Ficha pública de /rastrear-pedido (ver get_order_tracking en
-// 20260805010000_public_order_tracking_require_document.sql). Requiere
+// 20260805020000_orders_add_shipping_neighborhood.sql). Requiere
 // referencia + customer_document coincidiendo, validados en una única
 // consulta dentro de la RPC. Deliberadamente más angosto que
 // AdminOrderDetail: sin id/profile_id, sin customer_* (el documento del
@@ -427,11 +429,11 @@ export type AdminOrderPayment = {
 // payment y sin shipping_address/shipping_complement/shipping_notes — la
 // RPC que la alimenta jamás selecciona esas columnas, así que este tipo
 // nunca podría rellenarlas aunque quisiera. recipient_name/
-// recipient_document_number/shipping_phone viajan completos hasta el
-// server component para poder enmascararse de forma consistente en la UI
-// (ver lib/utils/mask_personal_data.ts) — nunca se renderizan tal cual.
-// items reutiliza AdminOrderItem: la RPC devuelve las mismas columnas por
-// producto.
+// recipient_document_number/shipping_phone/shipping_neighborhood viajan
+// completos hasta el server component para poder enmascararse de forma
+// consistente en la UI (ver lib/utils/mask_personal_data.ts) — nunca se
+// renderizan tal cual. items reutiliza AdminOrderItem: la RPC devuelve las
+// mismas columnas por producto.
 export type PublicOrderDetail = {
   reference: string
   created_at: string
@@ -446,6 +448,7 @@ export type PublicOrderDetail = {
   recipient_document_number: string | null
   shipping_department: string | null
   shipping_city: string | null
+  shipping_neighborhood: string | null
   shipping_phone: string
   items: AdminOrderItem[]
 }
@@ -474,6 +477,7 @@ export type AdminOrderDetail = {
   shipping_department: string | null
   shipping_city: string | null
   shipping_address: string | null
+  shipping_neighborhood: string | null
   shipping_complement: string | null
   shipping_notes: string | null
   // Teléfono de contacto para la entrega. No existe recipient_phone en el

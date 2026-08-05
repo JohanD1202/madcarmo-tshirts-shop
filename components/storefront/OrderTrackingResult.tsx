@@ -2,7 +2,7 @@ import Image from 'next/image'
 import type { PublicOrderDetail } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
-import { maskFullName, maskPhone, maskDocument } from '@/lib/utils/mask_personal_data'
+import { maskFullName, maskPhone, maskDocument, maskWithPrefix } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
 
@@ -50,8 +50,9 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
           <Field label="Nombre" value={maskFullName(order.recipient_name)} />
           {documentLine && <Field label="Documento" value={documentLine} />}
           <Field label="Teléfono" value={maskPhone(order.shipping_phone)} />
-          <Field label="Departamento" value={order.shipping_department} />
+          <Field label="Barrio / Conjunto" value={maskWithPrefix(order.shipping_neighborhood)} />
           <Field label="Municipio" value={order.shipping_city} />
+          <Field label="Departamento" value={order.shipping_department} />
         </div>
       </Card>
 

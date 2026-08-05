@@ -17,15 +17,16 @@ export type CheckoutCustomer = {
 }
 
 // Mapea a orders.shipping_department / shipping_city / shipping_address /
-// shipping_complement / shipping_phone (orders.shipping_notes vive aparte,
-// en CheckoutBuyerInfo.notes, porque conceptualmente es una nota del
-// pedido, no de la dirección). `phone` es el teléfono de contacto para la
-// entrega — independiente de customer.phone: quien recibe el pedido no
-// siempre es quien compró.
+// shipping_neighborhood / shipping_complement / shipping_phone
+// (orders.shipping_notes vive aparte, en CheckoutBuyerInfo.notes, porque
+// conceptualmente es una nota del pedido, no de la dirección). `phone` es
+// el teléfono de contacto para la entrega — independiente de
+// customer.phone: quien recibe el pedido no siempre es quien compró.
 export type CheckoutAddress = {
   department: string
   city: string
   address: string
+  neighborhood: string
   complement: string
   phone: string
 }

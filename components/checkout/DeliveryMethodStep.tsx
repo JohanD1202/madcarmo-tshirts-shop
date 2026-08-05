@@ -273,6 +273,16 @@ export default function DeliveryMethodStep({
           />
 
           <Field
+            label="Barrio / Conjunto"
+            value={address.neighborhood}
+            error={errors.neighborhood}
+            showError={shouldShow('neighborhood')}
+            onChange={(v) => setAddressField('neighborhood', v)}
+            onBlur={() => handleBlur('neighborhood')}
+            placeholder="Ej: Barrio Laureles o Conjunto Los Almendros"
+          />
+
+          <Field
             label="Complemento"
             value={address.complement}
             showError={false}
