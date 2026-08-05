@@ -1,0 +1,195 @@
+import Image from 'next/image'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { ArrowLeft } from 'lucide-react'
+import { getAdminOrder } from '@/lib/services/orders_service'
+import { sanitizeReturnTo } from '@/lib/utils/return_to'
+import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
+import { PAYMENT_STATUS_LABELS } from '@/lib/constants/order_status'
+import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
+import OrderStatusSelect from '@/components/admin/OrderStatusSelect'
+
+function money(value: number): string {
+  return `$${value.toLocaleString('es-CO')}`
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-white rounded-2xl border p-6">
+      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">{title}</h2>
+      {children}
+    </div>
+  )
+}
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-sm mt-0.5">{value ?? '—'}</p>
+    </div>
+  )
+}
+
+export default async function AdminPedidoDetallePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ from?: string }>
+}) {
+  const { id } = await params
+  const sp = await searchParams
+  const returnTo = sanitizeReturnTo(sp.from, '/admin/pedidos')
+
+  const order = await getAdminOrder(id)
+  if (!order) notFound()
+
+  const documentLine = [order.recipient_document_type, order.recipient_document_number].filter(Boolean).join(' ')
+
+  return (
+    <div className="max-w-4xl flex flex-col gap-6">
+      <div>
+        <Link
+          href={returnTo}
+          className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-black transition mb-4"
+        >
+          <ArrowLeft size={14} />
+          Volver a la lista
+        </Link>
+
+        <div className="flex items-center justify-between flex-wrap gap-3">
+          <div>
+            <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
+            <p className="text-xs text-gray-400 mt-1">
+              {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
+            </p>
+          </div>
+          <div className="flex items-center gap-3">
+            <OrderStatusBadge status={order.status} />
+            <OrderStatusSelect orderId={order.id} status={order.status} />
+          </div>
+        </div>
+      </div>
+
+      <Section title="Información general">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Field label="Referencia" value={order.reference} />
+          <Field label="Fecha" value={`${formatOrderDate(order.created_at)} ${formatOrderTime(order.created_at)}`} />
+          <Field label="Estado" value={<OrderStatusBadge status={order.status} />} />
+          <Field label="Subtotal" value={money(order.subtotal)} />
+          <Field label="Descuento" value={money(order.discount)} />
+          <Field label="Envío" value={money(order.shipping_cost)} />
+          <Field label="Total" value={<span className="font-semibold">{money(order.total)}</span>} />
+        </div>
+      </Section>
+
+      <Section title="Productos">
+        <div className="flex flex-col divide-y">
+          {order.items.map((item) => (
+            <div key={item.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+              {item.image_url ? (
+                <Image
+                  src={item.image_url}
+                  alt={item.product_name ?? 'Producto'}
+                  width={56}
+                  height={56}
+                  className="w-14 h-14 object-cover rounded-lg shrink-0"
+                />
+              ) : (
+                <div className="w-14 h-14 bg-gray-100 rounded-lg shrink-0" />
+              )}
+
+              <div className="flex-1 min-w-0">
+                <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {[item.color, item.size].filter(Boolean).join(' · ') || '—'}
+                </p>
+              </div>
+
+              <div className="text-sm text-gray-600 text-right shrink-0">
+                <p>{item.quantity} × {money(item.unit_price)}</p>
+                <p className="font-medium text-black">{money(item.quantity * item.unit_price)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <Section title="Información del cliente">
+          <div className="flex flex-col gap-3">
+            <Field label="Nombre" value={order.customer_name} />
+            <Field label="Documento" value={order.customer_document} />
+            <Field label="Teléfono" value={order.customer_phone} />
+          </div>
+        </Section>
+
+        <Section title="Información del destinatario">
+          <div className="flex flex-col gap-3">
+            <Field label="Nombre" value={order.recipient_name} />
+            <Field label="Documento" value={documentLine || null} />
+            <Field label="Teléfono" value={order.shipping_phone} />
+          </div>
+        </Section>
+      </div>
+
+      <Section title="Dirección de envío">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Field label="Departamento" value={order.shipping_department} />
+          <Field label="Ciudad" value={order.shipping_city} />
+          <Field label="Dirección" value={order.shipping_address} />
+          <Field label="Complemento" value={order.shipping_complement} />
+        </div>
+        {order.shipping_notes && (
+          <div className="mt-4">
+            <Field label="Notas" value={order.shipping_notes} />
+          </div>
+        )}
+      </Section>
+
+      <Section title="Pago">
+        {order.payment ? (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+            <Field label="Estado" value={PAYMENT_STATUS_LABELS[order.payment.status]} />
+            <Field label="Proveedor" value={order.payment.provider} />
+            <Field label="Monto" value={money(order.payment.amount)} />
+            <Field label="Moneda" value={order.payment.currency} />
+            {order.payment.method && <Field label="Método" value={order.payment.method} />}
+            {order.payment.payment_method_detail && (
+              <Field label="Detalle del método" value={order.payment.payment_method_detail} />
+            )}
+            {order.payment.provider_transaction_id && (
+              <Field label="ID de transacción" value={order.payment.provider_transaction_id} />
+            )}
+            {order.payment.external_reference && (
+              <Field label="Referencia externa" value={order.payment.external_reference} />
+            )}
+            {order.payment.checkout_session_id && (
+              <Field label="Sesión de checkout" value={order.payment.checkout_session_id} />
+            )}
+            {order.payment.failure_reason && <Field label="Motivo del fallo" value={order.payment.failure_reason} />}
+            {order.payment.provider_fee != null && (
+              <Field label="Comisión del proveedor" value={money(order.payment.provider_fee)} />
+            )}
+            {order.payment.net_amount != null && <Field label="Monto neto" value={money(order.payment.net_amount)} />}
+            {order.payment.payment_date && (
+              <Field
+                label="Fecha de pago"
+                value={`${formatOrderDate(order.payment.payment_date)} ${formatOrderTime(order.payment.payment_date)}`}
+              />
+            )}
+            {order.payment.refunded_at && (
+              <Field
+                label="Reembolsado"
+                value={`${formatOrderDate(order.payment.refunded_at)} ${formatOrderTime(order.payment.refunded_at)}`}
+              />
+            )}
+          </div>
+        ) : (
+          <p className="text-sm text-gray-400">Este pedido no tiene información de pago registrada.</p>
+        )}
+      </Section>
+    </div>
+  )
+}

@@ -354,3 +354,100 @@ export type CreateCheckoutOrderResult = {
   id: string
   reference: string
 }
+
+// ============================================================
+// Admin de pedidos (/admin/pedidos) — tipos de LECTURA, verificados contra
+// el esquema real de Supabase (orders/order_items/payment tienen drift:
+// nunca se crearon con CREATE TABLE en una migración versionada). Separados
+// de Order/OrderInsert/OrderItemInsert/PaymentInsert de arriba porque esos
+// documentan la forma que escribe el checkout (create_checkout_order), no
+// todo lo que puede leerse de las tablas.
+
+// Mismos valores que el CHECK payment_status_check en la base de datos.
+// Distinto de PaymentStatus (arriba): ese documenta el único valor que el
+// checkout escribe hoy ('pending'); este cubre también lo que una futura
+// integración de pasarela puede llegar a escribir.
+export type OrderPaymentStatus = 'pending' | 'approved' | 'rejected' | 'refunded'
+
+// Fila de /admin/pedidos. payment_status sale de `payment`, una tabla
+// distinta de `orders` (ver getAdminOrdersPage) — null solo si un pedido
+// nunca tuvo fila de payment asociada (no debería ocurrir en pedidos creados
+// por create_checkout_order, pero no se asume).
+export type AdminOrderListItem = {
+  id: string
+  reference: string
+  created_at: string
+  customer_name: string | null
+  customer_phone: string | null
+  total: number
+  status: OrderStatus
+  payment_status: OrderPaymentStatus | null
+}
+
+// Producto comprado, tal como quedó congelado en order_items al momento de
+// la compra (ver checkout_database_refactor.sql) — no se joinea `tshirt`.
+export type AdminOrderItem = {
+  id: string
+  product_name: string | null
+  color: string | null
+  size: string | null
+  image_url: string | null
+  quantity: number
+  unit_price: number
+}
+
+export type AdminOrderPayment = {
+  id: string
+  status: OrderPaymentStatus
+  provider: string
+  method: string | null
+  amount: number
+  currency: string
+  provider_transaction_id: string | null
+  external_reference: string | null
+  payment_method_detail: string | null
+  failure_reason: string | null
+  provider_fee: number | null
+  net_amount: number | null
+  checkout_session_id: string | null
+  payment_date: string | null
+  refunded_at: string | null
+}
+
+// Ficha de /admin/pedidos/[id]. payment es null solo si el pedido no tiene
+// ninguna fila en `payment` (ver getAdminOrder).
+export type AdminOrderDetail = {
+  id: string
+  reference: string
+  created_at: string
+  updated_at: string
+  status: OrderStatus
+  subtotal: number
+  discount: number
+  shipping_cost: number
+  total: number
+  currency: string
+  delivery_method: 'standard' | 'pickup' | null
+  customer_name: string | null
+  customer_email: string | null
+  customer_document: string | null
+  customer_phone: string | null
+  recipient_name: string | null
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string | null
+  shipping_city: string | null
+  shipping_address: string | null
+  shipping_complement: string | null
+  shipping_notes: string | null
+  // Teléfono de contacto para la entrega. No existe recipient_phone en el
+  // esquema (ver checkout_database_refactor.sql): shipping_phone cumple ese
+  // rol, incluso en pedidos con recoger en tienda.
+  shipping_phone: string
+  paid_at: string | null
+  delivered_at: string | null
+  cancelled_at: string | null
+  refunded_at: string | null
+  items: AdminOrderItem[]
+  payment: AdminOrderPayment | null
+}
