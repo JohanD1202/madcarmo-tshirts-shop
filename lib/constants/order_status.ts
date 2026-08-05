@@ -39,3 +39,12 @@ export const PAYMENT_STATUS_BADGE_CLASSES: Record<OrderPaymentStatus, string> = 
   rejected: 'bg-red-50 text-red-700',
   refunded: 'bg-gray-100 text-gray-600',
 }
+
+// 'pickup' no es seleccionable todavía en el checkout (ver
+// DeliveryMethodStep) pero el esquema ya lo contempla — se mapea igual
+// para que /rastrear-pedido no muestre el valor crudo de la base de datos
+// si llega a existir.
+export const DELIVERY_METHOD_LABELS: Record<'standard' | 'pickup', string> = {
+  standard: 'Envío a domicilio',
+  pickup: 'Recoger en tienda',
+}

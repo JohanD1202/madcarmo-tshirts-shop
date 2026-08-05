@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES } from '@/lib/constants/order_status'
-import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus } from '@/types/database'
+import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail } from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -151,6 +151,22 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     items: (itemsRes.data ?? []) as AdminOrderDetail['items'],
     payment: (paymentRes.data?.[0] ?? null) as AdminOrderDetail['payment'],
   }
+}
+
+// Ficha pública de /rastrear-pedido: una sola llamada a la RPC
+// get_order_tracking (ver 20260805000000_public_order_tracking_rpc.sql),
+// que corre SECURITY DEFINER y devuelve únicamente el whitelist de
+// columnas seguras para el comprador (nunca profile_id/ids internos/
+// payment) — a diferencia de getAdminOrder, esta consulta debe funcionar
+// para un visitante sin sesión, y la policy "customer sees own orders" de
+// `orders` no lo permitiría con un SELECT directo.
+export async function getOrderTracking(reference: string): Promise<PublicOrderDetail | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('get_order_tracking', { p_reference: reference })
+
+  handleError(error)
+
+  return (data as PublicOrderDetail | null) ?? null
 }
 
 // Cambia el estado de un pedido. order_status_history se llena solo (ver

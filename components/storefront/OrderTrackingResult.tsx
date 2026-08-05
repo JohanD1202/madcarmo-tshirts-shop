@@ -1,0 +1,117 @@
+import Image from 'next/image'
+import type { PublicOrderDetail } from '@/types/database'
+import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
+import { formatMoney } from '@/lib/utils/format_money'
+import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
+import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
+
+function Card({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <div className="bg-white rounded-2xl border p-6">
+      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">{title}</h2>
+      {children}
+    </div>
+  )
+}
+
+function Field({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-sm mt-0.5">{value ?? '—'}</p>
+    </div>
+  )
+}
+
+export default function OrderTrackingResult({ order }: { order: PublicOrderDetail }) {
+  const documentLine = [order.recipient_document_type, order.recipient_document_number].filter(Boolean).join(' ')
+  const deliveryMethodLabel = order.delivery_method ? DELIVERY_METHOD_LABELS[order.delivery_method] : null
+  const hasDiscount = order.discount > 0
+  const hasShippingCost = order.shipping_cost != null && order.shipping_cost > 0
+
+  return (
+    <div className="flex flex-col gap-6">
+      <Card title="Información general">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Field label="Referencia" value={order.reference} />
+          <div>
+            <p className="text-xs text-gray-400 mb-1">Estado</p>
+            <OrderStatusBadge status={order.status} />
+          </div>
+          <Field label="Fecha de creación" value={`${formatOrderDate(order.created_at)} ${formatOrderTime(order.created_at)}`} />
+          <Field label="Método de entrega" value={deliveryMethodLabel} />
+        </div>
+      </Card>
+
+      <Card title="Destinatario">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <Field label="Nombre" value={order.recipient_name} />
+          {documentLine && <Field label="Documento" value={documentLine} />}
+          <Field label="Teléfono" value={order.shipping_phone} />
+          <Field label="Dirección" value={order.shipping_address} />
+          <Field label="Departamento" value={order.shipping_department} />
+          <Field label="Municipio" value={order.shipping_city} />
+          {order.shipping_complement && <Field label="Complemento" value={order.shipping_complement} />}
+          {order.shipping_notes && <Field label="Notas" value={order.shipping_notes} />}
+        </div>
+      </Card>
+
+      <Card title="Productos">
+        <div className="flex flex-col divide-y">
+          {order.items.map((item) => (
+            <div key={item.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
+              {item.image_url ? (
+                <Image
+                  src={item.image_url}
+                  alt={item.product_name ?? 'Producto'}
+                  width={56}
+                  height={56}
+                  className="w-14 h-14 object-cover rounded-lg shrink-0"
+                />
+              ) : (
+                <div className="w-14 h-14 bg-gray-100 rounded-lg shrink-0" />
+              )}
+
+              <div className="flex-1 min-w-0">
+                <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
+                <p className="text-xs text-gray-400 mt-0.5">
+                  {[item.color, item.size].filter(Boolean).join(' · ') || '—'}
+                </p>
+              </div>
+
+              <div className="text-sm text-gray-600 text-right shrink-0">
+                <p>{item.quantity} × {formatMoney(item.unit_price)}</p>
+                <p className="font-medium text-black">{formatMoney(item.quantity * item.unit_price)}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Resumen">
+        <div className="flex flex-col gap-2 max-w-xs ml-auto text-sm">
+          <div className="flex items-center justify-between">
+            <span className="text-gray-500">Subtotal</span>
+            <span>{formatMoney(order.subtotal)}</span>
+          </div>
+          {hasDiscount && (
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500">Descuento</span>
+              <span>-{formatMoney(order.discount)}</span>
+            </div>
+          )}
+          {hasShippingCost && (
+            <div className="flex items-center justify-between">
+              <span className="text-gray-500">Costo de envío</span>
+              <span>{formatMoney(order.shipping_cost as number)}</span>
+            </div>
+          )}
+          <div className="flex items-center justify-between pt-2 border-t font-semibold text-black">
+            <span>Total</span>
+            <span>{formatMoney(order.total)}</span>
+          </div>
+        </div>
+      </Card>
+    </div>
+  )
+}

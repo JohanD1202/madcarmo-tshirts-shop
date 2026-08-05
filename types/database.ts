@@ -418,6 +418,34 @@ export type AdminOrderPayment = {
   refunded_at: string | null
 }
 
+// Ficha pública de /rastrear-pedido (ver get_order_tracking en
+// 20260805000000_public_order_tracking_rpc.sql). Deliberadamente más
+// angosto que AdminOrderDetail: sin id/profile_id, sin customer_*
+// (nombre/email/documento del comprador logueado) y sin payment — la RPC
+// que la alimenta jamás selecciona esas columnas, así que este tipo nunca
+// podría rellenarlas aunque quisiera. items reutiliza AdminOrderItem: la
+// RPC devuelve exactamente las mismas columnas por producto.
+export type PublicOrderDetail = {
+  reference: string
+  created_at: string
+  status: OrderStatus
+  delivery_method: 'standard' | 'pickup' | null
+  subtotal: number
+  discount: number
+  shipping_cost: number | null
+  total: number
+  recipient_name: string | null
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string | null
+  shipping_city: string | null
+  shipping_address: string | null
+  shipping_complement: string | null
+  shipping_notes: string | null
+  shipping_phone: string
+  items: AdminOrderItem[]
+}
+
 // Ficha de /admin/pedidos/[id]. payment es null solo si el pedido no tiene
 // ninguna fila en `payment` (ver getAdminOrder).
 export type AdminOrderDetail = {

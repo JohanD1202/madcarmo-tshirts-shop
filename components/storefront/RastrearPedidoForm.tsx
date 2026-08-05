@@ -1,11 +1,16 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
+import { useRouter } from 'next/navigation'
+import {
+  ORDER_REFERENCE_PATTERN,
+  ORDER_REFERENCE_EMPTY_ERROR,
+  ORDER_REFERENCE_INVALID_FORMAT_ERROR,
+} from '@/lib/constants/order_reference'
 
-const ORDER_REFERENCE_PATTERN = /^MDC-\d+$/i
-
-export default function RastrearPedidoForm() {
-  const [reference, setReference] = useState('')
+export default function RastrearPedidoForm({ initialReference = '' }: { initialReference?: string }) {
+  const router = useRouter()
+  const [reference, setReference] = useState(initialReference)
   const [error, setError] = useState('')
 
   function handleSubmit(e: FormEvent) {
@@ -14,16 +19,17 @@ export default function RastrearPedidoForm() {
     const value = reference.trim()
 
     if (!value) {
-      setError('Debes ingresar un número de pedido.')
+      setError(ORDER_REFERENCE_EMPTY_ERROR)
       return
     }
 
     if (!ORDER_REFERENCE_PATTERN.test(value)) {
-      setError('El número de pedido no tiene un formato válido.')
+      setError(ORDER_REFERENCE_INVALID_FORMAT_ERROR)
       return
     }
 
     setError('')
+    router.push(`/rastrear-pedido?ref=${encodeURIComponent(value)}`)
   }
 
   return (
