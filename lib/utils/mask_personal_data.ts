@@ -43,17 +43,20 @@ export function maskDocument(document: string | null): string | null {
   return `${'*'.repeat(value.length - 4)}${last4}`
 }
 
-// "El Poblado" -> "El *******" (primeras 3 letras visibles, resto
-// enmascarado). Usado para shipping_neighborhood en /rastrear-pedido:
-// misma razón que la dirección exacta no se muestra — una ubicación
-// aproximada basta para el comprador, sin revelar el barrio completo a
-// quien solo conoce referencia + cédula. 3 caracteres o menos se
-// enmascara completo (no queda nada por ocultar si se muestran todos).
-export function maskWithPrefix(value: string | null, visibleChars = 3): string | null {
+// "Barrio Victoria" -> "Bar**** Vic****" (cada palabra por separado:
+// primeras 3 letras + sufijo fijo de 4 asteriscos). Palabras de 3
+// caracteres o menos muestran solo su primera letra, mismo criterio que
+// maskFullName ("del" -> "del****" porque no es MENOS de 3; "Al" ->
+// "A****" porque sí lo es). Usado para shipping_neighborhood en
+// /rastrear-pedido: misma razón que la dirección exacta no se muestra —
+// una ubicación aproximada basta para el comprador, sin revelar el barrio
+// completo a quien solo conoce referencia + cédula.
+export function maskWithPrefix(value: string | null): string | null {
   if (!value) return value
 
-  const trimmed = value.trim()
-  if (trimmed.length <= visibleChars) return '*'.repeat(trimmed.length)
-
-  return `${trimmed.slice(0, visibleChars)}${'*'.repeat(trimmed.length - visibleChars)}`
+  return value
+    .trim()
+    .split(/\s+/)
+    .map((word) => `${word.slice(0, word.length < 3 ? 1 : 3)}****`)
+    .join(' ')
 }

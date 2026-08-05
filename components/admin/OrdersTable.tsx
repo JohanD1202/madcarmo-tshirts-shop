@@ -35,11 +35,29 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
           </thead>
           <tbody>
             {orders.map((order) => (
-              <tr key={order.id} className="border-b last:border-0">
+              <tr key={order.id} className="relative border-b last:border-0 hover:bg-gray-50 transition cursor-pointer">
                 <td className="px-6 py-4 font-medium whitespace-nowrap">
+                  {/* Enlace "estirado" a todo el <tr>: position:relative en
+                      la fila + position:absolute inset-0 acá lo extiende a
+                      toda la fila (el <td> intermedio no tiene position
+                      propio, así que no interrumpe ese cálculo). Vive como
+                      hermano de CopyReferenceButton, nunca como envoltura —
+                      un <button> dentro de un <a> es HTML inválido. */}
+                  <Link
+                    href={`/admin/pedidos/${order.id}`}
+                    className="absolute inset-0"
+                    aria-label={`Ver pedido ${order.reference}`}
+                  />
                   <div className="flex items-center gap-2">
                     {order.reference}
-                    <CopyReferenceButton reference={order.reference} />
+                    {/* relative z-10: cualquier elemento posicionado pinta
+                        por encima del contenido estático de su contenedor,
+                        así que esto basta para que el botón capture su
+                        propio click antes que el enlace estirado de abajo —
+                        sin necesitar stopPropagation. */}
+                    <span className="relative z-10">
+                      <CopyReferenceButton reference={order.reference} />
+                    </span>
                   </div>
                 </td>
                 <td className="px-6 py-4 text-gray-600 whitespace-nowrap">
@@ -58,10 +76,8 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
                 <td className="px-6 py-4">
                   <PaymentStatusBadge status={order.payment_status} />
                 </td>
-                <td className="px-6 py-4 text-right">
-                  <Link href={`/admin/pedidos/${order.id}`} className="text-gray-500 hover:text-black transition">
-                    Ver
-                  </Link>
+                <td className="px-6 py-4 text-right text-gray-400">
+                  Ver
                 </td>
               </tr>
             ))}
@@ -72,11 +88,20 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
       {/* Cards — mobile */}
       <div className="md:hidden flex flex-col gap-4">
         {orders.map((order) => (
-          <div key={order.id} className="bg-white rounded-2xl border p-4 flex flex-col gap-2">
+          <div key={order.id} className="relative bg-white rounded-2xl border p-4 flex flex-col gap-2">
+            {/* Mismo patrón de enlace estirado que la fila de desktop: vive
+                como hermano de CopyReferenceButton, no como envoltura. */}
+            <Link
+              href={`/admin/pedidos/${order.id}`}
+              className="absolute inset-0"
+              aria-label={`Ver pedido ${order.reference}`}
+            />
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
                 <p className="font-medium truncate">{order.reference}</p>
-                <CopyReferenceButton reference={order.reference} />
+                <span className="relative z-10">
+                  <CopyReferenceButton reference={order.reference} />
+                </span>
               </div>
               <p className="text-sm text-gray-600 shrink-0">{formatMoney(order.total)}</p>
             </div>
@@ -92,9 +117,7 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
             </div>
 
             <div className="mt-2 pt-2 border-t">
-              <Link href={`/admin/pedidos/${order.id}`} className="text-sm text-gray-500 hover:text-black transition">
-                Ver detalle →
-              </Link>
+              <span className="text-sm text-gray-500">Ver detalle →</span>
             </div>
           </div>
         ))}
