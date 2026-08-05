@@ -6,7 +6,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     <div className="flex min-h-screen bg-gray-100">
 
       {/* Sidebar */}
-      <aside className="w-64 bg-white border-r flex flex-col">
+      <aside className="w-64 shrink-0 bg-white border-r flex flex-col">
         <div className="px-6 py-5 border-b">
           <span className="text-lg font-semibold tracking-wide">Madcarmo Admin</span>
         </div>
@@ -58,7 +58,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       </aside>
 
       {/* Contenido */}
-      <main className="flex-1 p-8">
+      <main className="flex-1 min-w-0 p-8">
         {children}
       </main>
 

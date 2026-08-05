@@ -172,9 +172,12 @@ export default function Header({ navData }: HeaderProps) {
           >
             Mi cuenta
           </Link>
-          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
-            Rastrear mi pedido
-          </button>
+          <Link
+            href="/rastrear-pedido"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+          >
+            Rastrea tu pedido
+          </Link>
         </>
       ) : (
         <>
@@ -184,9 +187,12 @@ export default function Header({ navData }: HeaderProps) {
           >
             Iniciar sesión
           </Link>
-          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
-            Rastrear mi pedido
-          </button>
+          <Link
+            href="/rastrear-pedido"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+          >
+            Rastrea tu pedido
+          </Link>
         </>
       )}
     </div>
