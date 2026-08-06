@@ -1,9 +1,10 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useCart } from '@/contexts/CartContext'
 import { useToast } from '@/contexts/ToastContext'
 import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
+import { useSavedAddresses } from '@/hooks/useSavedAddresses'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
@@ -24,6 +25,7 @@ export default function CarritoPage() {
   const { items, isHydrated, setQuantity, removeItem, clear } = useCart()
   const { showToast } = useToast()
   const buyerInfo = useCheckoutBuyerInfo()
+  const { addresses: savedAddresses, isLoading: savedAddressesLoading } = useSavedAddresses()
   // 'standard' por defecto: hoy es el único método de entrega que existe
   // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
   // click extra sobre un radio de una sola opción no aporta nada.
@@ -32,6 +34,28 @@ export default function CarritoPage() {
   const [currentStep, setCurrentStep] = useState(1)
 
   const summary = useMemo(() => computeCheckoutSummary(items), [items])
+
+  // Autocompleta el paso de envío UNA sola vez con la dirección
+  // predeterminada (o, si ninguna está marcada, la más reciente — ver
+  // useSavedAddresses, que ya ordena por created_at desc) apenas ambas
+  // fuentes de datos están listas. `appliedRef` evita que se repita en
+  // renders posteriores; el chequeo de "pristine" evita pisar datos que el
+  // usuario ya haya escrito a mano o que ya venían guardados en
+  // localStorage de una sesión de checkout anterior (ver checkout_storage.ts).
+  const appliedSavedAddressRef = useRef(false)
+  useEffect(() => {
+    if (appliedSavedAddressRef.current) return
+    if (!buyerInfo.isHydrated || savedAddressesLoading) return
+    appliedSavedAddressRef.current = true
+    if (savedAddresses.length === 0) return
+
+    const { department, city, address } = buyerInfo.data.shippingAddress
+    const isPristine = !department && !city && !address
+    if (!isPristine) return
+
+    const defaultAddress = savedAddresses.find((a) => a.is_default) ?? savedAddresses[0]
+    buyerInfo.applySavedAddress(defaultAddress)
+  }, [buyerInfo, savedAddresses, savedAddressesLoading])
 
   function handleOrderCreated(reference: string) {
     setOrderReference(reference)
@@ -181,6 +205,8 @@ export default function CarritoPage() {
                 submitted={buyerInfo.shippingSubmitted}
                 handleBlur={buyerInfo.handleBlur}
                 onContinue={handleContinueDelivery}
+                savedAddresses={savedAddresses}
+                onSelectSavedAddress={buyerInfo.applySavedAddress}
               />
             </CheckoutStepCard>
           )}

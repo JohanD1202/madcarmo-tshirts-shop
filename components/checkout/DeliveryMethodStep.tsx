@@ -2,6 +2,7 @@
 
 import type { CheckoutAddress, CheckoutDeliveryMethod, CheckoutDocumentType, CheckoutRecipient } from '@/types/checkout'
 import type { CheckoutBuyerInfoErrors, CheckoutBuyerInfoField } from '@/lib/checkout/checkout_validation'
+import type { Address } from '@/types/database'
 import { DOCUMENT_TYPE_OPTIONS } from '@/lib/checkout/checkout_constants'
 import { getDepartments, getMunicipalitiesByDepartment } from '@/lib/data/colombia_locations'
 
@@ -130,6 +131,13 @@ type DeliveryMethodStepProps = {
   submitted: boolean
   handleBlur: (field: CheckoutBuyerInfoField) => void
   onContinue: () => void
+  // Direcciones guardadas del comprador (ver useSavedAddresses). El
+  // selector "Usar otra dirección" solo aparece con 2 o más — con 0 el
+  // checkout se comporta igual que hoy, y con exactamente 1 ya se
+  // autocompletó sola (ver CarritoPage), sin necesidad de elegir entre
+  // opciones.
+  savedAddresses: Address[]
+  onSelectSavedAddress: (address: Address) => void
 }
 
 export default function DeliveryMethodStep({
@@ -149,6 +157,8 @@ export default function DeliveryMethodStep({
   submitted,
   handleBlur,
   onContinue,
+  savedAddresses,
+  onSelectSavedAddress,
 }: DeliveryMethodStepProps) {
   function shouldShow(field: CheckoutBuyerInfoField) {
     return submitted || !!touched[field]
@@ -189,6 +199,29 @@ export default function DeliveryMethodStep({
       {value === 'standard' && (
         <div className="flex flex-col gap-5 pt-2">
           <h3 className="text-sm font-semibold text-gray-900 -mb-1">Datos de envío</h3>
+
+          {savedAddresses.length >= 2 && (
+            <div>
+              <label className="block text-sm font-medium mb-2">Usar otra dirección</label>
+              <select
+                value=""
+                onChange={(e) => {
+                  const selected = savedAddresses.find((a) => a.id === e.target.value)
+                  if (selected) onSelectSavedAddress(selected)
+                }}
+                className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+              >
+                <option value="" disabled>
+                  Selecciona una dirección guardada
+                </option>
+                {savedAddresses.map((saved) => (
+                  <option key={saved.id} value={saved.id}>
+                    {saved.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div>
             <Field

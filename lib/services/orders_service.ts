@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES } from '@/lib/constants/order_status'
-import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail } from '@/types/database'
+import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem } from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -174,6 +174,24 @@ export async function getOrderTracking(reference: string, customerDocument: stri
   handleError(error)
 
   return (data as PublicOrderDetail | null) ?? null
+}
+
+// Listado de /mi-cuenta/pedidos: pedidos del usuario autenticado, más
+// recientes primero. La policy "customer sees own orders" (ver
+// checkout_database_refactor.sql, profile_id = auth.uid()) ya restringe
+// esto al dueño de la sesión; el .eq de abajo es además explícito, mismo
+// criterio que getAddressesByProfile.
+export async function getOrdersByProfile(profileId: string): Promise<MyOrderListItem[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('orders')
+    .select('id, reference, created_at, status, total')
+    .eq('profile_id', profileId)
+    .order('created_at', { ascending: false })
+
+  handleError(error)
+
+  return (data ?? []) as MyOrderListItem[]
 }
 
 // Cambia el estado de un pedido. order_status_history se llena solo (ver

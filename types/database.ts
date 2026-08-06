@@ -235,7 +235,47 @@ export type ProfileUpdate = Partial<{
   second_last_name: string | null
   document_type: DocumentType | null
   document_number: string | null
+  phone: string | null
 }>
+
+// Fila de public.addresses (ver 20260806010000_account_addresses.sql).
+// Direcciones guardadas por el usuario en Mi Cuenta — independientes de
+// orders.shipping_*, que congela la dirección al momento de cada pedido.
+export type Address = {
+  id: string
+  profile_id: string
+  // Nombre con el que el usuario identifica la dirección (ej. "Casa",
+  // "Trabajo"). Solo presentación, no participa en el checkout.
+  label: string
+  recipient_name: string
+  department: string
+  city: string
+  address: string
+  neighborhood: string
+  complement: string | null
+  // Como máximo una fila TRUE por profile_id (ver índice
+  // addresses_one_default_per_profile en
+  // 20260806010000_account_addresses.sql). Cambiarla se hace únicamente
+  // vía setDefaultAddress (RPC set_default_address), nunca con un UPDATE
+  // directo de esta columna.
+  is_default: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type AddressInsert = {
+  label: string
+  recipient_name: string
+  department: string
+  city: string
+  address: string
+  neighborhood: string
+  complement?: string | null
+  // Si es true, createAddress inserta la fila como no-default y luego
+  // llama a setDefaultAddress — nunca se inserta directamente con
+  // is_default = true (ver addresses_service.ts).
+  is_default?: boolean
+}
 
 // Mismos valores que el CHECK de order_status_history.status (ver
 // 20260726150000_checkout_database_refactor.sql). 'pending' es el status
@@ -357,6 +397,18 @@ export type CreateCheckoutOrderParams = {
 export type CreateCheckoutOrderResult = {
   id: string
   reference: string
+}
+
+// Fila de /mi-cuenta/pedidos: pedidos del usuario autenticado. Deliberadamente
+// más angosto que AdminOrderListItem (sin customer_name/customer_phone/
+// payment_status/payment_provider) — el dueño de la sesión ya sabe quién
+// compró; solo necesita ubicar el pedido y ver su estado.
+export type MyOrderListItem = {
+  id: string
+  reference: string
+  created_at: string
+  status: OrderStatus
+  total: number
 }
 
 // ============================================================

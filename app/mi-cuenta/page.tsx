@@ -1,32 +1,17 @@
-'use client'
+import { createClient } from '@/lib/supabase/server'
+import { handleError } from '@/lib/errors/app_error'
+import PersonalDataSection from '@/components/account/PersonalDataSection'
+import type { Profile } from '@/types/database'
 
-import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
+const PROFILE_COLUMNS = 'id, role, address, phone, first_name, second_name, last_name, second_last_name, document_type, document_number'
 
-export default function MiCuentaPage() {
-  const supabase = createClient()
-  const router = useRouter()
+export default async function MiCuentaPage() {
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return null
 
-  async function handleSignOut() {
-    await supabase.auth.signOut()
-    router.push('/')
-    router.refresh()
-  }
+  const { data, error } = await supabase.from('profiles').select(PROFILE_COLUMNS).eq('id', user.id).single()
+  handleError(error)
 
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-2xl shadow-sm w-full max-w-md">
-
-        <h1 className="text-2xl font-semibold mb-6">Mi cuenta</h1>
-
-        <button
-          onClick={handleSignOut}
-          className="w-full border border-black text-black py-3 rounded-lg hover:bg-black hover:text-white transition"
-        >
-          Cerrar sesión
-        </button>
-
-      </div>
-    </div>
-  )
+  return <PersonalDataSection profile={data as Profile} email={user.email ?? ''} />
 }

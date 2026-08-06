@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { CheckoutBuyerInfo, CheckoutDocumentType } from '@/types/checkout'
+import type { Address } from '@/types/database'
 import {
   subscribeCheckoutBuyerInfoStore,
   getCheckoutBuyerInfoSnapshot,
@@ -45,6 +46,7 @@ type UseCheckoutBuyerInfoResult = {
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
+  applySavedAddress: (address: Address) => void
   handleBlur: (field: CheckoutBuyerInfoField) => void
   markSubmitted: () => void
   markShippingSubmitted: () => void
@@ -124,6 +126,29 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, habeasDataAccepted: value })
   }
 
+  // Autocompleta el paso de envío con una dirección guardada (ver
+  // useSavedAddresses / DeliveryMethodStep) — nunca modifica la dirección
+  // guardada en sí, solo estos campos del formulario. `phone` no se toca:
+  // Address no guarda teléfono (ver 20260806010000_account_addresses.sql),
+  // así que el que ya haya en el checkout se conserva. editedManually se
+  // marca true por el mismo motivo que setRecipientName: una vez aplicada
+  // una dirección guardada, el auto-cálculo desde el nombre del comprador
+  // (ver setCustomerField) no debe volver a pisarla.
+  function applySavedAddress(address: Address) {
+    setCheckoutBuyerInfo({
+      ...data,
+      shippingAddress: {
+        ...data.shippingAddress,
+        department: address.department,
+        city: address.city,
+        address: address.address,
+        neighborhood: address.neighborhood,
+        complement: address.complement ?? '',
+      },
+      recipient: { ...data.recipient, name: address.recipient_name, editedManually: true },
+    })
+  }
+
   function handleBlur(field: CheckoutBuyerInfoField) {
     setTouched((prev) => ({ ...prev, [field]: true }))
   }
@@ -156,6 +181,7 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,
+    applySavedAddress,
     handleBlur,
     markSubmitted,
     markShippingSubmitted,
