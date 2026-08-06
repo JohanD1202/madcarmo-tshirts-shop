@@ -1,5 +1,7 @@
 import type { Metadata } from 'next'
 import Header from '@/components/layout/Header'
+import Footer from '@/components/layout/Footer'
+import FloatingWhatsAppButton from '@/components/whatsapp/FloatingWhatsAppButton'
 import { Fredoka } from 'next/font/google'
 import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
@@ -31,7 +33,7 @@ export default async function RootLayout({
 
   return (
     <html lang="es">
-      <body className={`${fredoka.variable} font-sans`}>
+      <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
         <CartProvider>
           <ToastProvider>
             <CartDrawerProvider>
@@ -39,7 +41,13 @@ export default async function RootLayout({
               <Header navData={navData} />
 
               {/* CONTENIDO DE CADA PÁGINA */}
-              {children}
+              <div className="flex-1">{children}</div>
+
+              {/* FOOTER GLOBAL */}
+              <Footer navData={navData} />
+
+              {/* BOTÓN FLOTANTE DE WHATSAPP */}
+              <FloatingWhatsAppButton />
 
               {/* DRAWER LATERAL DEL CARRITO */}
               <CartDrawer />

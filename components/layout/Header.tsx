@@ -9,19 +9,10 @@ import SearchBar from '../search/SearchBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
+import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
-}
-
-// La ruta de "niños" es /ninos (sin ñ), pero el slug sembrado en la tabla
-// genders es 'niños' (con ñ) — mismo valor que ya usan las 4 páginas de
-// género y getGenderId. No se puede derivar la ruta con `/${slug}` directo.
-const GENDER_BASE_PATHS: Record<string, string> = {
-  hombre: '/hombre',
-  mujer: '/mujer',
-  niños: '/ninos',
-  unisex: '/unisex',
 }
 
 // Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
