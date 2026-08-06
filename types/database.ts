@@ -262,6 +262,7 @@ export type OrderInsert = {
   shipping_notes: string | null
   shipping_phone: string
   customer_name: string
+  customer_email: string
   customer_document: string
   customer_phone: string
   subtotal: number
@@ -343,6 +344,7 @@ export type CreateCheckoutOrderParams = {
   p_shipping_notes: string
   p_shipping_phone: string
   p_customer_name: string
+  p_customer_email: string
   p_customer_document: string
   p_customer_phone: string
   p_subtotal: number
@@ -490,4 +492,32 @@ export type AdminOrderDetail = {
   refunded_at: string | null
   items: AdminOrderItem[]
   payment: AdminOrderPayment | null
+}
+
+// ============================================================
+// Correos automáticos de pedido (ver
+// lib/notifications/order_notifications_service.ts). Fila devuelta por el
+// "claim" atómico sobre orders.notifications_sent_at (UPDATE ... WHERE
+// notifications_sent_at IS NULL ... RETURNING) — solo las columnas que
+// necesitan las plantillas de correo, no todo AdminOrderDetail.
+export type OrderNotificationData = {
+  id: string
+  reference: string
+  customer_name: string | null
+  customer_email: string | null
+  subtotal: number
+  discount: number
+  total: number
+  created_at: string
+}
+
+// Item de order_items para las plantillas de correo — mismas columnas que
+// AdminOrderItem, sin id/image_url (las plantillas de correo no muestran
+// imágenes de producto).
+export type OrderNotificationItem = {
+  product_name: string | null
+  color: string | null
+  size: string | null
+  quantity: number
+  unit_price: number
 }

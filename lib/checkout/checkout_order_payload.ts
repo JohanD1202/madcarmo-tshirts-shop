@@ -48,6 +48,7 @@ export function buildCreateCheckoutOrderParams(
     p_shipping_notes: notes.trim(),
     p_shipping_phone: shippingAddress.phone.trim(),
     p_customer_name: computeRecipientName(customer),
+    p_customer_email: customer.email.trim(),
     p_customer_document: customer.documentNumber.trim(),
     p_customer_phone: customer.phone.trim(),
     p_subtotal: summary.subtotal,

@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { createOrder, CheckoutAuthError, CheckoutValidationError } from '@/lib/checkout/checkout_order'
+import { notifyOrderCreatedAction } from '@/lib/actions/order_notifications_actions'
 import type { CartItem } from '@/types/cart'
 import type { CheckoutBuyerInfo, CheckoutSummary } from '@/types/checkout'
 
@@ -32,6 +33,10 @@ export default function PaymentMethodStep({ buyerInfo, items, summary, onOrderCr
 
     try {
       const order = await createOrder({ buyerInfo, items, summary })
+      // Fire-and-forget: los correos de confirmación/notificación no deben
+      // demorar ni poder romper la transición a la pantalla de éxito (ver
+      // lib/actions/order_notifications_actions.ts).
+      notifyOrderCreatedAction(order.id).catch((err) => console.error('No se pudo iniciar el envío de notificaciones del pedido', err))
       onOrderCreated(order.reference)
     } catch (err) {
       if (err instanceof CheckoutAuthError) {
