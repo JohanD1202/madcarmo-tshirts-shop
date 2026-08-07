@@ -15,7 +15,7 @@ import MoveTshirtDialog from './MoveTshirtDialog'
 import BulkTshirtActionsBar from './BulkTshirtActionsBar'
 import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
-import TshirtReferenceBadge from './TshirtReferenceBadge'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type TshirtListProps = {
   tshirts: Tshirt[]
@@ -114,7 +114,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
         </td>
         <td className="px-6 py-4">
           <p className="font-medium">{camiseta.name}</p>
-          <TshirtReferenceBadge reference={camiseta.reference} className="text-xs text-gray-400 mt-0.5" />
+          <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
         </td>
         <td className="px-6 py-4 text-gray-600">
           ${camiseta.price.toLocaleString('es-CO')}
@@ -231,7 +231,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
                 <span className="text-xs text-gray-400">#{ranksById[camiseta.id] ?? '—'}</span>
                 <p className="font-medium truncate">{camiseta.name}</p>
               </div>
-              <TshirtReferenceBadge reference={camiseta.reference} className="text-xs text-gray-400 mt-0.5" />
+              <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
               <p className="text-gray-600 text-sm mt-1">
                 ${camiseta.price.toLocaleString('es-CO')}
               </p>

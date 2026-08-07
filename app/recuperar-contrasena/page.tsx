@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { KeyRound } from 'lucide-react'
 import { requestAccountRecoveryCodeAction, verifyAccountRecoveryCodeAction } from '@/lib/actions/account_recovery_actions'
 import { useToast } from '@/contexts/ToastContext'
+import { createClient } from '@/lib/supabase/client'
 import FormAlert from '@/components/admin/FormAlert'
 
 // Solo para la cuenta regresiva visual del botón "Reenviar Código" — el
@@ -18,6 +19,7 @@ const EMAIL_REGEX = /\S+@\S+\.\S+/
 export default function RecuperarContrasenaPage() {
   const router = useRouter()
   const { showToast } = useToast()
+  const supabase = createClient()
 
   const [step, setStep] = useState<'email' | 'code'>('email')
   const [email, setEmail] = useState('')
@@ -108,6 +110,20 @@ export default function RecuperarContrasenaPage() {
       if (result.error) {
         setAlert({ error: result.error })
         return
+      }
+
+      // La sesión ya quedó en las cookies (verifyOtp corrió server-side),
+      // pero el GoTrueClient de ESTE navegador todavía no lo sabe — recién
+      // se entera cuando llamamos a uno de sus propios métodos. setSession
+      // sincroniza su estado en memoria y dispara onAuthStateChange, que es
+      // exactamente lo que el Header (y cualquier otro componente) ya
+      // escucha para saber si hay sesión — mismo mecanismo que login normal
+      // con signInWithPassword, sin necesidad de recargar la página.
+      if (result.session) {
+        await supabase.auth.setSession({
+          access_token: result.session.accessToken,
+          refresh_token: result.session.refreshToken,
+        })
       }
 
       showToast('¡Acceso recuperado correctamente! Recuerda que puedes actualizar tu contraseña en Mi Cuenta.', 'success')

@@ -11,6 +11,22 @@ const EMAIL_REGEX = /\S+@\S+\.\S+/
 const CODE_REGEX = /^\d{6}$/
 const ACCOUNT_NOT_REGISTERED_ERROR = 'Este correo aún no está registrado.'
 
+// verifyOtp ya deja la sesión en las cookies de ESTA response (vía el
+// adaptador de lib/supabase/server.ts), pero eso por sí solo no le avisa al
+// GoTrueClient del NAVEGADOR (lib/supabase/client.ts, su propio estado en
+// memoria) que ahora hay sesión — ese cliente solo se entera cuando algo
+// llama a uno de sus propios métodos de auth (signIn*, signOut,
+// setSession...), nunca por un cambio de cookie hecho por otra request en
+// el mismo tab. Por eso esta action devuelve los tokens: el componente
+// cliente los usa para llamar supabase.auth.setSession() sobre SU PROPIA
+// instancia, lo que sí dispara onAuthStateChange (Header y cualquier otro
+// listener se enteran al instante, sin recargar). Devolver access/refresh
+// token acá es equivalente en exposición a lo que ya recibe el cliente en
+// un signInWithPassword normal — no es un dato más sensible que eso.
+export type VerifyRecoveryCodeState = ActionState & {
+  session?: { accessToken: string; refreshToken: string }
+}
+
 // Sirve tanto para "Enviar Código" como para "Reenviar Código" en
 // /recuperar-contrasena (mismo patrón que
 // requestPasswordVerificationCodeAction en account_auth_actions.ts, pero
@@ -43,7 +59,7 @@ export async function requestAccountRecoveryCodeAction(_prevState: ActionState, 
 
 // Verifica el código (server-side, nunca confía en el cliente) y, si es
 // válido, crea una sesión REAL de Supabase Auth para esa cuenta exacta.
-export async function verifyAccountRecoveryCodeAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+export async function verifyAccountRecoveryCodeAction(_prevState: VerifyRecoveryCodeState, formData: FormData): Promise<VerifyRecoveryCodeState> {
   try {
     const email = (formData.get('email') as string | null)?.trim() ?? ''
     const code = (formData.get('code') as string | null)?.trim() ?? ''
@@ -80,10 +96,14 @@ export async function verifyAccountRecoveryCodeAction(_prevState: ActionState, f
     // Nunca se guarda ningún id en localStorage ni se "loguea" desde el
     // frontend.
     const supabase = await createClient()
-    const { error } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: account.hashedToken })
+    const { data, error } = await supabase.auth.verifyOtp({ type: 'recovery', token_hash: account.hashedToken })
     if (error) throw new AppError('No se pudo iniciar tu sesión. Intenta nuevamente.', error.code ?? 'SESSION_CREATION_FAILED')
+    if (!data.session) throw new AppError('No se pudo iniciar tu sesión. Intenta nuevamente.', 'SESSION_CREATION_FAILED')
 
-    return { success: 'Acceso recuperado' }
+    return {
+      success: 'Acceso recuperado',
+      session: { accessToken: data.session.access_token, refreshToken: data.session.refresh_token },
+    }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al verificar el código') }
   }

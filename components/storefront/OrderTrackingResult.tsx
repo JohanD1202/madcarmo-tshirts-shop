@@ -5,6 +5,7 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { maskFullName, maskPhone, maskDocument, maskWithPrefix } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 
 function Card({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -74,9 +75,9 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
 
               <div className="flex-1 min-w-0">
                 <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {[item.color, item.size].filter(Boolean).join(' · ') || '—'}
-                </p>
+                <div className="mt-1">
+                  <VariantDisplay color={item.color} size={item.size} />
+                </div>
               </div>
 
               <div className="text-sm text-gray-600 text-right shrink-0">

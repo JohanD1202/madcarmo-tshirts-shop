@@ -9,7 +9,8 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { formatPaymentProvider } from '@/lib/utils/format_payment_provider'
 import { PAYMENT_STATUS_LABELS } from '@/lib/constants/order_status'
 import OrderStatusManager from '@/components/admin/OrderStatusManager'
-import TshirtReferenceBadge from '@/components/admin/TshirtReferenceBadge'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -98,11 +99,11 @@ export default async function AdminPedidoDetallePage({
               <div className="flex-1 min-w-0">
                 <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
                 {item.product_reference && (
-                  <TshirtReferenceBadge reference={item.product_reference} className="text-xs text-gray-400 mt-0.5" />
+                  <TshirtReferenceBadge reference={item.product_reference} className="mt-0.5" />
                 )}
-                <p className="text-xs text-gray-400 mt-0.5">
-                  {[item.color, item.size].filter(Boolean).join(' · ') || '—'}
-                </p>
+                <div className="mt-1.5">
+                  <VariantDisplay color={item.color} size={item.size} displaySize="md" />
+                </div>
               </div>
 
               <div className="text-sm text-gray-600 text-right shrink-0">

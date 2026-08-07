@@ -3,8 +3,7 @@
 import Image from 'next/image'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
-import { getColorValue } from '@/lib/constants/color_map'
-import { formatColorName } from '@/lib/utils/format_color_name'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 
 type CartItemRowProps = {
   item: CartItem
@@ -25,15 +24,8 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="font-medium">{item.name}</h3>
-            <div className="flex items-center gap-3 mt-1 text-sm text-gray-500">
-              <span className="flex items-center gap-1">
-                <span
-                  className="w-3 h-3 rounded-full border border-gray-300"
-                  style={{ backgroundColor: getColorValue(item.color) }}
-                />
-                {formatColorName(item.color)}
-              </span>
-              <span>Talla {item.size}</span>
+            <div className="mt-1.5">
+              <VariantDisplay color={item.color} size={item.size} displaySize="md" />
             </div>
             <p className="text-sm text-gray-500 mt-1">
               ${item.price.toLocaleString('es-CO')} c/u

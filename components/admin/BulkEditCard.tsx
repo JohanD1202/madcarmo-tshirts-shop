@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import TshirtImagesManager from './TshirtImagesManager'
 import TshirtFieldOverridesPanel, { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
-import TshirtReferenceBadge from './TshirtReferenceBadge'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 export type BulkEditDraft = { name: string; description: string }
 

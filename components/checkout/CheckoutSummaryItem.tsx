@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import type { CartItem } from '@/types/cart'
-import { formatColorName } from '@/lib/utils/format_color_name'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 
 type CheckoutSummaryItemProps = {
   item: CartItem
@@ -20,9 +20,9 @@ export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) 
 
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium truncate">{item.name}</p>
-        <p className="text-xs text-gray-500 mt-0.5">
-          {formatColorName(item.color)} · Talla {item.size}
-        </p>
+        <div className="mt-1">
+          <VariantDisplay color={item.color} size={item.size} />
+        </div>
       </div>
 
       <p className="text-sm font-medium shrink-0">${subtotal.toLocaleString('es-CO')}</p>

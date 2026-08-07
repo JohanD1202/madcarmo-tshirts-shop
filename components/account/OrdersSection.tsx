@@ -3,7 +3,7 @@ import type { MyOrderWithItems } from '@/types/database'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
 import { formatOrderDate } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
-import { formatColorName } from '@/lib/utils/format_color_name'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 
 function OrderItemRow({ item }: { item: MyOrderWithItems['items'][number] }) {
   return (
@@ -22,10 +22,10 @@ function OrderItemRow({ item }: { item: MyOrderWithItems['items'][number] }) {
 
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium truncate">{item.product_name}</p>
-        <p className="text-xs text-gray-400 mt-0.5">
-          Talla: {item.size} · Color: {formatColorName(item.color)}
-        </p>
-        <p className="text-xs text-gray-400 mt-0.5">Cantidad: {item.quantity}</p>
+        <div className="mt-1">
+          <VariantDisplay color={item.color} size={item.size} />
+        </div>
+        <p className="text-xs text-gray-400 mt-1">Cantidad: {item.quantity}</p>
       </div>
 
       <p className="text-sm font-medium shrink-0">{formatMoney(item.unit_price)}</p>

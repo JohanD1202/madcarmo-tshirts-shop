@@ -13,7 +13,7 @@ import TshirtVariantsManager from '@/components/admin/TshirtVariantsManager'
 import TshirtPromotionsPanel from '@/components/admin/TshirtPromotionsPanel'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
 import SeoManageButton from '@/components/admin/SeoManageButton'
-import TshirtReferenceBadge from '@/components/admin/TshirtReferenceBadge'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 export default async function EditarCamisetaPage({
   params,

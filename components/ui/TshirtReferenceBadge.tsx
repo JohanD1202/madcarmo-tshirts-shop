@@ -13,6 +13,18 @@ type TshirtReferenceBadgeProps = {
 // supabase/migrations/20260730000000_tshirt_reference_auto_generation.sql):
 // puramente de lectura en toda la UI, nunca un input. Solo permite copiarla
 // al portapapeles — no hay ningún estado editable acá.
+//
+// Estilo (negrita, un poco más grande, buen contraste) vive AQUÍ como base
+// del componente, no en cada callsite — es la única fuente de verdad visual
+// para "cómo se ve una referencia MDC-xxxx" en toda la app (cliente, admin,
+// carga/edición masiva, pedidos...). Los callsites solo deben pasar
+// className para espaciado/layout (mt-0.5, etc.), nunca para cambiar tamaño
+// o color de texto — si se necesitara otra jerarquía visual, se ajusta acá,
+// no reintroduciendo un "text-xs text-gray-400" suelto en cada lugar.
+//
+// Vive en components/ui/ (no components/admin/) porque se usa tanto en
+// tienda (app/producto/[slug]) como en admin — una referencia MDC-xxxx no es
+// un concepto exclusivo del panel de administración.
 export default function TshirtReferenceBadge({ reference, className = '' }: TshirtReferenceBadgeProps) {
   const { showToast } = useToast()
   const [copied, setCopied] = useState(false)
@@ -31,7 +43,7 @@ export default function TshirtReferenceBadge({ reference, className = '' }: Tshi
       type="button"
       onClick={handleCopy}
       title="Copiar referencia"
-      className={`inline-flex items-center gap-1 font-mono hover:text-black transition ${className}`}
+      className={`inline-flex items-center gap-1 font-mono font-bold text-base text-gray-900 hover:text-black transition ${className}`}
     >
       {reference}
       {copied ? <Check size={12} /> : <Copy size={12} />}
