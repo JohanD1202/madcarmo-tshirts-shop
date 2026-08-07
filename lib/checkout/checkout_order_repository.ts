@@ -5,12 +5,6 @@ import type { CreateCheckoutOrderParams, CreateCheckoutOrderResult } from '@/typ
 // componentes de checkout ni checkout_order.ts (orquestación) ni
 // checkout_order_payload.ts (armado de payloads) hacen llamadas propias.
 
-export async function hasActiveSession(): Promise<boolean> {
-  const supabase = createClient()
-  const { data: { user } } = await supabase.auth.getUser()
-  return user !== null
-}
-
 // orders + order_items + payment se crean en una sola llamada a la RPC
 // create_checkout_order (ver
 // supabase/migrations/20260803000000_checkout_create_order_rpc.sql):

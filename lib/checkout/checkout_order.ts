@@ -3,12 +3,11 @@ import type { CheckoutBuyerInfo, CheckoutSummary } from '@/types/checkout'
 import type { CreateCheckoutOrderResult } from '@/types/database'
 import { validateCheckoutBuyerInfo, validateCheckoutShipping } from './checkout_validation'
 import { buildCreateCheckoutOrderParams } from './checkout_order_payload'
-import { hasActiveSession, callCreateCheckoutOrderRpc } from './checkout_order_repository'
+import { callCreateCheckoutOrderRpc } from './checkout_order_repository'
 
-// Errores propios de este flujo: le permiten al componente distinguir
-// "falta iniciar sesión" / "el formulario no es válido" de un error real
-// de red o de la base de datos, sin tener que parsear mensajes.
-export class CheckoutAuthError extends Error {}
+// Error propio de este flujo: le permite al componente distinguir "el
+// formulario no es válido" de un error real de red o de la base de datos,
+// sin tener que parsear mensajes.
 export class CheckoutValidationError extends Error {}
 
 export type CreateOrderParams = {
@@ -38,9 +37,9 @@ export async function createOrder({ buyerInfo, items, summary }: CreateOrderPara
     throw new CheckoutValidationError('Tu carrito está vacío.')
   }
 
-  if (!(await hasActiveSession())) {
-    throw new CheckoutAuthError('Debes iniciar sesión para completar tu compra.')
-  }
-
+  // Sin chequeo de sesión: create_checkout_order acepta tanto compradores
+  // autenticados (profile_id = auth.uid()) como invitados (profile_id
+  // NULL) — ver 20260807010000_guest_checkout.sql. El correo/nombre/
+  // documento del comprador siempre sale de buyerInfo, nunca de la sesión.
   return callCreateCheckoutOrderRpc(buildCreateCheckoutOrderParams(buyerInfo, items, summary))
 }

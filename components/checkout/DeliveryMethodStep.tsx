@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import type { CheckoutAddress, CheckoutDeliveryMethod, CheckoutDocumentType, CheckoutRecipient } from '@/types/checkout'
 import type { CheckoutBuyerInfoErrors, CheckoutBuyerInfoField } from '@/lib/checkout/checkout_validation'
 import type { Address } from '@/types/database'
@@ -138,6 +139,9 @@ type DeliveryMethodStepProps = {
   // opciones.
   savedAddresses: Address[]
   onSelectSavedAddress: (address: Address) => void
+  // true solo cuando ya se confirmó (vía useSavedAddresses/getUser) que no
+  // hay sesión — nunca se infiere de navegador/IP/localStorage.
+  showLoginPrompt: boolean
 }
 
 export default function DeliveryMethodStep({
@@ -159,6 +163,7 @@ export default function DeliveryMethodStep({
   onContinue,
   savedAddresses,
   onSelectSavedAddress,
+  showLoginPrompt,
 }: DeliveryMethodStepProps) {
   function shouldShow(field: CheckoutBuyerInfoField) {
     return submitted || !!touched[field]
@@ -199,6 +204,18 @@ export default function DeliveryMethodStep({
       {value === 'standard' && (
         <div className="flex flex-col gap-5 pt-2">
           <h3 className="text-sm font-semibold text-gray-900 -mb-1">Datos de envío</h3>
+
+          {showLoginPrompt && (
+            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+              Guarda esta información para no repetirla en tu próxima compra.{' '}
+              <Link
+                href={`/login?next=${encodeURIComponent('/carrito')}`}
+                className="font-semibold underline hover:text-black"
+              >
+                Iniciar sesión
+              </Link>
+            </p>
+          )}
 
           {savedAddresses.length >= 2 && (
             <div>

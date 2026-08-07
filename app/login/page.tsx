@@ -2,11 +2,17 @@
 
 import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 
 export default function LoginPage() {
   const supabase = createClient()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  // Ej: llegar acá desde el aviso de login del paso 3 del checkout
+  // (ver DeliveryMethodStep) con ?next=/carrito — preserva el checkout en
+  // vez de mandar siempre a "/" tras iniciar sesión.
+  const safeNext = getSafeRedirectPath(searchParams.get('next'))
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -46,14 +52,14 @@ export default function LoginPage() {
       return
     }
 
-    router.push('/')
+    router.push(safeNext)
     router.refresh()
   }
 
   async function handleGoogle() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${location.origin}/auth/callback` }
+      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}` }
     })
 
     if (error) setError(translateError(error.message))

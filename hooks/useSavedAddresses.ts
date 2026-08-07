@@ -12,6 +12,11 @@ type UseSavedAddressesResult = {
   // checkout, ver Caso 1 del checkout): en ambos casos el checkout debe
   // dejar de esperar y comportarse como hoy.
   isLoading: boolean
+  // Única señal de identidad que el checkout puede usar para decidir qué
+  // mostrar/autocompletar (ver requisito "autocompletado SOLO para
+  // usuarios autenticados") — nunca navegador/IP/localStorage. Se resuelve
+  // del mismo getUser() de abajo, sin queries adicionales.
+  isAuthenticated: boolean
 }
 
 // Direcciones guardadas del comprador autenticado, para autocompletar el
@@ -22,6 +27,7 @@ type UseSavedAddressesResult = {
 export function useSavedAddresses(): UseSavedAddressesResult {
   const [addresses, setAddresses] = useState<Address[]>([])
   const [isLoading, setIsLoading] = useState(true)
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
 
   useEffect(() => {
     let cancelled = false
@@ -30,7 +36,10 @@ export function useSavedAddresses(): UseSavedAddressesResult {
     async function load() {
       const { data: { user } } = await supabase.auth.getUser()
       if (!user) {
-        if (!cancelled) setIsLoading(false)
+        if (!cancelled) {
+          setIsAuthenticated(false)
+          setIsLoading(false)
+        }
         return
       }
 
@@ -41,6 +50,7 @@ export function useSavedAddresses(): UseSavedAddressesResult {
         .order('created_at', { ascending: false })
 
       if (!cancelled) {
+        setIsAuthenticated(true)
         setAddresses((data ?? []) as Address[])
         setIsLoading(false)
       }
@@ -52,5 +62,5 @@ export function useSavedAddresses(): UseSavedAddressesResult {
     }
   }, [])
 
-  return { addresses, isLoading }
+  return { addresses, isLoading, isAuthenticated }
 }

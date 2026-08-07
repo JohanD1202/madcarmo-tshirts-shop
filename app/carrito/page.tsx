@@ -7,6 +7,7 @@ import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { useSavedAddresses } from '@/hooks/useSavedAddresses'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
+import { loadCheckoutStep, saveCheckoutStep, clearCheckoutStep } from '@/lib/checkout/checkout_step_storage'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
 import Accordion from '@/components/ui/Accordion'
@@ -25,13 +26,35 @@ export default function CarritoPage() {
   const { items, isHydrated, setQuantity, removeItem, clear } = useCart()
   const { showToast } = useToast()
   const buyerInfo = useCheckoutBuyerInfo()
-  const { addresses: savedAddresses, isLoading: savedAddressesLoading } = useSavedAddresses()
+  const { addresses: savedAddresses, isLoading: savedAddressesLoading, isAuthenticated } = useSavedAddresses()
   // 'standard' por defecto: hoy es el único método de entrega que existe
   // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
   // click extra sobre un radio de una sola opción no aporta nada.
   const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>('standard')
   const [orderReference, setOrderReference] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(1)
+
+  // Restaura el paso en el que estaba el comprador antes de salir a
+  // /login (ver requisito "debe regresar específicamente al punto 3,
+  // donde estaba"). Ajuste en el cuerpo del render (no en un useEffect):
+  // React re-renderiza con el estado corregido ANTES de confirmar/pintar,
+  // así que nunca se llega a mostrar un flash del paso 1 — a diferencia de
+  // un efecto, que corre después del commit. `stepHydratedRef` es lectura
+  // de inicialización perezosa de un ref durante el render (patrón
+  // sancionado por React, ver "storing information from previous
+  // renders"), así que esto corre una sola vez por instancia del
+  // componente. En el servidor, loadCheckoutStep() siempre devuelve null
+  // (no hay window), así que ahí nunca hace nada.
+  const stepHydratedRef = useRef<true | null>(null)
+  if (stepHydratedRef.current == null) {
+    stepHydratedRef.current = true
+    const savedStep = loadCheckoutStep()
+    if (savedStep && savedStep !== 1) setCurrentStep(savedStep)
+  }
+
+  useEffect(() => {
+    saveCheckoutStep(currentStep)
+  }, [currentStep])
 
   const summary = useMemo(() => computeCheckoutSummary(items), [items])
 
@@ -60,6 +83,7 @@ export default function CarritoPage() {
   function handleOrderCreated(reference: string) {
     setOrderReference(reference)
     clear()
+    clearCheckoutStep()
   }
 
   if (orderReference) {
@@ -207,6 +231,10 @@ export default function CarritoPage() {
                 onContinue={handleContinueDelivery}
                 savedAddresses={savedAddresses}
                 onSelectSavedAddress={buyerInfo.applySavedAddress}
+                // Solo se afirma "no autenticado" una vez useSavedAddresses
+                // termina de resolver getUser() — evita un flash del aviso
+                // de login para alguien que sí tiene sesión mientras carga.
+                showLoginPrompt={!savedAddressesLoading && !isAuthenticated}
               />
             </CheckoutStepCard>
           )}

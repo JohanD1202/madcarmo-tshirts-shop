@@ -8,20 +8,20 @@ export const metadata: Metadata = {
 
 const STEPS = [
   {
-    title: 'Inicia sesión',
-    text: 'Elige el método preferido para iniciar sesión.',
-  },
-  {
-    title: 'Buscar pedido',
-    text: 'Una vez hayas iniciado sesión, ve a la opción «Mi cuenta» y selecciona «Pedidos».',
+    title: 'Revisa tu correo',
+    text: 'Al finalizar tu compra te enviamos un correo de confirmación con los datos de tu pedido.',
   },
   {
     title: 'Número de pedido',
-    text: 'En la sección «Pedidos» busca el pedido que deseas rastrear. Allí encontrarás un número con un formato similar a ORD-000001.',
+    text: 'Copia el número de pedido del correo; tiene un formato similar a ORD-000123.',
   },
   {
-    title: 'Consulta el pedido',
-    text: 'Una vez encuentres el número de pedido, cópialo y pégalo junto con la cédula del comprador en los campos superiores de esta página. Luego haz clic en «Consultar pedido» para ver el estado de tu pedido.',
+    title: 'Documento del comprador',
+    text: 'Ten a la mano el número de documento que usaste al momento de comprar.',
+  },
+  {
+    title: 'Consulta tu pedido',
+    text: 'Ingresa ambos datos en los campos de arriba y haz clic en «Consultar pedido» para ver el estado de tu pedido.',
   },
 ]
 
