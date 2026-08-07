@@ -205,18 +205,6 @@ export default function DeliveryMethodStep({
         <div className="flex flex-col gap-5 pt-2">
           <h3 className="text-sm font-semibold text-gray-900 -mb-1">Datos de envío</h3>
 
-          {showLoginPrompt && (
-            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
-              Guarda esta información para no repetirla en tu próxima compra.{' '}
-              <Link
-                href={`/login?next=${encodeURIComponent('/carrito')}`}
-                className="font-semibold underline hover:text-black"
-              >
-                Iniciar sesión
-              </Link>
-            </p>
-          )}
-
           {savedAddresses.length >= 2 && (
             <div>
               <label className="block text-sm font-medium mb-2">Usar otra dirección</label>
@@ -351,6 +339,26 @@ export default function DeliveryMethodStep({
               className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
             />
           </div>
+
+          {showLoginPrompt && (
+            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+              Guarda esta información para no repetirla en tu próxima compra.{' '}
+              <Link
+                href={`/registro?next=${encodeURIComponent('/carrito')}`}
+                className="font-semibold underline hover:text-black"
+              >
+                Regístrate
+              </Link>{' '}
+              si no tienes una cuenta o{' '}
+              <Link
+                href={`/login?next=${encodeURIComponent('/carrito')}`}
+                className="font-semibold underline hover:text-black"
+              >
+                Inicia Sesión
+              </Link>{' '}
+              si ya tienes una.
+            </p>
+          )}
 
           {/* No se deshabilita cuando es inválido: el click debe seguir
               disparando onContinue -> markShippingSubmitted(), que revela

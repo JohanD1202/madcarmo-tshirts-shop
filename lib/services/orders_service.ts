@@ -117,7 +117,7 @@ const DETAIL_COLUMNS = `
   paid_at, delivered_at, cancelled_at, refunded_at
 `
 
-const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price'
+const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference'
 
 const PAYMENT_COLUMNS = `
   id, status, provider, method, amount, currency, provider_transaction_id,

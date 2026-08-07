@@ -21,7 +21,7 @@ export async function requestPasswordVerificationCodeAction(): Promise<ActionSta
     const user = await requireUser()
     if (!user.email) throw new AppError('Tu cuenta no tiene un correo asociado', 'MISSING_EMAIL')
 
-    const code = await issuePasswordVerificationCode(user.id)
+    const code = await issuePasswordVerificationCode(user.id, 'set_password')
 
     const result = await sendPasswordVerificationCodeEmail(user.email, code)
     if (!result.ok) {
@@ -91,7 +91,7 @@ export async function setAccountPasswordAction(_prevState: ActionState, formData
     const passwordError = validateNewPassword(password, confirmPassword)
     if (passwordError) return { error: passwordError }
 
-    await verifyAndConsumePasswordCode(user.id, code)
+    await verifyAndConsumePasswordCode(user.id, code, 'set_password')
 
     // Cliente atado a la sesión del usuario (NO createAdminClient/service
     // role): updateUser() opera sobre "el usuario de esta sesión", nunca

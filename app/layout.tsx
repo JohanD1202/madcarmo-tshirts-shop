@@ -8,6 +8,7 @@ import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
+import { createClient } from '@/lib/supabase/server'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -31,6 +32,17 @@ export default async function RootLayout({
 }) {
   const navData = await getHeaderNavData()
 
+  // Mismo check que app/mi-cuenta/layout.tsx: profiles.role === 'admin' vía
+  // el cliente de sesión del servidor — solo decide si el link "Panel
+  // Admin" se muestra en el Header, la autorización real sigue viviendo en
+  // proxy.ts (bloquea /admin) y requireAdmin() (cada Server Action de admin).
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  const { data: profile } = user
+    ? await supabase.from('profiles').select('role').eq('id', user.id).single()
+    : { data: null }
+  const isAdmin = profile?.role === 'admin'
+
   return (
     <html lang="es">
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
@@ -38,7 +50,7 @@ export default async function RootLayout({
           <ToastProvider>
             <CartDrawerProvider>
               {/* HEADER GLOBAL */}
-              <Header navData={navData} />
+              <Header navData={navData} isAdmin={isAdmin} />
 
               {/* CONTENIDO DE CADA PÁGINA */}
               <div className="flex-1">{children}</div>

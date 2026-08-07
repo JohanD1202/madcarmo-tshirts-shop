@@ -1,9 +1,11 @@
 'use client'
 
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
+import { validateEmailPassword, translateAuthError } from '@/lib/auth/auth_form_validation'
 
 export default function LoginPage() {
   const supabase = createClient()
@@ -13,41 +15,23 @@ export default function LoginPage() {
   // (ver DeliveryMethodStep) con ?next=/carrito — preserva el checkout en
   // vez de mandar siempre a "/" tras iniciar sesión.
   const safeNext = getSafeRedirectPath(searchParams.get('next'))
+  const nextParam = searchParams.get('next')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [isLogin, setIsLogin] = useState(true)
   const [loading, setLoading] = useState(false)
 
-  function validate() {
-    if (!email) return 'El email es requerido'
-    if (!/\S+@\S+\.\S+/.test(email)) return 'El email no es válido'
-    if (!password) return 'La contraseña es requerida'
-    if (password.length < 6) return 'La contraseña debe tener mínimo 6 caracteres'
-    return null
-  }
-
-  function translateError(message: string) {
-    if (message.includes('Invalid login credentials')) return 'Email o contraseña incorrectos'
-    if (message.includes('Email not confirmed')) return 'Confirma tu email antes de iniciar sesión'
-    if (message.includes('User already registered')) return 'Este email ya está registrado'
-    if (message.includes('Password should be at least')) return 'La contraseña debe tener mínimo 6 caracteres'
-    return 'Ocurrió un error, intenta de nuevo'
-  }
-
   async function handleEmailAuth() {
-    const validationError = validate()
+    const validationError = validateEmailPassword(email, password)
     if (validationError) return setError(validationError)
 
     setLoading(true)
     setError('')
 
-    const { error } = isLogin
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
-      setError(translateError(error.message))
+      setError(translateAuthError(error.message))
       setLoading(false)
       return
     }
@@ -62,7 +46,7 @@ export default function LoginPage() {
       options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}` }
     })
 
-    if (error) setError(translateError(error.message))
+    if (error) setError(translateAuthError(error.message))
   }
 
   return (
@@ -70,7 +54,7 @@ export default function LoginPage() {
       <div className="bg-white p-8 rounded-2xl shadow-sm w-full max-w-md">
 
         <h1 className="text-2xl font-semibold mb-6">
-          {isLogin ? 'Iniciar sesión' : 'Crear cuenta'}
+          Iniciar sesión
         </h1>
 
         {error && (
@@ -92,15 +76,21 @@ export default function LoginPage() {
           value={password}
           onChange={e => { setPassword(e.target.value); setError('') }}
           onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
-          className="w-full border rounded-lg px-4 py-3 mb-4 outline-none focus:ring-2 focus:ring-black"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black"
         />
+        <Link
+          href="/recuperar-contrasena"
+          className="block text-sm underline hover:text-black mb-4"
+        >
+          Olvidé mi Contraseña
+        </Link>
 
         <button
           onClick={handleEmailAuth}
           disabled={loading}
           className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50"
         >
-          {loading ? 'Cargando...' : isLogin ? 'Entrar' : 'Registrarme'}
+          {loading ? 'Cargando...' : 'Entrar'}
         </button>
 
         <div className="flex items-center my-4">
@@ -123,13 +113,13 @@ export default function LoginPage() {
         </button>
 
         <p className="text-center text-sm text-gray-500 mt-6">
-          {isLogin ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}
-          <button
-            onClick={() => { setIsLogin(!isLogin); setError('') }}
+          ¿No tienes cuenta?
+          <Link
+            href={nextParam ? `/registro?next=${encodeURIComponent(nextParam)}` : '/registro'}
             className="ml-1 underline"
           >
-            {isLogin ? 'Regístrate' : 'Inicia sesión'}
-          </button>
+            Regístrate
+          </Link>
         </p>
 
       </div>

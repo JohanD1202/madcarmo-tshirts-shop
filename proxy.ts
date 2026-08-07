@@ -25,7 +25,10 @@ export async function proxy(request: NextRequest) {
 
   const { data: { user } } = await supabase.auth.getUser()
 
-  if (request.nextUrl.pathname.startsWith('/login') && user) {
+  // /login, /registro y /recuperar-contrasena son solo para visitantes sin
+  // sesión — con sesión activa no tiene sentido mostrarlas.
+  const GUEST_ONLY_PATHS = ['/login', '/registro', '/recuperar-contrasena']
+  if (GUEST_ONLY_PATHS.some((path) => request.nextUrl.pathname.startsWith(path)) && user) {
     return NextResponse.redirect(new URL('/', request.url))
   }
 

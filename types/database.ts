@@ -469,6 +469,11 @@ export type AdminOrderItem = {
   image_url: string | null
   quantity: number
   unit_price: number
+  // Copia congelada de tshirt.reference (MDC-0001...) al momento de la
+  // compra (ver 20260808000000_order_items_product_reference.sql). Solo
+  // poblada por getAdminOrder (admin) — get_order_tracking (público) no la
+  // selecciona, así que en PublicOrderDetail siempre llega undefined.
+  product_reference?: string | null
 }
 
 export type AdminOrderPayment = {

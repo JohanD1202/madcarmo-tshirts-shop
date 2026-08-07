@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
-import { User } from 'lucide-react'
+import { User, ShieldCheck } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
@@ -13,6 +13,11 @@ import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
+  // Resuelto server-side en app/layout.tsx con el mismo check que
+  // app/mi-cuenta/layout.tsx (profiles.role === 'admin'). Solo controla si
+  // el link "Panel Admin" se muestra acá — la autorización real es
+  // proxy.ts + requireAdmin(), no este prop.
+  isAdmin: boolean
 }
 
 // Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
@@ -75,7 +80,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
   )
 }
 
-export default function Header({ navData }: HeaderProps) {
+export default function Header({ navData, isAdmin }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
@@ -163,6 +168,14 @@ export default function Header({ navData }: HeaderProps) {
           >
             Mi cuenta
           </Link>
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 transition"
+            >
+              Panel Admin
+            </Link>
+          )}
           <Link
             href="/rastrear-pedido"
             className="block px-4 py-3 text-sm hover:bg-gray-50 transition"

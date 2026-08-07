@@ -8,6 +8,15 @@ import { AppError } from '@/lib/errors/app_error'
 // solo el service_role. Por eso este servicio usa exclusivamente
 // createAdminClient() — nunca el cliente de sesión normal — igual patrón
 // que order_notifications_service.ts con get_admin_emails.
+//
+// purpose distingue los dos flujos que comparten esta tabla: 'set_password'
+// (Mi Cuenta -> Autenticación, requiere sesión) y 'account_recovery'
+// (Olvidé mi Contraseña, sin sesión previa — ver
+// lib/services/account_recovery_service.ts). Un código de un purpose nunca
+// es válido para el otro, y generar/invalidar un código de un purpose
+// nunca toca el código vivo del otro purpose para el mismo profile_id.
+export type VerificationCodePurpose = 'set_password' | 'account_recovery'
+
 export const CODE_EXPIRATION_MINUTES = 10
 const RESEND_COOLDOWN_SECONDS = 60
 const MAX_ATTEMPTS = 5
@@ -34,12 +43,13 @@ type CodeRow = {
   created_at: string
 }
 
-async function getLatestUnusedCode(profileId: string): Promise<CodeRow | null> {
+async function getLatestUnusedCode(profileId: string, purpose: VerificationCodePurpose): Promise<CodeRow | null> {
   const admin = createAdminClient()
   const { data, error } = await admin
     .from('account_password_verification_codes')
     .select(CODE_COLUMNS)
     .eq('profile_id', profileId)
+    .eq('purpose', purpose)
     .is('used_at', null)
     .order('created_at', { ascending: false })
     .limit(1)
@@ -51,14 +61,15 @@ async function getLatestUnusedCode(profileId: string): Promise<CodeRow | null> {
 }
 
 // Genera, guarda y devuelve un nuevo código de 6 dígitos para el perfil,
-// invalidando cualquier código anterior sin usar (como mucho un código
-// vivo por perfil a la vez) y respetando el cooldown de reenvío. El código
-// en claro solo vive en el valor de retorno — para enviarlo por correo
-// inmediatamente — nunca se persiste sin hashear.
-export async function issuePasswordVerificationCode(profileId: string): Promise<string> {
+// invalidando cualquier código anterior sin usar del MISMO purpose (como
+// mucho un código vivo por perfil+purpose a la vez) y respetando el
+// cooldown de reenvío. El código en claro solo vive en el valor de retorno
+// — para enviarlo por correo inmediatamente — nunca se persiste sin
+// hashear.
+export async function issuePasswordVerificationCode(profileId: string, purpose: VerificationCodePurpose): Promise<string> {
   const admin = createAdminClient()
 
-  const previous = await getLatestUnusedCode(profileId)
+  const previous = await getLatestUnusedCode(profileId, purpose)
   if (previous) {
     const secondsSinceLastSend = (Date.now() - new Date(previous.created_at).getTime()) / 1000
     if (secondsSinceLastSend < RESEND_COOLDOWN_SECONDS) {
@@ -78,6 +89,7 @@ export async function issuePasswordVerificationCode(profileId: string): Promise<
 
   const { error: insertError } = await admin.from('account_password_verification_codes').insert({
     profile_id: profileId,
+    purpose,
     code_hash: hashCode(code),
     expires_at: expiresAt,
   })
@@ -88,12 +100,14 @@ export async function issuePasswordVerificationCode(profileId: string): Promise<
 }
 
 // Verifica el código ingresado contra el último código sin usar del
-// perfil y, si coincide, lo marca como consumido (un solo uso). Nunca
-// confía en el profileId del cliente sin más: quien llama debe resolverlo
-// desde requireUser() en el server action, no desde el formulario.
-export async function verifyAndConsumePasswordCode(profileId: string, code: string): Promise<void> {
+// perfil+purpose y, si coincide, lo marca como consumido (un solo uso).
+// Nunca confía en el profileId del cliente sin más: quien llama debe
+// resolverlo server-side (requireUser() para set_password,
+// findAuthUserForRecovery() para account_recovery), nunca desde el
+// formulario.
+export async function verifyAndConsumePasswordCode(profileId: string, code: string, purpose: VerificationCodePurpose): Promise<void> {
   const admin = createAdminClient()
-  const current = await getLatestUnusedCode(profileId)
+  const current = await getLatestUnusedCode(profileId, purpose)
 
   if (!current || new Date(current.expires_at).getTime() < Date.now()) {
     throw new AppError('El código ha expirado. Solicita uno nuevo.', 'CODE_EXPIRED')
