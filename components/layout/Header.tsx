@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useState, useEffect } from 'react'
-import { User, ShieldCheck } from 'lucide-react'
+import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
