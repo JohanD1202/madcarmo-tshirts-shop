@@ -22,3 +22,20 @@ export function getResendClient(): Resend {
 export function getEmailFrom(): string {
   return process.env.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev'
 }
+
+// Único punto de contacto con el SDK de Resend para enviar un correo ya
+// renderizado — reutilizado por todos los servicios de email (order,
+// account, ...) para no duplicar esta llamada en cada uno.
+export type SendResult = { ok: true } | { ok: false; error: string }
+
+export async function sendEmail(to: string, subject: string, html: string): Promise<SendResult> {
+  const { error } = await getResendClient().emails.send({
+    from: getEmailFrom(),
+    to,
+    subject,
+    html,
+  })
+
+  if (error) return { ok: false, error: error.message }
+  return { ok: true }
+}

@@ -170,7 +170,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               type="text"
               value={form.label}
               onChange={(e) => setField('label', e.target.value)}
-              placeholder="Ej: Casa"
+              placeholder="Ej: Casa, Trabajo"
               className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
             />
           </div>

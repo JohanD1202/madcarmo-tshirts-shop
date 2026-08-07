@@ -1,7 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES } from '@/lib/constants/order_status'
-import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem } from '@/types/database'
+import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem, MyOrderItem, MyOrderWithItems } from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -176,12 +176,37 @@ export async function getOrderTracking(reference: string, customerDocument: stri
   return (data as PublicOrderDetail | null) ?? null
 }
 
-// Listado de /mi-cuenta/pedidos: pedidos del usuario autenticado, más
-// recientes primero. La policy "customer sees own orders" (ver
-// checkout_database_refactor.sql, profile_id = auth.uid()) ya restringe
-// esto al dueño de la sesión; el .eq de abajo es además explícito, mismo
-// criterio que getAddressesByProfile.
-export async function getOrdersByProfile(profileId: string): Promise<MyOrderListItem[]> {
+const MY_ORDER_ITEM_COLUMNS = 'id, order_id, product_name, color, size, image_url, quantity, unit_price'
+
+// Productos de un lote de pedidos del usuario, en UNA sola query (mismo
+// patrón que getPaymentSummaryByOrderIds: nunca N+1). La policy "customer
+// sees own order items" (checkout_database_refactor.sql, subquery a orders
+// por profile_id) ya restringe esto al dueño de la sesión — no hace falta
+// admin client, el cliente normal autenticado alcanza.
+async function getOrderItemsByOrderIds(orderIds: string[]): Promise<Map<string, MyOrderItem[]>> {
+  if (orderIds.length === 0) return new Map()
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('order_items').select(MY_ORDER_ITEM_COLUMNS).in('order_id', orderIds)
+
+  handleError(error)
+
+  const itemsByOrder = new Map<string, MyOrderItem[]>()
+  for (const row of (data ?? []) as (MyOrderItem & { order_id: string })[]) {
+    const { order_id, ...item } = row
+    const list = itemsByOrder.get(order_id) ?? []
+    list.push(item)
+    itemsByOrder.set(order_id, list)
+  }
+  return itemsByOrder
+}
+
+// Listado de /mi-cuenta/pedidos: pedidos del usuario autenticado con sus
+// productos, más recientes primero. La policy "customer sees own orders"
+// (ver checkout_database_refactor.sql, profile_id = auth.uid()) ya
+// restringe esto al dueño de la sesión; el .eq de abajo es además
+// explícito, mismo criterio que getAddressesByProfile.
+export async function getOrdersByProfile(profileId: string): Promise<MyOrderWithItems[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('orders')
@@ -191,7 +216,10 @@ export async function getOrdersByProfile(profileId: string): Promise<MyOrderList
 
   handleError(error)
 
-  return (data ?? []) as MyOrderListItem[]
+  const orders = (data ?? []) as MyOrderListItem[]
+  const itemsByOrder = await getOrderItemsByOrderIds(orders.map((order) => order.id))
+
+  return orders.map((order) => ({ ...order, items: itemsByOrder.get(order.id) ?? [] }))
 }
 
 // Cambia el estado de un pedido. order_status_history se llena solo (ver

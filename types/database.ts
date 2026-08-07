@@ -411,6 +411,21 @@ export type MyOrderListItem = {
   total: number
 }
 
+// Producto comprado dentro de un pedido, tal como se muestra en
+// /mi-cuenta/pedidos — mismas columnas congeladas de order_items que usa
+// OrderTrackingResult (product_name/color/size/image_url/quantity/unit_price).
+export type MyOrderItem = {
+  id: string
+  product_name: string
+  color: string
+  size: Size
+  image_url: string
+  quantity: number
+  unit_price: number
+}
+
+export type MyOrderWithItems = MyOrderListItem & { items: MyOrderItem[] }
+
 // ============================================================
 // Admin de pedidos (/admin/pedidos) — tipos de LECTURA, verificados contra
 // el esquema real de Supabase (orders/order_items/payment tienen drift:
