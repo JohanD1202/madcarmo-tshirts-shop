@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Promotion, PromotionDiscountType } from '@/types/database'
+import type { Campaign, Promotion, PromotionDiscountType } from '@/types/database'
 import { createPromotionAction, updatePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import FormAlert from './FormAlert'
 
@@ -19,11 +19,11 @@ function toDatetimeLocal(value: string | null): string {
 }
 
 type PromotionFormProps =
-  | { mode: 'create'; onDone: () => void }
-  | { mode: 'edit'; promotion: Promotion; onDone: () => void }
+  | { mode: 'create'; campaigns: Campaign[]; onDone: () => void }
+  | { mode: 'edit'; promotion: Promotion; campaigns: Campaign[]; onDone: () => void }
 
 export default function PromotionForm(props: PromotionFormProps) {
-  const { mode, onDone } = props
+  const { mode, campaigns, onDone } = props
   const initial = mode === 'edit' ? props.promotion : null
   const router = useRouter()
 
@@ -33,6 +33,7 @@ export default function PromotionForm(props: PromotionFormProps) {
   const [discountValue, setDiscountValue] = useState(initial ? String(initial.discount_value) : '')
   const [startsAt, setStartsAt] = useState(toDatetimeLocal(initial?.starts_at ?? null))
   const [endsAt, setEndsAt] = useState(toDatetimeLocal(initial?.ends_at ?? null))
+  const [campaignId, setCampaignId] = useState(initial?.campaign_id ?? '')
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -60,6 +61,7 @@ export default function PromotionForm(props: PromotionFormProps) {
     formData.set('discount_value', effectiveValue)
     formData.set('starts_at', startsAt)
     formData.set('ends_at', endsAt)
+    formData.set('campaign_id', campaignId)
 
     if (mode === 'create') {
       startTransition(async () => {
@@ -109,6 +111,20 @@ export default function PromotionForm(props: PromotionFormProps) {
           placeholder="Opcional"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
         />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Campaña (opcional)</label>
+        <select
+          value={campaignId}
+          onChange={(e) => setCampaignId(e.target.value)}
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+        >
+          <option value="">Sin campaña</option>
+          {campaigns.map((campaign) => (
+            <option key={campaign.id} value={campaign.id}>{campaign.name}</option>
+          ))}
+        </select>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

@@ -66,6 +66,7 @@ export async function createPromotion(input: PromotionInsert): Promise<Promotion
       discount_value: input.discount_value,
       starts_at: input.starts_at ?? null,
       ends_at: input.ends_at ?? null,
+      campaign_id: input.campaign_id ?? null,
     })
     .select('*')
     .single()

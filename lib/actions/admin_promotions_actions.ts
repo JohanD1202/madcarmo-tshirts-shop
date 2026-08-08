@@ -36,6 +36,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
     const discountValueRaw = formData.get('discount_value') as string | null
     const startsAt = formData.get('starts_at') as string | null
     const endsAt = formData.get('ends_at') as string | null
+    const campaignId = (formData.get('campaign_id') as string | null) || null
 
     if (!name) return { error: 'El nombre es requerido' }
     if (!isDiscountType(discountType)) return { error: 'Selecciona un tipo de descuento válido' }
@@ -55,9 +56,11 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
       discount_value: discountValue,
       starts_at: parseDateInput(startsAt),
       ends_at: parseDateInput(endsAt),
+      campaign_id: campaignId,
     })
 
     revalidatePath('/admin/promociones')
+    revalidatePath('/admin/campanas')
     revalidatePath('/admin')
     revalidateStorefront()
 
@@ -81,6 +84,7 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
       discount_value?: number
       starts_at?: string | null
       ends_at?: string | null
+      campaign_id?: string | null
     } = {}
 
     if (formData.has('name')) {
@@ -115,6 +119,10 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
       updates.ends_at = parseDateInput(formData.get('ends_at') as string)
     }
 
+    if (formData.has('campaign_id')) {
+      updates.campaign_id = (formData.get('campaign_id') as string) || null
+    }
+
     if (Object.keys(updates).length === 0) {
       return { success: 'No hay cambios para guardar' }
     }
@@ -122,6 +130,7 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
     await updatePromotion(id, updates)
 
     revalidatePath('/admin/promociones')
+    revalidatePath('/admin/campanas')
     revalidatePath('/admin')
     revalidateStorefront()
 

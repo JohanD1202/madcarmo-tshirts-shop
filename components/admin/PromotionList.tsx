@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
-import type { Category, Tag, Promotion } from '@/types/database'
+import type { Category, Tag, Promotion, Campaign } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
@@ -17,6 +17,7 @@ type PromotionListProps = {
   categories: Category[]
   tags: Tag[]
   tshirts: { id: string; name: string }[]
+  campaigns: Campaign[]
 }
 
 function formatDiscount(promotion: Promotion): string {
@@ -32,7 +33,8 @@ function formatWindow(promotion: Promotion): string | null {
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, campaigns }: PromotionListProps) {
+  const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -85,7 +87,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
 
       {error && <FormAlert error={error} />}
 
-      {creating && <PromotionForm mode="create" onDone={() => setCreating(false)} />}
+      {creating && <PromotionForm mode="create" campaigns={campaigns} onDone={() => setCreating(false)} />}
 
       {promotions.length === 0 ? (
         <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
@@ -95,11 +97,12 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
         <div className="flex flex-col gap-4">
           {promotions.map((promotion) => {
             const window = formatWindow(promotion)
+            const campaign = promotion.campaign_id ? campaignById.get(promotion.campaign_id) : undefined
 
             return (
               <div key={promotion.id} className="bg-white rounded-2xl border p-6">
                 {editingId === promotion.id ? (
-                  <PromotionForm mode="edit" promotion={promotion} onDone={() => setEditingId(null)} />
+                  <PromotionForm mode="edit" promotion={promotion} campaigns={campaigns} onDone={() => setEditingId(null)} />
                 ) : (
                   <div className="flex items-start justify-between gap-4">
                     <div>
@@ -109,6 +112,9 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                         <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
                       )}
                       {window && <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>}
+                      {campaign && (
+                        <p className="text-xs text-gray-400 mt-1">Campaña: {campaign.name}</p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">

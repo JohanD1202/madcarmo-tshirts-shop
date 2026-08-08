@@ -1,9 +1,12 @@
 import Link from 'next/link'
 import HeroSection from '@/components/home/HeroSection'
+import CampaignBanner from '@/components/home/CampaignBanner'
 import ProductCard from '@/components/ui/ProductCard'
 import { getPublicTshirtsPage, getSaleTshirtsPage } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getGenderId } from '@/lib/services/genders_service'
+import { getCampaignHomeMessage } from '@/lib/utils/campaign_status'
 import type { Tshirt } from '@/types/database'
 
 export const revalidate = 60
@@ -20,12 +23,13 @@ export default async function Home() {
     getGenderId('unisex'),
   ])
 
-  const [hombre, mujer, ninos, unisex, sale] = await Promise.all([
+  const [hombre, mujer, ninos, unisex, sale, activeCampaign] = await Promise.all([
     getPublicTshirtsPage({ genderIds: [hombreId] }, { pageSize: SECTION_SIZE }),
     getPublicTshirtsPage({ genderIds: [mujerId] }, { pageSize: SECTION_SIZE }),
     getPublicTshirtsPage({ genderIds: [ninosId] }, { pageSize: SECTION_SIZE }),
     getPublicTshirtsPage({ genderIds: [unisexId] }, { pageSize: SECTION_SIZE }),
     getSaleTshirtsPage({ pageSize: SECTION_SIZE }),
+    getActiveCampaign(),
   ])
 
   const sections: Section[] = [
@@ -50,6 +54,8 @@ export default async function Home() {
 
   return (
     <main className="w-full">
+      {activeCampaign && <CampaignBanner message={getCampaignHomeMessage(activeCampaign)} />}
+
       {/* 🔥 HERO */}
       <HeroSection />
 

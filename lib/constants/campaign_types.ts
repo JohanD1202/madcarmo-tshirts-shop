@@ -1,0 +1,29 @@
+import type { CampaignType } from '@/types/database'
+
+// Catálogo fijo de tipos de campaña (mismo orden que el CHECK de
+// supabase/migrations/20260810000000_campaigns.sql). Compartido entre el
+// formulario de admin (select) y campaigns_service.ts (etiqueta de
+// respaldo para el Home cuando la campaña no define home_message).
+export const CAMPAIGN_TYPE_OPTIONS: { value: CampaignType; label: string }[] = [
+  { value: 'navidad', label: 'Navidad' },
+  { value: 'ano_nuevo', label: 'Año Nuevo' },
+  { value: 'ano_viejo', label: 'Año Viejo' },
+  { value: 'reyes_magos', label: 'Reyes Magos' },
+  { value: 'san_valentin', label: 'San Valentín' },
+  { value: 'dia_de_la_madre', label: 'Día de la Madre' },
+  { value: 'dia_del_padre', label: 'Día del Padre' },
+  { value: 'dia_de_la_independencia', label: 'Día de la Independencia' },
+  { value: 'partido_de_colombia', label: 'Partido de Colombia' },
+  { value: 'halloween', label: 'Halloween' },
+  { value: 'black_friday', label: 'Black Friday' },
+  { value: 'cyberlunes', label: 'Cyberlunes' },
+  { value: 'otro', label: 'Otro' },
+]
+
+export const CAMPAIGN_TYPE_LABELS: Record<CampaignType, string> = Object.fromEntries(
+  CAMPAIGN_TYPE_OPTIONS.map((option) => [option.value, option.label])
+) as Record<CampaignType, string>
+
+export function isCampaignType(value: string): value is CampaignType {
+  return CAMPAIGN_TYPE_OPTIONS.some((option) => option.value === value)
+}

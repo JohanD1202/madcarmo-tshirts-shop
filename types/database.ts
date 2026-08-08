@@ -179,6 +179,9 @@ export type Promotion = {
   ends_at: string | null
   active: boolean
   created_at: string
+  // Campaña a la que pertenece esta promoción (opcional). NULL para
+  // promociones independientes, igual que antes de que existieran campañas.
+  campaign_id: string | null
 }
 
 export type PromotionInsert = {
@@ -188,6 +191,7 @@ export type PromotionInsert = {
   discount_value: number
   starts_at?: string | null
   ends_at?: string | null
+  campaign_id?: string | null
 }
 
 export type PromotionUpdate = Partial<{
@@ -198,6 +202,57 @@ export type PromotionUpdate = Partial<{
   starts_at: string | null
   ends_at: string | null
   active: boolean
+  campaign_id: string | null
+}>
+
+// Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en
+// lib/constants/campaign_types.ts para las etiquetas en español). "otro"
+// permite que el admin le dé cualquier nombre libre a la campaña.
+export type CampaignType =
+  | 'navidad'
+  | 'ano_nuevo'
+  | 'ano_viejo'
+  | 'reyes_magos'
+  | 'san_valentin'
+  | 'dia_de_la_madre'
+  | 'dia_del_padre'
+  | 'dia_de_la_independencia'
+  | 'partido_de_colombia'
+  | 'halloween'
+  | 'black_friday'
+  | 'cyberlunes'
+  | 'otro'
+
+// Una campaña concreta (ej. "Navidad 2026"). El estado (programada / activa
+// / finalizada) no se guarda: se deriva de starts_at/ends_at contra la
+// fecha actual (ver getCampaignStatus en lib/services/campaigns_service.ts).
+export type Campaign = {
+  id: string
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  // Texto opcional para el Home mientras la campaña está activa. Si es
+  // NULL, el Home usa la etiqueta del tipo (o `name` si el tipo es "otro").
+  home_message: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type CampaignInsert = {
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  home_message?: string | null
+}
+
+export type CampaignUpdate = Partial<{
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  home_message: string | null
 }>
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
