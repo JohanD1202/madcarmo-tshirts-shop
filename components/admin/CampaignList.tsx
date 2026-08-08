@@ -6,7 +6,7 @@ import { Plus, Pencil, Trash2 } from 'lucide-react'
 import type { Campaign } from '@/types/database'
 import { getCampaignStatus, getCampaignHomeMessage, type CampaignStatus } from '@/lib/utils/campaign_status'
 import { CAMPAIGN_TYPE_LABELS } from '@/lib/constants/campaign_types'
-import { deleteCampaignAction } from '@/lib/actions/admin_campaigns_actions'
+import { deleteCampaignAction, toggleCampaignActiveAction } from '@/lib/actions/admin_campaigns_actions'
 import CampaignForm from './CampaignForm'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
@@ -16,11 +16,22 @@ type CampaignListProps = {
   promotionCountByCampaign: Record<string, number>
 }
 
-const STATUS_GROUPS: { status: CampaignStatus; title: string }[] = [
-  { status: 'active', title: 'Activa' },
-  { status: 'scheduled', title: 'Programadas' },
-  { status: 'ended', title: 'Finalizadas' },
+// `heading` es el título de sección que agrupa las cards por estado
+// derivado de fechas (ver getCampaignStatus). El grupo "active" no lleva
+// heading: con el botón manual Activa/Inactiva ya presente en cada card
+// (ver STATUS_LABEL/handleToggleActive), un encabezado "Activa" justo
+// debajo del título "Campañas" era redundante.
+const STATUS_GROUPS: { status: CampaignStatus; heading: string | null }[] = [
+  { status: 'active', heading: null },
+  { status: 'scheduled', heading: 'Programadas' },
+  { status: 'ended', heading: 'Finalizadas' },
 ]
+
+const STATUS_LABEL: Record<CampaignStatus, string> = {
+  active: 'Activa',
+  scheduled: 'Programada',
+  ended: 'Finalizada',
+}
 
 const STATUS_BADGE: Record<CampaignStatus, string> = {
   active: 'bg-green-50 text-green-700',
@@ -39,8 +50,24 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
+  const [pendingId, setPendingId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [isDeleting, startDeleteTransition] = useTransition()
+  const [, startToggleTransition] = useTransition()
+
+  // Mismo patrón que PromotionList.handleToggleActive: interruptor manual
+  // que no toca starts_at/ends_at, ver setCampaignActive en
+  // campaigns_service.ts.
+  function handleToggleActive(campaign: Campaign) {
+    setError('')
+    setPendingId(campaign.id)
+    startToggleTransition(async () => {
+      const result = await toggleCampaignActiveAction(campaign.id, !campaign.is_active)
+      setPendingId(null)
+      if (result.error) setError(result.error)
+      else router.refresh()
+    })
+  }
 
   function handleDelete(id: string) {
     setError('')
@@ -57,9 +84,9 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
   }
 
   const now = new Date()
-  const grouped = STATUS_GROUPS.map(({ status, title }) => ({
+  const grouped = STATUS_GROUPS.map(({ status, heading }) => ({
     status,
-    title,
+    heading,
     items: campaigns.filter((campaign) => getCampaignStatus(campaign, now) === status),
   }))
 
@@ -88,10 +115,10 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
           No hay campañas aún
         </div>
       ) : (
-        grouped.map(({ status, title, items }) => (
+        grouped.map(({ status, heading, items }) => (
           items.length > 0 && (
             <div key={status} className="flex flex-col gap-3">
-              <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{title}</h2>
+              {heading && <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{heading}</h2>}
 
               <div className="flex flex-col gap-4">
                 {items.map((campaign) => {
@@ -106,13 +133,10 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
                           <div>
                             <div className="flex items-center gap-2">
                               <p className="font-semibold">{campaign.name}</p>
-                              <span className={`text-xs px-2 py-0.5 rounded-full ${STATUS_BADGE[status]}`}>
-                                {title === 'Programadas' ? 'Programada' : title}
-                              </span>
                             </div>
                             <p className="text-sm text-gray-600 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
                             <p className="text-xs text-gray-400 mt-1">Vigencia: {formatWindow(campaign)}</p>
-                            <p className="text-xs text-gray-400 mt-1">Texto en Home: &ldquo;{getCampaignHomeMessage(campaign)}&rdquo;</p>
+                            <p className="text-sm text-gray-700 mt-1">Texto en Home: &ldquo;{getCampaignHomeMessage(campaign)}&rdquo;</p>
                             {promotionCount > 0 && (
                               <p className="text-xs text-gray-400 mt-1">
                                 {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}
@@ -121,6 +145,18 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
                           </div>
 
                           <div className="flex items-center gap-3 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleToggleActive(campaign)}
+                              disabled={pendingId === campaign.id}
+                              className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
+                                campaign.is_active
+                                  ? 'bg-green-50 text-green-700 hover:bg-green-100'
+                                  : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                              }`}
+                            >
+                              {campaign.is_active ? 'Activa' : 'Inactiva'}
+                            </button>
                             <button
                               type="button"
                               onClick={() => { setEditingId(campaign.id); setCreating(false) }}

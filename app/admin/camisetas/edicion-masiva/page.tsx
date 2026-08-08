@@ -49,7 +49,8 @@ export default async function EdicionMasivaCamisetasPage({
       const applied = await getPromotionsForTshirt(
         tshirt.id,
         tshirt.categories.map((category) => category.id),
-        tshirt.tags.map((tag) => tag.id)
+        tshirt.tags.map((tag) => tag.id),
+        tshirt.genders.map((gender) => gender.id)
       )
       const manual = applied.find((promotion) => promotion.source === 'product')
       return [tshirt.id, manual?.id ?? null] as const

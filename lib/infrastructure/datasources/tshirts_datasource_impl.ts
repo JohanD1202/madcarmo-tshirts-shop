@@ -222,7 +222,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     let query = supabase
       .from(TABLE)
-      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id)')
+      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id), tshirt_genders(gender_id)')
 
     if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
     if (filterIds !== null) query = query.in('id', filterIds)
@@ -246,6 +246,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       display_order: number
       tshirt_categories: { category_id: string }[] | null
       tshirt_tags: { tag_id: string }[] | null
+      tshirt_genders: { gender_id: string }[] | null
     }[]
 
     return rows.map((row) => ({
@@ -253,6 +254,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       price: row.price,
       categoryIds: (row.tshirt_categories ?? []).map((entry) => entry.category_id),
       tagIds: (row.tshirt_tags ?? []).map((entry) => entry.tag_id),
+      genderIds: (row.tshirt_genders ?? []).map((entry) => entry.gender_id),
       createdAt: row.created_at,
       displayOrder: row.display_order,
     }))

@@ -3,29 +3,51 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { X } from 'lucide-react'
-import type { Category, Tag } from '@/types/database'
+import type { Category, Tag, Gender } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import {
   applyPromotionToTshirtAction,
   applyPromotionToCategoriesAction,
   applyPromotionToTagsAction,
+  applyPromotionToGendersAction,
   removePromotionTargetAction,
 } from '@/lib/actions/admin_promotions_actions'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
 
-type PromotionTargetPickerProps = {
-  promotionId: string
+type PickerType = 'category' | 'tag' | 'tshirt' | 'gender'
+
+type PromotionTargetPickerBaseProps = {
   targets: PromotionTargetView[]
   categories: Category[]
   tags: Tag[]
   tshirts: { id: string; name: string }[]
+  genders: Gender[]
 }
 
-export default function PromotionTargetPicker({ promotionId, targets, categories, tags, tshirts }: PromotionTargetPickerProps) {
+// Modo 'live': promoción ya existe (usado en el listado de promociones,
+// siempre visible por cada promoción ya creada) — cada "Aplicar"/"Quitar"
+// persiste de inmediato vía server action + router.refresh().
+//
+// Modo 'staged': promoción todavía no existe (usado dentro del formulario
+// de "Crear promoción", ver PromotionForm) — no hay promotionId todavía,
+// así que "Aplicar"/"Quitar" solo actualizan el estado local del
+// formulario (onAdd/onRemove); PromotionForm aplica esas selecciones de
+// verdad justo después de crear la promoción, reutilizando las mismas
+// server actions que el modo 'live'.
+type PromotionTargetPickerProps =
+  | (PromotionTargetPickerBaseProps & { mode: 'live'; promotionId: string })
+  | (PromotionTargetPickerBaseProps & {
+      mode: 'staged'
+      onAdd: (targets: { type: PickerType; refId: string; name: string }[]) => void
+      onRemove: (targetId: string) => void
+    })
+
+export default function PromotionTargetPicker(props: PromotionTargetPickerProps) {
+  const { targets, categories, tags, tshirts, genders } = props
   const router = useRouter()
-  const [picker, setPicker] = useState<'category' | 'tag' | 'tshirt' | null>(null)
+  const [picker, setPicker] = useState<PickerType | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
   const [confirmApply, setConfirmApply] = useState(false)
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null)
@@ -34,19 +56,38 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
 
   const appliedCategoryIds = targets.filter((t) => t.type === 'category').map((t) => t.refId)
   const appliedTagIds = targets.filter((t) => t.type === 'tag').map((t) => t.refId)
+  const appliedGenderIds = targets.filter((t) => t.type === 'gender').map((t) => t.refId)
 
   const availableCategories = categories.filter((c) => !appliedCategoryIds.includes(c.id))
   const availableTags = tags.filter((t) => !appliedTagIds.includes(t.id))
+  const availableGenders = genders.filter((g) => !appliedGenderIds.includes(g.id))
 
   const selectedNames =
     picker === 'category'
       ? categories.filter((c) => selectedIds.includes(c.id)).map((c) => c.name)
       : picker === 'tag'
         ? tags.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
-        : tshirts.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
+        : picker === 'gender'
+          ? genders.filter((g) => selectedIds.includes(g.id)).map((g) => g.name)
+          : tshirts.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
 
   function handleApply() {
     if (!picker || selectedIds.length === 0) return
+
+    if (props.mode === 'staged') {
+      const source = picker === 'category' ? categories : picker === 'tag' ? tags : picker === 'gender' ? genders : tshirts
+      const entries = selectedIds.map((id) => {
+        const match = source.find((item) => item.id === id)
+        return { type: picker, refId: id, name: match?.name ?? '' }
+      })
+      props.onAdd(entries)
+      setConfirmApply(false)
+      setPicker(null)
+      setSelectedIds([])
+      return
+    }
+
+    const promotionId = props.promotionId
 
     startTransition(async () => {
       const result =
@@ -54,7 +95,9 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
           ? await applyPromotionToCategoriesAction(promotionId, selectedIds)
           : picker === 'tag'
             ? await applyPromotionToTagsAction(promotionId, selectedIds)
-            : await applyPromotionToTshirtAction(promotionId, selectedIds[0])
+            : picker === 'gender'
+              ? await applyPromotionToGendersAction(promotionId, selectedIds)
+              : await applyPromotionToTshirtAction(promotionId, selectedIds[0])
 
       setConfirmApply(false)
 
@@ -73,6 +116,12 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
   function handleRemove() {
     if (!confirmRemoveId) return
 
+    if (props.mode === 'staged') {
+      props.onRemove(confirmRemoveId)
+      setConfirmRemoveId(null)
+      return
+    }
+
     startTransition(async () => {
       const result = await removePromotionTargetAction(confirmRemoveId)
       setConfirmRemoveId(null)
@@ -86,6 +135,8 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
     })
   }
 
+  const pending = props.mode === 'live' && isPending
+
   return (
     <div className="mt-4 border-t pt-4">
       <FormAlert error={state.error} success={state.success} />
@@ -93,14 +144,14 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
       <p className="text-sm font-medium mb-3">Aplicado a</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección ni etiqueta</p>
+        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (
             <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 rounded-lg px-3 py-2">
               <span>
                 <span className="text-gray-400 mr-2">
-                  {target.type === 'category' ? 'Colección' : target.type === 'tag' ? 'Etiqueta' : 'Camiseta'}
+                  {target.type === 'category' ? 'Colección' : target.type === 'tag' ? 'Etiqueta' : target.type === 'gender' ? 'Género' : 'Camiseta'}
                 </span>
                 {target.name}
               </span>
@@ -132,11 +183,15 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
             </select>
           ) : (
             (() => {
-              const options = picker === 'category' ? availableCategories : availableTags
+              const options = picker === 'category' ? availableCategories : picker === 'tag' ? availableTags : availableGenders
+              const emptyLabel =
+                picker === 'category'
+                  ? 'Todas las colecciones ya tienen esta promoción aplicada.'
+                  : picker === 'tag'
+                    ? 'Todas las etiquetas ya tienen esta promoción aplicada.'
+                    : 'Todos los géneros ya tienen esta promoción aplicada.'
               return options.length === 0 ? (
-                <p className="text-sm text-gray-400">
-                  {picker === 'category' ? 'Todas las colecciones ya tienen esta promoción aplicada.' : 'Todas las etiquetas ya tienen esta promoción aplicada.'}
-                </p>
+                <p className="text-sm text-gray-400">{emptyLabel}</p>
               ) : (
                 <ChipMultiSelect
                   options={options.map((item) => ({ id: item.id, label: item.name }))}
@@ -165,7 +220,7 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
           </div>
         </div>
       ) : (
-        <div className="flex gap-3">
+        <div className="flex flex-wrap gap-3">
           <button
             type="button"
             onClick={() => setPicker('category')}
@@ -182,6 +237,13 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
           </button>
           <button
             type="button"
+            onClick={() => setPicker('gender')}
+            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+          >
+            Aplicar a género
+          </button>
+          <button
+            type="button"
             onClick={() => setPicker('tshirt')}
             className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
           >
@@ -195,7 +257,7 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
         title="Aplicar promoción"
         description={selectedNames.length > 0 ? `Se aplicará esta promoción a "${selectedNames.join('", "')}".` : undefined}
         confirmLabel="Aplicar"
-        pending={isPending}
+        pending={pending}
         onCancel={() => setConfirmApply(false)}
         onConfirm={handleApply}
       />
@@ -206,7 +268,7 @@ export default function PromotionTargetPicker({ promotionId, targets, categories
         description="Esta acción no se puede deshacer."
         confirmLabel="Quitar"
         danger
-        pending={isPending}
+        pending={pending}
         onCancel={() => setConfirmRemoveId(null)}
         onConfirm={handleRemove}
       />

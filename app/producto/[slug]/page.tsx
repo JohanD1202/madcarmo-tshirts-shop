@@ -31,6 +31,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
       id: product.id,
       categoryIds: product.categories.map((category) => category.id),
       tagIds: product.tags.map((tag) => tag.id),
+      genderIds: product.genders.map((gender) => gender.id),
     },
   ])
   const pricing = computeDiscountedPrice(product.price, promotionsByProduct.get(product.id) ?? [])

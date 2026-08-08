@@ -37,8 +37,12 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
 
 // La campaña vigente ahora mismo, si existe (ver Home). El constraint
 // campaigns_no_overlap en base de datos garantiza que como mucho una fila
-// puede matchear este rango en un instante dado; order/limit son solo un
-// respaldo defensivo, no la fuente de la garantía.
+// puede matchear este rango de fechas en un instante dado; order/limit son
+// solo un respaldo defensivo, no la fuente de la garantía. is_active es un
+// interruptor manual adicional (ver 20260811010000_campaigns_manual_
+// active.sql): una campaña dentro de su rango de fechas pero apagada a mano
+// no cuenta como vigente para el Home, aunque sigue impidiendo (por sus
+// fechas) que se cree otra campaña que se solape con ella.
 export async function getActiveCampaign(): Promise<Campaign | null> {
   const supabase = await createClient()
   const nowIso = new Date().toISOString()
@@ -48,6 +52,7 @@ export async function getActiveCampaign(): Promise<Campaign | null> {
     .select('*')
     .lte('starts_at', nowIso)
     .gte('ends_at', nowIso)
+    .eq('is_active', true)
     .order('starts_at', { ascending: false })
     .limit(1)
     .maybeSingle()
@@ -99,6 +104,12 @@ export async function updateCampaign(id: string, updates: CampaignUpdate): Promi
   handleCampaignError(error)
 
   return data
+}
+
+// Interruptor manual Activa/Inactiva, mismo patrón que setPromotionActive()
+// en promotions_service.ts. No toca starts_at/ends_at.
+export async function setCampaignActive(id: string, active: boolean): Promise<Campaign> {
+  return updateCampaign(id, { is_active: active })
 }
 
 // Borrado físico de la campaña. promotions.campaign_id tiene ON DELETE SET

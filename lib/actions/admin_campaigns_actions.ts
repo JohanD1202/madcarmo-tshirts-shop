@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import { isCampaignType } from '@/lib/constants/campaign_types'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
-import { createCampaign, updateCampaign, deleteCampaign } from '@/lib/services/campaigns_service'
+import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive } from '@/lib/services/campaigns_service'
 import type { CampaignType } from '@/types/database'
 
 function parseDateInput(value: string | null): string | null {
@@ -110,6 +110,22 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
     return { success: 'Cambios guardados' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+export async function toggleCampaignActiveAction(id: string, active: boolean): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await setCampaignActive(id, active)
+
+    revalidatePath('/admin/campanas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la campaña') }
   }
 }
 

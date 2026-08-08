@@ -13,6 +13,7 @@ import {
   applyPromotionToTshirt,
   applyPromotionToCategories,
   applyPromotionToTags,
+  applyPromotionToGenders,
   removePromotionTarget,
 } from '@/lib/services/promotions_service'
 
@@ -26,7 +27,7 @@ function parseDateInput(value: string | null): string | null {
   return value ? new Date(value).toISOString() : null
 }
 
-export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState & { id?: string }> {
   try {
     await requireAdmin()
 
@@ -49,7 +50,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
       return { error: 'Un descuento porcentual no puede superar 100' }
     }
 
-    await createPromotion({
+    const promotion = await createPromotion({
       name,
       description: description || null,
       discount_type: discountType,
@@ -64,7 +65,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
     revalidatePath('/admin')
     revalidateStorefront()
 
-    return { success: 'Promoción creada' }
+    return { success: 'Promoción creada', id: promotion.id }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la promoción') }
   }
@@ -211,6 +212,23 @@ export async function applyPromotionToTagsAction(promotionId: string, tagIds: st
     await requireAdmin()
 
     await applyPromotionToTags(promotionId, tagIds)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function applyPromotionToGendersAction(promotionId: string, genderIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToGenders(promotionId, genderIds)
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin/camisetas')

@@ -42,6 +42,7 @@ export async function searchProducts(rawQuery: string): Promise<SearchResult> {
       id: product.id,
       categoryIds: product.categories.map((category) => category.id),
       tagIds: product.tags.map((tag) => tag.id),
+      genderIds: product.genders.map((gender) => gender.id),
     }))
   )
 

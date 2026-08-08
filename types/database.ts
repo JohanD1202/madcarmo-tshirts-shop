@@ -235,6 +235,9 @@ export type Campaign = {
   // Texto opcional para el Home mientras la campaña está activa. Si es
   // NULL, el Home usa la etiqueta del tipo (o `name` si el tipo es "otro").
   home_message: string | null
+  // Interruptor manual del admin, independiente de starts_at/ends_at (ver
+  // getCampaignStatus vs. getActiveCampaign en campaigns_service.ts).
+  is_active: boolean
   created_at: string
   updated_at: string
 }
@@ -253,16 +256,18 @@ export type CampaignUpdate = Partial<{
   starts_at: string
   ends_at: string
   home_message: string | null
+  is_active: boolean
 }>
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
-// tres presente (garantizado por el CHECK en la base de datos).
+// cuatro presente (garantizado por el CHECK en la base de datos).
 export type PromotionTarget = {
   id: string
   promotion_id: string
   tshirt_id: string | null
   category_id: string | null
   tag_id: string | null
+  gender_id: string | null
 }
 
 export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'

@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
-import type { Category, Tag, Promotion, Campaign } from '@/types/database'
+import type { Category, Tag, Promotion, Campaign, Gender } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
@@ -17,6 +17,7 @@ type PromotionListProps = {
   categories: Category[]
   tags: Tag[]
   tshirts: { id: string; name: string }[]
+  genders: Gender[]
   campaigns: Campaign[]
 }
 
@@ -26,14 +27,17 @@ function formatDiscount(promotion: Promotion): string {
   return `$${promotion.discount_value.toLocaleString('es-CO')} de descuento`
 }
 
-function formatWindow(promotion: Promotion): string | null {
-  if (!promotion.starts_at && !promotion.ends_at) return null
-  const starts = promotion.starts_at ? new Date(promotion.starts_at).toLocaleDateString('es-CO') : '—'
-  const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleDateString('es-CO') : '—'
+// Mismo formato visual que CampaignList.formatWindow (toLocaleString con
+// fecha y hora), pero contemplando fechas opcionales: una promoción sin
+// fecha de inicio ya está vigente "desde ahora", y sin fecha de cierre
+// nunca caduca por sí sola — ver isPromotionInEffect en promotions_service.
+function formatWindow(promotion: Promotion): string {
+  const starts = promotion.starts_at ? new Date(promotion.starts_at).toLocaleString('es-CO') : 'Desde ahora'
+  const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleString('es-CO') : 'Sin caducidad'
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, campaigns }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, genders, campaigns }: PromotionListProps) {
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -87,7 +91,17 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
 
       {error && <FormAlert error={error} />}
 
-      {creating && <PromotionForm mode="create" campaigns={campaigns} onDone={() => setCreating(false)} />}
+      {creating && (
+        <PromotionForm
+          mode="create"
+          campaigns={campaigns}
+          categories={categories}
+          tags={tags}
+          tshirts={tshirts}
+          genders={genders}
+          onDone={() => setCreating(false)}
+        />
+      )}
 
       {promotions.length === 0 ? (
         <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
@@ -111,7 +125,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       {promotion.description && (
                         <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
                       )}
-                      {window && <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>}
+                      <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>
                       {campaign && (
                         <p className="text-xs text-gray-400 mt-1">Campaña: {campaign.name}</p>
                       )}
@@ -151,11 +165,13 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                 )}
 
                 <PromotionTargetPicker
+                  mode="live"
                   promotionId={promotion.id}
                   targets={targetsByPromotion[promotion.id] ?? []}
                   categories={categories}
                   tags={tags}
                   tshirts={tshirts}
+                  genders={genders}
                 />
               </div>
             )

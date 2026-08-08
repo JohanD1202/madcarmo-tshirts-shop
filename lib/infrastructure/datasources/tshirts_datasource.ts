@@ -44,6 +44,7 @@ export type TshirtRankingRow = {
   price: number
   categoryIds: string[]
   tagIds: string[]
+  genderIds: string[]
   createdAt: string
   displayOrder: number
 }

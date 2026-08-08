@@ -147,7 +147,8 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
             const applied = await getPromotionsForTshirt(
               item.tshirtId,
               tshirt.categories.map((category) => category.id),
-              tshirt.tags.map((tag) => tag.id)
+              tshirt.tags.map((tag) => tag.id),
+              tshirt.genders.map((gender) => gender.id)
             )
             const manual = applied.find((promotion) => promotion.source === 'product')
             if (manual) await removePromotionTarget(manual.targetId)

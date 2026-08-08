@@ -44,7 +44,8 @@ export default async function EditarCamisetaPage({
     getPromotionsForTshirt(
       tshirt.id,
       tshirt.categories.map((category) => category.id),
-      tshirt.tags.map((tag) => tag.id)
+      tshirt.tags.map((tag) => tag.id),
+      tshirt.genders.map((gender) => gender.id)
     ),
   ])
 

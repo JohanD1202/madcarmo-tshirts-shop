@@ -16,15 +16,15 @@ export function isPromotionInEffect(promotion: Pick<Promotion, 'active' | 'start
 
 export type PromotionTargetView = {
   id: string
-  type: 'tshirt' | 'category' | 'tag'
+  type: 'tshirt' | 'category' | 'tag' | 'gender'
   refId: string
   name: string
 }
 
 export type PromotionForTshirt = Promotion & {
   targetId: string
-  source: 'product' | 'category' | 'tag'
-  // Nombre de la categoría/etiqueta de la que se heredó (solo para
+  source: 'product' | 'category' | 'tag' | 'gender'
+  // Nombre de la categoría/etiqueta/género de la que se heredó (solo para
   // source !== 'product') — ver getPromotionsForTshirt.
   sourceName?: string
   inEffect: boolean
@@ -110,7 +110,7 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('id, tshirt_id, category_id, tag_id')
+    .select('id, tshirt_id, category_id, tag_id, gender_id')
     .eq('promotion_id', promotionId)
 
   handleError(error)
@@ -119,8 +119,9 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   const tshirtIds = rows.filter((t) => t.tshirt_id).map((t) => t.tshirt_id as string)
   const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
   const tagIds = rows.filter((t) => t.tag_id).map((t) => t.tag_id as string)
+  const genderIds = rows.filter((t) => t.gender_id).map((t) => t.gender_id as string)
 
-  const [tshirtsResult, categoriesResult, tagsResult] = await Promise.all([
+  const [tshirtsResult, categoriesResult, tagsResult, gendersResult] = await Promise.all([
     tshirtIds.length
       ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
       : Promise.resolve({ data: [], error: null }),
@@ -130,15 +131,20 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
     tagIds.length
       ? supabase.from('tags').select('id, name').in('id', tagIds)
       : Promise.resolve({ data: [], error: null }),
+    genderIds.length
+      ? supabase.from('genders').select('id, name').in('id', genderIds)
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   handleError(tshirtsResult.error)
   handleError(categoriesResult.error)
   handleError(tagsResult.error)
+  handleError(gendersResult.error)
 
   const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
   const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
   const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
 
   return rows.map((row) => {
     if (row.tshirt_id) {
@@ -147,7 +153,10 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
     if (row.category_id) {
       return { id: row.id, type: 'category' as const, refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
     }
-    return { id: row.id, type: 'tag' as const, refId: row.tag_id as string, name: tagNames.get(row.tag_id as string) ?? 'Etiqueta eliminada' }
+    if (row.tag_id) {
+      return { id: row.id, type: 'tag' as const, refId: row.tag_id, name: tagNames.get(row.tag_id) ?? 'Etiqueta eliminada' }
+    }
+    return { id: row.id, type: 'gender' as const, refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
   })
 }
 
@@ -204,6 +213,23 @@ export async function applyPromotionToTags(promotionId: string, tagIds: string[]
   handleError(error)
 }
 
+// Aplica una promoción a uno o varios géneros a la vez (ej. "Hombre" y
+// "Mujer" juntos), mismo patrón que applyPromotionToCategories/Tags.
+export async function applyPromotionToGenders(promotionId: string, genderIds: string[]): Promise<void> {
+  if (genderIds.length === 0) return
+  await assertPromotionExists(promotionId)
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotion_products')
+    .insert(genderIds.map((genderId) => ({ promotion_id: promotionId, gender_id: genderId })))
+
+  if (error?.code === '23505') {
+    throw new AppError('Alguno de estos géneros ya tenía la promoción aplicada', 'PROMOTION_ALREADY_APPLIED')
+  }
+  handleError(error)
+}
+
 export async function removePromotionTarget(targetId: string): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase.from('promotion_products').delete().eq('id', targetId)
@@ -218,16 +244,18 @@ export async function removePromotionTarget(targetId: string): Promise<void> {
 export async function getPromotionsForTshirt(
   tshirtId: string,
   categoryIds: string[],
-  tagIds: string[] = []
+  tagIds: string[] = [],
+  genderIds: string[] = []
 ): Promise<PromotionForTshirt[]> {
   const supabase = await createClient()
   const orParts = [`tshirt_id.eq.${tshirtId}`]
   if (categoryIds.length > 0) orParts.push(`category_id.in.(${categoryIds.join(',')})`)
   if (tagIds.length > 0) orParts.push(`tag_id.in.(${tagIds.join(',')})`)
+  if (genderIds.length > 0) orParts.push(`gender_id.in.(${genderIds.join(',')})`)
 
   const { data, error } = await supabase
     .from('promotion_products')
-    .select('id, tshirt_id, category_id, tag_id, promotions(*)')
+    .select('id, tshirt_id, category_id, tag_id, gender_id, promotions(*)')
     .or(orParts.join(','))
 
   handleError(error)
@@ -235,31 +263,45 @@ export async function getPromotionsForTshirt(
   const rows = data ?? []
   const categoryIdsToResolve = rows.filter((row) => row.category_id).map((row) => row.category_id as string)
   const tagIdsToResolve = rows.filter((row) => row.tag_id).map((row) => row.tag_id as string)
+  const genderIdsToResolve = rows.filter((row) => row.gender_id).map((row) => row.gender_id as string)
 
-  const [categoriesResult, tagsResult] = await Promise.all([
+  const [categoriesResult, tagsResult, gendersResult] = await Promise.all([
     categoryIdsToResolve.length
       ? supabase.from('categories').select('id, name').in('id', categoryIdsToResolve)
       : Promise.resolve({ data: [], error: null }),
     tagIdsToResolve.length
       ? supabase.from('tags').select('id, name').in('id', tagIdsToResolve)
       : Promise.resolve({ data: [], error: null }),
+    genderIdsToResolve.length
+      ? supabase.from('genders').select('id, name').in('id', genderIdsToResolve)
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   handleError(categoriesResult.error)
   handleError(tagsResult.error)
+  handleError(gendersResult.error)
 
   const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
   const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
 
   return rows.map((row) => {
     const promotion = row.promotions as unknown as Promotion
-    const source = row.tshirt_id ? ('product' as const) : row.category_id ? ('category' as const) : ('tag' as const)
+    const source = row.tshirt_id
+      ? ('product' as const)
+      : row.category_id
+        ? ('category' as const)
+        : row.tag_id
+          ? ('tag' as const)
+          : ('gender' as const)
     const sourceName =
       source === 'category'
         ? categoryNames.get(row.category_id as string)
         : source === 'tag'
           ? tagNames.get(row.tag_id as string)
-          : undefined
+          : source === 'gender'
+            ? genderNames.get(row.gender_id as string)
+            : undefined
 
     return {
       ...promotion,
@@ -284,7 +326,7 @@ export async function getTshirtIdsOnSale(): Promise<Set<string>> {
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('tshirt_id, category_id, tag_id')
+    .select('tshirt_id, category_id, tag_id, gender_id')
     .in('promotion_id', inEffectIds)
 
   handleError(error)
@@ -292,11 +334,13 @@ export async function getTshirtIdsOnSale(): Promise<Set<string>> {
   const tshirtIds = new Set<string>()
   const categoryIds: string[] = []
   const tagIds: string[] = []
+  const genderIds: string[] = []
 
   for (const target of targets ?? []) {
     if (target.tshirt_id) tshirtIds.add(target.tshirt_id)
     else if (target.category_id) categoryIds.push(target.category_id)
     else if (target.tag_id) tagIds.push(target.tag_id)
+    else if (target.gender_id) genderIds.push(target.gender_id)
   }
 
   if (categoryIds.length > 0) {
@@ -321,6 +365,17 @@ export async function getTshirtIdsOnSale(): Promise<Set<string>> {
     for (const row of tagTshirts ?? []) tshirtIds.add(row.tshirt_id)
   }
 
+  if (genderIds.length > 0) {
+    const { data: genderTshirts, error: genderError } = await supabase
+      .from('tshirt_genders')
+      .select('tshirt_id')
+      .in('gender_id', genderIds)
+
+    handleError(genderError)
+
+    for (const row of genderTshirts ?? []) tshirtIds.add(row.tshirt_id)
+  }
+
   return tshirtIds
 }
 
@@ -336,7 +391,7 @@ export async function countTshirtsOnSale(): Promise<number> {
 // importar cuántos productos traiga `items` — nunca una consulta por
 // producto (evita N+1 en las páginas de género/home/sale).
 export async function getActivePromotionsForProducts(
-  items: { id: string; categoryIds: string[]; tagIds?: string[] }[]
+  items: { id: string; categoryIds: string[]; tagIds?: string[]; genderIds?: string[] }[]
 ): Promise<Map<string, Promotion[]>> {
   const result = new Map<string, Promotion[]>()
   if (items.length === 0) return result
@@ -348,7 +403,7 @@ export async function getActivePromotionsForProducts(
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('promotion_id, tshirt_id, category_id, tag_id')
+    .select('promotion_id, tshirt_id, category_id, tag_id, gender_id')
     .in('promotion_id', inEffect.map((p) => p.id))
 
   handleError(error)
@@ -356,6 +411,7 @@ export async function getActivePromotionsForProducts(
   const promotionById = new Map(inEffect.map((p) => [p.id, p]))
   const categoryPromotions = new Map<string, Promotion[]>()
   const tagPromotions = new Map<string, Promotion[]>()
+  const genderPromotions = new Map<string, Promotion[]>()
   const tshirtPromotions = new Map<string, Promotion[]>()
 
   for (const target of targets ?? []) {
@@ -374,6 +430,10 @@ export async function getActivePromotionsForProducts(
       const list = tagPromotions.get(target.tag_id) ?? []
       list.push(promotion)
       tagPromotions.set(target.tag_id, list)
+    } else if (target.gender_id) {
+      const list = genderPromotions.get(target.gender_id) ?? []
+      list.push(promotion)
+      genderPromotions.set(target.gender_id, list)
     }
   }
 
@@ -381,9 +441,10 @@ export async function getActivePromotionsForProducts(
     const direct = tshirtPromotions.get(item.id) ?? []
     const inheritedFromCategories = item.categoryIds.flatMap((categoryId) => categoryPromotions.get(categoryId) ?? [])
     const inheritedFromTags = (item.tagIds ?? []).flatMap((tagId) => tagPromotions.get(tagId) ?? [])
+    const inheritedFromGenders = (item.genderIds ?? []).flatMap((genderId) => genderPromotions.get(genderId) ?? [])
 
     const combinedById = new Map<string, Promotion>()
-    for (const promotion of [...direct, ...inheritedFromCategories, ...inheritedFromTags]) {
+    for (const promotion of [...direct, ...inheritedFromCategories, ...inheritedFromTags, ...inheritedFromGenders]) {
       combinedById.set(promotion.id, promotion)
     }
 
