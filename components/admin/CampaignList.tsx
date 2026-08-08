@@ -3,7 +3,7 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
-import type { Campaign } from '@/types/database'
+import type { Campaign, CampaignHeroMedia } from '@/types/database'
 import { getCampaignStatus, getCampaignHomeMessage, type CampaignStatus } from '@/lib/utils/campaign_status'
 import { CAMPAIGN_TYPE_LABELS } from '@/lib/constants/campaign_types'
 import { deleteCampaignAction, toggleCampaignActiveAction } from '@/lib/actions/admin_campaigns_actions'
@@ -15,6 +15,7 @@ import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 type CampaignListProps = {
   campaigns: Campaign[]
   promotionCountByCampaign: Record<string, number>
+  heroMediaByCampaign: Record<string, CampaignHeroMedia[]>
 }
 
 // `heading` es el título de sección que agrupa las cards por estado
@@ -34,7 +35,7 @@ function formatWindow(campaign: Campaign): string {
   return `${starts} → ${ends}`
 }
 
-export default function CampaignList({ campaigns, promotionCountByCampaign }: CampaignListProps) {
+export default function CampaignList({ campaigns, promotionCountByCampaign, heroMediaByCampaign }: CampaignListProps) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -116,7 +117,12 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
                   return (
                     <div key={campaign.id} className="bg-white rounded-2xl border p-6">
                       {editingId === campaign.id ? (
-                        <CampaignForm mode="edit" campaign={campaign} onDone={() => setEditingId(null)} />
+                        <CampaignForm
+                          mode="edit"
+                          campaign={campaign}
+                          heroMedia={heroMediaByCampaign[campaign.id] ?? []}
+                          onDone={() => setEditingId(null)}
+                        />
                       ) : (
                         <div className="flex items-start justify-between gap-4">
                           <div>

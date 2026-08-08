@@ -1,12 +1,11 @@
 import Link from 'next/link'
 import HeroSection from '@/components/home/HeroSection'
-import CampaignBanner from '@/components/home/CampaignBanner'
 import ProductCard from '@/components/ui/ProductCard'
 import { getPublicTshirtsPage, getSaleTshirtsPage } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
+import { getCampaignHeroMedia } from '@/lib/services/campaign_hero_media_service'
 import { getGenderId } from '@/lib/services/genders_service'
-import { getCampaignHomeMessage } from '@/lib/utils/campaign_status'
 import type { Tshirt } from '@/types/database'
 
 export const revalidate = 60
@@ -32,6 +31,12 @@ export default async function Home() {
     getActiveCampaign(),
   ])
 
+  // Sin campaña activa, o campaña activa sin Heroes subidos todavía: array
+  // vacío, y HeroSection cae automáticamente al Hero estático de siempre
+  // (ver HeroSection.tsx) — compatibilidad total con campañas creadas antes
+  // de esta funcionalidad.
+  const heroMedia = activeCampaign ? await getCampaignHeroMedia(activeCampaign.id) : []
+
   const sections: Section[] = [
     { title: 'Hombre', subtitle: 'Cortes modernos, estilo auténtico', href: '/hombre', products: hombre.items },
     { title: 'Mujer', subtitle: 'Diseños únicos, oversized por naturaleza', href: '/mujer', products: mujer.items },
@@ -55,10 +60,12 @@ export default async function Home() {
 
   return (
     <main className="w-full">
-      {activeCampaign && <CampaignBanner message={getCampaignHomeMessage(activeCampaign)} />}
-
       {/* 🔥 HERO */}
-      <HeroSection />
+      <HeroSection
+        heroMedia={heroMedia}
+        heroTitle={activeCampaign?.hero_title ?? null}
+        heroSubtitle={activeCampaign?.hero_subtitle ?? null}
+      />
 
       {sections.map((section) => (
         section.products.length > 0 && (

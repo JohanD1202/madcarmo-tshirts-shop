@@ -1,0 +1,70 @@
+'use client'
+
+import { useEffect, useState } from 'react'
+import { useRouter } from 'next/navigation'
+import type { Campaign } from '@/types/database'
+import { getColorValue } from '@/lib/constants/color_map'
+import { getCampaignHomeMessage } from '@/lib/utils/campaign_status'
+import { getCampaignCountdown, formatCampaignCountdown, type CampaignCountdown } from '@/lib/utils/campaign_countdown'
+import { CAMPAIGN_TYPE_ICON, DEFAULT_COUNTDOWN_BG_COLOR, DEFAULT_COUNTDOWN_TEXT_COLOR } from '@/lib/constants/campaign_theme'
+
+type CampaignCountdownBarProps = {
+  campaign: Campaign
+}
+
+// Reemplaza la barra superior por defecto del Header mientras hay una
+// campaña activa (ver Header.tsx). El contador se calcula en el cliente
+// contra el instante real de campaign.ends_at (ver campaign_countdown.ts) —
+// nunca en el primer render, para no desincronizar el HTML de servidor y
+// cliente (el servidor no tiene forma de saber los segundos exactos en el
+// momento en que el navegador hidrata). Antes de montar, se muestra un
+// placeholder del mismo alto/color pero sin el texto que depende del reloj.
+export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarProps) {
+  const router = useRouter()
+  const [countdown, setCountdown] = useState<CampaignCountdown | null>(null)
+
+  useEffect(() => {
+    const tick = () => setCountdown(getCampaignCountdown(campaign.ends_at))
+    tick()
+    const intervalId = setInterval(tick, 1000)
+    return () => clearInterval(intervalId)
+  }, [campaign.ends_at])
+
+  // La campaña terminó (según el reloj del navegador): le pide al Server
+  // Component (layout.tsx) que vuelva a resolver la campaña activa real
+  // (otra si la hay, o ninguna) — mismo patrón de refresh ya usado en
+  // CampaignList.tsx. Reintenta cada 3s en vez de una sola vez: si el reloj
+  // del servidor va unos segundos por detrás (desfase normal entre
+  // navegador y servidor), el primer refresh podría devolver la misma
+  // campaña "todavía activa" — sin el reintento, la barra quedaría vacía
+  // indefinidamente en vez de resolverse en cuanto el servidor también
+  // considere que terminó. Se detiene solo cuando el componente recibe
+  // props nuevas (otra campaña, o ninguna — Header deja de renderizarlo).
+  useEffect(() => {
+    if (!countdown?.ended) return
+
+    router.refresh()
+    const intervalId = setInterval(() => router.refresh(), 3000)
+    return () => clearInterval(intervalId)
+  }, [countdown?.ended, router])
+
+  const bgHex = getColorValue(campaign.countdown_bg_color ?? DEFAULT_COUNTDOWN_BG_COLOR)
+  const textHex = getColorValue(campaign.countdown_text_color ?? DEFAULT_COUNTDOWN_TEXT_COLOR)
+  const Icon = CAMPAIGN_TYPE_ICON[campaign.campaign_type]
+
+  if (!countdown || countdown.ended) {
+    return <div className="w-full h-[40px]" style={{ backgroundColor: bgHex }} />
+  }
+
+  return (
+    <div
+      className="w-full h-[40px] flex items-center justify-center gap-2 text-sm font-medium tracking-wide px-4"
+      style={{ backgroundColor: bgHex, color: textHex }}
+    >
+      <Icon size={16} aria-hidden="true" />
+      <span className="truncate">{getCampaignHomeMessage(campaign)}</span>
+      <span className="hidden sm:inline">—</span>
+      <span className="whitespace-nowrap">{formatCampaignCountdown(countdown)}</span>
+    </div>
+  )
+}

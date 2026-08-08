@@ -69,6 +69,13 @@ function handleCampaignError(error: PostgrestError | null): void {
     throw new AppError('Ya existe una campaña programada que se solapa con esas fechas', 'CAMPAIGN_DATE_OVERLAP')
   }
   if (error.code === '23514') {
+    // Distingue entre los dos CHECK de campaigns por nombre de constraint
+    // (ambos son 23514) — createCampaignAction/updateCampaignAction ya
+    // validan esto antes de llamar al servicio, así que este catch es solo
+    // respaldo defensivo, igual filosofía que el trigger de campaign_hero_media.
+    if (error.message.includes('campaigns_countdown_colors_distinct')) {
+      throw new AppError('El color de fondo y el color de letras deben ser diferentes', 'CAMPAIGN_COUNTDOWN_COLORS_EQUAL')
+    }
     throw new AppError('La fecha de finalización debe ser posterior a la fecha de inicio', 'CAMPAIGN_INVALID_DATES')
   }
   handleError(error)
@@ -84,6 +91,10 @@ export async function createCampaign(input: CampaignInsert): Promise<Campaign> {
       starts_at: input.starts_at,
       ends_at: input.ends_at,
       home_message: input.home_message ?? null,
+      countdown_bg_color: input.countdown_bg_color ?? null,
+      countdown_text_color: input.countdown_text_color ?? null,
+      hero_title: input.hero_title ?? null,
+      hero_subtitle: input.hero_subtitle ?? null,
     })
     .select('*')
     .single()

@@ -9,6 +9,16 @@ import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive } fro
 import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import type { CampaignType } from '@/types/database'
 
+// Validación de "fondo ≠ letras" server-side — no confiar únicamente en el
+// formulario (ver también el CHECK campaigns_countdown_colors_distinct en
+// BD, que es el último respaldo si esto se saltara de alguna forma).
+function validateCountdownColors(bgColor: string, textColor: string): string | null {
+  if (bgColor && textColor && bgColor === textColor) {
+    return 'El color de fondo y el color de letras deben ser diferentes'
+  }
+  return null
+}
+
 export async function createCampaignAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
     await requireAdmin()
@@ -18,6 +28,10 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
     const startsAtRaw = formData.get('starts_at') as string | null
     const endsAtRaw = formData.get('ends_at') as string | null
     const homeMessage = (formData.get('home_message') as string | null)?.trim() ?? ''
+    const countdownBgColor = (formData.get('countdown_bg_color') as string | null)?.trim() ?? ''
+    const countdownTextColor = (formData.get('countdown_text_color') as string | null)?.trim() ?? ''
+    const heroTitle = (formData.get('hero_title') as string | null)?.trim() ?? ''
+    const heroSubtitle = (formData.get('hero_subtitle') as string | null)?.trim() ?? ''
 
     if (!name) return { error: 'El nombre es requerido' }
     if (!isCampaignType(campaignType)) return { error: 'Selecciona un tipo de campaña válido' }
@@ -29,12 +43,19 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
       return { error: 'La fecha de finalización debe ser posterior a la fecha de inicio' }
     }
 
+    const colorsError = validateCountdownColors(countdownBgColor, countdownTextColor)
+    if (colorsError) return { error: colorsError }
+
     await createCampaign({
       name,
       campaign_type: campaignType as CampaignType,
       starts_at: startsAt,
       ends_at: endsAt,
       home_message: homeMessage || null,
+      countdown_bg_color: countdownBgColor || null,
+      countdown_text_color: countdownTextColor || null,
+      hero_title: heroTitle || null,
+      hero_subtitle: heroSubtitle || null,
     })
 
     revalidatePath('/admin/campanas')
@@ -60,6 +81,10 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
       starts_at?: string
       ends_at?: string
       home_message?: string | null
+      countdown_bg_color?: string | null
+      countdown_text_color?: string | null
+      hero_title?: string | null
+      hero_subtitle?: string | null
     } = {}
 
     if (formData.has('name')) {
@@ -92,6 +117,27 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
 
     if (formData.has('home_message')) {
       updates.home_message = (formData.get('home_message') as string).trim() || null
+    }
+
+    if (formData.has('countdown_bg_color')) {
+      updates.countdown_bg_color = (formData.get('countdown_bg_color') as string).trim() || null
+    }
+
+    if (formData.has('countdown_text_color')) {
+      updates.countdown_text_color = (formData.get('countdown_text_color') as string).trim() || null
+    }
+
+    if (updates.countdown_bg_color !== undefined && updates.countdown_text_color !== undefined) {
+      const colorsError = validateCountdownColors(updates.countdown_bg_color ?? '', updates.countdown_text_color ?? '')
+      if (colorsError) return { error: colorsError }
+    }
+
+    if (formData.has('hero_title')) {
+      updates.hero_title = (formData.get('hero_title') as string).trim() || null
+    }
+
+    if (formData.has('hero_subtitle')) {
+      updates.hero_subtitle = (formData.get('hero_subtitle') as string).trim() || null
     }
 
     if (Object.keys(updates).length === 0) {

@@ -244,6 +244,15 @@ export type Campaign = {
   // Interruptor manual del admin, independiente de starts_at/ends_at (ver
   // getCampaignStatus vs. getActiveCampaign en campaigns_service.ts).
   is_active: boolean
+  // Nombre de color (ver lib/constants/color_palette.ts), NULL = usa el
+  // default de Madcarmo (ver lib/constants/campaign_theme.ts). El CHECK
+  // campaigns_countdown_colors_distinct en BD impide que coincida con
+  // countdown_text_color.
+  countdown_bg_color: string | null
+  countdown_text_color: string | null
+  // Título/subtítulo libres del Hero de campaña (ver campaign_hero_media).
+  hero_title: string | null
+  hero_subtitle: string | null
   created_at: string
   updated_at: string
 }
@@ -254,6 +263,10 @@ export type CampaignInsert = {
   starts_at: string
   ends_at: string
   home_message?: string | null
+  countdown_bg_color?: string | null
+  countdown_text_color?: string | null
+  hero_title?: string | null
+  hero_subtitle?: string | null
 }
 
 export type CampaignUpdate = Partial<{
@@ -263,7 +276,29 @@ export type CampaignUpdate = Partial<{
   ends_at: string
   home_message: string | null
   is_active: boolean
+  countdown_bg_color: string | null
+  countdown_text_color: string | null
+  hero_title: string | null
+  hero_subtitle: string | null
 }>
+
+// Un elemento del Hero de campaña (imagen o video, ver
+// lib/services/campaign_hero_media_service.ts). Hasta 5 por campaña,
+// garantizado por campaign_hero_media_enforce_max_trigger en BD y por
+// addCampaignHeroMedia en la capa de servicio.
+export type CampaignHeroMedia = {
+  id: string
+  campaign_id: string
+  media_type: 'image' | 'video'
+  url: string
+  // Orden de subida/carrusel — asignado por addCampaignHeroMedia, nunca a mano.
+  sequence: number
+  // Hero principal: como máximo uno por campaña (índice único parcial
+  // campaign_hero_media_one_primary_per_campaign). El primero subido queda
+  // principal automáticamente; ver setPrimaryCampaignHeroMedia para cambiarlo.
+  is_primary: boolean
+  created_at: string
+}
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
 // cuatro presente (garantizado por el CHECK en la base de datos).
