@@ -2,6 +2,7 @@ import Link from 'next/link'
 import type { CampaignHeroMedia as CampaignHeroMediaType } from '@/types/database'
 import CampaignHeroMedia from './CampaignHeroMedia'
 import CampaignHeroCarousel from './CampaignHeroCarousel'
+import CampaignHeroOverlayText from './CampaignHeroOverlayText'
 
 // Colección destacada del Hero por defecto: campaña "Urban Summer"
 // (categoría Urban + etiqueta Summer). Se usa siempre que la campaña activa
@@ -68,22 +69,7 @@ export default function HeroSection({ heroMedia, heroTitle, heroSubtitle }: Hero
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
 
-        {(heroTitle || heroSubtitle) && (
-          <div className="absolute inset-0 flex items-end">
-            <div className="w-full max-w-7xl mx-auto px-6 sm:px-10 pb-12 sm:pb-16 lg:pb-20">
-              <div className="flex flex-col gap-2 max-w-sm sm:max-w-md">
-                {heroTitle && (
-                  <span className="text-4xl sm:text-6xl lg:text-7xl font-semibold uppercase tracking-tight text-white leading-none">
-                    {heroTitle}
-                  </span>
-                )}
-                {heroSubtitle && (
-                  <span className="mt-1 text-sm sm:text-base text-white/90">{heroSubtitle}</span>
-                )}
-              </div>
-            </div>
-          </div>
-        )}
+        <CampaignHeroOverlayText title={heroTitle} subtitle={heroSubtitle} />
       </div>
     )
   }

@@ -10,7 +10,7 @@ import { isWithinNightSaleWindow } from '@/lib/utils/night_sale'
 // también desde componentes cliente (ver CampaignList.tsx). Se re-exportan
 // aquí para que el resto del código de servidor solo tenga que conocer un
 // único módulo de "servicio de campañas".
-export { getCampaignStatus, getCampaignHomeMessage, type CampaignStatus } from '@/lib/utils/campaign_status'
+export { getCampaignStatus, getCampaignCountdownText, type CampaignStatus } from '@/lib/utils/campaign_status'
 
 export async function getCampaigns(): Promise<Campaign[]> {
   const supabase = await createClient()
@@ -99,11 +99,16 @@ export async function createCampaign(input: CampaignInsert): Promise<Campaign> {
   const { data, error } = await supabase
     .from('campaigns')
     .insert({
+      // input.id: generado en el cliente para poder subir los Heroes a
+      // Storage antes de que la fila exista (ver CampaignInsert.id y
+      // createCampaignAction) — si no se provee, la columna usa su default
+      // (uuid_generate_v4()), igual que antes.
+      id: input.id,
       name: input.name,
       campaign_type: input.campaign_type,
       starts_at: input.starts_at,
       ends_at: input.ends_at,
-      home_message: input.home_message ?? null,
+      countdown_text: input.countdown_text ?? null,
       countdown_bg_color: input.countdown_bg_color ?? null,
       countdown_text_color: input.countdown_text_color ?? null,
       hero_title: input.hero_title ?? null,

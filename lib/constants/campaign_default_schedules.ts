@@ -22,8 +22,11 @@ const d = bogotaWallClockToISOString
 //   - "night_sale": no usa starts_at/ends_at libres en absoluto (el admin
 //     solo elige días, las horas 6PM-6AM son fijas), ver
 //     lib/utils/night_sale.ts.
-//   - "reyes_magos": sin fecha 2026 definida todavía.
 export const CAMPAIGN_DEFAULT_SCHEDULES: Partial<Record<CampaignType, CampaignDefaultSchedule>> = {
+  reyes_magos: {
+    startsAt: d(2027, 1, 4, 0, 0, 0),
+    endsAt: d(2027, 1, 7, 23, 59, 59),
+  },
   san_valentin: {
     startsAt: d(2026, 2, 1, 0, 0, 0),
     endsAt: d(2026, 2, 15, 23, 59, 59),

@@ -5,7 +5,9 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import { isCampaignType } from '@/lib/constants/campaign_types'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
-import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive } from '@/lib/services/campaigns_service'
+import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive, getCampaign } from '@/lib/services/campaigns_service'
+import { addCampaignHeroMedia, getCampaignHeroMediaCount } from '@/lib/services/campaign_hero_media_service'
+import { MAX_CAMPAIGN_HERO_MEDIA } from '@/lib/storage/campaign_media_constraints'
 import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import { buildNightSaleSchedule } from '@/lib/utils/night_sale'
 import type { CampaignType } from '@/types/database'
@@ -20,22 +22,68 @@ function validateCountdownColors(bgColor: string, textColor: string): string | n
   return null
 }
 
+type ParsedHeroMedia = { media_type: 'image' | 'video'; url: string }
+
+// El Hero ya está subido a Storage cuando se llega acá (ver
+// CampaignHeroDraftManager en el formulario) — este JSON solo trae las
+// referencias (tipo + url) en el orden en que deben insertarse. No confiar
+// ciegamente en su forma: viene de un FormData.
+function parseHeroMediaInput(raw: string | null): ParsedHeroMedia[] | null {
+  if (!raw) return null
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(raw)
+  } catch {
+    return null
+  }
+  if (!Array.isArray(parsed)) return null
+
+  const valid: ParsedHeroMedia[] = []
+  for (const item of parsed as unknown[]) {
+    const candidate = item as { media_type?: unknown; url?: unknown } | null
+    if (
+      candidate &&
+      typeof candidate === 'object' &&
+      (candidate.media_type === 'image' || candidate.media_type === 'video') &&
+      typeof candidate.url === 'string' &&
+      candidate.url.length > 0
+    ) {
+      valid.push({ media_type: candidate.media_type, url: candidate.url })
+    }
+  }
+  return valid.length === parsed.length ? valid : null
+}
+
 export async function createCampaignAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
     await requireAdmin()
 
+    const campaignId = (formData.get('campaign_id') as string | null) || ''
     const name = (formData.get('name') as string | null)?.trim() ?? ''
     const campaignType = (formData.get('campaign_type') as string | null) ?? ''
     const startsAtRaw = formData.get('starts_at') as string | null
     const endsAtRaw = formData.get('ends_at') as string | null
-    const homeMessage = (formData.get('home_message') as string | null)?.trim() ?? ''
+    const countdownText = (formData.get('countdown_text') as string | null)?.trim() ?? ''
     const countdownBgColor = (formData.get('countdown_bg_color') as string | null)?.trim() ?? ''
     const countdownTextColor = (formData.get('countdown_text_color') as string | null)?.trim() ?? ''
     const heroTitle = (formData.get('hero_title') as string | null)?.trim() ?? ''
     const heroSubtitle = (formData.get('hero_subtitle') as string | null)?.trim() ?? ''
 
+    if (!campaignId) return { error: 'Falta el identificador de la campaña' }
     if (!name) return { error: 'El nombre es requerido' }
     if (!isCampaignType(campaignType)) return { error: 'Selecciona un tipo de campaña válido' }
+
+    // Título, subtítulo y Hero son obligatorios para toda campaña nueva
+    // (nunca para las ya existentes, ver updateCampaignAction) — no confiar
+    // solo en el `required` del formulario.
+    if (!heroTitle) return { error: 'El título es obligatorio' }
+    if (!heroSubtitle) return { error: 'El subtítulo es obligatorio' }
+
+    const heroMedia = parseHeroMediaInput(formData.get('hero_media') as string | null)
+    if (!heroMedia || heroMedia.length === 0) return { error: 'Debes añadir al menos un Hero' }
+    if (heroMedia.length > MAX_CAMPAIGN_HERO_MEDIA) {
+      return { error: `Una campaña no puede tener más de ${MAX_CAMPAIGN_HERO_MEDIA} Heroes` }
+    }
 
     // Night Sale: el admin solo elige días (night_start_date/night_end_date,
     // <input type="date">), nunca horas — las horas 6PM-6AM se resuelven acá
@@ -70,17 +118,36 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
     const colorsError = validateCountdownColors(countdownBgColor, countdownTextColor)
     if (colorsError) return { error: colorsError }
 
-    await createCampaign({
+    const campaign = await createCampaign({
+      id: campaignId,
       name,
       campaign_type: campaignType as CampaignType,
       starts_at: startsAt,
       ends_at: endsAt,
-      home_message: homeMessage || null,
+      countdown_text: countdownText || null,
       countdown_bg_color: countdownBgColor || null,
       countdown_text_color: countdownTextColor || null,
-      hero_title: heroTitle || null,
-      hero_subtitle: heroSubtitle || null,
+      hero_title: heroTitle,
+      hero_subtitle: heroSubtitle,
     })
+
+    try {
+      // El primero insertado queda Hero principal automáticamente (ver
+      // addCampaignHeroMedia) — CampaignForm ya reordenó heroMedia para que
+      // el elegido como principal por el admin sea el primero de la lista.
+      for (const media of heroMedia) {
+        await addCampaignHeroMedia(campaign.id, media.media_type, media.url)
+      }
+    } catch (heroErr) {
+      // Evita dejar una campaña sin Hero (inválida según las reglas nuevas)
+      // dando vueltas en el panel: si falla la asociación, se borra la
+      // campaña recién creada (cascada se lleva los Hero ya insertados) y
+      // se le pide al admin reintentar. Los archivos ya subidos a Storage
+      // no se limpian acá — mismo nivel de tolerancia que ya existe hoy si
+      // se abandona TshirtForm a mitad de creación.
+      await deleteCampaign(campaign.id).catch(() => {})
+      throw heroErr
+    }
 
     revalidatePath('/admin/campanas')
     revalidatePath('/admin')
@@ -104,7 +171,7 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
       campaign_type?: CampaignType
       starts_at?: string
       ends_at?: string
-      home_message?: string | null
+      countdown_text?: string | null
       countdown_bg_color?: string | null
       countdown_text_color?: string | null
       hero_title?: string | null
@@ -159,8 +226,8 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
       }
     }
 
-    if (formData.has('home_message')) {
-      updates.home_message = (formData.get('home_message') as string).trim() || null
+    if (formData.has('countdown_text')) {
+      updates.countdown_text = (formData.get('countdown_text') as string).trim() || null
     }
 
     if (formData.has('countdown_bg_color')) {
@@ -182,6 +249,27 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
 
     if (formData.has('hero_subtitle')) {
       updates.hero_subtitle = (formData.get('hero_subtitle') as string).trim() || null
+    }
+
+    // Campañas viejas pueden tener título/subtítulo/Hero vacíos — nunca se
+    // les exige nada mientras sigan igual de vacías (no romper campañas
+    // existentes). Pero en cuanto CUALQUIERA de los tres deja de estar
+    // vacío (el admin está configurando el Hero), se exige que los tres lo
+    // estén — regla "todo o nada", evita dejarla a medias.
+    if (updates.hero_title !== undefined || updates.hero_subtitle !== undefined) {
+      const existing = await getCampaign(id)
+      if (!existing) return { error: 'La campaña ya no existe' }
+
+      const finalTitle = (updates.hero_title !== undefined ? updates.hero_title : existing.hero_title)?.trim() ?? ''
+      const finalSubtitle = (updates.hero_subtitle !== undefined ? updates.hero_subtitle : existing.hero_subtitle)?.trim() ?? ''
+      const heroCount = await getCampaignHeroMediaCount(id)
+
+      const hasAny = Boolean(finalTitle) || Boolean(finalSubtitle) || heroCount > 0
+      if (hasAny) {
+        if (!finalTitle) return { error: 'El título es obligatorio' }
+        if (!finalSubtitle) return { error: 'El subtítulo es obligatorio' }
+        if (heroCount === 0) return { error: 'Debes añadir al menos un Hero' }
+      }
     }
 
     if (Object.keys(updates).length === 0) {

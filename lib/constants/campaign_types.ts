@@ -1,9 +1,10 @@
 import type { CampaignType } from '@/types/database'
 
 // Catálogo fijo de tipos de campaña (mismo orden que el CHECK de
-// supabase/migrations/20260810000000_campaigns.sql). Compartido entre el
-// formulario de admin (select) y campaigns_service.ts (etiqueta de
-// respaldo para el Home cuando la campaña no define home_message).
+// supabase/migrations/20260810000000_campaigns.sql, actualizado por
+// 20260814000000_campaign_types_schedule_update.sql). Compartido entre el
+// formulario de admin (select) y CAMPAIGN_TYPE_LABELS (etiquetas mostradas
+// en el panel).
 export const CAMPAIGN_TYPE_OPTIONS: { value: CampaignType; label: string }[] = [
   { value: 'navidad', label: 'Navidad' },
   { value: 'ano_nuevo', label: 'Año Nuevo' },

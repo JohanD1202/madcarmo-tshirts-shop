@@ -1,4 +1,3 @@
-import { CAMPAIGN_TYPE_LABELS } from '@/lib/constants/campaign_types'
 import type { Campaign } from '@/types/database'
 
 // Funciones puras, sin dependencia de lib/supabase/server (que usa
@@ -17,12 +16,10 @@ export function getCampaignStatus(campaign: Pick<Campaign, 'starts_at' | 'ends_a
   return 'active'
 }
 
-// Texto mínimo para el Home mientras la campaña está activa: usa
-// home_message si el admin lo definió; si no, la etiqueta del tipo, o el
-// nombre libre de la campaña cuando el tipo es "otro" (no tiene etiqueta fija).
-export function getCampaignHomeMessage(campaign: Campaign): string {
-  const custom = campaign.home_message?.trim()
-  if (custom) return custom
-  if (campaign.campaign_type === 'otro') return campaign.name
-  return CAMPAIGN_TYPE_LABELS[campaign.campaign_type]
+// Texto que acompaña al contador en el Header (ver CampaignCountdownBar.tsx):
+// usa countdown_text si el admin lo definió; si no, el nombre de la campaña
+// — nunca la etiqueta del tipo (a diferencia del extinto getCampaignHomeMessage).
+export function getCampaignCountdownText(campaign: Campaign): string {
+  const custom = campaign.countdown_text?.trim()
+  return custom || campaign.name
 }

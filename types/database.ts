@@ -246,9 +246,9 @@ export type Campaign = {
   campaign_type: CampaignType
   starts_at: string
   ends_at: string
-  // Texto opcional para el Home mientras la campaña está activa. Si es
-  // NULL, el Home usa la etiqueta del tipo (o `name` si el tipo es "otro").
-  home_message: string | null
+  // Texto opcional junto al contador en el Header. Si es NULL/vacío, se usa
+  // `name` (ver getCampaignCountdownText en lib/utils/campaign_status.ts).
+  countdown_text: string | null
   // Interruptor manual del admin, independiente de starts_at/ends_at (ver
   // getCampaignStatus vs. getActiveCampaign en campaigns_service.ts).
   is_active: boolean
@@ -266,11 +266,16 @@ export type Campaign = {
 }
 
 export type CampaignInsert = {
+  // Generado en el cliente antes de subir los Heroes a Storage, para poder
+  // asociarlos a la campaña en la misma Server Action que la crea (ver
+  // CampaignForm.tsx modo "create" y createCampaignAction) — mismo patrón
+  // que TshirtInsert.id.
+  id?: string
   name: string
   campaign_type: CampaignType
   starts_at: string
   ends_at: string
-  home_message?: string | null
+  countdown_text?: string | null
   countdown_bg_color?: string | null
   countdown_text_color?: string | null
   hero_title?: string | null
@@ -282,7 +287,7 @@ export type CampaignUpdate = Partial<{
   campaign_type: CampaignType
   starts_at: string
   ends_at: string
-  home_message: string | null
+  countdown_text: string | null
   is_active: boolean
   countdown_bg_color: string | null
   countdown_text_color: string | null

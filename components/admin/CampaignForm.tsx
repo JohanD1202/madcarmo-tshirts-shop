@@ -9,6 +9,7 @@ import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
 import { createCampaignAction, updateCampaignAction } from '@/lib/actions/admin_campaigns_actions'
 import ColorSelector from '@/components/ui/ColorSelector'
 import CampaignHeroMediaManager from './CampaignHeroMediaManager'
+import CampaignHeroDraftManager, { type DraftHeroMedia } from './CampaignHeroDraftManager'
 import FormAlert from './FormAlert'
 import { isoToBogotaDatetimeLocal, isoToBogotaDateInput } from '@/lib/utils/bogota_time'
 import { buildNightSaleSchedule } from '@/lib/utils/night_sale'
@@ -47,11 +48,20 @@ export default function CampaignForm(props: CampaignFormProps) {
   // estado completamente aparte del datetime-local normal.
   const [nightStartDate, setNightStartDate] = useState(isoToBogotaDateInput(initial?.starts_at ?? null))
   const [nightEndDate, setNightEndDate] = useState(isoToBogotaDateInput(initial?.ends_at ?? null))
-  const [homeMessage, setHomeMessage] = useState(initial?.home_message ?? '')
+  const [countdownText, setCountdownText] = useState(initial?.countdown_text ?? '')
   const [countdownBgColor, setCountdownBgColor] = useState(initial?.countdown_bg_color ?? '')
   const [countdownTextColor, setCountdownTextColor] = useState(initial?.countdown_text_color ?? '')
   const [heroTitle, setHeroTitle] = useState(initial?.hero_title ?? '')
   const [heroSubtitle, setHeroSubtitle] = useState(initial?.hero_subtitle ?? '')
+
+  // Solo para creación: id generado en el cliente ANTES de crear la fila,
+  // para poder subir los Heroes a Storage ya (que no depende de que la fila
+  // exista) y asociarlos en la misma Server Action que crea la campaña —
+  // mismo patrón que TshirtForm.tsx. Los Heroes viven en estado de React
+  // (borrador) hasta el submit final, ver CampaignHeroDraftManager.
+  const [campaignId] = useState(() => (mode === 'create' ? crypto.randomUUID() : ''))
+  const [draftHeroMedia, setDraftHeroMedia] = useState<DraftHeroMedia[]>([])
+  const [draftPrimaryId, setDraftPrimaryId] = useState<string | null>(null)
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -100,6 +110,31 @@ export default function CampaignForm(props: CampaignFormProps) {
       return setState({ error: 'El color de fondo y el color de letras deben ser diferentes' })
     }
 
+    const trimmedHeroTitle = heroTitle.trim()
+    const trimmedHeroSubtitle = heroSubtitle.trim()
+
+    if (mode === 'create') {
+      // Campaña nueva: título, subtítulo y al menos 1 Hero son siempre
+      // obligatorios (ver punto 4 del pedido) — nunca para campañas viejas
+      // ya existentes (ver rama de abajo).
+      if (!trimmedHeroTitle) return setState({ error: 'El título es obligatorio' })
+      if (!trimmedHeroSubtitle) return setState({ error: 'El subtítulo es obligatorio' })
+      if (draftHeroMedia.length === 0) return setState({ error: 'Debes añadir al menos un Hero' })
+    } else {
+      // Campaña existente: "todo o nada" — si sigue completamente sin
+      // configurar (como quedó antes de esta funcionalidad), se puede
+      // guardar igual; en cuanto el admin empieza a completarla, se exigen
+      // los tres. Mismo criterio que valida updateCampaignAction en el
+      // servidor (fuente de verdad final).
+      const heroCount = props.heroMedia.length
+      const hasAny = Boolean(trimmedHeroTitle) || Boolean(trimmedHeroSubtitle) || heroCount > 0
+      if (hasAny) {
+        if (!trimmedHeroTitle) return setState({ error: 'El título es obligatorio' })
+        if (!trimmedHeroSubtitle) return setState({ error: 'El subtítulo es obligatorio' })
+        if (heroCount === 0) return setState({ error: 'Debes añadir al menos un Hero' })
+      }
+    }
+
     const formData = new FormData()
     formData.set('name', trimmedName)
     formData.set('campaign_type', campaignType)
@@ -110,13 +145,29 @@ export default function CampaignForm(props: CampaignFormProps) {
       formData.set('starts_at', displayedStartsAt)
       formData.set('ends_at', displayedEndsAt)
     }
-    formData.set('home_message', homeMessage.trim())
+    formData.set('countdown_text', countdownText.trim())
     formData.set('countdown_bg_color', countdownBgColor)
     formData.set('countdown_text_color', countdownTextColor)
-    formData.set('hero_title', heroTitle.trim())
-    formData.set('hero_subtitle', heroSubtitle.trim())
+    formData.set('hero_title', trimmedHeroTitle)
+    formData.set('hero_subtitle', trimmedHeroSubtitle)
 
     if (mode === 'create') {
+      formData.set('campaign_id', campaignId)
+      // El elegido como principal va primero: addCampaignHeroMedia asigna
+      // is_primary automáticamente al primero que se inserta para esa
+      // campaña (ver createCampaignAction), así que reordenar acá alcanza
+      // sin necesitar una llamada aparte para fijar el principal.
+      const orderedHeroMedia = draftPrimaryId
+        ? [
+            draftHeroMedia.find((m) => m.tempId === draftPrimaryId)!,
+            ...draftHeroMedia.filter((m) => m.tempId !== draftPrimaryId),
+          ]
+        : draftHeroMedia
+      formData.set(
+        'hero_media',
+        JSON.stringify(orderedHeroMedia.map((m) => ({ media_type: m.mediaType, url: m.url })))
+      )
+
       startTransition(async () => {
         const result = await createCampaignAction({}, formData)
         setState(result)
@@ -235,25 +286,25 @@ export default function CampaignForm(props: CampaignFormProps) {
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Texto para el Home (opcional)</label>
-        <input
-          type="text"
-          value={homeMessage}
-          onChange={(e) => setHomeMessage(e.target.value)}
-          placeholder="Si se deja vacío, se usa el nombre del tipo de campaña"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
-        />
-      </div>
-
       <div className="border-t pt-5">
-        <h3 className="font-semibold text-sm mb-1">Barra de Contador</h3>
-        <p className="text-xs text-gray-700 mb-4">
-          Si no se elige un color, se usa el default de Madcarmo (fondo negro, letras blancas).
-        </p>
 
         <div className="flex flex-col gap-4">
           <div>
+            <label className="block text-sm font-medium mb-2">Texto que acompaña al Contador (opcional)</label>
+            <input
+              type="text"
+              value={countdownText}
+              onChange={(e) => setCountdownText(e.target.value)}
+              placeholder="Si se deja vacío, se usa el nombre de la campaña"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+            />
+          </div>
+
+          <div>
+            <h3 className="font-semibold text-sm mb-3">Barra del Contador:</h3>
+            <p className="text-sm text-gray-700 mb-4">
+              Si no se elige un color, se usa el predeterminado de cada campaña.
+            </p>
             <p className="text-sm font-medium mb-2">Color de fondo</p>
             <ColorSelector
               colors={COUNTDOWN_COLOR_NAMES}
@@ -285,7 +336,9 @@ export default function CampaignForm(props: CampaignFormProps) {
 
         <div className="flex flex-col gap-4">
           <div>
-            <label className="block text-sm font-medium mb-2">Título (opcional)</label>
+            <label className="block text-sm font-medium mb-2">
+              Título <span className="text-red-600">*</span>
+            </label>
             <input
               type="text"
               value={heroTitle}
@@ -295,7 +348,9 @@ export default function CampaignForm(props: CampaignFormProps) {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium mb-2">Subtítulo (opcional)</label>
+            <label className="block text-sm font-medium mb-2">
+              Subtítulo <span className="text-red-600">*</span>
+            </label>
             <input
               type="text"
               value={heroSubtitle}
@@ -309,9 +364,13 @@ export default function CampaignForm(props: CampaignFormProps) {
         {mode === 'edit' ? (
           <CampaignHeroMediaManager campaignId={props.campaign.id} heroMedia={props.heroMedia} />
         ) : (
-          <p className="text-xs text-gray-700 mt-4">
-            Las imágenes/videos del Hero se suben después de guardar, desde la tarjeta de la campaña.
-          </p>
+          <CampaignHeroDraftManager
+            campaignId={campaignId}
+            media={draftHeroMedia}
+            primaryTempId={draftPrimaryId}
+            onChange={setDraftHeroMedia}
+            onPrimaryChange={setDraftPrimaryId}
+          />
         )}
       </div>
 

@@ -21,6 +21,20 @@ export async function getCampaignHeroMedia(campaignId: string): Promise<Campaign
   return data ?? []
 }
 
+// Conteo sin traer las filas — usado por updateCampaignAction para validar
+// "al menos 1 Hero" sin pedir la tabla completa (ver admin_campaigns_actions.ts).
+export async function getCampaignHeroMediaCount(campaignId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('campaign_hero_media')
+    .select('*', { count: 'exact', head: true })
+    .eq('campaign_id', campaignId)
+
+  handleError(error)
+
+  return count ?? 0
+}
+
 // Todas las filas de todas las campañas de una vez, para /admin/campanas
 // (que lista todas las campañas y necesita el Hero de cada una) — mismo
 // motivo que promotionCountByCampaign en app/admin/campanas/page.tsx: una

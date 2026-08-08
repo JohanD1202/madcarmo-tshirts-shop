@@ -4,7 +4,7 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
 import type { Campaign, CampaignHeroMedia } from '@/types/database'
-import { getCampaignStatus, getCampaignHomeMessage, type CampaignStatus } from '@/lib/utils/campaign_status'
+import { getCampaignStatus, getCampaignCountdownText, type CampaignStatus } from '@/lib/utils/campaign_status'
 import { CAMPAIGN_TYPE_LABELS } from '@/lib/constants/campaign_types'
 import { deleteCampaignAction, toggleCampaignActiveAction } from '@/lib/actions/admin_campaigns_actions'
 import CampaignForm from './CampaignForm'
@@ -131,7 +131,7 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                             </div>
                             <p className="text-sm text-gray-600 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
                             <p className="text-sm text-gray-700 mt-1">Vigencia: {formatWindow(campaign)}</p>
-                            <p className="text-sm text-gray-700 mt-1">Texto en Home: &ldquo;{getCampaignHomeMessage(campaign)}&rdquo;</p>
+                            <p className="text-sm text-gray-700 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
                             {promotionCount > 0 && (
                               <p className="text-sm text-gray-700 mt-1">
                                 {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}

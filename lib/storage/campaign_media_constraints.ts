@@ -11,6 +11,12 @@ export const CAMPAIGN_MEDIA_PUBLIC_PATH_MARKER = `/object/public/${CAMPAIGN_MEDI
 export const MAX_HERO_IMAGE_FILE_SIZE = 5 * 1024 * 1024
 export const MAX_HERO_VIDEO_FILE_SIZE = 20 * 1024 * 1024
 
+// Máximo de Heroes por campaña — compartido por CampaignHeroMediaManager
+// (edición, persistencia inmediata) y CampaignHeroDraftManager (creación,
+// borrador local) para no duplicar el número mágico; también respaldado por
+// el trigger campaign_hero_media_enforce_max_trigger en BD.
+export const MAX_CAMPAIGN_HERO_MEDIA = 5
+
 // Mayor que IMAGE_MAX_DIMENSION (1600, para thumbnails de producto): el
 // Hero se muestra a pantalla completa (ver HeroSection.tsx), necesita más
 // resolución.
