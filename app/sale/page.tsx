@@ -46,6 +46,7 @@ export default async function SalePage({ searchParams }: PageProps) {
               id={product.id}
               slug={product.slug}
               name={product.name}
+              reference={product.reference}
               image={product.image[0]?.url ?? '/images/banner3.png'}
               price={product.price}
               variants={product.tshirt_variants ?? []}

@@ -63,8 +63,8 @@ export default async function EditarCamisetaPage({
         {justCreated && (
           <div className="bg-green-50 text-green-700 rounded-lg p-4 text-sm mb-4">
             <p className="font-medium">Camiseta creada correctamente.</p>
-            <p className="mt-1 flex items-center gap-2">
-              Referencia: <TshirtReferenceBadge reference={tshirt.reference} />
+            <p className="mt-1">
+              <TshirtReferenceBadge reference={tshirt.reference} />
             </p>
           </div>
         )}
@@ -73,7 +73,7 @@ export default async function EditarCamisetaPage({
           <div>
             <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
             <p className="flex items-center gap-2 text-xs text-gray-400 mt-1">
-              Referencia: <TshirtReferenceBadge reference={tshirt.reference} />
+              <TshirtReferenceBadge reference={tshirt.reference} />
               <span>(Identificador generado por el sistema)</span>
             </p>
           </div>

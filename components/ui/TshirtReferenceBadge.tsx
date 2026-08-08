@@ -22,6 +22,10 @@ type TshirtReferenceBadgeProps = {
 // o color de texto — si se necesitara otra jerarquía visual, se ajusta acá,
 // no reintroduciendo un "text-xs text-gray-400" suelto en cada lugar.
 //
+// El propio componente arma "Referencia: MDC-0001" completo (label + valor,
+// ambos en negrita) — los callsites nunca escriben "Referencia:" aparte,
+// para que no exista un lugar con el label en negrita y otro sin ella.
+//
 // Vive en components/ui/ (no components/admin/) porque se usa tanto en
 // tienda (app/producto/[slug]) como en admin — una referencia MDC-xxxx no es
 // un concepto exclusivo del panel de administración.
@@ -43,9 +47,9 @@ export default function TshirtReferenceBadge({ reference, className = '' }: Tshi
       type="button"
       onClick={handleCopy}
       title="Copiar referencia"
-      className={`inline-flex items-center gap-1 font-mono font-bold text-base text-gray-900 hover:text-black transition ${className}`}
+      className={`inline-flex items-center gap-1 font-bold text-base text-gray-900 hover:text-black transition ${className}`}
     >
-      {reference}
+      Referencia: <span className="font-mono">{reference}</span>
       {copied ? <Check size={12} /> : <Copy size={12} />}
     </button>
   )

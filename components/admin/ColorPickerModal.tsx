@@ -5,6 +5,7 @@ import { X } from 'lucide-react'
 import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { formatColorName } from '@/lib/utils/format_color_name'
+import SizeSelector from '@/components/ui/SizeSelector'
 
 type ColorPickerModalProps = {
   open: boolean
@@ -110,13 +111,8 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
         />
 
         <label className="block text-sm font-medium mb-2">Tallas</label>
-        <div className="flex flex-wrap gap-4 mb-6">
-          {SIZE_ORDER.map((s) => (
-            <label key={s} className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={sizes.includes(s)} onChange={() => toggleSize(s)} />
-              {s}
-            </label>
-          ))}
+        <div className="mb-6">
+          <SizeSelector sizes={SIZE_ORDER} isSelected={(s) => sizes.includes(s)} onSelect={toggleSize} />
         </div>
 
         <div className="flex justify-end gap-3">

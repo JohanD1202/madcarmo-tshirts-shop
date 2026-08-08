@@ -34,6 +34,7 @@ function ProductsGrid({ products }: { products: SearchProduct[] }) {
             slug={product.slug}
             image={product.image[0]?.url || '/images/banner3.png'}
             name={product.name}
+            reference={product.reference}
             price={product.price}
             variants={product.tshirt_variants ?? []}
             promotions={product.promotions}

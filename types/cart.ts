@@ -4,6 +4,10 @@ export type CartItem = {
   tshirtId: string
   variantId: string
   name: string
+  // Referencia MDC-xxxx del producto (ver tshirt.reference) — opcional
+  // porque carritos guardados en localStorage antes de este campo no la
+  // tienen; donde se muestra siempre se guarda tras comprobar que existe.
+  reference?: string
   color: string
   size: Size
   // Precio final ya con descuento aplicado (el que efectivamente se cobra).

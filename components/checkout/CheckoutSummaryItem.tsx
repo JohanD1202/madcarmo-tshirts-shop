@@ -1,6 +1,7 @@
 import Image from 'next/image'
 import type { CartItem } from '@/types/cart'
 import VariantDisplay from '@/components/ui/VariantDisplay'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CheckoutSummaryItemProps = {
   item: CartItem
@@ -20,6 +21,11 @@ export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) 
 
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium truncate">{item.name}</p>
+        {item.reference && (
+          <p className="mt-0.5">
+            <TshirtReferenceBadge reference={item.reference} />
+          </p>
+        )}
         <div className="mt-1">
           <VariantDisplay color={item.color} size={item.size} />
         </div>

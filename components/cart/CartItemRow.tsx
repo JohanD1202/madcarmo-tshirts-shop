@@ -4,6 +4,7 @@ import Image from 'next/image'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
 import VariantDisplay from '@/components/ui/VariantDisplay'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CartItemRowProps = {
   item: CartItem
@@ -24,6 +25,11 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
         <div className="flex items-start justify-between gap-4">
           <div>
             <h3 className="font-medium">{item.name}</h3>
+            {item.reference && (
+              <p className="mt-0.5">
+                <TshirtReferenceBadge reference={item.reference} />
+              </p>
+            )}
             <div className="mt-1.5">
               <VariantDisplay color={item.color} size={item.size} displaySize="md" />
             </div>

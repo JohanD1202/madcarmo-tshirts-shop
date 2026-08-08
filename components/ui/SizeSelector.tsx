@@ -1,0 +1,43 @@
+type SizeSelectorProps = {
+  sizes: readonly string[]
+  isSelected: (size: string) => boolean
+  onSelect: (size: string) => void
+  isDisabled?: (size: string) => boolean
+  className?: string
+}
+
+// Selector visual de talla — card/botón cuadrado, mismo diseño en toda la
+// app: detalle de producto (selección única, con tallas no disponibles
+// deshabilitadas vía `isDisabled`) y panel Admin (selección múltiple, sin
+// concepto de disponibilidad). El llamador decide qué significa "elegido" y
+// qué pasa al hacer click (`isSelected`/`onSelect`); este componente solo
+// presenta.
+export default function SizeSelector({ sizes, isSelected, onSelect, isDisabled, className = '' }: SizeSelectorProps) {
+  return (
+    <div className={`flex gap-2 flex-wrap ${className}`}>
+      {sizes.map((size) => {
+        const selected = isSelected(size)
+        const disabled = isDisabled?.(size) ?? false
+        return (
+          <button
+            key={size}
+            type="button"
+            disabled={disabled}
+            onClick={() => onSelect(size)}
+            aria-pressed={selected}
+            className={`
+              w-12 h-12 rounded-lg text-sm border transition
+              ${disabled
+                ? 'text-gray-300 border-gray-200 cursor-not-allowed line-through'
+                : selected
+                  ? 'bg-black text-white border-black'
+                  : 'border-gray-300 hover:border-black'}
+            `}
+          >
+            {size}
+          </button>
+        )
+      })}
+    </div>
+  )
+}

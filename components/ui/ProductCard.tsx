@@ -18,6 +18,7 @@ type ProductCardProps = {
   slug: string
   image: string
   name: string
+  reference: string
   price: number
   // Ya vienen filtradas al color por defecto de esta tarjeta (ver
   // selectCardVariants en tshirts_repository_impl.ts) — la tarjeta no ofrece
@@ -32,6 +33,7 @@ export default function ProductCard({
   slug,
   image,
   name,
+  reference,
   price,
   variants,
   promotions = [],
@@ -74,6 +76,7 @@ export default function ProductCard({
       tshirtId: id,
       variantId: variant.id,
       name,
+      reference,
       color: variant.color,
       size: variant.size,
       price: pricing.finalPrice,

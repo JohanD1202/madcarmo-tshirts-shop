@@ -5,8 +5,12 @@ import { useRouter } from 'next/navigation'
 import { Plus } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { KNOWN_COLORS } from '@/lib/constants/color_map'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import { addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
 import { buildColorGroups, type ColorGroup } from '@/lib/utils/tshirt_variant_groups'
+import ColorSelector from '@/components/ui/ColorSelector'
+import SizeSelector from '@/components/ui/SizeSelector'
 import ColorPickerModal from './ColorPickerModal'
 import FormAlert from './FormAlert'
 
@@ -17,20 +21,15 @@ type TshirtVariantsManagerProps = {
 
 // Agrupa las variantes REALMENTE existentes por color (buildColorGroups, ver
 // lib/utils/tshirt_variant_groups.ts — compartido con BulkVariantsPicker en
-// Carga Masiva) — a propósito, esta es la única fuente de verdad: ya no se
-// inyectan colores conocidos (KNOWN_COLORS) como filas "fantasma" sin
-// ninguna variante creada. Para agregar un color nuevo (conocido o
-// personalizado) se usa "Otro color" (ColorPickerModal), que crea variantes
-// reales de inmediato — nunca aparece un color que no tenga al menos una
-// variante asociada a esta camiseta.
-
-// Componente compartido por creación (ver /admin/camisetas/[id], una vez ya
-// existe la fila — createTshirtAction ya inserta la matriz completa de
-// KNOWN_COLORS × SIZE_ORDER al crear) y edición: grilla horizontal de
-// colores con checkbox + tallas debajo, reutilizando addVariantAction/
-// deleteVariantAction (sin lógica nueva de servidor). Marcar/desmarcar
-// persiste al instante, sin confirmación ni estados adicionales — el
-// checkbox mismo es la acción.
+// Carga Masiva) — a propósito, esta sigue siendo la única fuente de verdad
+// de qué colores están "elegidos": un color solo existe acá si tiene al
+// menos una variante real. La paleta de colores clásicos (KNOWN_COLORS,
+// mismo set que createTshirtAction usa como default para camisetas nuevas)
+// se ofrece además como acceso rápido en el selector: tocar un color de la
+// paleta que todavía no está elegido lo agrega con TODAS las tallas (mismo
+// default), tocar uno ya elegido lo quita por completo — igual que antes,
+// solo que ahora es un círculo en vez de un checkbox. "Otro color" sigue
+// disponible para nombres fuera de esa paleta.
 export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVariantsManagerProps) {
   const router = useRouter()
   const [, startTransition] = useTransition()
@@ -39,6 +38,12 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
   const [state, setState] = useState<{ error?: string; success?: string }>({})
 
   const groups = buildColorGroups(variants)
+
+  const knownColorNames = KNOWN_COLORS.map(formatColorName)
+  const paletteColors = [
+    ...knownColorNames,
+    ...groups.map((g) => g.name).filter((name) => !knownColorNames.some((k) => k.toLowerCase() === name.toLowerCase())),
+  ]
 
   function addOne(color: string, size: string) {
     const formData = new FormData()
@@ -63,6 +68,28 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
     })
   }
 
+  // Agrega un color de la paleta que todavía no tiene ninguna variante —
+  // mismo patrón por lotes que handleCreateCustomColor (una llamada por
+  // talla, en paralelo), solo que con SIZE_ORDER completo en vez de una
+  // selección hecha en el modal.
+  function handleAddKnownColor(color: string) {
+    setState({})
+    setBusyKey(color)
+    startTransition(async () => {
+      const results = await Promise.all(SIZE_ORDER.map((size) => addOne(color, size)))
+      const firstError = results.find((r) => r.error)
+      setBusyKey(null)
+      if (firstError?.error) setState({ error: firstError.error })
+      router.refresh()
+    })
+  }
+
+  function handleToggleColor(color: string) {
+    const existing = groups.find((g) => g.name.toLowerCase() === color.toLowerCase())
+    if (existing) handleRemoveColor(existing)
+    else handleAddKnownColor(color)
+  }
+
   function handleAddSize(group: ColorGroup<TshirtVariant>, size: string) {
     setState({})
     setBusyKey(`${group.name}-${size}`)
@@ -85,9 +112,8 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
   }
 
   // Crea de una sola vez todas las combinaciones color+talla elegidas para
-  // el color nuevo (ver ColorPickerModal: mismo patrón de checkbox que la
-  // grilla principal, con selección múltiple de tallas) — funciona igual
-  // para un color de la paleta o para uno que ya existía y se había quitado.
+  // el color nuevo (ver ColorPickerModal) — funciona igual para un color
+  // fuera de la paleta que para uno que ya existía y se había quitado.
   function handleCreateCustomColor(input: { name: string; sizes: string[] }) {
     setColorPickerOpen(false)
     setState({})
@@ -113,26 +139,17 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
         <p className="text-sm text-gray-400 mb-4">Esta camiseta todavía no tiene ninguna variante.</p>
       )}
 
-      <div className="flex flex-wrap gap-3 mb-4">
-        {groups.map((group) => {
-          const busy = busyKey === group.name
-          return (
-            <label
-              key={group.name}
-              className={`flex items-center gap-2 border border-black rounded-lg px-3 py-2 cursor-pointer transition ${
-                busy ? 'opacity-50' : ''
-              }`}
-            >
-              <input type="checkbox" checked disabled={busy} onChange={() => handleRemoveColor(group)} />
-              <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
-              <span className="text-sm">{group.name}</span>
-            </label>
-          )
-        })}
+      <div className="flex items-start gap-4 flex-wrap mb-6">
+        <ColorSelector
+          colors={paletteColors}
+          isSelected={(color) => groups.some((g) => g.name.toLowerCase() === color.toLowerCase())}
+          isDisabled={(color) => busyKey === color || busyKey === groups.find((g) => g.name.toLowerCase() === color.toLowerCase())?.name}
+          onSelect={handleToggleColor}
+        />
         <button
           type="button"
           onClick={() => setColorPickerOpen(true)}
-          className="flex items-center gap-1 text-sm border border-dashed rounded-lg px-3 py-2 hover:border-black transition"
+          className="flex items-center gap-1 text-sm border border-dashed rounded-lg px-3 py-2 hover:border-black transition self-start"
         >
           <Plus size={14} /> Otro color
         </button>
@@ -145,23 +162,19 @@ export default function TshirtVariantsManager({ tshirtId, variants }: TshirtVari
               <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
               <span className="text-sm font-medium">{group.name}</span>
             </div>
-            <div className="flex flex-wrap gap-4">
-              {SIZE_ORDER.map((size) => {
+            <SizeSelector
+              sizes={SIZE_ORDER}
+              isSelected={(size) => Boolean(group.sizes[size])}
+              isDisabled={(size) => {
                 const variant = group.sizes[size]
-                const busy = busyKey === `${group.name}-${size}` || (variant && busyKey === variant.id)
-                return (
-                  <label key={size} className={`flex items-center gap-2 text-sm ${busy ? 'opacity-50' : ''}`}>
-                    <input
-                      type="checkbox"
-                      checked={Boolean(variant)}
-                      disabled={busy}
-                      onChange={() => (variant ? handleRemoveSize(group, size, variant) : handleAddSize(group, size))}
-                    />
-                    {size}
-                  </label>
-                )
-              })}
-            </div>
+                return busyKey === `${group.name}-${size}` || (variant ? busyKey === variant.id : false)
+              }}
+              onSelect={(size) => {
+                const variant = group.sizes[size]
+                if (variant) handleRemoveSize(group, size, variant)
+                else handleAddSize(group, size)
+              }}
+            />
           </div>
         ))}
       </div>
