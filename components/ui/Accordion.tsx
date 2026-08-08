@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 
 type AccordionProps = {
-  title: string
+  title: React.ReactNode
   children: React.ReactNode
   defaultOpen?: boolean
 }

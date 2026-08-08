@@ -155,7 +155,7 @@ export default function CartDrawer() {
             <div className="border-t border-gray-100 px-6 py-6 shrink-0">
               <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
                 <span>Precio original</span>
-                <span>${totals.originalSubtotal.toLocaleString('es-CO')}</span>
+                <span className="font-bold">${totals.originalSubtotal.toLocaleString('es-CO')}</span>
               </div>
 
               {totals.discount > 0 && (
@@ -166,7 +166,7 @@ export default function CartDrawer() {
                       {totals.discountPercent}%
                     </span>
                   </span>
-                  <span className="text-red-600 font-medium">
+                  <span className="text-red-600 font-bold">
                     -${totals.discount.toLocaleString('es-CO')}
                   </span>
                 </div>
@@ -179,7 +179,7 @@ export default function CartDrawer() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-base font-medium border-t border-gray-200 mt-4 pt-4 mb-6">
+              <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 mt-4 pt-4 mb-6">
                 <span>Total</span>
                 <span>${totals.total.toLocaleString('es-CO')}</span>
               </div>

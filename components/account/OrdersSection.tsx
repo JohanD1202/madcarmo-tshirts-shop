@@ -28,7 +28,7 @@ function OrderItemRow({ item }: { item: MyOrderWithItems['items'][number] }) {
         <p className="text-xs text-gray-400 mt-1">Cantidad: {item.quantity}</p>
       </div>
 
-      <p className="text-sm font-medium shrink-0">{formatMoney(item.unit_price)}</p>
+      <p className="text-sm font-bold shrink-0">{formatMoney(item.unit_price)}</p>
     </div>
   )
 }
@@ -54,7 +54,7 @@ function OrderCard({ order }: { order: MyOrderWithItems }) {
 
       <div className="flex items-center justify-between pt-4 mt-1 border-t border-gray-100">
         <span className="text-sm font-medium text-gray-500">Total</span>
-        <span className="text-sm font-semibold">{formatMoney(order.total)}</span>
+        <span className="text-sm font-bold">{formatMoney(order.total)}</span>
       </div>
     </div>
   )

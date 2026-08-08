@@ -7,7 +7,7 @@ type PriceDisplayProps = {
 
 export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps) {
   const { originalPrice, finalPrice, hasDiscount, discountType, discountValue, discountLabel, freeShipping } = pricing
-  const priceClass = size === 'lg' ? 'text-2xl font-semibold' : 'text-lg font-medium'
+  const priceClass = size === 'lg' ? 'text-2xl font-bold' : 'text-lg font-bold'
 
   const badgeText = discountType === 'percentage' ? `${discountValue}%` : discountLabel
 

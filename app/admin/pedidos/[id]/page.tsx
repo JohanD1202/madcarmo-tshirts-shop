@@ -73,10 +73,10 @@ export default async function AdminPedidoDetallePage({
             <p className="text-xs text-gray-400 mb-1">Estado</p>
             <OrderStatusManager orderId={order.id} reference={order.reference} status={order.status} />
           </div>
-          <Field label="Subtotal" value={formatMoney(order.subtotal)} />
-          <Field label="Descuento" value={formatMoney(order.discount)} />
-          <Field label="Envío" value={formatMoney(order.shipping_cost)} />
-          <Field label="Total" value={<span className="font-semibold">{formatMoney(order.total)}</span>} />
+          <Field label="Subtotal" value={<span className="font-bold">{formatMoney(order.subtotal)}</span>} />
+          <Field label="Descuento" value={<span className="font-bold">{formatMoney(order.discount)}</span>} />
+          <Field label="Envío" value={<span className="font-bold">{formatMoney(order.shipping_cost)}</span>} />
+          <Field label="Total" value={<span className="font-bold">{formatMoney(order.total)}</span>} />
         </div>
       </Section>
 
@@ -107,8 +107,8 @@ export default async function AdminPedidoDetallePage({
               </div>
 
               <div className="text-sm text-gray-600 text-right shrink-0">
-                <p>{item.quantity} × {formatMoney(item.unit_price)}</p>
-                <p className="font-medium text-black">{formatMoney(item.quantity * item.unit_price)}</p>
+                <p>{item.quantity} × <span className="font-bold">{formatMoney(item.unit_price)}</span></p>
+                <p className="font-bold text-black">{formatMoney(item.quantity * item.unit_price)}</p>
               </div>
             </div>
           ))}
@@ -158,7 +158,7 @@ export default async function AdminPedidoDetallePage({
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Field label="Estado" value={PAYMENT_STATUS_LABELS[order.payment.status]} />
             <Field label="Proveedor" value={formatPaymentProvider(order.payment.provider)} />
-            <Field label="Monto" value={formatMoney(order.payment.amount)} />
+            <Field label="Monto" value={<span className="font-bold">{formatMoney(order.payment.amount)}</span>} />
             <Field label="Moneda" value={order.payment.currency} />
             {order.payment.method && <Field label="Método" value={order.payment.method} />}
             {order.payment.payment_method_detail && (
@@ -175,10 +175,10 @@ export default async function AdminPedidoDetallePage({
             )}
             {order.payment.failure_reason && <Field label="Motivo del fallo" value={order.payment.failure_reason} />}
             {order.payment.provider_fee != null && (
-              <Field label="Comisión del proveedor" value={formatMoney(order.payment.provider_fee)} />
+              <Field label="Comisión del proveedor" value={<span className="font-bold">{formatMoney(order.payment.provider_fee)}</span>} />
             )}
             {order.payment.net_amount != null && (
-              <Field label="Monto neto" value={formatMoney(order.payment.net_amount)} />
+              <Field label="Monto neto" value={<span className="font-bold">{formatMoney(order.payment.net_amount)}</span>} />
             )}
             {order.payment.payment_date && (
               <Field

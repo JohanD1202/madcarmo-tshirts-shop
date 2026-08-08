@@ -169,7 +169,13 @@ export default function CarritoPage() {
       />
 
       <div className="md:hidden mb-8">
-        <Accordion title={`Ver resumen del pedido · $${summary.total.toLocaleString('es-CO')}`}>
+        <Accordion
+          title={
+            <>
+              Ver resumen del pedido · <span className="font-bold">${summary.total.toLocaleString('es-CO')}</span>
+            </>
+          }
+        >
           <OrderSummarySidebar items={items} summary={summary} />
         </Accordion>
       </div>

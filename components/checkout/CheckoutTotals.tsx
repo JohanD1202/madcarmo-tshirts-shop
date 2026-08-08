@@ -9,7 +9,7 @@ export default function CheckoutTotals({ summary }: CheckoutTotalsProps) {
     <div className="text-sm">
       <div className="flex items-center justify-between text-gray-600 py-1">
         <span>Precio original</span>
-        <span>${summary.subtotal.toLocaleString('es-CO')}</span>
+        <span className="font-bold">${summary.subtotal.toLocaleString('es-CO')}</span>
       </div>
 
       {summary.discount > 0 && (
@@ -20,7 +20,7 @@ export default function CheckoutTotals({ summary }: CheckoutTotalsProps) {
               {summary.discountPercent}%
             </span>
           </span>
-          <span className="text-red-600 font-medium">
+          <span className="text-red-600 font-bold">
             -${summary.discount.toLocaleString('es-CO')}
           </span>
         </div>
@@ -30,12 +30,14 @@ export default function CheckoutTotals({ summary }: CheckoutTotalsProps) {
         <span>Envío</span>
         {summary.freeShipping ? (
           <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
+        ) : summary.shippingCost === null ? (
+          <span>Por calcular</span>
         ) : (
-          <span>{summary.shippingCost === null ? 'Por calcular' : `$${summary.shippingCost.toLocaleString('es-CO')}`}</span>
+          <span className="font-bold">${summary.shippingCost.toLocaleString('es-CO')}</span>
         )}
       </div>
 
-      <div className="flex items-center justify-between text-base font-medium border-t border-gray-200 mt-4 pt-4">
+      <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 mt-4 pt-4">
         <span>Total</span>
         <span>${summary.total.toLocaleString('es-CO')}</span>
       </div>

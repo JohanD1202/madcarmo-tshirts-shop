@@ -11,8 +11,13 @@ function clampQuantity(quantity: number, stock: number): number {
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
   const index = items.findIndex((item) => isSameLine(item, newItem.tshirtId, newItem.variantId))
 
+  // Un producto/variante realmente nuevo va PRIMERO (no al final) — el
+  // último agregado debe verse de inmediato sin scrollear, tanto en el
+  // drawer como en /carrito (ambos leen el mismo array vía useCart(), así
+  // que este único cambio cubre los dos). Una línea que YA existía
+  // conserva su posición (no "salta" al tope) — solo se le suma cantidad.
   if (index === -1) {
-    return [...items, { ...newItem, quantity: clampQuantity(newItem.quantity, newItem.stock) }]
+    return [{ ...newItem, quantity: clampQuantity(newItem.quantity, newItem.stock) }, ...items]
   }
 
   return items.map((item, i) => {

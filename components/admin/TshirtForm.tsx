@@ -6,12 +6,14 @@ import { Upload, X } from 'lucide-react'
 import type { Category, Gender, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ImageLightbox from '@/components/ui/ImageLightbox'
-import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
+import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import TshirtVariantsManager from './TshirtVariantsManager'
+import type { DraftVariant } from './BulkVariantsPicker'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -39,9 +41,11 @@ type TshirtFormProps =
       // de la info básica, en la misma posición que la imagen principal en
       // create.
       images?: React.ReactNode
-      // TshirtVariantsManager/TshirtPromotionsPanel: van después de la info
-      // básica y antes del botón, mismo orden que create tendría si ya
-      // existiera la fila.
+      // TshirtPromotionsPanel: va después de Variantes y antes del botón. La
+      // sección de Variantes ya NO se recibe como children — TshirtForm la
+      // renderiza directamente (ver TshirtVariantsManager más abajo) porque
+      // necesita poseer su estado en borrador para poder persistirlo recién
+      // al enviar "Guardar cambios", junto con el resto del formulario.
       children?: React.ReactNode
     }
 
@@ -52,6 +56,28 @@ function sameIds(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false
   const setB = new Set(b)
   return a.every((id) => setB.has(id))
+}
+
+function variantKey(color: string, size: string): string {
+  return `${color.trim().toLowerCase()}::${size}`
+}
+
+// Compara el borrador de variantes (editado libremente en pantalla, sin
+// tocar el servidor) contra las variantes reales de la camiseta — mismo
+// criterio de igualdad (color normalizado + talla) que ya usa
+// BulkVariantsPicker/TshirtVariantsManager para agrupar. Se llama una sola
+// vez, al enviar "Guardar cambios" (ver handleSubmit), nunca en cada click.
+function diffVariants(
+  original: { id: string; color: string; size: string }[],
+  draft: DraftVariant[]
+): { toAdd: DraftVariant[]; toRemove: { id: string; color: string; size: string }[] } {
+  const draftKeys = new Set(draft.map((v) => variantKey(v.color, v.size)))
+  const originalKeys = new Set(original.map((v) => variantKey(v.color, v.size)))
+
+  return {
+    toAdd: draft.filter((v) => !originalKeys.has(variantKey(v.color, v.size))),
+    toRemove: original.filter((v) => !draftKeys.has(variantKey(v.color, v.size))),
+  }
 }
 
 // Solo la info básica de la camiseta + imagen principal — el resto
@@ -75,6 +101,13 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  // Borrador de variantes (edición individual): vive acá, junto con el
+  // resto del formulario, y solo se persiste en handleSubmit — ver
+  // TshirtVariantsManager más abajo, ahora un componente controlado sin
+  // ninguna llamada a addVariantAction/deleteVariantAction propia.
+  const [variantsDraft, setVariantsDraft] = useState<DraftVariant[]>(
+    initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : []
+  )
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -176,13 +209,43 @@ export default function TshirtForm(props: TshirtFormProps) {
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
+    // Variantes: se diffea el borrador contra las variantes reales recién
+    // acá, al enviar — nunca antes. addVariantAction/deleteVariantAction son
+    // las MISMAS acciones que ya existían (ninguna lógica de servidor
+    // nueva), solo que ahora se llaman todas juntas en el submit en vez de
+    // una por click.
+    const { toAdd, toRemove } = diffVariants(initial!.tshirt_variants, variantsDraft)
+    const editTshirtId = initial!.id
+
+    function addOneVariant(color: string, size: string) {
+      const variantFormData = new FormData()
+      variantFormData.set('tshirtId', editTshirtId)
+      variantFormData.set('color', color)
+      variantFormData.set('size', size)
+      return addVariantAction({}, variantFormData)
+    }
+
     startTransition(async () => {
-      const result = await updateTshirtAction({}, formData)
-      setState(result)
-      if (!result.error) {
-        showToast(result.success ?? 'Cambios guardados')
-        router.push(returnTo || '/admin/camisetas')
+      const [updateResult, ...variantResults] = await Promise.all([
+        updateTshirtAction({}, formData),
+        ...toRemove.map((v) => deleteVariantAction(v.id, editTshirtId)),
+        ...toAdd.map((v) => addOneVariant(v.color, v.size)),
+      ])
+
+      if (updateResult.error) {
+        setState(updateResult)
+        return
       }
+
+      const variantError = variantResults.find((r) => r.error)?.error
+      if (variantError) {
+        setState({ error: variantError })
+        return
+      }
+
+      setState(updateResult)
+      showToast(updateResult.success ?? 'Cambios guardados')
+      router.push(returnTo || '/admin/camisetas')
     })
   }
 
@@ -332,6 +395,8 @@ export default function TshirtForm(props: TshirtFormProps) {
         </button>
       )}
     </div>
+
+    {mode === 'edit' && <TshirtVariantsManager value={variantsDraft} onChange={setVariantsDraft} />}
 
     {children}
 

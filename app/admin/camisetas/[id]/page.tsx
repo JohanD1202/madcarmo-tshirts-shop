@@ -9,7 +9,6 @@ import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import TshirtForm from '@/components/admin/TshirtForm'
 import TshirtImagesManager from '@/components/admin/TshirtImagesManager'
-import TshirtVariantsManager from '@/components/admin/TshirtVariantsManager'
 import TshirtPromotionsPanel from '@/components/admin/TshirtPromotionsPanel'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
 import SeoManageButton from '@/components/admin/SeoManageButton'
@@ -102,7 +101,6 @@ export default async function EditarCamisetaPage({
         returnTo={returnTo}
         images={<TshirtImagesManager tshirtId={tshirt.id} images={tshirt.image} />}
       >
-        <TshirtVariantsManager tshirtId={tshirt.id} variants={tshirt.tshirt_variants} />
         <TshirtPromotionsPanel
           tshirtId={tshirt.id}
           applied={appliedPromotions}

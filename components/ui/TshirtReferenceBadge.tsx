@@ -7,6 +7,11 @@ import { useToast } from '@/contexts/ToastContext'
 type TshirtReferenceBadgeProps = {
   reference: string
   className?: string
+  // 'base' (default, sin cambios) en todos lados; 'sm' — mismo negrita,
+  // fuente ligeramente menor — pedido específicamente para carrito/checkout
+  // (ver CartItemRow/CheckoutSummaryItem), donde la fila del producto es
+  // más compacta.
+  size?: 'base' | 'sm'
 }
 
 // Referencia autogenerada por el sistema (ver
@@ -29,7 +34,12 @@ type TshirtReferenceBadgeProps = {
 // Vive en components/ui/ (no components/admin/) porque se usa tanto en
 // tienda (app/producto/[slug]) como en admin — una referencia MDC-xxxx no es
 // un concepto exclusivo del panel de administración.
-export default function TshirtReferenceBadge({ reference, className = '' }: TshirtReferenceBadgeProps) {
+const TEXT_SIZE: Record<'base' | 'sm', string> = {
+  base: 'text-base',
+  sm: 'text-sm',
+}
+
+export default function TshirtReferenceBadge({ reference, className = '', size = 'base' }: TshirtReferenceBadgeProps) {
   const { showToast } = useToast()
   const [copied, setCopied] = useState(false)
 
@@ -47,7 +57,7 @@ export default function TshirtReferenceBadge({ reference, className = '' }: Tshi
       type="button"
       onClick={handleCopy}
       title="Copiar referencia"
-      className={`inline-flex items-center gap-1 font-bold text-base text-gray-900 hover:text-black transition ${className}`}
+      className={`inline-flex items-center gap-1 font-bold ${TEXT_SIZE[size]} text-gray-900 hover:text-black transition ${className}`}
     >
       Referencia: <span className="font-mono">{reference}</span>
       {copied ? <Check size={12} /> : <Copy size={12} />}

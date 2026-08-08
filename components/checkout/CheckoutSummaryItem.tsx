@@ -23,15 +23,15 @@ export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) 
         <p className="text-sm font-medium truncate">{item.name}</p>
         {item.reference && (
           <p className="mt-0.5">
-            <TshirtReferenceBadge reference={item.reference} />
+            <TshirtReferenceBadge reference={item.reference} size="sm" />
           </p>
         )}
         <div className="mt-1">
-          <VariantDisplay color={item.color} size={item.size} />
+          <VariantDisplay color={item.color} size={item.size} layout="inline" />
         </div>
       </div>
 
-      <p className="text-sm font-medium shrink-0">${subtotal.toLocaleString('es-CO')}</p>
+      <p className="text-sm font-bold shrink-0">${subtotal.toLocaleString('es-CO')}</p>
     </div>
   )
 }

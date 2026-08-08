@@ -80,7 +80,7 @@ export default function BulkEditCard({
         <div className="flex-1 min-w-0">
           <p className="text-sm font-medium truncate">{draft.name || tshirt.name}</p>
           <div className="flex items-center gap-2 text-xs text-gray-400">
-            <span>${tshirt.price.toLocaleString('es-CO')}</span>
+            <span className="font-bold">${tshirt.price.toLocaleString('es-CO')}</span>
             <span>·</span>
             <TshirtReferenceBadge reference={tshirt.reference} />
           </div>

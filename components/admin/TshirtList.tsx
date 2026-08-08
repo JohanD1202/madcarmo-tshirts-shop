@@ -116,7 +116,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
           <p className="font-medium">{camiseta.name}</p>
           <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
         </td>
-        <td className="px-6 py-4 text-gray-600">
+        <td className="px-6 py-4 text-gray-600 font-bold">
           ${camiseta.price.toLocaleString('es-CO')}
         </td>
         <td className="px-6 py-4">
@@ -232,7 +232,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
                 <p className="font-medium truncate">{camiseta.name}</p>
               </div>
               <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
-              <p className="text-gray-600 text-sm mt-1">
+              <p className="text-gray-600 text-sm font-bold mt-1">
                 ${camiseta.price.toLocaleString('es-CO')}
               </p>
 

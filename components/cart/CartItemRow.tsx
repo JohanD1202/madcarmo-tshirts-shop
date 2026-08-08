@@ -27,14 +27,14 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
             <h3 className="font-medium">{item.name}</h3>
             {item.reference && (
               <p className="mt-0.5">
-                <TshirtReferenceBadge reference={item.reference} />
+                <TshirtReferenceBadge reference={item.reference} size="sm" />
               </p>
             )}
             <div className="mt-1.5">
-              <VariantDisplay color={item.color} size={item.size} displaySize="md" />
+              <VariantDisplay color={item.color} size={item.size} displaySize="md" layout="inline" />
             </div>
             <p className="text-sm text-gray-500 mt-1">
-              ${item.price.toLocaleString('es-CO')} c/u
+              <span className="font-bold text-gray-700">${item.price.toLocaleString('es-CO')}</span> c/u
             </p>
           </div>
 
@@ -71,7 +71,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
             </button>
           </div>
 
-          <p className="font-medium">${subtotal.toLocaleString('es-CO')}</p>
+          <p className="font-bold">${subtotal.toLocaleString('es-CO')}</p>
         </div>
       </div>
     </div>

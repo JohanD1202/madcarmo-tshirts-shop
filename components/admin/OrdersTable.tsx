@@ -66,7 +66,7 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
                 </td>
                 <td className="px-6 py-4 max-w-[180px] truncate">{order.customer_name ?? '—'}</td>
                 <td className="px-6 py-4 text-gray-600 whitespace-nowrap">{order.customer_phone ?? '—'}</td>
-                <td className="px-6 py-4 text-gray-600 whitespace-nowrap">{formatMoney(order.total)}</td>
+                <td className="px-6 py-4 text-gray-600 font-bold whitespace-nowrap">{formatMoney(order.total)}</td>
                 <td className="px-6 py-4 text-gray-600 whitespace-nowrap">
                   {formatPaymentProvider(order.payment_provider)}
                 </td>
@@ -103,7 +103,7 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
                   <CopyReferenceButton reference={order.reference} />
                 </span>
               </div>
-              <p className="text-sm text-gray-600 shrink-0">{formatMoney(order.total)}</p>
+              <p className="text-sm text-gray-600 font-bold shrink-0">{formatMoney(order.total)}</p>
             </div>
             <p className="text-sm text-gray-700 truncate">{order.customer_name ?? '—'}</p>
             <p className="text-xs text-gray-400">{order.customer_phone ?? '—'}</p>

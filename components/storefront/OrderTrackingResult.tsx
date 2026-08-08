@@ -81,8 +81,8 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
               </div>
 
               <div className="text-sm text-gray-600 text-right shrink-0">
-                <p>{item.quantity} × {formatMoney(item.unit_price)}</p>
-                <p className="font-medium text-black">{formatMoney(item.quantity * item.unit_price)}</p>
+                <p>{item.quantity} × <span className="font-bold">{formatMoney(item.unit_price)}</span></p>
+                <p className="font-bold text-black">{formatMoney(item.quantity * item.unit_price)}</p>
               </div>
             </div>
           ))}
@@ -93,21 +93,21 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
         <div className="flex flex-col gap-2 max-w-xs ml-auto text-sm">
           <div className="flex items-center justify-between">
             <span className="text-gray-500">Subtotal</span>
-            <span>{formatMoney(order.subtotal)}</span>
+            <span className="font-bold">{formatMoney(order.subtotal)}</span>
           </div>
           {hasDiscount && (
             <div className="flex items-center justify-between">
               <span className="text-gray-500">Descuento</span>
-              <span>-{formatMoney(order.discount)}</span>
+              <span className="font-bold">-{formatMoney(order.discount)}</span>
             </div>
           )}
           {hasShippingCost && (
             <div className="flex items-center justify-between">
               <span className="text-gray-500">Costo de envío</span>
-              <span>{formatMoney(order.shipping_cost as number)}</span>
+              <span className="font-bold">{formatMoney(order.shipping_cost as number)}</span>
             </div>
           )}
-          <div className="flex items-center justify-between pt-2 border-t font-semibold text-black">
+          <div className="flex items-center justify-between pt-2 border-t font-bold text-black">
             <span>Total</span>
             <span>{formatMoney(order.total)}</span>
           </div>
