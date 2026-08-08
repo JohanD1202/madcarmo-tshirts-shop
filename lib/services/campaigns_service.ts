@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import type { Campaign, CampaignInsert, CampaignUpdate } from '@/types/database'
 import { syncPromotionsToCampaignSchedule, clearCampaignScheduleForCampaign } from '@/lib/services/promotions_service'
+import { isWithinNightSaleWindow } from '@/lib/utils/night_sale'
 
 // Estado derivado y texto de Home son funciones puras sin dependencia de
 // Supabase — viven en lib/utils/campaign_status.ts para poder importarse
@@ -44,6 +45,15 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
 // active.sql): una campaña dentro de su rango de fechas pero apagada a mano
 // no cuenta como vigente para el Home, aunque sigue impidiendo (por sus
 // fechas) que se cree otra campaña que se solape con ella.
+//
+// starts_at <= now <= ends_at NO es suficiente para "night_sale": esa fila
+// guarda el rango EXTERIOR completo (ver buildNightSaleSchedule en
+// lib/utils/night_sale.ts), que incluye también las tardes intermedias en
+// las que la campaña no debe mostrarse. Por eso, si la fila que matchea el
+// rango es night_sale, se exige además estar dentro de la ventana nocturna
+// actual (18:00-06:00 Bogotá) — fuera de ella, no hay campaña vigente
+// (nunca hay otra campaña compitiendo por ese instante, campaigns_no_overlap
+// ya lo garantiza).
 export async function getActiveCampaign(): Promise<Campaign | null> {
   const supabase = await createClient()
   const nowIso = new Date().toISOString()
@@ -59,6 +69,9 @@ export async function getActiveCampaign(): Promise<Campaign | null> {
     .maybeSingle()
 
   handleError(error)
+
+  if (!data) return null
+  if (data.campaign_type === 'night_sale' && !isWithinNightSaleWindow(nowIso)) return null
 
   return data
 }

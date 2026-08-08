@@ -212,21 +212,29 @@ export type PromotionUpdate = Partial<{
 }>
 
 // Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en
-// lib/constants/campaign_types.ts para las etiquetas en español). "otro"
-// permite que el admin le dé cualquier nombre libre a la campaña.
+// lib/constants/campaign_types.ts para las etiquetas en español, y
+// CAMPAIGN_DEFAULT_SCHEDULES en lib/constants/campaign_default_schedules.ts
+// para los horarios predeterminados 2026). "otro" permite que el admin le
+// dé cualquier nombre libre a la campaña. "colombia" es el tipo genérico
+// para cualquier evento relacionado con Colombia (reemplaza a los antiguos
+// "partido_de_colombia"/"dia_de_la_independencia", consolidados en la
+// migración 20260814000000_campaign_types_schedule_update.sql). "night_sale"
+// solo está activa de 6:00 PM a 6:00 AM (ver lib/utils/night_sale.ts).
 export type CampaignType =
   | 'navidad'
   | 'ano_nuevo'
   | 'ano_viejo'
   | 'reyes_magos'
   | 'san_valentin'
+  | 'semana_santa'
   | 'dia_de_la_madre'
   | 'dia_del_padre'
-  | 'dia_de_la_independencia'
-  | 'partido_de_colombia'
+  | 'colombia'
   | 'halloween'
+  | 'hot_sale'
   | 'black_friday'
   | 'cyberlunes'
+  | 'night_sale'
   | 'otro'
 
 // Una campaña concreta (ej. "Navidad 2026"). El estado (programada / activa

@@ -73,6 +73,36 @@ export function isoToBogotaDatetimeLocal(value: string | null): string {
   return `${year}-${pad(month)}-${pad(day)}T${pad(hours)}:${pad(minutes)}`
 }
 
+// Igual que isoToBogotaDatetimeLocal pero solo la fecha ("YYYY-MM-DD"),
+// para precargar <input type="date"> — usado por Night Sale, donde el
+// admin solo elige días (nunca horas, ver lib/utils/night_sale.ts).
+export function isoToBogotaDateInput(value: string | null): string {
+  if (!value) return ''
+  const { year, month, day } = bogotaParts(value)
+  return `${year}-${pad(month)}-${pad(day)}`
+}
+
+// Construye el instante UTC (ISO) correspondiente a una hora de pared de
+// Bogotá dada por componentes explícitos — mismo truco de offset fijo
+// "-05:00" que bogotaDatetimeLocalToISOString, pero con segundos
+// explícitos (necesario para horarios predeterminados como "23:59:59", que
+// <input type="datetime-local"> no puede expresar). Única función que debe
+// construir instantes de Bogotá a partir de Y-M-D-H-M-S sueltos — evita
+// que otros módulos (horarios predeterminados, Night Sale) reimplementen
+// el offset por su cuenta.
+export function bogotaWallClockToISOString(
+  year: number,
+  month: number,
+  day: number,
+  hours: number,
+  minutes: number,
+  seconds = 0
+): string {
+  return new Date(
+    `${year}-${pad(month)}-${pad(day)}T${pad(hours)}:${pad(minutes)}:${pad(seconds)}${BOGOTA_ISO_OFFSET}`
+  ).toISOString()
+}
+
 // Formato canónico de fecha/hora de Madcarmo: "D/M/YYYY, H:MM:SS AM/PM" en
 // hora de Bogotá — mismo estilo que ya usaba la app vía
 // toLocaleString('es-CO') (día/mes/año sin ceros a la izquierda, hora en

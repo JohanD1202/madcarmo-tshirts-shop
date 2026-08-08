@@ -120,7 +120,7 @@ export default function CampaignHeroMediaManager({ campaignId, heroMedia }: Camp
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="font-semibold text-sm">Hero de campaña</h3>
-          <p className="text-xs text-gray-400 mt-0.5">
+          <p className="text-xs text-gray-700 mt-0.5">
             {sorted.length}/{MAX_HERO_MEDIA} — imágenes (.jpg/.png/.webp) o video (.mp4)
           </p>
         </div>

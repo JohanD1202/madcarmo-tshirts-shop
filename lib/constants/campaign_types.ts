@@ -10,13 +10,15 @@ export const CAMPAIGN_TYPE_OPTIONS: { value: CampaignType; label: string }[] = [
   { value: 'ano_viejo', label: 'Año Viejo' },
   { value: 'reyes_magos', label: 'Reyes Magos' },
   { value: 'san_valentin', label: 'San Valentín' },
+  { value: 'semana_santa', label: 'Semana Santa' },
   { value: 'dia_de_la_madre', label: 'Día de la Madre' },
   { value: 'dia_del_padre', label: 'Día del Padre' },
-  { value: 'dia_de_la_independencia', label: 'Día de la Independencia' },
-  { value: 'partido_de_colombia', label: 'Partido de Colombia' },
+  { value: 'colombia', label: 'Colombia' },
   { value: 'halloween', label: 'Halloween' },
+  { value: 'hot_sale', label: 'Hot Sale' },
   { value: 'black_friday', label: 'Black Friday' },
-  { value: 'cyberlunes', label: 'Cyberlunes' },
+  { value: 'cyberlunes', label: 'Cyber Monday' },
+  { value: 'night_sale', label: 'Night Sale' },
   { value: 'otro', label: 'Otro' },
 ]
 

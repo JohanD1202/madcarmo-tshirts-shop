@@ -7,6 +7,7 @@ import { getColorValue } from '@/lib/constants/color_map'
 import { getCampaignHomeMessage } from '@/lib/utils/campaign_status'
 import { getCampaignCountdown, formatCampaignCountdown, type CampaignCountdown } from '@/lib/utils/campaign_countdown'
 import { CAMPAIGN_TYPE_ICON, DEFAULT_COUNTDOWN_BG_COLOR, DEFAULT_COUNTDOWN_TEXT_COLOR } from '@/lib/constants/campaign_theme'
+import { getCurrentNightSaleWindowEnd } from '@/lib/utils/night_sale'
 
 type CampaignCountdownBarProps = {
   campaign: Campaign
@@ -24,11 +25,21 @@ export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarP
   const [countdown, setCountdown] = useState<CampaignCountdown | null>(null)
 
   useEffect(() => {
-    const tick = () => setCountdown(getCampaignCountdown(campaign.ends_at))
+    // Night Sale nunca cuenta hasta campaign.ends_at directamente — ese
+    // valor es el fin del rango EXTERIOR completo (última ventana), no el
+    // de la ventana nocturna en curso (ver lib/utils/night_sale.ts). Para
+    // cualquier otro tipo, el objetivo sigue siendo el ends_at fijo de
+    // siempre.
+    const tick = () => {
+      const nowIso = new Date().toISOString()
+      const targetIso =
+        campaign.campaign_type === 'night_sale' ? getCurrentNightSaleWindowEnd(nowIso) : campaign.ends_at
+      setCountdown(getCampaignCountdown(targetIso))
+    }
     tick()
     const intervalId = setInterval(tick, 1000)
     return () => clearInterval(intervalId)
-  }, [campaign.ends_at])
+  }, [campaign.ends_at, campaign.campaign_type])
 
   // La campaña terminó (según el reloj del navegador): le pide al Server
   // Component (layout.tsx) que vuelva a resolver la campaña activa real

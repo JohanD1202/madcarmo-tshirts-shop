@@ -7,6 +7,7 @@ import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive } from '@/lib/services/campaigns_service'
 import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
+import { buildNightSaleSchedule } from '@/lib/utils/night_sale'
 import type { CampaignType } from '@/types/database'
 
 // Validación de "fondo ≠ letras" server-side — no confiar únicamente en el
@@ -36,11 +37,34 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
     if (!name) return { error: 'El nombre es requerido' }
     if (!isCampaignType(campaignType)) return { error: 'Selecciona un tipo de campaña válido' }
 
-    const startsAt = bogotaDatetimeLocalToISOString(startsAtRaw)
-    const endsAt = bogotaDatetimeLocalToISOString(endsAtRaw)
+    // Night Sale: el admin solo elige días (night_start_date/night_end_date,
+    // <input type="date">), nunca horas — las horas 6PM-6AM se resuelven acá
+    // en el servidor (buildNightSaleSchedule), nunca a partir de starts_at/
+    // ends_at que pudiera llegar del formulario. Así ni siquiera una request
+    // manipulada puede meterle una hora arbitraria a una campaña Night Sale.
+    let startsAt: string | null
+    let endsAt: string | null
+
+    if (campaignType === 'night_sale') {
+      const nightStartDate = (formData.get('night_start_date') as string | null) ?? ''
+      const nightEndDate = (formData.get('night_end_date') as string | null) ?? ''
+      const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
+      if (!schedule) return { error: 'Selecciona la fecha inicial y final de Night Sale' }
+      startsAt = schedule.startsAt
+      endsAt = schedule.endsAt
+    } else {
+      startsAt = bogotaDatetimeLocalToISOString(startsAtRaw)
+      endsAt = bogotaDatetimeLocalToISOString(endsAtRaw)
+    }
+
     if (!startsAt || !endsAt) return { error: 'La fecha de inicio y finalización son requeridas' }
     if (new Date(endsAt) <= new Date(startsAt)) {
-      return { error: 'La fecha de finalización debe ser posterior a la fecha de inicio' }
+      return {
+        error:
+          campaignType === 'night_sale'
+            ? 'La fecha final de Night Sale debe ser posterior a la inicial'
+            : 'La fecha de finalización debe ser posterior a la fecha de inicio',
+      }
     }
 
     const colorsError = validateCountdownColors(countdownBgColor, countdownTextColor)
@@ -99,20 +123,40 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
       updates.campaign_type = campaignType
     }
 
-    if (formData.has('starts_at')) {
-      const startsAt = bogotaDatetimeLocalToISOString(formData.get('starts_at') as string)
-      if (!startsAt) return { error: 'La fecha de inicio es requerida' }
-      updates.starts_at = startsAt
-    }
+    // CampaignForm siempre envía campaign_type en cada submit (igual que
+    // name/starts_at/etc.), así que esto refleja el tipo efectivo de la
+    // campaña para esta actualización. Mismo motivo que en
+    // createCampaignAction: Night Sale resuelve sus horas 6PM-6AM en el
+    // servidor a partir de night_start_date/night_end_date, nunca confía en
+    // un starts_at/ends_at libre que pudiera llegar del formulario.
+    const effectiveCampaignType = formData.get('campaign_type') as CampaignType | null
 
-    if (formData.has('ends_at')) {
-      const endsAt = bogotaDatetimeLocalToISOString(formData.get('ends_at') as string)
-      if (!endsAt) return { error: 'La fecha de finalización es requerida' }
-      updates.ends_at = endsAt
-    }
+    if (effectiveCampaignType === 'night_sale') {
+      const nightStartDate = (formData.get('night_start_date') as string | null) ?? ''
+      const nightEndDate = (formData.get('night_end_date') as string | null) ?? ''
+      const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
+      if (!schedule) return { error: 'Selecciona la fecha inicial y final de Night Sale' }
+      if (new Date(schedule.endsAt) <= new Date(schedule.startsAt)) {
+        return { error: 'La fecha final de Night Sale debe ser posterior a la inicial' }
+      }
+      updates.starts_at = schedule.startsAt
+      updates.ends_at = schedule.endsAt
+    } else {
+      if (formData.has('starts_at')) {
+        const startsAt = bogotaDatetimeLocalToISOString(formData.get('starts_at') as string)
+        if (!startsAt) return { error: 'La fecha de inicio es requerida' }
+        updates.starts_at = startsAt
+      }
 
-    if (updates.starts_at && updates.ends_at && new Date(updates.ends_at) <= new Date(updates.starts_at)) {
-      return { error: 'La fecha de finalización debe ser posterior a la fecha de inicio' }
+      if (formData.has('ends_at')) {
+        const endsAt = bogotaDatetimeLocalToISOString(formData.get('ends_at') as string)
+        if (!endsAt) return { error: 'La fecha de finalización es requerida' }
+        updates.ends_at = endsAt
+      }
+
+      if (updates.starts_at && updates.ends_at && new Date(updates.ends_at) <= new Date(updates.starts_at)) {
+        return { error: 'La fecha de finalización debe ser posterior a la fecha de inicio' }
+      }
     }
 
     if (formData.has('home_message')) {
