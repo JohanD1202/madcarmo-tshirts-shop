@@ -57,7 +57,7 @@ export default function BulkGlobalConfigForm({
     <div className="bg-white rounded-2xl border p-6 flex flex-col gap-6">
       <div>
         <h2 className="font-semibold text-lg">Configuración para todas las camisetas</h2>
-        <p className="text-xs text-gray-400 mt-1">
+        <p className="text-sm text-gray-700 mt-1">
           Se aplica a todas las camisetas de este lote. Nombre, descripción e imágenes se editan por camiseta más
           arriba; cualquier otro campo individual se ajusta después desde la edición de cada camiseta.
         </p>

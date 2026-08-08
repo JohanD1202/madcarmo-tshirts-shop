@@ -106,7 +106,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
             disabled
             className="w-full border border-gray-200 rounded-lg px-4 py-3 outline-none text-sm bg-gray-100 text-gray-500 cursor-not-allowed"
           />
-          <p className="text-xs text-gray-400 mt-1">Es tu usuario de acceso, no se puede editar desde aquí.</p>
+          <p className="text-sm text-gray-700 mt-1">Es tu usuario de acceso, no se puede editar desde aquí.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">

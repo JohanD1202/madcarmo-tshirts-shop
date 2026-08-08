@@ -59,7 +59,7 @@ export default async function AdminPedidoDetallePage({
 
         <div>
           <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-sm text-gray-700 mt-1">
             {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
           </p>
         </div>

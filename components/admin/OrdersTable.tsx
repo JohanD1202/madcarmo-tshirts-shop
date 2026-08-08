@@ -27,7 +27,7 @@ export default function OrdersTable({ orders }: OrdersTableProps) {
               <th className="text-left px-6 py-4 font-medium text-gray-500">Cliente</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500">Teléfono</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500">Total</th>
-              <th className="text-left px-6 py-4 font-medium text-gray-500">Método de pago</th>
+              <th className="text-left px-5 py-4 font-medium text-gray-500">Método de pago</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500">Estado</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500">Pago</th>
               <th className="text-right px-6 py-4 font-medium text-gray-500">Acciones</th>

@@ -19,25 +19,13 @@ type CampaignListProps = {
 // `heading` es el título de sección que agrupa las cards por estado
 // derivado de fechas (ver getCampaignStatus). El grupo "active" no lleva
 // heading: con el botón manual Activa/Inactiva ya presente en cada card
-// (ver STATUS_LABEL/handleToggleActive), un encabezado "Activa" justo
-// debajo del título "Campañas" era redundante.
+// (ver handleToggleActive), un encabezado "Activa" justo debajo del título
+// "Campañas" era redundante.
 const STATUS_GROUPS: { status: CampaignStatus; heading: string | null }[] = [
   { status: 'active', heading: null },
   { status: 'scheduled', heading: 'Programadas' },
   { status: 'ended', heading: 'Finalizadas' },
 ]
-
-const STATUS_LABEL: Record<CampaignStatus, string> = {
-  active: 'Activa',
-  scheduled: 'Programada',
-  ended: 'Finalizada',
-}
-
-const STATUS_BADGE: Record<CampaignStatus, string> = {
-  active: 'bg-green-50 text-green-700',
-  scheduled: 'bg-blue-50 text-blue-700',
-  ended: 'bg-gray-100 text-gray-500',
-}
 
 function formatWindow(campaign: Campaign): string {
   const starts = new Date(campaign.starts_at).toLocaleString('es-CO')
@@ -135,10 +123,10 @@ export default function CampaignList({ campaigns, promotionCountByCampaign }: Ca
                               <p className="font-semibold">{campaign.name}</p>
                             </div>
                             <p className="text-sm text-gray-600 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
-                            <p className="text-xs text-gray-400 mt-1">Vigencia: {formatWindow(campaign)}</p>
+                            <p className="text-sm text-gray-700 mt-1">Vigencia: {formatWindow(campaign)}</p>
                             <p className="text-sm text-gray-700 mt-1">Texto en Home: &ldquo;{getCampaignHomeMessage(campaign)}&rdquo;</p>
                             {promotionCount > 0 && (
-                              <p className="text-xs text-gray-400 mt-1">
+                              <p className="text-sm text-gray-700 mt-1">
                                 {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}
                               </p>
                             )}

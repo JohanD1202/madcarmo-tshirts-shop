@@ -80,7 +80,7 @@ export default function BulkEditGlobalConfigForm({
     <div className="bg-white rounded-2xl border p-6 flex flex-col gap-6">
       <div>
         <h2 className="font-semibold text-lg">Configuración global</h2>
-        <p className="text-xs text-gray-400 mt-1">
+        <p className="text-sm text-gray-700 mt-1">
           Activa solo los campos que quieras cambiar — se aplicarán a todas las camisetas seleccionadas. Los campos
           que dejes apagados no se tocan.
         </p>

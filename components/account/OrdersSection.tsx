@@ -25,7 +25,7 @@ function OrderItemRow({ item }: { item: MyOrderWithItems['items'][number] }) {
         <div className="mt-1">
           <VariantDisplay color={item.color} size={item.size} />
         </div>
-        <p className="text-xs text-gray-400 mt-1">Cantidad: {item.quantity}</p>
+        <p className="text-sm text-gray-700 mt-1">Cantidad: {item.quantity}</p>
       </div>
 
       <p className="text-sm font-bold shrink-0">{formatMoney(item.unit_price)}</p>

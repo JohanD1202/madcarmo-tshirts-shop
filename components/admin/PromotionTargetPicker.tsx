@@ -141,10 +141,10 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
     <div className="mt-4 border-t pt-4">
       <FormAlert error={state.error} success={state.success} />
 
-      <p className="text-sm font-medium mb-3">Aplicado a</p>
+      <p className="text-sm font-semibold mb-3">Aplicado a:</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
+        <p className="text-sm text-gray-700 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (

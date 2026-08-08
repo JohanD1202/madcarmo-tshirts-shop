@@ -182,6 +182,10 @@ export type Promotion = {
   // Campaña a la que pertenece esta promoción (opcional). NULL para
   // promociones independientes, igual que antes de que existieran campañas.
   campaign_id: string | null
+  // Si es true, starts_at/ends_at se mantienen sincronizados con los de
+  // campaign_id (ver syncPromotionsToCampaignSchedule en
+  // promotions_service.ts). Sin efecto si campaign_id es null.
+  use_campaign_schedule: boolean
 }
 
 export type PromotionInsert = {
@@ -192,6 +196,7 @@ export type PromotionInsert = {
   starts_at?: string | null
   ends_at?: string | null
   campaign_id?: string | null
+  use_campaign_schedule?: boolean
 }
 
 export type PromotionUpdate = Partial<{
@@ -203,6 +208,7 @@ export type PromotionUpdate = Partial<{
   ends_at: string | null
   active: boolean
   campaign_id: string | null
+  use_campaign_schedule: boolean
 }>
 
 // Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en

@@ -2,6 +2,7 @@ import type { PostgrestError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import type { Campaign, CampaignInsert, CampaignUpdate } from '@/types/database'
+import { syncPromotionsToCampaignSchedule, clearCampaignScheduleForCampaign } from '@/lib/services/promotions_service'
 
 // Estado derivado y texto de Home son funciones puras sin dependencia de
 // Supabase — viven en lib/utils/campaign_status.ts para poder importarse
@@ -92,6 +93,13 @@ export async function createCampaign(input: CampaignInsert): Promise<Campaign> {
   return data
 }
 
+// Si starts_at y/o ends_at cambian, re-sincroniza las promociones asociadas
+// que tengan "usar el horario de la campaña" activado (ver
+// syncPromotionsToCampaignSchedule en promotions_service.ts). Se usan las
+// fechas ya devueltas por el UPDATE (`data`), nunca las de `updates`, para
+// que la sincronización siempre parta de lo que quedó realmente guardado
+// en la campaña — starts_at/ends_at son NOT NULL en campaigns, así que
+// `data` siempre trae ambas, aunque solo una de las dos haya cambiado.
 export async function updateCampaign(id: string, updates: CampaignUpdate): Promise<Campaign> {
   const supabase = await createClient()
   const { data, error } = await supabase
@@ -102,6 +110,10 @@ export async function updateCampaign(id: string, updates: CampaignUpdate): Promi
     .single()
 
   handleCampaignError(error)
+
+  if (updates.starts_at !== undefined || updates.ends_at !== undefined) {
+    await syncPromotionsToCampaignSchedule(id, data.starts_at, data.ends_at)
+  }
 
   return data
 }
@@ -115,8 +127,13 @@ export async function setCampaignActive(id: string, active: boolean): Promise<Ca
 // Borrado físico de la campaña. promotions.campaign_id tiene ON DELETE SET
 // NULL (ver 20260810000000_campaigns.sql), así que sus promociones no se
 // borran ni se rompen: solo quedan sin campaña, igual que cualquier
-// promoción independiente.
+// promoción independiente. Antes de borrar, se apaga use_campaign_schedule
+// en sus promociones (ver clearCampaignScheduleForCampaign) para que
+// ninguna quede marcada como "sincronizada" con una campaña que ya no
+// existe.
 export async function deleteCampaign(id: string): Promise<void> {
+  await clearCampaignScheduleForCampaign(id)
+
   const supabase = await createClient()
   const { error } = await supabase.from('campaigns').delete().eq('id', id)
 

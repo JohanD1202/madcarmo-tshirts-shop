@@ -67,6 +67,7 @@ export async function createPromotion(input: PromotionInsert): Promise<Promotion
       starts_at: input.starts_at ?? null,
       ends_at: input.ends_at ?? null,
       campaign_id: input.campaign_id ?? null,
+      use_campaign_schedule: input.use_campaign_schedule ?? false,
     })
     .select('*')
     .single()
@@ -92,6 +93,39 @@ export async function updatePromotion(id: string, updates: PromotionUpdate): Pro
 
 export async function setPromotionActive(id: string, active: boolean): Promise<Promotion> {
   return updatePromotion(id, { active })
+}
+
+// Re-sincroniza starts_at/ends_at de TODAS las promociones de una campaña
+// que tengan use_campaign_schedule = TRUE, llamada desde
+// campaigns_service.updateCampaign cada vez que cambian las fechas de la
+// campaña. Las promociones de la misma campaña con el checkbox desmarcado
+// (o sin campaña) nunca se tocan aquí — el filtro eq('use_campaign_schedule',
+// true) es justamente lo que las excluye.
+export async function syncPromotionsToCampaignSchedule(campaignId: string, startsAt: string, endsAt: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotions')
+    .update({ starts_at: startsAt, ends_at: endsAt })
+    .eq('campaign_id', campaignId)
+    .eq('use_campaign_schedule', true)
+
+  handleError(error)
+}
+
+// Apaga use_campaign_schedule para todas las promociones de una campaña
+// justo antes de borrarla (ver campaigns_service.deleteCampaign). Sin esto,
+// promotions.campaign_id quedaría en NULL (ON DELETE SET NULL) mientras
+// use_campaign_schedule siguiera en TRUE — un estado incoherente ("sincroniza
+// con una campaña que ya no tiene"), aunque inofensivo (syncPromotionsTo
+// CampaignSchedule ya no encontraría ninguna fila que actualizar).
+export async function clearCampaignScheduleForCampaign(campaignId: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotions')
+    .update({ use_campaign_schedule: false })
+    .eq('campaign_id', campaignId)
+
+  handleError(error)
 }
 
 // Borrado físico de la promoción. `promotion_products.promotion_id` tiene

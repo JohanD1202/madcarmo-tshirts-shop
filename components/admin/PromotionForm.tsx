@@ -49,11 +49,24 @@ export default function PromotionForm(props: PromotionFormProps) {
   const [campaignId, setCampaignId] = useState(initial?.campaign_id ?? '')
 
   // "Usar el horario de la campaña": mientras está marcado, starts_at/ends_at
-  // quedan vinculados a las fechas de la campaña elegida. originalDates
-  // guarda lo que había ANTES de marcar el checkbox (que puede ser vacío)
-  // para poder restaurarlo exactamente si se desmarca — ver handleToggle
-  // UseCampaignSchedule/handleCampaignChange.
-  const [useCampaignSchedule, setUseCampaignSchedule] = useState(false)
+  // quedan vinculados a las fechas de la campaña elegida y se persisten en
+  // promotions.use_campaign_schedule — ver syncPromotionsToCampaignSchedule
+  // en promotions_service.ts, que re-sincroniza automáticamente estas
+  // fechas cuando se edita la campaña. originalDates guarda lo que había
+  // ANTES de marcar el checkbox EN ESTA SESIÓN de edición (que puede ser
+  // vacío) para poder restaurarlo exactamente si se desmarca — ver
+  // handleToggleUseCampaignSchedule/handleCampaignChange. Si la promoción
+  // ya venía sincronizada desde la base de datos (originalDates sigue null
+  // porque nunca se marcó el checkbox en esta sesión), desmarcarla
+  // simplemente conserva las fechas actuales como fechas propias — nunca se
+  // "restaura" un estado previo que no se guardó.
+  //
+  // Se normaliza con `campaign_id`: una promoción sin campaña nunca debe
+  // arrancar con el checkbox marcado (puede pasar si su campaña fue
+  // eliminada — ver clearCampaignScheduleForCampaign).
+  const [useCampaignSchedule, setUseCampaignSchedule] = useState(
+    Boolean(initial?.use_campaign_schedule) && Boolean(initial?.campaign_id)
+  )
   const [originalDates, setOriginalDates] = useState<{ startsAt: string; endsAt: string } | null>(null)
 
   const [stagedTargets, setStagedTargets] = useState<PromotionTargetView[]>([])
@@ -158,6 +171,7 @@ export default function PromotionForm(props: PromotionFormProps) {
     formData.set('starts_at', startsAt)
     formData.set('ends_at', endsAt)
     formData.set('campaign_id', campaignId)
+    formData.set('use_campaign_schedule', useCampaignSchedule ? 'true' : 'false')
 
     if (mode === 'create') {
       startTransition(async () => {

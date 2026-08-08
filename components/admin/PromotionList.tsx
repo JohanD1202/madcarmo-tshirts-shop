@@ -28,11 +28,14 @@ function formatDiscount(promotion: Promotion): string {
 }
 
 // Mismo formato visual que CampaignList.formatWindow (toLocaleString con
-// fecha y hora), pero contemplando fechas opcionales: una promoción sin
-// fecha de inicio ya está vigente "desde ahora", y sin fecha de cierre
+// fecha y hora), pero contemplando fechas opcionales: sin fecha de cierre
 // nunca caduca por sí sola — ver isPromotionInEffect en promotions_service.
+// Sin fecha de inicio, la promoción ya está vigente desde el momento en que
+// se creó — se muestra created_at (fecha/hora real, nunca un texto
+// genérico como "ahora") para que la vigencia mostrada sea siempre un dato
+// real y estable, no relativo al momento en que se abre la página.
 function formatWindow(promotion: Promotion): string {
-  const starts = promotion.starts_at ? new Date(promotion.starts_at).toLocaleString('es-CO') : 'Desde ahora'
+  const starts = new Date(promotion.starts_at ?? promotion.created_at).toLocaleString('es-CO')
   const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleString('es-CO') : 'Sin caducidad'
   return `${starts} → ${ends}`
 }
@@ -125,9 +128,9 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       {promotion.description && (
                         <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
                       )}
-                      <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>
+                      <p className="text-sm text-gray-700 mt-1">Vigencia: {window}</p>
                       {campaign && (
-                        <p className="text-xs text-gray-400 mt-1">Campaña: {campaign.name}</p>
+                        <p className="text-sm text-gray-700 mt-1">Campaña: {campaign.name}</p>
                       )}
                     </div>
 

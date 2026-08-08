@@ -38,6 +38,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
     const startsAt = formData.get('starts_at') as string | null
     const endsAt = formData.get('ends_at') as string | null
     const campaignId = (formData.get('campaign_id') as string | null) || null
+    const useCampaignSchedule = formData.get('use_campaign_schedule') === 'true' && Boolean(campaignId)
 
     if (!name) return { error: 'El nombre es requerido' }
     if (!isDiscountType(discountType)) return { error: 'Selecciona un tipo de descuento válido' }
@@ -58,6 +59,7 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
       starts_at: parseDateInput(startsAt),
       ends_at: parseDateInput(endsAt),
       campaign_id: campaignId,
+      use_campaign_schedule: useCampaignSchedule,
     })
 
     revalidatePath('/admin/promociones')
@@ -86,6 +88,7 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
       starts_at?: string | null
       ends_at?: string | null
       campaign_id?: string | null
+      use_campaign_schedule?: boolean
     } = {}
 
     if (formData.has('name')) {
@@ -122,6 +125,17 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
 
     if (formData.has('campaign_id')) {
       updates.campaign_id = (formData.get('campaign_id') as string) || null
+    }
+
+    if (formData.has('use_campaign_schedule')) {
+      updates.use_campaign_schedule = formData.get('use_campaign_schedule') === 'true'
+    }
+
+    // Nunca dejar use_campaign_schedule = true sin campaña: si esta edición
+    // quita la campaña, el checkbox se apaga aunque el cliente no lo haya
+    // enviado explícitamente en falso.
+    if (updates.campaign_id === null) {
+      updates.use_campaign_schedule = false
     }
 
     if (Object.keys(updates).length === 0) {
