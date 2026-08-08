@@ -10,6 +10,7 @@ import PromotionForm from './PromotionForm'
 import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
+import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 
 type PromotionListProps = {
   promotions: Promotion[]
@@ -27,16 +28,17 @@ function formatDiscount(promotion: Promotion): string {
   return `$${promotion.discount_value.toLocaleString('es-CO')} de descuento`
 }
 
-// Mismo formato visual que CampaignList.formatWindow (toLocaleString con
-// fecha y hora), pero contemplando fechas opcionales: sin fecha de cierre
-// nunca caduca por sí sola — ver isPromotionInEffect en promotions_service.
-// Sin fecha de inicio, la promoción ya está vigente desde el momento en que
-// se creó — se muestra created_at (fecha/hora real, nunca un texto
-// genérico como "ahora") para que la vigencia mostrada sea siempre un dato
-// real y estable, no relativo al momento en que se abre la página.
+// Mismo formato visual que CampaignList.formatWindow (formatBogotaDateTime:
+// hora de Bogotá, AM/PM), pero contemplando fechas opcionales: sin fecha de
+// cierre nunca caduca por sí sola — ver isPromotionInEffect en
+// promotions_service. Sin fecha de inicio, la promoción ya está vigente
+// desde el momento en que se creó — se muestra created_at (fecha/hora
+// real, nunca un texto genérico como "ahora") para que la vigencia
+// mostrada sea siempre un dato real y estable, no relativo al momento en
+// que se abre la página.
 function formatWindow(promotion: Promotion): string {
-  const starts = new Date(promotion.starts_at ?? promotion.created_at).toLocaleString('es-CO')
-  const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleString('es-CO') : 'Sin caducidad'
+  const starts = formatBogotaDateTime(promotion.starts_at ?? promotion.created_at)
+  const ends = promotion.ends_at ? formatBogotaDateTime(promotion.ends_at) : 'Sin caducidad'
   return `${starts} → ${ends}`
 }
 

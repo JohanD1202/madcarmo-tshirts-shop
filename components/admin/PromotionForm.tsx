@@ -14,22 +14,13 @@ import {
 } from '@/lib/actions/admin_promotions_actions'
 import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
+import { isoToBogotaDatetimeLocal } from '@/lib/utils/bogota_time'
 
 const DISCOUNT_TYPE_OPTIONS: { value: PromotionDiscountType; label: string }[] = [
   { value: 'percentage', label: 'Porcentaje (%)' },
   { value: 'fixed_amount', label: 'Monto fijo ($)' },
   { value: 'free_shipping', label: 'Envío gratis' },
 ]
-
-// datetime-local necesita "YYYY-MM-DDTHH:mm"; los timestamps de Supabase
-// vienen en ISO con offset/zona — se recorta a los primeros 16 caracteres.
-// Se usa tanto para las fechas de la promoción como para las de la campaña
-// (ver useCampaignSchedule más abajo), así ambas se convierten exactamente
-// igual y no se introduce ninguna inconsistencia de zona horaria entre las
-// dos.
-function toDatetimeLocal(value: string | null): string {
-  return value ? value.slice(0, 16) : ''
-}
 
 type PromotionFormProps =
   | { mode: 'create'; campaigns: Campaign[]; categories: Category[]; tags: Tag[]; tshirts: { id: string; name: string }[]; genders: Gender[]; onDone: () => void }
@@ -44,8 +35,8 @@ export default function PromotionForm(props: PromotionFormProps) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [discountType, setDiscountType] = useState<PromotionDiscountType>(initial?.discount_type ?? 'percentage')
   const [discountValue, setDiscountValue] = useState(initial ? String(initial.discount_value) : '')
-  const [startsAt, setStartsAt] = useState(toDatetimeLocal(initial?.starts_at ?? null))
-  const [endsAt, setEndsAt] = useState(toDatetimeLocal(initial?.ends_at ?? null))
+  const [startsAt, setStartsAt] = useState(isoToBogotaDatetimeLocal(initial?.starts_at ?? null))
+  const [endsAt, setEndsAt] = useState(isoToBogotaDatetimeLocal(initial?.ends_at ?? null))
   const [campaignId, setCampaignId] = useState(initial?.campaign_id ?? '')
 
   // "Usar el horario de la campaña": mientras está marcado, starts_at/ends_at
@@ -83,8 +74,8 @@ export default function PromotionForm(props: PromotionFormProps) {
 
     const campaign = campaigns.find((c) => c.id === newCampaignId)
     if (campaign) {
-      setStartsAt(toDatetimeLocal(campaign.starts_at))
-      setEndsAt(toDatetimeLocal(campaign.ends_at))
+      setStartsAt(isoToBogotaDatetimeLocal(campaign.starts_at))
+      setEndsAt(isoToBogotaDatetimeLocal(campaign.ends_at))
       return
     }
 
@@ -102,8 +93,8 @@ export default function PromotionForm(props: PromotionFormProps) {
     if (checked) {
       if (!selectedCampaign) return
       setOriginalDates({ startsAt, endsAt })
-      setStartsAt(toDatetimeLocal(selectedCampaign.starts_at))
-      setEndsAt(toDatetimeLocal(selectedCampaign.ends_at))
+      setStartsAt(isoToBogotaDatetimeLocal(selectedCampaign.starts_at))
+      setEndsAt(isoToBogotaDatetimeLocal(selectedCampaign.ends_at))
       setUseCampaignSchedule(true)
       return
     }

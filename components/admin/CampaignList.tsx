@@ -10,6 +10,7 @@ import { deleteCampaignAction, toggleCampaignActiveAction } from '@/lib/actions/
 import CampaignForm from './CampaignForm'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
+import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 
 type CampaignListProps = {
   campaigns: Campaign[]
@@ -28,8 +29,8 @@ const STATUS_GROUPS: { status: CampaignStatus; heading: string | null }[] = [
 ]
 
 function formatWindow(campaign: Campaign): string {
-  const starts = new Date(campaign.starts_at).toLocaleString('es-CO')
-  const ends = new Date(campaign.ends_at).toLocaleString('es-CO')
+  const starts = formatBogotaDateTime(campaign.starts_at)
+  const ends = formatBogotaDateTime(campaign.ends_at)
   return `${starts} → ${ends}`
 }
 

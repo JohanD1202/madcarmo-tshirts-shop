@@ -6,13 +6,7 @@ import type { Campaign, CampaignType } from '@/types/database'
 import { CAMPAIGN_TYPE_OPTIONS } from '@/lib/constants/campaign_types'
 import { createCampaignAction, updateCampaignAction } from '@/lib/actions/admin_campaigns_actions'
 import FormAlert from './FormAlert'
-
-// datetime-local necesita "YYYY-MM-DDTHH:mm"; los timestamps de Supabase
-// vienen en ISO con offset/zona — se recorta a los primeros 16 caracteres.
-// Mismo patrón que PromotionForm.tsx.
-function toDatetimeLocal(value: string | null): string {
-  return value ? value.slice(0, 16) : ''
-}
+import { isoToBogotaDatetimeLocal } from '@/lib/utils/bogota_time'
 
 type CampaignFormProps =
   | { mode: 'create'; onDone: () => void }
@@ -25,8 +19,8 @@ export default function CampaignForm(props: CampaignFormProps) {
 
   const [name, setName] = useState(initial?.name ?? '')
   const [campaignType, setCampaignType] = useState<CampaignType>(initial?.campaign_type ?? 'navidad')
-  const [startsAt, setStartsAt] = useState(toDatetimeLocal(initial?.starts_at ?? null))
-  const [endsAt, setEndsAt] = useState(toDatetimeLocal(initial?.ends_at ?? null))
+  const [startsAt, setStartsAt] = useState(isoToBogotaDatetimeLocal(initial?.starts_at ?? null))
+  const [endsAt, setEndsAt] = useState(isoToBogotaDatetimeLocal(initial?.ends_at ?? null))
   const [homeMessage, setHomeMessage] = useState(initial?.home_message ?? '')
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})

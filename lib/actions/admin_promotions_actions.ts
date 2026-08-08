@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import type { PromotionDiscountType } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
+import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import {
   createPromotion,
   updatePromotion,
@@ -21,10 +22,6 @@ const DISCOUNT_TYPES: PromotionDiscountType[] = ['percentage', 'fixed_amount', '
 
 function isDiscountType(value: string): value is PromotionDiscountType {
   return DISCOUNT_TYPES.includes(value as PromotionDiscountType)
-}
-
-function parseDateInput(value: string | null): string | null {
-  return value ? new Date(value).toISOString() : null
 }
 
 export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState & { id?: string }> {
@@ -56,8 +53,8 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
       description: description || null,
       discount_type: discountType,
       discount_value: discountValue,
-      starts_at: parseDateInput(startsAt),
-      ends_at: parseDateInput(endsAt),
+      starts_at: bogotaDatetimeLocalToISOString(startsAt),
+      ends_at: bogotaDatetimeLocalToISOString(endsAt),
       campaign_id: campaignId,
       use_campaign_schedule: useCampaignSchedule,
     })
@@ -116,11 +113,11 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
     }
 
     if (formData.has('starts_at')) {
-      updates.starts_at = parseDateInput(formData.get('starts_at') as string)
+      updates.starts_at = bogotaDatetimeLocalToISOString(formData.get('starts_at') as string)
     }
 
     if (formData.has('ends_at')) {
-      updates.ends_at = parseDateInput(formData.get('ends_at') as string)
+      updates.ends_at = bogotaDatetimeLocalToISOString(formData.get('ends_at') as string)
     }
 
     if (formData.has('campaign_id')) {

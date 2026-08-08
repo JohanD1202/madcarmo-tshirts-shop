@@ -7,6 +7,7 @@ import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import type { Tag } from '@/types/database'
 import { reorderTagsAction } from '@/lib/actions/admin_tags_actions'
 import { useDragReorder } from '@/lib/hooks/useDragReorder'
+import { formatBogotaDate } from '@/lib/utils/bogota_time'
 import DeleteTagButton from './DeleteTagButton'
 import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
@@ -57,7 +58,7 @@ export default function TagList({ tags }: TagListProps) {
                     <td className="px-6 py-4 text-gray-500">{tag.slug}</td>
                     <td className="px-6 py-4 text-gray-600">{tag.tshirt_count ?? 0}</td>
                     <td className="px-6 py-4 text-gray-500">
-                      {new Date(tag.created_at).toLocaleDateString('es-CO')}
+                      {formatBogotaDate(tag.created_at)}
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center justify-end gap-4">

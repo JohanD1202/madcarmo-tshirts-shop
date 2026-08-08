@@ -6,11 +6,8 @@ import { isCampaignType } from '@/lib/constants/campaign_types'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { createCampaign, updateCampaign, deleteCampaign, setCampaignActive } from '@/lib/services/campaigns_service'
+import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import type { CampaignType } from '@/types/database'
-
-function parseDateInput(value: string | null): string | null {
-  return value ? new Date(value).toISOString() : null
-}
 
 export async function createCampaignAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -25,8 +22,8 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
     if (!name) return { error: 'El nombre es requerido' }
     if (!isCampaignType(campaignType)) return { error: 'Selecciona un tipo de campaña válido' }
 
-    const startsAt = parseDateInput(startsAtRaw)
-    const endsAt = parseDateInput(endsAtRaw)
+    const startsAt = bogotaDatetimeLocalToISOString(startsAtRaw)
+    const endsAt = bogotaDatetimeLocalToISOString(endsAtRaw)
     if (!startsAt || !endsAt) return { error: 'La fecha de inicio y finalización son requeridas' }
     if (new Date(endsAt) <= new Date(startsAt)) {
       return { error: 'La fecha de finalización debe ser posterior a la fecha de inicio' }
@@ -78,13 +75,13 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
     }
 
     if (formData.has('starts_at')) {
-      const startsAt = parseDateInput(formData.get('starts_at') as string)
+      const startsAt = bogotaDatetimeLocalToISOString(formData.get('starts_at') as string)
       if (!startsAt) return { error: 'La fecha de inicio es requerida' }
       updates.starts_at = startsAt
     }
 
     if (formData.has('ends_at')) {
-      const endsAt = parseDateInput(formData.get('ends_at') as string)
+      const endsAt = bogotaDatetimeLocalToISOString(formData.get('ends_at') as string)
       if (!endsAt) return { error: 'La fecha de finalización es requerida' }
       updates.ends_at = endsAt
     }
