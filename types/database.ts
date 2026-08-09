@@ -235,6 +235,7 @@ export type CampaignType =
   | 'black_friday'
   | 'cyberlunes'
   | 'night_sale'
+  | 'summer'
   | 'otro'
 
 // Una campaña concreta (ej. "Navidad 2026"). El estado (programada / activa

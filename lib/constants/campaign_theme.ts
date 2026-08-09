@@ -99,6 +99,12 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     left: { src: '/images/night_sale/sale_tag.png', width: 512, height: 512 },
     right: null,
   },
+  // Sin imagen #1: solo la playa, pegada al buscador (mismo slot que
+  // navidad/hot_sale/etc.).
+  summer: {
+    left: null,
+    right: { src: '/images/summer/beach.png', width: 980, height: 980 },
+  },
   otro: { left: null, right: null },
 }
 

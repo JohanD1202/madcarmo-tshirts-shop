@@ -4,7 +4,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
-import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
 import CampaignCountdownBar from './CampaignCountdownBar'
@@ -42,7 +41,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
     <div className="relative group/gender">
       <Link
         href={basePath}
-        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 transition"
+        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition"
         style={{ fontFamily: 'Fredoka' }}
       >
         {gender.name}
@@ -158,11 +157,10 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">
-          <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
           ))}
-          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
+          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
         </div>
@@ -200,7 +198,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
               nada posicionado `absolute` adentro) — solo cobra efecto para
               Colombia, ver más abajo. */}
           <span className="relative text-3xl font-semibold tracking-[0.1em] shrink-0">
-            Madcarmo
+            <Link href="/">Madcarmo</Link>
             {/* Colombia: la bandera se saca del flujo del flex (absolute,
                 anclada al borde izquierdo de este <span>) para que el logo
                 sea el único elemento que participa del `justify-center` de
