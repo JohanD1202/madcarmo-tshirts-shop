@@ -64,3 +64,12 @@ export function removeCartItemFromStore(tshirtId: string, variantId: string): vo
   saveCart(items)
   emit()
 }
+
+// Vacía el carrito completo tras crear un pedido exitosamente — a
+// diferencia de removeCartItemFromStore (uno a la vez), reemplaza todo el
+// arreglo en una sola actualización.
+export function clearCartStore(): void {
+  items = []
+  saveCart(items)
+  emit()
+}

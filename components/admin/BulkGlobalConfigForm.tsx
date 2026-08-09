@@ -54,19 +54,31 @@ export default function BulkGlobalConfigForm({
   }
 
   return (
-    <div className="bg-white rounded-2xl border p-6 flex flex-col gap-6">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6 flex flex-col gap-6">
       <div>
         <h2 className="font-semibold text-lg">Configuración para todas las camisetas</h2>
-        <p className="text-xs text-gray-400 mt-1">
+        <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">
           Se aplica a todas las camisetas de este lote. Nombre, descripción e imágenes se editan por camiseta más
           arriba; cualquier otro campo individual se ajusta después desde la edición de cada camiseta.
         </p>
       </div>
 
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Género <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <ChipMultiSelect
+          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+          selectedIds={value.genderIds}
+          onChange={(genderIds) => onChange({ ...value, genderIds })}
+          singleSelect
+        />
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Precio (COP) <span className="text-red-600">*</span>
+            Precio (COP) <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <input
             type="number"
@@ -74,13 +86,13 @@ export default function BulkGlobalConfigForm({
             onChange={(e) => onChange({ ...value, price: e.target.value })}
             onWheel={(e) => e.currentTarget.blur()}
             placeholder="Ej: 79900"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Categoría <span className="text-red-600">*</span>
+            Colección <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}
@@ -89,17 +101,6 @@ export default function BulkGlobalConfigForm({
             singleSelect
           />
         </div>
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Géneros <span className="text-red-600">*</span>
-        </label>
-        <ChipMultiSelect
-          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-          selectedIds={value.genderIds}
-          onChange={(genderIds) => onChange({ ...value, genderIds })}
-        />
       </div>
 
       {visibleTags.length > 0 && (
@@ -113,11 +114,11 @@ export default function BulkGlobalConfigForm({
         </div>
       )}
 
-      <div className="border-t pt-6">
+      <div className="border-t dark:border-gray-800 pt-6">
         <BulkVariantsPicker value={value.variants} onChange={(variants) => onChange({ ...value, variants })} />
       </div>
 
-      <div className="border-t pt-6">
+      <div className="border-t dark:border-gray-800 pt-6">
         <BulkPromotionsPicker
           availablePromotions={availablePromotions}
           value={value.promotionId}

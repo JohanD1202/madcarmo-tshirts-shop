@@ -1,26 +1,34 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
+import SearchBar from '../search/SearchBar'
+import CampaignCountdownBar from './CampaignCountdownBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
+import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
+import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
+import { CAMPAIGN_TYPE_DECORATION } from '@/lib/constants/campaign_theme'
+import ThemeToggle from '@/components/ui/ThemeToggle'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
-}
-
-// La ruta de "niños" es /ninos (sin ñ), pero el slug sembrado en la tabla
-// genders es 'niños' (con ñ) — mismo valor que ya usan las 4 páginas de
-// género y getGenderId. No se puede derivar la ruta con `/${slug}` directo.
-const GENDER_BASE_PATHS: Record<string, string> = {
-  hombre: '/hombre',
-  mujer: '/mujer',
-  niños: '/ninos',
-  unisex: '/unisex',
+  // Resuelto server-side en app/layout.tsx con el mismo check que
+  // app/mi-cuenta/layout.tsx (profiles.role === 'admin'). Solo controla si
+  // el link "Panel Admin" se muestra acá — la autorización real es
+  // proxy.ts + requireAdmin(), no este prop.
+  isAdmin: boolean
+  // Campaña vigente ahora mismo (ver getActiveCampaign), resuelta
+  // server-side en layout.tsx. Reemplaza la barra superior por defecto por
+  // el contador (CampaignCountdownBar) y agrega la decoración automática
+  // junto al logo — null cuando no hay campaña, el Header se ve exactamente
+  // igual que antes de esta funcionalidad.
+  activeCampaign: Campaign | null
 }
 
 // Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
@@ -34,7 +42,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
     <div className="relative group/gender">
       <Link
         href={basePath}
-        className="text-[15px] font-medium text-black hover:text-gray-500 transition"
+        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 transition"
         style={{ fontFamily: 'Fredoka' }}
       >
         {gender.name}
@@ -42,31 +50,31 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
 
       {gender.categories.length > 0 && (
         <div className="absolute left-0 top-full pt-2 hidden group-hover/gender:block z-50">
-          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px]">
+          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
             <Link
               href={basePath}
-              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 transition"
+              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition"
             >
               Camisetas
             </Link>
-            <div className="my-2 border-t border-gray-100" />
+            <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
             {gender.categories.map((category) => (
               <div key={category.id} className="relative group/cat">
                 <Link
                   href={`${basePath}?categoria=${category.slug}`}
-                  className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                  className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                 >
                   {category.name}
                 </Link>
 
                 {category.tags.length > 0 && (
                   <div className="absolute left-full top-0 pl-2 hidden group-hover/cat:block">
-                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px]">
+                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
                       {category.tags.map((tag) => (
                         <Link
                           key={tag.id}
                           href={`${basePath}?categoria=${category.slug}&tag=${tag.slug}`}
-                          className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                          className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                         >
                           {tag.name}
                         </Link>
@@ -83,11 +91,22 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
   )
 }
 
-export default function Header({ navData }: HeaderProps) {
+export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
-  const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
+  const styleTextHeader = "text-sm font-normal text-gray-700 dark:text-gray-200 tracking-wide"
   const supabase = createClient()
+  // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
+  // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
+  // decoración mostrar. null cuando no hay campaña o el tipo no tiene
+  // decoración configurada (ej. "otro"): el Header se ve exactamente igual
+  // que antes de esta funcionalidad.
+  const decoration = activeCampaign ? CAMPAIGN_TYPE_DECORATION[activeCampaign.campaign_type] : null
+  // Colombia es la única campaña cuya decoración #1 se queda junto al logo
+  // sin una #2 que la contrapese — eso descentra visualmente el logo dentro
+  // del cluster [bandera, logo] (ver bloque CENTRO más abajo). Caso especial
+  // acotado a este único tipo, no un mecanismo genérico.
+  const isColombia = activeCampaign?.campaign_type === 'colombia'
 
   useEffect(() => {
     // Obtener sesión actual
@@ -104,86 +123,181 @@ export default function Header({ navData }: HeaderProps) {
   return (
     <div className="flex flex-col w-full">
 
-      {/* 🔸 Barra superior */}
-      <div className="w-full h-[40px] bg-gray-300 flex items-center">
-        <div className="flex-[5]" />
-        <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
-        <div className="w-5" />
-        <span className={styleTextHeader}>|</span>
-        <div className="w-5" />
-        <span className={styleTextHeader}>6 CAMISETAS x $255.000</span>
-        <div className="flex-[2]" />
-        <span className={styleTextHeader}>|</span>
-        <button
-          onClick={() => setIndiceWidget(6)}
-          className="h-[40px] w-[200px] bg-gray-300 text-gray-700 text-sm font-medium"
-        >
-          ¿NECESITAS AYUDA?
-        </button>
-        <span className={styleTextHeader}>|</span>
-        <div className="flex-1" />
-      </div>
+      {/* 🔸 Barra superior: contador de campaña activa, o el mensaje por defecto */}
+      {activeCampaign ? (
+        <CampaignCountdownBar campaign={activeCampaign} />
+      ) : (
+        <div className="w-full h-[40px] bg-gray-300 dark:bg-gray-900 flex items-center">
+          <div className="flex-[5]" />
+          <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
+          <div className="w-5" />
+          <span className={styleTextHeader}>|</span>
+          <div className="w-5" />
+          <span className={styleTextHeader}>6 CAMISETAS x $255.000</span>
+          <div className="flex-[2]" />
+          <span className={styleTextHeader}>|</span>
+          <button
+            onClick={() => setIndiceWidget(6)}
+            className="h-[40px] w-[200px] bg-gray-300 dark:bg-gray-900 text-gray-700 dark:text-gray-200 text-sm font-medium"
+          >
+            ¿NECESITAS AYUDA?
+          </button>
+          <span className={styleTextHeader}>|</span>
+          <div className="flex-1 flex justify-end pr-3">
+            <ThemeToggle />
+          </div>
+        </div>
+      )}
 
-      {/* 🔸 Navbar */}
-      <div className="relative flex items-center justify-between py-4 px-6">
+      {/* 🔸 Navbar — dark:bg-gray-900 es el mismo token de fondo que usa el
+          panel Admin (ver app/admin/layout.tsx: aside/cards) para su
+          superficie oscura elevada, reutilizado acá para que el Header no
+          se vea negro puro (heredaría --background: #0a0a0a de body) sino
+          ese mismo azul oscuro ya establecido en el resto de la app. */}
+      <div className="relative flex items-center justify-between py-4 px-6 dark:bg-gray-900">
 
         {/* 🔹 IZQUIERDA */}
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-8 shrink-0">
           <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
           ))}
-          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
+          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
-          <ButtonTextBar text="Guía de Tallas" onClick={() => setIndiceWidget(8)} />
         </div>
 
-        {/* 🔹 CENTRO */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[60%]">
-          <span className="text-3xl font-semibold tracking-[0.1em]">Madcarmo</span>
+        {/* 🔹 CENTRO — ya no es `absolute` (eso sacaba el bloque del flujo del
+            flex y evitaba que las decoraciones pudieran crecer en alto sin
+            solaparse con la barra superior/Hero). Ahora es un hijo flex-1
+            más de la fila: se centra en el espacio real disponible entre
+            IZQUIERDA y DERECHA (min-w-0 permite que ceda ese espacio en vez
+            de forzar overflow), y su alto participa en el alto de la fila
+            junto a los demás elementos — así el Header crece lo justo para
+            acomodar decoraciones más grandes, sin alturas fijas ni hacks de
+            translate-y para centrar verticalmente (lo hace `items-center`
+            de la fila, igual que con IZQUIERDA/DERECHA).
+            La imagen #2 ya NO vive acá — ver el bloque pegado al buscador
+            justo debajo de este. Solo la imagen #1 se queda junto al logo.
+            Todas las decoraciones son clicables a /sale (mismo patrón que
+            el Hero de campaña: Link con aria-label="Ver Sale"); `className="contents"`
+            en el Link para que el ancla no participe en el layout flex y no
+            afecte tamaño/posición/centrado de nada. */}
+        <div className="flex-1 min-w-0 flex items-center justify-center">
+          {decoration?.left && !isColombia && (
+            <Link href="/sale" aria-label="Ver Sale" className="contents">
+              <Image
+                src={decoration.left.src}
+                alt=""
+                width={decoration.left.width}
+                height={decoration.left.height}
+                className="hidden md:block md:h-9 md:mr-4 lg:h-12 lg:mr-6 xl:h-14 w-auto object-contain shrink-0"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
+          {/* `relative` es inofensivo para el resto de campañas (no tienen
+              nada posicionado `absolute` adentro) — solo cobra efecto para
+              Colombia, ver más abajo. */}
+          <span className="relative text-3xl font-semibold tracking-[0.1em] shrink-0">
+            Madcarmo
+            {/* Colombia: la bandera se saca del flujo del flex (absolute,
+                anclada al borde izquierdo de este <span>) para que el logo
+                sea el único elemento que participa del `justify-center` de
+                arriba y quede centrado — sin mover la bandera de su
+                posición visual actual (mismo tamaño/gap que antes, solo
+                cambia el mecanismo de posicionamiento). */}
+            {decoration?.left && isColombia && (
+              <Link href="/sale" aria-label="Ver Sale" className="contents">
+                <Image
+                  src={decoration.left.src}
+                  alt=""
+                  width={decoration.left.width}
+                  height={decoration.left.height}
+                  className="hidden md:block absolute right-full top-1/2 -translate-y-1/2 md:mr-4 lg:mr-6 md:h-9 lg:h-12 xl:h-14 w-auto object-contain"
+                  aria-hidden="true"
+                />
+              </Link>
+            )}
+          </span>
         </div>
+
+        {/* Imagen #2 — pegada a la barra de búsqueda (mr-2 = 8px de
+            separación real respecto a DERECHA/SearchBar, dentro del rango
+            de 5-10px pedido). Vive fuera del cluster centrado de CENTRO a
+            propósito: así su presencia no vuelve a descentrar el logo, y la
+            separación al buscador es un margen fijo (no depende de cuánto
+            espacio sobre entre nav e íconos). */}
+        {decoration?.right && (
+          <Link href="/sale" aria-label="Ver Sale" className="contents">
+            <Image
+              src={decoration.right.src}
+              alt=""
+              width={decoration.right.width}
+              height={decoration.right.height}
+              className="hidden md:block md:h-9 lg:h-12 xl:h-14 w-auto object-contain shrink-0 mr-2"
+              aria-hidden="true"
+            />
+          </Link>
+        )}
 
         {/* 🔹 DERECHA */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
+
+        {/* 🔎 Buscador */}
+        <SearchBar />
 
         {/* 🛒 Carrito */}
         <CartIcon />
 
         {/* 👤 Usuario con dropdown */}
 <div className="relative group">
-  <button className="hover:bg-gray-200 p-2 rounded inline-flex">
+  <button className="hover:bg-gray-200 dark:hover:bg-gray-800 p-2 rounded inline-flex">
     <User size={26} />
   </button>
 
   <div className="absolute right-0 top-8 w-52 pt-2 hidden group-hover:block z-50">
-    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden">
+    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
       {user ? (
         <>
-          <p className="px-4 py-3 text-xs text-gray-400 border-b truncate">
+          <p className="px-4 py-3 text-xs text-gray-400 border-b dark:text-gray-500 dark:border-gray-800 truncate">
             {user.email}
           </p>
           <Link
             href="/mi-cuenta"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Mi cuenta
           </Link>
-          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
-            Rastrear mi pedido
-          </button>
+          {isAdmin && (
+            <Link
+              href="/admin"
+              className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+            >
+              Panel Admin
+            </Link>
+          )}
+          <Link
+            href="/rastrear-pedido"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+          >
+            Rastrea tu pedido
+          </Link>
         </>
       ) : (
         <>
           <Link
             href="/login"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Iniciar sesión
           </Link>
-          <button className="w-full text-left px-4 py-3 text-sm hover:bg-gray-50 transition text-gray-500">
-            Rastrear mi pedido
-          </button>
+          <Link
+            href="/rastrear-pedido"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+          >
+            Rastrea tu pedido
+          </Link>
         </>
       )}
     </div>

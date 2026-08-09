@@ -6,12 +6,14 @@ import { Upload, X } from 'lucide-react'
 import type { Category, Gender, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ImageLightbox from '@/components/ui/ImageLightbox'
-import { createTshirtAction, updateTshirtAction } from '@/lib/actions/admin_tshirts_actions'
+import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
 import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import TshirtVariantsManager from './TshirtVariantsManager'
+import type { DraftVariant } from './BulkVariantsPicker'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -39,9 +41,11 @@ type TshirtFormProps =
       // de la info básica, en la misma posición que la imagen principal en
       // create.
       images?: React.ReactNode
-      // TshirtVariantsManager/TshirtPromotionsPanel: van después de la info
-      // básica y antes del botón, mismo orden que create tendría si ya
-      // existiera la fila.
+      // TshirtPromotionsPanel: va después de Variantes y antes del botón. La
+      // sección de Variantes ya NO se recibe como children — TshirtForm la
+      // renderiza directamente (ver TshirtVariantsManager más abajo) porque
+      // necesita poseer su estado en borrador para poder persistirlo recién
+      // al enviar "Guardar cambios", junto con el resto del formulario.
       children?: React.ReactNode
     }
 
@@ -52,6 +56,28 @@ function sameIds(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false
   const setB = new Set(b)
   return a.every((id) => setB.has(id))
+}
+
+function variantKey(color: string, size: string): string {
+  return `${color.trim().toLowerCase()}::${size}`
+}
+
+// Compara el borrador de variantes (editado libremente en pantalla, sin
+// tocar el servidor) contra las variantes reales de la camiseta — mismo
+// criterio de igualdad (color normalizado + talla) que ya usa
+// BulkVariantsPicker/TshirtVariantsManager para agrupar. Se llama una sola
+// vez, al enviar "Guardar cambios" (ver handleSubmit), nunca en cada click.
+function diffVariants(
+  original: { id: string; color: string; size: string }[],
+  draft: DraftVariant[]
+): { toAdd: DraftVariant[]; toRemove: { id: string; color: string; size: string }[] } {
+  const draftKeys = new Set(draft.map((v) => variantKey(v.color, v.size)))
+  const originalKeys = new Set(original.map((v) => variantKey(v.color, v.size)))
+
+  return {
+    toAdd: draft.filter((v) => !originalKeys.has(variantKey(v.color, v.size))),
+    toRemove: original.filter((v) => !draftKeys.has(variantKey(v.color, v.size))),
+  }
 }
 
 // Solo la info básica de la camiseta + imagen principal — el resto
@@ -75,6 +101,13 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  // Borrador de variantes (edición individual): vive acá, junto con el
+  // resto del formulario, y solo se persiste en handleSubmit — ver
+  // TshirtVariantsManager más abajo, ahora un componente controlado sin
+  // ninguna llamada a addVariantAction/deleteVariantAction propia.
+  const [variantsDraft, setVariantsDraft] = useState<DraftVariant[]>(
+    initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : []
+  )
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -130,8 +163,8 @@ export default function TshirtForm(props: TshirtFormProps) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
     }
 
-    if (categoryIds.length === 0) return setState({ error: 'Selecciona una categoría' })
-    if (genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+    if (genderIds.length === 0) return setState({ error: 'Selecciona un género' })
 
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
@@ -176,27 +209,57 @@ export default function TshirtForm(props: TshirtFormProps) {
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
+    // Variantes: se diffea el borrador contra las variantes reales recién
+    // acá, al enviar — nunca antes. addVariantAction/deleteVariantAction son
+    // las MISMAS acciones que ya existían (ninguna lógica de servidor
+    // nueva), solo que ahora se llaman todas juntas en el submit en vez de
+    // una por click.
+    const { toAdd, toRemove } = diffVariants(initial!.tshirt_variants, variantsDraft)
+    const editTshirtId = initial!.id
+
+    function addOneVariant(color: string, size: string) {
+      const variantFormData = new FormData()
+      variantFormData.set('tshirtId', editTshirtId)
+      variantFormData.set('color', color)
+      variantFormData.set('size', size)
+      return addVariantAction({}, variantFormData)
+    }
+
     startTransition(async () => {
-      const result = await updateTshirtAction({}, formData)
-      setState(result)
-      if (!result.error) {
-        showToast(result.success ?? 'Cambios guardados')
-        router.push(returnTo || '/admin/camisetas')
+      const [updateResult, ...variantResults] = await Promise.all([
+        updateTshirtAction({}, formData),
+        ...toRemove.map((v) => deleteVariantAction(v.id, editTshirtId)),
+        ...toAdd.map((v) => addOneVariant(v.color, v.size)),
+      ])
+
+      if (updateResult.error) {
+        setState(updateResult)
+        return
       }
+
+      const variantError = variantResults.find((r) => r.error)?.error
+      if (variantError) {
+        setState({ error: variantError })
+        return
+      }
+
+      setState(updateResult)
+      showToast(updateResult.success ?? 'Cambios guardados')
+      router.push(returnTo || '/admin/camisetas')
     })
   }
 
   return (
-    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white rounded-2xl border p-6 flex flex-col gap-6'}>
+    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'}>
     {images}
 
-    <div className={mode === 'edit' ? 'bg-white rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
+    <div className={mode === 'edit' ? 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
         <div>
           <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600">*</span>
+            Imagen principal <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           {imagePreview ? (
             <div className="relative w-40 h-40">
@@ -208,7 +271,7 @@ export default function TshirtForm(props: TshirtFormProps) {
                 alt="Vista previa"
               />
               {uploadingImage && (
-                <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs rounded-xl">
+                <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-xs text-black dark:text-gray-100 rounded-xl">
                   Subiendo...
                 </div>
               )}
@@ -223,14 +286,14 @@ export default function TshirtForm(props: TshirtFormProps) {
             </div>
           ) : (
             <label className="cursor-pointer">
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-black hover:text-black transition">
+              <div className="w-40 h-40 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition">
                 <Upload size={24} />
                 <span className="text-xs">Subir imagen</span>
               </div>
               <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
             </label>
           )}
-          <p className="text-xs text-gray-400 mt-2">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
             Podrás agregar más imágenes, ajustar variantes y aplicar promociones justo después de crearla.
           </p>
           <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
@@ -244,7 +307,7 @@ export default function TshirtForm(props: TshirtFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -255,45 +318,20 @@ export default function TshirtForm(props: TshirtFormProps) {
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Descripción de la camiseta..."
           rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <div>
-          <label className="block text-sm font-medium mb-2">Precio (COP)</label>
-          <input
-            type="number"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            onWheel={(e) => e.currentTarget.blur()}
-            placeholder="Ej: 79900"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-        </div>
-
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Categoría <span className="text-red-600">*</span>
-          </label>
-          <ChipMultiSelect
-            options={categories.map((category) => ({ id: category.id, label: category.name }))}
-            selectedIds={categoryIds}
-            onChange={handleCategoryIdsChange}
-            singleSelect
-          />
-        </div>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Géneros <span className="text-red-600">*</span>
+            Género <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
             selectedIds={genderIds}
             onChange={setGenderIds}
+            singleSelect
           />
         </div>
 
@@ -308,6 +346,32 @@ export default function TshirtForm(props: TshirtFormProps) {
             Visible en la tienda
           </label>
         )}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+        <div>
+          <label className="block text-sm font-medium mb-2">Precio (COP)</label>
+          <input
+            type="number"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onWheel={(e) => e.currentTarget.blur()}
+            placeholder="Ej: 79900"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2">
+            Colección <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <ChipMultiSelect
+            options={categories.map((category) => ({ id: category.id, label: category.name }))}
+            selectedIds={categoryIds}
+            onChange={handleCategoryIdsChange}
+            singleSelect
+          />
+        </div>
       </div>
 
       {visibleTags.length > 0 && (
@@ -331,6 +395,8 @@ export default function TshirtForm(props: TshirtFormProps) {
         </button>
       )}
     </div>
+
+    {mode === 'edit' && <TshirtVariantsManager value={variantsDraft} onChange={setVariantsDraft} />}
 
     {children}
 

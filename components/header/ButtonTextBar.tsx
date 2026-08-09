@@ -19,7 +19,7 @@ export default function ButtonTextBar({ text, onClick }: Props) {
     >
       <span
         className={`text-[15px] font-medium ${
-          hover ? 'text-gray-500' : 'text-black'
+          hover ? 'text-gray-500 dark:text-gray-400' : 'text-black dark:text-gray-100'
         }`}
         style={{ fontFamily: 'Fredoka' }}
       >

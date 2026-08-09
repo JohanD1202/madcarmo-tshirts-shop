@@ -95,7 +95,7 @@ export default function BulkTshirtImagesManager({ tshirtId, images, onChange }: 
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="flex items-center gap-1 text-xs border rounded-lg px-3 py-1.5 hover:border-black transition disabled:opacity-50"
+          className="flex items-center gap-1 text-xs border dark:border-gray-700 rounded-lg px-3 py-1.5 hover:border-black dark:hover:border-gray-100 transition disabled:opacity-50"
         >
           <Upload size={12} /> {uploading ? 'Subiendo...' : 'Agregar imágenes'}
         </button>
@@ -140,7 +140,7 @@ export default function BulkTshirtImagesManager({ tshirtId, images, onChange }: 
               type="button"
               onClick={() => handleSetMain(image.tempId)}
               title="Usar como principal"
-              className="absolute bottom-1 left-1 bg-white/90 text-gray-600 hover:text-black rounded-full p-1 transition"
+              className="absolute bottom-1 left-1 bg-white/90 dark:bg-gray-900/90 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-gray-100 rounded-full p-1 transition"
             >
               <Star size={10} />
             </button>
@@ -158,7 +158,7 @@ export default function BulkTshirtImagesManager({ tshirtId, images, onChange }: 
           <div key={preview.tempId} className="relative w-20 h-20 shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={preview.url} alt="" className="w-20 h-20 object-cover rounded-xl" />
-            <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[9px] rounded-xl">
+            <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 dark:text-gray-100 flex items-center justify-center text-[9px] rounded-xl">
               Subiendo...
             </div>
           </div>
@@ -168,7 +168,7 @@ export default function BulkTshirtImagesManager({ tshirtId, images, onChange }: 
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="w-20 h-20 shrink-0 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-black hover:text-black transition disabled:opacity-50"
+          className="w-20 h-20 shrink-0 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-100 hover:text-black dark:hover:text-gray-100 transition disabled:opacity-50"
         >
           <Upload size={16} />
           <span className="text-[9px]">Agregar</span>

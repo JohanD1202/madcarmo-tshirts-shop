@@ -2,9 +2,19 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Promotion, PromotionDiscountType } from '@/types/database'
-import { createPromotionAction, updatePromotionAction } from '@/lib/actions/admin_promotions_actions'
+import type { Campaign, Category, Gender, Promotion, PromotionDiscountType, Tag } from '@/types/database'
+import type { PromotionTargetView } from '@/lib/services/promotions_service'
+import {
+  createPromotionAction,
+  updatePromotionAction,
+  applyPromotionToTshirtAction,
+  applyPromotionToCategoriesAction,
+  applyPromotionToTagsAction,
+  applyPromotionToGendersAction,
+} from '@/lib/actions/admin_promotions_actions'
+import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
+import { isoToBogotaDatetimeLocal } from '@/lib/utils/bogota_time'
 
 const DISCOUNT_TYPE_OPTIONS: { value: PromotionDiscountType; label: string }[] = [
   { value: 'percentage', label: 'Porcentaje (%)' },
@@ -12,18 +22,12 @@ const DISCOUNT_TYPE_OPTIONS: { value: PromotionDiscountType; label: string }[] =
   { value: 'free_shipping', label: 'Envío gratis' },
 ]
 
-// datetime-local necesita "YYYY-MM-DDTHH:mm"; los timestamps de Supabase
-// vienen en ISO con offset/zona — se recorta a los primeros 16 caracteres.
-function toDatetimeLocal(value: string | null): string {
-  return value ? value.slice(0, 16) : ''
-}
-
 type PromotionFormProps =
-  | { mode: 'create'; onDone: () => void }
-  | { mode: 'edit'; promotion: Promotion; onDone: () => void }
+  | { mode: 'create'; campaigns: Campaign[]; categories: Category[]; tags: Tag[]; tshirts: { id: string; name: string }[]; genders: Gender[]; onDone: () => void }
+  | { mode: 'edit'; promotion: Promotion; campaigns: Campaign[]; onDone: () => void }
 
 export default function PromotionForm(props: PromotionFormProps) {
-  const { mode, onDone } = props
+  const { mode, campaigns, onDone } = props
   const initial = mode === 'edit' ? props.promotion : null
   const router = useRouter()
 
@@ -31,11 +35,108 @@ export default function PromotionForm(props: PromotionFormProps) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [discountType, setDiscountType] = useState<PromotionDiscountType>(initial?.discount_type ?? 'percentage')
   const [discountValue, setDiscountValue] = useState(initial ? String(initial.discount_value) : '')
-  const [startsAt, setStartsAt] = useState(toDatetimeLocal(initial?.starts_at ?? null))
-  const [endsAt, setEndsAt] = useState(toDatetimeLocal(initial?.ends_at ?? null))
+  const [startsAt, setStartsAt] = useState(isoToBogotaDatetimeLocal(initial?.starts_at ?? null))
+  const [endsAt, setEndsAt] = useState(isoToBogotaDatetimeLocal(initial?.ends_at ?? null))
+  const [campaignId, setCampaignId] = useState(initial?.campaign_id ?? '')
+
+  // "Usar el horario de la campaña": mientras está marcado, starts_at/ends_at
+  // quedan vinculados a las fechas de la campaña elegida y se persisten en
+  // promotions.use_campaign_schedule — ver syncPromotionsToCampaignSchedule
+  // en promotions_service.ts, que re-sincroniza automáticamente estas
+  // fechas cuando se edita la campaña. originalDates guarda lo que había
+  // ANTES de marcar el checkbox EN ESTA SESIÓN de edición (que puede ser
+  // vacío) para poder restaurarlo exactamente si se desmarca — ver
+  // handleToggleUseCampaignSchedule/handleCampaignChange. Si la promoción
+  // ya venía sincronizada desde la base de datos (originalDates sigue null
+  // porque nunca se marcó el checkbox en esta sesión), desmarcarla
+  // simplemente conserva las fechas actuales como fechas propias — nunca se
+  // "restaura" un estado previo que no se guardó.
+  //
+  // Se normaliza con `campaign_id`: una promoción sin campaña nunca debe
+  // arrancar con el checkbox marcado (puede pasar si su campaña fue
+  // eliminada — ver clearCampaignScheduleForCampaign).
+  const [useCampaignSchedule, setUseCampaignSchedule] = useState(
+    Boolean(initial?.use_campaign_schedule) && Boolean(initial?.campaign_id)
+  )
+  const [originalDates, setOriginalDates] = useState<{ startsAt: string; endsAt: string } | null>(null)
+
+  const [stagedTargets, setStagedTargets] = useState<PromotionTargetView[]>([])
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  const selectedCampaign = campaigns.find((c) => c.id === campaignId) ?? null
+
+  function handleCampaignChange(newCampaignId: string) {
+    setCampaignId(newCampaignId)
+
+    if (!useCampaignSchedule) return
+
+    const campaign = campaigns.find((c) => c.id === newCampaignId)
+    if (campaign) {
+      setStartsAt(isoToBogotaDatetimeLocal(campaign.starts_at))
+      setEndsAt(isoToBogotaDatetimeLocal(campaign.ends_at))
+      return
+    }
+
+    // Se quitó la campaña (o ya no existe) mientras el checkbox estaba
+    // marcado: vuelve a un estado seguro, restaurando las fechas previas.
+    setUseCampaignSchedule(false)
+    if (originalDates) {
+      setStartsAt(originalDates.startsAt)
+      setEndsAt(originalDates.endsAt)
+    }
+    setOriginalDates(null)
+  }
+
+  function handleToggleUseCampaignSchedule(checked: boolean) {
+    if (checked) {
+      if (!selectedCampaign) return
+      setOriginalDates({ startsAt, endsAt })
+      setStartsAt(isoToBogotaDatetimeLocal(selectedCampaign.starts_at))
+      setEndsAt(isoToBogotaDatetimeLocal(selectedCampaign.ends_at))
+      setUseCampaignSchedule(true)
+      return
+    }
+
+    if (originalDates) {
+      setStartsAt(originalDates.startsAt)
+      setEndsAt(originalDates.endsAt)
+    }
+    setOriginalDates(null)
+    setUseCampaignSchedule(false)
+  }
+
+  function handleStagedAdd(entries: { type: 'category' | 'tag' | 'tshirt' | 'gender'; refId: string; name: string }[]) {
+    setStagedTargets((prev) => {
+      const existingIds = new Set(prev.map((t) => t.id))
+      const additions = entries
+        .map((e) => ({ id: `${e.type}-${e.refId}`, type: e.type, refId: e.refId, name: e.name }))
+        .filter((t) => !existingIds.has(t.id))
+      return [...prev, ...additions]
+    })
+  }
+
+  function handleStagedRemove(targetId: string) {
+    setStagedTargets((prev) => prev.filter((t) => t.id !== targetId))
+  }
+
+  async function applyStagedTargets(promotionId: string): Promise<string | null> {
+    const categoryIds = stagedTargets.filter((t) => t.type === 'category').map((t) => t.refId)
+    const tagIds = stagedTargets.filter((t) => t.type === 'tag').map((t) => t.refId)
+    const genderIds = stagedTargets.filter((t) => t.type === 'gender').map((t) => t.refId)
+    const tshirtIds = stagedTargets.filter((t) => t.type === 'tshirt').map((t) => t.refId)
+
+    const results = await Promise.all([
+      categoryIds.length ? applyPromotionToCategoriesAction(promotionId, categoryIds) : Promise.resolve({}),
+      tagIds.length ? applyPromotionToTagsAction(promotionId, tagIds) : Promise.resolve({}),
+      genderIds.length ? applyPromotionToGendersAction(promotionId, genderIds) : Promise.resolve({}),
+      ...tshirtIds.map((tshirtId) => applyPromotionToTshirtAction(promotionId, tshirtId)),
+    ])
+
+    const failed = results.find((r): r is { error: string } => 'error' in r && Boolean(r.error))
+    return failed?.error ?? null
+  }
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -60,15 +161,27 @@ export default function PromotionForm(props: PromotionFormProps) {
     formData.set('discount_value', effectiveValue)
     formData.set('starts_at', startsAt)
     formData.set('ends_at', endsAt)
+    formData.set('campaign_id', campaignId)
+    formData.set('use_campaign_schedule', useCampaignSchedule ? 'true' : 'false')
 
     if (mode === 'create') {
       startTransition(async () => {
         const result = await createPromotionAction({}, formData)
-        setState(result)
-        if (!result.error) {
-          router.refresh()
-          onDone()
+        if (result.error || !result.id) {
+          setState(result)
+          return
         }
+
+        const applyError = await applyStagedTargets(result.id)
+        if (applyError) {
+          setState({ error: `Promoción creada, pero hubo un error al aplicar algunos objetivos: ${applyError}` })
+          router.refresh()
+          return
+        }
+
+        setState(result)
+        router.refresh()
+        onDone()
       })
       return
     }
@@ -86,7 +199,7 @@ export default function PromotionForm(props: PromotionFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
       <div>
@@ -96,7 +209,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Black Friday"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -107,7 +220,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           onChange={(e) => setDescription(e.target.value)}
           rows={2}
           placeholder="Opcional"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -117,7 +230,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           <select
             value={discountType}
             onChange={(e) => setDiscountType(e.target.value as PromotionDiscountType)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           >
             {DISCOUNT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -135,10 +248,35 @@ export default function PromotionForm(props: PromotionFormProps) {
             onChange={(e) => setDiscountValue(e.target.value)}
             disabled={discountType === 'free_shipping'}
             placeholder={discountType === 'free_shipping' ? 'No aplica' : 'Ej: 20'}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-400"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
       </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Campaña (opcional)</label>
+        <select
+          value={campaignId}
+          onChange={(e) => handleCampaignChange(e.target.value)}
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        >
+          <option value="">Sin campaña</option>
+          {campaigns.map((campaign) => (
+            <option key={campaign.id} value={campaign.id}>{campaign.name}</option>
+          ))}
+        </select>
+      </div>
+
+      <label className={`flex items-center gap-2 text-sm ${selectedCampaign ? 'text-black dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'}`}>
+        <input
+          type="checkbox"
+          checked={useCampaignSchedule}
+          disabled={!selectedCampaign}
+          onChange={(e) => handleToggleUseCampaignSchedule(e.target.checked)}
+          className="disabled:cursor-not-allowed"
+        />
+        Usar el horario de la campaña
+      </label>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
@@ -147,7 +285,8 @@ export default function PromotionForm(props: PromotionFormProps) {
             type="datetime-local"
             value={startsAt}
             onChange={(e) => setStartsAt(e.target.value)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+            disabled={useCampaignSchedule}
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
         <div>
@@ -156,10 +295,30 @@ export default function PromotionForm(props: PromotionFormProps) {
             type="datetime-local"
             value={endsAt}
             onChange={(e) => setEndsAt(e.target.value)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+            disabled={useCampaignSchedule}
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
       </div>
+
+      {mode === 'create' && (
+        <p className="text-xs text-gray-400 dark:text-gray-500">
+          Si dejas las fechas opcionales, la promoción comienza desde este momento y no caducará hasta que la inactives o elimines
+        </p>
+      )}
+
+      {mode === 'create' && (
+        <PromotionTargetPicker
+          mode="staged"
+          targets={stagedTargets}
+          categories={props.categories}
+          tags={props.tags}
+          tshirts={props.tshirts}
+          genders={props.genders}
+          onAdd={handleStagedAdd}
+          onRemove={handleStagedRemove}
+        />
+      )}
 
       <div className="flex gap-3">
         <button
@@ -173,7 +332,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           type="button"
           onClick={onDone}
           disabled={isPending}
-          className="border px-5 py-3 rounded-lg hover:bg-gray-50 transition text-sm disabled:opacity-50"
+          className="border dark:border-gray-700 px-5 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
         >
           Cancelar
         </button>

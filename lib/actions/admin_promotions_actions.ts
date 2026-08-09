@@ -5,6 +5,7 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import type { PromotionDiscountType } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
+import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import {
   createPromotion,
   updatePromotion,
@@ -13,6 +14,7 @@ import {
   applyPromotionToTshirt,
   applyPromotionToCategories,
   applyPromotionToTags,
+  applyPromotionToGenders,
   removePromotionTarget,
 } from '@/lib/services/promotions_service'
 
@@ -22,11 +24,7 @@ function isDiscountType(value: string): value is PromotionDiscountType {
   return DISCOUNT_TYPES.includes(value as PromotionDiscountType)
 }
 
-function parseDateInput(value: string | null): string | null {
-  return value ? new Date(value).toISOString() : null
-}
-
-export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+export async function createPromotionAction(_prevState: ActionState, formData: FormData): Promise<ActionState & { id?: string }> {
   try {
     await requireAdmin()
 
@@ -36,6 +34,8 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
     const discountValueRaw = formData.get('discount_value') as string | null
     const startsAt = formData.get('starts_at') as string | null
     const endsAt = formData.get('ends_at') as string | null
+    const campaignId = (formData.get('campaign_id') as string | null) || null
+    const useCampaignSchedule = formData.get('use_campaign_schedule') === 'true' && Boolean(campaignId)
 
     if (!name) return { error: 'El nombre es requerido' }
     if (!isDiscountType(discountType)) return { error: 'Selecciona un tipo de descuento válido' }
@@ -48,20 +48,23 @@ export async function createPromotionAction(_prevState: ActionState, formData: F
       return { error: 'Un descuento porcentual no puede superar 100' }
     }
 
-    await createPromotion({
+    const promotion = await createPromotion({
       name,
       description: description || null,
       discount_type: discountType,
       discount_value: discountValue,
-      starts_at: parseDateInput(startsAt),
-      ends_at: parseDateInput(endsAt),
+      starts_at: bogotaDatetimeLocalToISOString(startsAt),
+      ends_at: bogotaDatetimeLocalToISOString(endsAt),
+      campaign_id: campaignId,
+      use_campaign_schedule: useCampaignSchedule,
     })
 
     revalidatePath('/admin/promociones')
+    revalidatePath('/admin/campanas')
     revalidatePath('/admin')
     revalidateStorefront()
 
-    return { success: 'Promoción creada' }
+    return { success: 'Promoción creada', id: promotion.id }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la promoción') }
   }
@@ -81,6 +84,8 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
       discount_value?: number
       starts_at?: string | null
       ends_at?: string | null
+      campaign_id?: string | null
+      use_campaign_schedule?: boolean
     } = {}
 
     if (formData.has('name')) {
@@ -108,11 +113,26 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
     }
 
     if (formData.has('starts_at')) {
-      updates.starts_at = parseDateInput(formData.get('starts_at') as string)
+      updates.starts_at = bogotaDatetimeLocalToISOString(formData.get('starts_at') as string)
     }
 
     if (formData.has('ends_at')) {
-      updates.ends_at = parseDateInput(formData.get('ends_at') as string)
+      updates.ends_at = bogotaDatetimeLocalToISOString(formData.get('ends_at') as string)
+    }
+
+    if (formData.has('campaign_id')) {
+      updates.campaign_id = (formData.get('campaign_id') as string) || null
+    }
+
+    if (formData.has('use_campaign_schedule')) {
+      updates.use_campaign_schedule = formData.get('use_campaign_schedule') === 'true'
+    }
+
+    // Nunca dejar use_campaign_schedule = true sin campaña: si esta edición
+    // quita la campaña, el checkbox se apaga aunque el cliente no lo haya
+    // enviado explícitamente en falso.
+    if (updates.campaign_id === null) {
+      updates.use_campaign_schedule = false
     }
 
     if (Object.keys(updates).length === 0) {
@@ -122,6 +142,7 @@ export async function updatePromotionAction(_prevState: ActionState, formData: F
     await updatePromotion(id, updates)
 
     revalidatePath('/admin/promociones')
+    revalidatePath('/admin/campanas')
     revalidatePath('/admin')
     revalidateStorefront()
 
@@ -202,6 +223,23 @@ export async function applyPromotionToTagsAction(promotionId: string, tagIds: st
     await requireAdmin()
 
     await applyPromotionToTags(promotionId, tagIds)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin/camisetas')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function applyPromotionToGendersAction(promotionId: string, genderIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToGenders(promotionId, genderIds)
 
     revalidatePath('/admin/promociones')
     revalidatePath('/admin/camisetas')

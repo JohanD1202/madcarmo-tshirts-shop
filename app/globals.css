@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Modo oscuro controlado por clase (no por prefers-color-scheme del SO):
+   así el toggle del usuario manda siempre, incluso si difiere del tema del
+   sistema. Ver contexts/ThemeContext.tsx (agrega/quita `dark` en <html>) y
+   el script inline `id="theme-init"` en app/layout.tsx, que aplica esa
+   misma clase ANTES de hidratar para que no haya parpadeo del tema
+   incorrecto en la primera carga. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   --background: #ffffff;
   --foreground: #171717;
@@ -10,7 +18,12 @@
 }
 
 .dark {
-  --background: #0a0a0a;
+  /* Misma variable de tema que ya generan las utilidades `dark:bg-gray-900`
+     usadas en el Header (components/layout/Header.tsx) y en el panel Admin
+     (app/admin/layout.tsx) — así el fondo principal de toda la tienda y el
+     Header comparten una única fuente de verdad: si ese azul cambiara acá,
+     cambiaría en los dos lugares a la vez. */
+  --background: var(--color-gray-900);
   --foreground: #ededed;
 }
 
@@ -34,6 +47,22 @@ body {
   background: var(--background);
   color: var(--foreground);
   font-family: var(--font-fredoka), Arial, Helvetica, sans-serif;
+}
+
+/* Transición corta y sutil al cambiar de tema (no una animación vistosa —
+   debe sentirse inmediato). Selector universal a propósito: cubre toda la
+   app sin tener que agregar `transition-colors` manualmente componente por
+   componente. No pisa transiciones más específicas ya definidas por
+   Tailwind (ej. `transition` en botones con hover): una clase siempre gana
+   por especificidad sobre este selector `*`. Respeta prefers-reduced-motion. */
+@media (prefers-reduced-motion: no-preference) {
+  *,
+  *::before,
+  *::after {
+    transition-property: background-color, border-color, color, fill, stroke;
+    transition-timing-function: ease-out;
+    transition-duration: 150ms;
+  }
 }
 
 @keyframes cart-drawer-item-in {

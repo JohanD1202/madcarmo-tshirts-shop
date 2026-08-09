@@ -17,23 +17,32 @@ export type CheckoutCustomer = {
 }
 
 // Mapea a orders.shipping_department / shipping_city / shipping_address /
-// shipping_complement (orders.shipping_notes vive aparte, en
-// CheckoutBuyerInfo.notes, porque conceptualmente es una nota del pedido,
-// no de la dirección).
+// shipping_neighborhood / shipping_complement / shipping_phone
+// (orders.shipping_notes vive aparte, en CheckoutBuyerInfo.notes, porque
+// conceptualmente es una nota del pedido, no de la dirección). `phone` es
+// el teléfono de contacto para la entrega — independiente de
+// customer.phone: quien recibe el pedido no siempre es quien compró.
 export type CheckoutAddress = {
   department: string
   city: string
   address: string
+  neighborhood: string
   complement: string
+  phone: string
 }
 
-// Mapea a orders.recipient_name. El valor por defecto se calcula a partir
+// Mapea a orders.recipient_name / recipient_document_type /
+// recipient_document_number. El nombre por defecto se calcula a partir
 // del nombre completo del comprador (ver checkout_utils.ts), pero el
 // usuario puede sobrescribirlo manualmente; editedManually evita que ese
-// valor manual se vuelva a pisar con el auto-cálculo.
+// valor manual se vuelva a pisar con el auto-cálculo. documentType/
+// documentNumber NO se auto-completan desde el comprador (a propósito: no
+// se puede asumir que el destinatario es la misma persona que compra).
 export type CheckoutRecipient = {
   name: string
   editedManually: boolean
+  documentType: CheckoutDocumentType | ''
+  documentNumber: string
 }
 
 export type CheckoutBuyerInfo = {

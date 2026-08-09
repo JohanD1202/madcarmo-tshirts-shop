@@ -1,51 +1,119 @@
-import Link from 'next/link'
+'use client'
 
-export function Footer() {
+import Link from 'next/link'
+import { useState } from 'react'
+import { ShieldCheck, Wallet, Truck } from 'lucide-react'
+import SocialLinks from './SocialLinks'
+import FooterAccordion from './FooterAccordion'
+import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
+import type { HeaderNavGender } from '@/lib/services/header_nav_service'
+
+type FooterProps = {
+  navData: HeaderNavGender[]
+}
+
+const BENEFITS = [
+  { Icon: ShieldCheck, label: 'Compra 100% Segura.' },
+  { Icon: Wallet, label: 'Paga en línea o efectivo' },
+  { Icon: Truck, label: 'Envío gratis desde $250.000.' },
+]
+
+type FooterCollection = { slug: string; name: string; href: string }
+
+// "Colecciones" del footer = las mismas categorías que ya arma
+// getHeaderNavData para el menú del Header (género -> categorías), sin
+// volver a consultar Supabase: se deriva de la prop `navData`, que
+// app/layout.tsx ya calcula una vez por request para el Header. Una
+// categoría puede aparecer bajo más de un género (no tiene un género fijo
+// en el modelo, ver categories_service.ts), así que se deduplica por slug y
+// enlaza al primer género bajo el que aparece — mismo patrón de URL
+// (`${basePath}?categoria=${slug}`) que ya usa GenderNavLink en el Header,
+// así que el link siempre lleva a una página real con esos productos.
+function getFooterCollections(navData: HeaderNavGender[]): FooterCollection[] {
+  const bySlug = new Map<string, FooterCollection>()
+
+  for (const gender of navData) {
+    const basePath = GENDER_BASE_PATHS[gender.slug] ?? `/${gender.slug}`
+    for (const category of gender.categories) {
+      if (bySlug.has(category.slug)) continue
+      bySlug.set(category.slug, {
+        slug: category.slug,
+        name: category.name,
+        href: `${basePath}?categoria=${category.slug}`,
+      })
+    }
+  }
+
+  return [...bySlug.values()]
+}
+
+type SectionId = 'ayuda' | 'nosotros' | 'colecciones' | 'legal'
+
+export default function Footer({ navData }: FooterProps) {
+  // Un solo id "abierto" a la vez (no un boolean por sección): abrir una
+  // sección nueva automáticamente cierra la anterior, sin coordinar estado
+  // entre acordeones hermanos.
+  const [openSection, setOpenSection] = useState<SectionId | null>(null)
+  const collections = getFooterCollections(navData)
+
+  function toggle(section: SectionId) {
+    setOpenSection((current) => (current === section ? null : section))
+  }
+
   return (
-    <footer className="bg-gray-900 text-gray-300 mt-auto">
-      <div className="container mx-auto px-4 py-8">
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
-          {/* Sobre nosotros */}
-          <div>
-            <h3 className="text-white font-semibold mb-4">MiTienda</h3>
-            <p className="text-sm">Camisetas únicas desde 2024. Calidad y diseño en cada prenda.</p>
-          </div>
-          
-          {/* Enlaces rápidos */}
-          <div>
-            <h3 className="text-white font-semibold mb-4">Enlaces</h3>
-            <ul className="space-y-2 text-sm">
-              <li><Link href="/sobre" className="hover:text-white">Sobre nosotros</Link></li>
-              <li><Link href="/terminos" className="hover:text-white">Términos y condiciones</Link></li>
-              <li><Link href="/privacidad" className="hover:text-white">Política de privacidad</Link></li>
-              <li><Link href="/envios" className="hover:text-white">Envíos</Link></li>
-            </ul>
-          </div>
-          
-          {/* Contacto */}
-          <div>
-            <h3 className="text-white font-semibold mb-4">Contacto</h3>
-            <ul className="space-y-2 text-sm">
-              <li>📧 hola@mitienda.com</li>
-              <li>📞 +57 300 123 4567</li>
-              <li>📍 Bogotá, Colombia</li>
-            </ul>
-          </div>
-          
-          {/* Redes sociales */}
-          <div>
-            <h3 className="text-white font-semibold mb-4">Síguenos</h3>
-            <div className="flex space-x-4">
-              <a href="#" className="hover:text-white">📷 Instagram</a>
-              <a href="#" className="hover:text-white">🐦 Twitter</a>
-              <a href="#" className="hover:text-white">📘 Facebook</a>
+    <footer className="mt-auto bg-black text-white">
+      {/* Redes sociales */}
+      <div className="border-b border-white/10 px-6 py-8">
+        <SocialLinks />
+      </div>
+
+      {/* Beneficios de compra */}
+      <div className="border-b border-white/10 px-6 py-8">
+        <div className="mx-auto flex max-w-5xl flex-col items-center gap-6 sm:flex-row sm:items-stretch sm:justify-center sm:gap-12">
+          {BENEFITS.map(({ Icon, label }) => (
+            <div key={label} className="flex items-center gap-3 text-center sm:text-left">
+              <Icon size={22} className="shrink-0 text-white/80" />
+              <span className="text-sm text-gray-200">{label}</span>
             </div>
-          </div>
+          ))}
         </div>
-        
-        <div className="border-t border-gray-800 mt-8 pt-6 text-center text-sm">
-          © 2025 MiTienda. Todos los derechos reservados.
+      </div>
+
+      {/* Menú desplegable */}
+      <div className="px-6 py-2 md:py-10">
+        <div className="mx-auto grid max-w-5xl grid-cols-1 md:grid-cols-4 md:gap-8">
+          <FooterAccordion title="Centro de ayuda" isOpen={openSection === 'ayuda'} onToggle={() => toggle('ayuda')}>
+            <Link href="/rastrear-pedido" className="hover:text-white transition">Rastrea tu pedido</Link>
+            <Link href="/mi-cuenta" className="hover:text-white transition">Mi Cuenta</Link>
+          </FooterAccordion>
+
+          <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
+            {/* Sin página propia todavía (ver requisito "no debe navegar a
+                ninguna página, dejar preparado para futura implementación"):
+                span, no Link, para no crear un href roto. */}
+            <span className="cursor-default text-gray-500">Acerca de Madcarmo</span>
+          </FooterAccordion>
+
+          <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>
+            {collections.length > 0 ? (
+              collections.map((collection) => (
+                <Link key={collection.slug} href={collection.href} className="hover:text-white transition">
+                  {collection.name}
+                </Link>
+              ))
+            ) : (
+              <span className="text-gray-500">Próximamente</span>
+            )}
+          </FooterAccordion>
+
+          <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
+            <Link href="/politicas#tratamiento-datos" className="hover:text-white transition">Tratamiento de datos</Link>
+          </FooterAccordion>
         </div>
+      </div>
+
+      <div className="border-t border-white/10 px-6 py-6 text-center text-xs text-gray-500">
+        © {new Date().getFullYear()} Madcarmo. Todos los derechos reservados.
       </div>
     </footer>
   )

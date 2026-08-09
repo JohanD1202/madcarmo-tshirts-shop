@@ -111,14 +111,14 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
   }
 
   return (
-    <div className="bg-white rounded-2xl border p-6">
+    <div className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6">
       <div className="flex items-center justify-between mb-4">
         <h2 className="font-semibold">Imágenes</h2>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading}
-          className="flex items-center gap-1 text-sm border rounded-lg px-3 py-2 hover:border-black transition disabled:opacity-50"
+          className="flex items-center gap-1 text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition disabled:opacity-50"
         >
           <Upload size={14} /> {uploading ? 'Subiendo...' : 'Subir imágenes'}
         </button>
@@ -128,7 +128,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
       <FormAlert error={state.error} success={state.success} />
 
       {!main && optimistic.length === 0 ? (
-        <p className="text-sm text-gray-400 py-6 text-center">Sin imágenes todavía</p>
+        <p className="text-sm text-gray-400 dark:text-gray-500 py-6 text-center">Sin imágenes todavía</p>
       ) : (
         <div className="flex flex-col sm:flex-row gap-6 items-start">
           {main && (
@@ -142,7 +142,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
                   onClick={() => setLightboxSrc(main.url)}
                 />
                 {pendingId === main.id && (
-                  <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs rounded-xl">
+                  <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 text-black dark:text-gray-100 flex items-center justify-center text-xs rounded-xl">
                     Procesando...
                   </div>
                 )}
@@ -162,7 +162,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
           )}
 
           <div className="flex-1 min-w-0">
-            <p className="text-xs text-gray-400 mb-2">Adicionales</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Adicionales</p>
             <div className="flex gap-3 overflow-x-auto pb-1">
               {rest.map((image) => {
                 const busy = pendingId === image.id
@@ -176,7 +176,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
                       onClick={() => setLightboxSrc(image.url)}
                     />
                     {busy && (
-                      <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px] rounded-xl">
+                      <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 text-black dark:text-gray-100 flex items-center justify-center text-[10px] rounded-xl">
                         Procesando...
                       </div>
                     )}
@@ -185,7 +185,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
                       disabled={busy || uploading}
                       onClick={() => handleSetMain(image.id)}
                       title="Usar como principal"
-                      className="absolute bottom-1 left-1 bg-white/90 text-gray-600 hover:text-black rounded-full p-1 disabled:opacity-30 transition"
+                      className="absolute bottom-1 left-1 bg-white/90 dark:bg-gray-900/90 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-gray-100 rounded-full p-1 disabled:opacity-30 transition"
                     >
                       <Star size={12} />
                     </button>
@@ -205,7 +205,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
                 <div key={preview.tempId} className="relative w-24 h-24 shrink-0">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img src={preview.url} alt="" className="w-24 h-24 object-cover rounded-xl" />
-                  <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px] rounded-xl">
+                  <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 text-black dark:text-gray-100 flex items-center justify-center text-[10px] rounded-xl">
                     Subiendo...
                   </div>
                 </div>
@@ -215,7 +215,7 @@ export default function TshirtImagesManager({ tshirtId, images }: TshirtImagesMa
                 type="button"
                 onClick={() => inputRef.current?.click()}
                 disabled={uploading}
-                className="w-24 h-24 shrink-0 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 hover:border-black hover:text-black transition disabled:opacity-50"
+                className="w-24 h-24 shrink-0 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-1 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition disabled:opacity-50"
               >
                 <Upload size={18} />
                 <span className="text-[10px]">Agregar</span>

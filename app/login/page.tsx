@@ -1,74 +1,64 @@
 'use client'
 
+import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
+import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
+import { validateEmailPassword, translateAuthError } from '@/lib/auth/auth_form_validation'
 
 export default function LoginPage() {
   const supabase = createClient()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  // Ej: llegar acá desde el aviso de login del paso 3 del checkout
+  // (ver DeliveryMethodStep) con ?next=/carrito — preserva el checkout en
+  // vez de mandar siempre a "/" tras iniciar sesión.
+  const safeNext = getSafeRedirectPath(searchParams.get('next'))
+  const nextParam = searchParams.get('next')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [isLogin, setIsLogin] = useState(true)
   const [loading, setLoading] = useState(false)
 
-  function validate() {
-    if (!email) return 'El email es requerido'
-    if (!/\S+@\S+\.\S+/.test(email)) return 'El email no es válido'
-    if (!password) return 'La contraseña es requerida'
-    if (password.length < 6) return 'La contraseña debe tener mínimo 6 caracteres'
-    return null
-  }
-
-  function translateError(message: string) {
-    if (message.includes('Invalid login credentials')) return 'Email o contraseña incorrectos'
-    if (message.includes('Email not confirmed')) return 'Confirma tu email antes de iniciar sesión'
-    if (message.includes('User already registered')) return 'Este email ya está registrado'
-    if (message.includes('Password should be at least')) return 'La contraseña debe tener mínimo 6 caracteres'
-    return 'Ocurrió un error, intenta de nuevo'
-  }
-
   async function handleEmailAuth() {
-    const validationError = validate()
+    const validationError = validateEmailPassword(email, password)
     if (validationError) return setError(validationError)
 
     setLoading(true)
     setError('')
 
-    const { error } = isLogin
-      ? await supabase.auth.signInWithPassword({ email, password })
-      : await supabase.auth.signUp({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email, password })
 
     if (error) {
-      setError(translateError(error.message))
+      setError(translateAuthError(error.message))
       setLoading(false)
       return
     }
 
-    router.push('/')
+    router.push(safeNext)
     router.refresh()
   }
 
   async function handleGoogle() {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: `${location.origin}/auth/callback` }
+      options: { redirectTo: `${location.origin}/auth/callback?next=${encodeURIComponent(safeNext)}` }
     })
 
-    if (error) setError(translateError(error.message))
+    if (error) setError(translateAuthError(error.message))
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-2xl shadow-sm w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <div className="bg-white dark:bg-gray-900 p-8 rounded-2xl shadow-sm w-full max-w-md">
 
         <h1 className="text-2xl font-semibold mb-6">
-          {isLogin ? 'Iniciar sesión' : 'Crear cuenta'}
+          Iniciar sesión
         </h1>
 
         {error && (
-          <p className="text-red-500 text-sm mb-4 bg-red-50 p-3 rounded-lg">
+          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
             {error}
           </p>
         )}
@@ -78,7 +68,7 @@ export default function LoginPage() {
           placeholder="Email"
           value={email}
           onChange={e => { setEmail(e.target.value); setError('') }}
-          className="w-full border rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
         <input
           type="password"
@@ -86,26 +76,32 @@ export default function LoginPage() {
           value={password}
           onChange={e => { setPassword(e.target.value); setError('') }}
           onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
-          className="w-full border rounded-lg px-4 py-3 mb-4 outline-none focus:ring-2 focus:ring-black"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
+        <Link
+          href="/recuperar-contrasena"
+          className="block text-sm underline hover:text-black dark:hover:text-gray-300 mb-4"
+        >
+          Olvidé mi Contraseña
+        </Link>
 
         <button
           onClick={handleEmailAuth}
           disabled={loading}
           className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50"
         >
-          {loading ? 'Cargando...' : isLogin ? 'Entrar' : 'Registrarme'}
+          {loading ? 'Cargando...' : 'Entrar'}
         </button>
 
         <div className="flex items-center my-4">
-          <div className="flex-1 h-px bg-gray-200" />
-          <span className="px-3 text-gray-400 text-sm">o</span>
-          <div className="flex-1 h-px bg-gray-200" />
+          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+          <span className="px-3 text-gray-400 dark:text-gray-500 text-sm">o</span>
+          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
         </div>
 
         <button
           onClick={handleGoogle}
-          className="w-full border py-3 rounded-lg flex items-center justify-center gap-3 hover:bg-gray-50 transition"
+          className="w-full border dark:border-gray-700 py-3 rounded-lg flex items-center justify-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
         >
           <svg viewBox="0 0 24 24" className="w-5 h-5">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -116,14 +112,14 @@ export default function LoginPage() {
           Continuar con Google
         </button>
 
-        <p className="text-center text-sm text-gray-500 mt-6">
-          {isLogin ? '¿No tienes cuenta?' : '¿Ya tienes cuenta?'}
-          <button
-            onClick={() => { setIsLogin(!isLogin); setError('') }}
+        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
+          ¿No tienes cuenta?
+          <Link
+            href={nextParam ? `/registro?next=${encodeURIComponent(nextParam)}` : '/registro'}
             className="ml-1 underline"
           >
-            {isLogin ? 'Regístrate' : 'Inicia sesión'}
-          </button>
+            Regístrate
+          </Link>
         </p>
 
       </div>

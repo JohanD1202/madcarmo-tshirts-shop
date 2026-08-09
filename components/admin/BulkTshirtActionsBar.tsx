@@ -52,17 +52,10 @@ export default function BulkTshirtActionsBar({ selectedIds, editHref, onCancel, 
       </span>
 
       <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => router.push(editHref)}
-          className="bg-white text-black px-4 py-2 rounded-lg text-sm hover:bg-gray-100 transition"
-        >
-          Editar seleccionadas
-        </button>
-        {/* "Cancelar": fondo negro + texto blanco pedidos explícitamente,
-            con borde blanco para que siga siendo distinguible sobre la
-            barra (que también es negra) — misma altura (px-4 py-2) que
-            Eliminar, inmediatamente a su izquierda. */}
+        {/* Orden: Cancelar, Editar, Eliminar. "Cancelar": fondo negro +
+            texto blanco pedidos explícitamente, con borde blanco para que
+            siga siendo distinguible sobre la barra (que también es
+            negra) — misma altura (px-4 py-2) que los otros dos botones. */}
         <button
           type="button"
           onClick={onCancel}
@@ -72,8 +65,15 @@ export default function BulkTshirtActionsBar({ selectedIds, editHref, onCancel, 
         </button>
         <button
           type="button"
+          onClick={() => router.push(editHref)}
+          className="bg-white dark:bg-gray-900 text-black dark:text-gray-100 px-4 py-2 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+        >
+          Editar seleccionadas
+        </button>
+        <button
+          type="button"
           onClick={() => setConfirmOpen(true)}
-          className="border border-white/40 px-4 py-2 rounded-lg text-sm hover:bg-white/10 transition"
+          className="bg-white dark:bg-gray-900 text-black dark:text-gray-100 px-4 py-2 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition"
         >
           Eliminar seleccionadas
         </button>

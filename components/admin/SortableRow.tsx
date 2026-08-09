@@ -51,7 +51,7 @@ export default function SortableRow({ id, children }: SortableRowProps) {
       style={style}
       {...attributes}
       {...listeners}
-      className="border-b last:border-0 hover:bg-gray-50 transition"
+      className="border-b dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition"
     >
       {children}
     </tr>

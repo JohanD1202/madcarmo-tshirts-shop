@@ -10,6 +10,17 @@ const CATEGORIES_JUNCTION = 'tshirt_categories'
 const GENDERS_JUNCTION = 'tshirt_genders'
 const TAGS_JUNCTION = 'tshirt_tags'
 
+// El buscador del admin matchea tanto `name` como `reference` (ej. "MDC-0042")
+// en un único input (ver AdminTshirtsFilterForm) — un OR de dos ilike sobre la
+// misma query, sin round-trips adicionales ni segunda consulta. La coma se
+// escapa porque `.or()` la usa como separador de condiciones a nivel de
+// PostgREST: sin escapar, un término con coma (ej. un nombre parcial) cortaría
+// el filtro en dos condiciones inválidas en vez de buscarse literalmente.
+function buildNameOrReferenceFilter(search: string): string {
+  const term = search.replace(/,/g, '\\,')
+  return `name.ilike.%${term}%,reference.ilike.%${term}%`
+}
+
 const FULL_SELECT_COLUMNS = `
   *,
   image (id, tshirt_id, url, sequence),
@@ -177,7 +188,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     let query = supabase.from(TABLE).select(FULL_SELECT_COLUMNS, { count: 'exact' })
 
-    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {
@@ -211,9 +222,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     let query = supabase
       .from(TABLE)
-      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id)')
+      .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id), tshirt_genders(gender_id)')
 
-    if (filters.search) query = query.ilike('name', `%${filters.search}%`)
+    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {
@@ -235,6 +246,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       display_order: number
       tshirt_categories: { category_id: string }[] | null
       tshirt_tags: { tag_id: string }[] | null
+      tshirt_genders: { gender_id: string }[] | null
     }[]
 
     return rows.map((row) => ({
@@ -242,6 +254,7 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       price: row.price,
       categoryIds: (row.tshirt_categories ?? []).map((entry) => entry.category_id),
       tagIds: (row.tshirt_tags ?? []).map((entry) => entry.tag_id),
+      genderIds: (row.tshirt_genders ?? []).map((entry) => entry.gender_id),
       createdAt: row.created_at,
       displayOrder: row.display_order,
     }))
@@ -259,6 +272,46 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     handleError(error)
 
     return ((data ?? []) as unknown as RawTshirtRow[]).map(mapTshirtRow)
+  }
+
+  // Títulos distintos de camisetas públicas (visibles + categoría activa)
+  // que matchean `query` — fuente de la columna "Sugerencias" del buscador.
+  // Solo busca por `name` hoy; nuevos campos (descripción, etiquetas,
+  // colección, artista, género) se agregan como funciones hermanas y se
+  // combinan en lib/services/search_service.ts, sin tocar esta.
+  async searchTitleSuggestions(query: string, limit: number): Promise<string[]> {
+    const supabase = await createClient()
+
+    const activeIds = await this.tshirtIdsWithActiveCategory()
+    if (activeIds.length === 0) return []
+
+    const { data, error } = await supabase
+      .from(TABLE)
+      .select('name')
+      .eq('is_visible', true)
+      .in('id', activeIds)
+      .ilike('name', `%${query}%`)
+      .order('name')
+      // Trae un margen por encima de `limit` porque varias camisetas pueden
+      // compartir el mismo `name` — se deduplica después en JS (Supabase no
+      // ofrece DISTINCT vía el cliente JS).
+      .limit(limit * 4)
+
+    handleError(error)
+
+    const seen = new Set<string>()
+    const suggestions: string[] = []
+
+    for (const row of (data ?? []) as { name: string }[]) {
+      const name = row.name.trim()
+      const key = name.toLowerCase()
+      if (seen.has(key)) continue
+      seen.add(key)
+      suggestions.push(name)
+      if (suggestions.length >= limit) break
+    }
+
+    return suggestions
   }
 
   async getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null> {

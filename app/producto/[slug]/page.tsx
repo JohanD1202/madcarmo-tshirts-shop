@@ -6,6 +6,7 @@ import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
 import PriceDisplay from '@/components/ui/PriceDisplay'
 import Accordion from '@/components/ui/Accordion'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type ProductoPageProps = {
   params: Promise<{ slug: string }>
@@ -30,6 +31,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
       id: product.id,
       categoryIds: product.categories.map((category) => category.id),
       tagIds: product.tags.map((tag) => tag.id),
+      genderIds: product.genders.map((gender) => gender.id),
     },
   ])
   const pricing = computeDiscountedPrice(product.price, promotionsByProduct.get(product.id) ?? [])
@@ -42,6 +44,9 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
       <div className="flex flex-col gap-6">
         <div>
           <h1 className="text-3xl font-semibold">{product.name}</h1>
+          <p className="mt-1">
+            <TshirtReferenceBadge reference={product.reference} />
+          </p>
           <div className="mt-3">
             <PriceDisplay pricing={pricing} size="lg" />
           </div>
@@ -50,10 +55,11 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
         <ProductPurchasePanel
           tshirtId={product.id}
           name={product.name}
+          reference={product.reference}
           price={pricing.finalPrice}
           originalPrice={pricing.originalPrice}
           freeShipping={pricing.freeShipping}
-          image={product.image[0]?.url ?? '/images/banner3.png'}
+          image={product.image[0]?.url ?? '/images/placeholder-product.png'}
           variants={product.tshirt_variants ?? []}
         />
 

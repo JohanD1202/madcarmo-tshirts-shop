@@ -3,6 +3,8 @@ import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtV
 export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
 
 export type TshirtsPageFilters = {
+  // Matchea `name` O `reference` (ej. "MDC-0042") — ver
+  // buildNameOrReferenceFilter en tshirts_datasource_impl.ts.
   search?: string
   // Ids de categorías/géneros/etiquetas (many-to-many vía tshirt_categories/
   // tshirt_genders/tshirt_tags): coincide si la camiseta tiene AL MENOS UNA
@@ -42,6 +44,7 @@ export type TshirtRankingRow = {
   price: number
   categoryIds: string[]
   tagIds: string[]
+  genderIds: string[]
   createdAt: string
   displayOrder: number
 }
@@ -51,6 +54,9 @@ export interface TshirtsDatasource {
   getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
   getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]>
   getTshirtsByIds(ids: string[]): Promise<Tshirt[]>
+  // Títulos distintos (camisetas públicas) que matchean `query`, usados como
+  // sugerencias del buscador — ver lib/services/search_service.ts.
+  searchTitleSuggestions(query: string, limit: number): Promise<string[]>
   getTshirtById(id: string): Promise<Tshirt | null>
   getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
   slugExists(slug: string, excludeId?: string): Promise<boolean>

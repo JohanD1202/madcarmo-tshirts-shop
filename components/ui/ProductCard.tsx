@@ -18,6 +18,7 @@ type ProductCardProps = {
   slug: string
   image: string
   name: string
+  reference: string
   price: number
   // Ya vienen filtradas al color por defecto de esta tarjeta (ver
   // selectCardVariants en tshirts_repository_impl.ts) — la tarjeta no ofrece
@@ -32,6 +33,7 @@ export default function ProductCard({
   slug,
   image,
   name,
+  reference,
   price,
   variants,
   promotions = [],
@@ -74,6 +76,7 @@ export default function ProductCard({
       tshirtId: id,
       variantId: variant.id,
       name,
+      reference,
       color: variant.color,
       size: variant.size,
       price: pricing.finalPrice,
@@ -89,7 +92,7 @@ export default function ProductCard({
   }
 
   return (
-    <Link href={`/producto/${slug}`} className="block bg-white rounded-2xl overflow-hidden">
+    <Link href={`/producto/${slug}`} className="block bg-white dark:bg-gray-900 rounded-2xl overflow-hidden">
 
       {/* Imagen */}
       <div
@@ -169,7 +172,7 @@ export default function ProductCard({
       </div>
 
       {/* Info */}
-      <div className="py-4">
+      <div className="py-4 pl-[3px]">
         <h3 className="text-lg font-medium">{name}</h3>
         <div className="mt-1">
           <PriceDisplay pricing={pricing} />

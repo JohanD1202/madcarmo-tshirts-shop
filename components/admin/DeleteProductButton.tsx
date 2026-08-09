@@ -47,7 +47,7 @@ export default function DeleteProductButton({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Eliminar ${name}`}
-          className="flex items-center gap-1 text-gray-500 hover:text-red-600 transition"
+          className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
         >
           <Trash2 size={14} />
           Eliminar
@@ -56,7 +56,7 @@ export default function DeleteProductButton({
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="border border-red-200 text-red-600 px-4 py-2 rounded-lg text-sm hover:bg-red-50 transition"
+          className="border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 px-4 py-2 rounded-lg text-sm hover:bg-red-50 dark:hover:bg-red-950/40 transition"
         >
           Eliminar camiseta
         </button>
@@ -72,7 +72,7 @@ export default function DeleteProductButton({
         onCancel={() => setOpen(false)}
         onConfirm={handleConfirm}
       />
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {error && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </>
   )
 }

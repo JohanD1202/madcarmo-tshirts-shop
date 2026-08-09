@@ -49,7 +49,7 @@ export default function TagForm(props: TagFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una categoría' })
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una colección' })
 
     if (mode === 'create') {
       const formData = new FormData()
@@ -86,7 +86,7 @@ export default function TagForm(props: TagFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
       <div>
@@ -96,7 +96,7 @@ export default function TagForm(props: TagFormProps) {
           value={name}
           onChange={(e) => handleNameChange(e.target.value)}
           placeholder="Ej: Black & White"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -107,18 +107,18 @@ export default function TagForm(props: TagFormProps) {
           value={slug}
           onChange={(e) => handleSlugChange(e.target.value)}
           placeholder="Ej: black-and-white"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
-        <p className="text-xs text-gray-400 mt-2">
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
           Si lo dejas vacío, se genera automáticamente a partir del nombre.
         </p>
       </div>
 
       <div>
-        <label className="block text-sm font-medium mb-2">Categorías</label>
+        <label className="block text-sm font-medium mb-2">Colecciones</label>
         {categories.length === 0 ? (
-          <p className="text-sm text-gray-400">
-            No hay categorías creadas todavía. Crea una categoría antes de asignar esta etiqueta.
+          <p className="text-sm text-gray-400 dark:text-gray-500">
+            No hay colecciones creadas todavía. Crea una colección antes de asignar esta etiqueta.
           </p>
         ) : (
           <ChipMultiSelect
@@ -127,9 +127,9 @@ export default function TagForm(props: TagFormProps) {
             onChange={setCategoryIds}
           />
         )}
-        <p className="text-xs text-gray-400 mt-2">
-          Obligatorio: una etiqueta debe pertenecer al menos a una categoría. Solo aparecerá en el menú y
-          los filtros de las categorías seleccionadas.
+        <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
+          Obligatorio: una etiqueta debe pertenecer al menos a una colección. Solo aparecerá en el menú y
+          los filtros de las colecciones seleccionadas.
         </p>
       </div>
 
@@ -145,7 +145,7 @@ export default function TagForm(props: TagFormProps) {
           type="button"
           onClick={() => router.push('/admin/etiquetas')}
           disabled={isPending}
-          className="border px-5 py-3 rounded-lg hover:bg-gray-50 transition text-sm disabled:opacity-50"
+          className="border dark:border-gray-700 px-5 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
         >
           Cancelar
         </button>

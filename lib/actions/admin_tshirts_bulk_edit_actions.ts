@@ -67,7 +67,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }
       if (item.categoryIds !== undefined && item.categoryIds.length === 0) {
-        return { error: `${label}: selecciona una categoría` }
+        return { error: `${label}: selecciona una colección` }
       }
       if (item.genderIds !== undefined && item.genderIds.length === 0) {
         return { error: `${label}: selecciona al menos un género` }
@@ -147,7 +147,8 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
             const applied = await getPromotionsForTshirt(
               item.tshirtId,
               tshirt.categories.map((category) => category.id),
-              tshirt.tags.map((tag) => tag.id)
+              tshirt.tags.map((tag) => tag.id),
+              tshirt.genders.map((gender) => gender.id)
             )
             const manual = applied.find((promotion) => promotion.source === 'product')
             if (manual) await removePromotionTarget(manual.targetId)

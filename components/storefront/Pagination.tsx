@@ -20,7 +20,7 @@ export default function Pagination({ totalPages, currentPage, buildHref }: Pagin
           key={pageNumber}
           href={buildHref(pageNumber)}
           className={`w-9 h-9 flex items-center justify-center rounded-lg text-sm transition ${
-            pageNumber === currentPage ? 'bg-black text-white' : 'border hover:bg-gray-50'
+            pageNumber === currentPage ? 'bg-black text-white' : 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
           }`}
         >
           {pageNumber}

@@ -55,7 +55,7 @@ export default function CategoryForm(props: CategoryFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
       <div>
@@ -65,7 +65,7 @@ export default function CategoryForm(props: CategoryFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Rock"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -75,13 +75,13 @@ export default function CategoryForm(props: CategoryFormProps) {
           disabled={isPending}
           className="bg-black text-white px-5 py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
         >
-          {isPending ? 'Guardando...' : mode === 'create' ? 'Crear categoría' : 'Guardar cambios'}
+          {isPending ? 'Guardando...' : mode === 'create' ? 'Crear colección' : 'Guardar cambios'}
         </button>
         <button
           type="button"
           onClick={onDone}
           disabled={isPending}
-          className="border px-5 py-3 rounded-lg hover:bg-gray-50 transition text-sm disabled:opacity-50"
+          className="border dark:border-gray-700 px-5 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
         >
           Cancelar
         </button>

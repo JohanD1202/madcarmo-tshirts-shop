@@ -6,6 +6,7 @@ export interface TshirtsRepository {
   getTshirtsPage(filters: TshirtsPageFilters, params: TshirtsPageParams): Promise<TshirtsPageResult>
   getTshirtRankingRows(filters: TshirtsPageFilters): Promise<TshirtRankingRow[]>
   getTshirtsByIds(ids: string[]): Promise<Tshirt[]>
+  searchTitleSuggestions(query: string, limit: number): Promise<string[]>
   getTshirt(id: string): Promise<Tshirt | null>
   getTshirtBySlug(slug: string, onlyPublic: boolean): Promise<Tshirt | null>
   slugExists(slug: string, excludeId?: string): Promise<boolean>

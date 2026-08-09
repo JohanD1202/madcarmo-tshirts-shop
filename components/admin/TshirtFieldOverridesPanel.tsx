@@ -131,30 +131,30 @@ export default function TshirtFieldOverridesPanel({
         <button
           type="button"
           onClick={() => setOpenModal('price')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
+          className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition"
         >
           Asignar precio individual
         </button>
         <button
           type="button"
           onClick={() => setOpenModal('variants')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
+          className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition"
         >
           Asignar variantes individuales
         </button>
         <button
           type="button"
           onClick={() => setOpenModal('promotion')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
+          className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition"
         >
           Asignar promoción individual
         </button>
         <button
           type="button"
           onClick={() => setOpenModal('category')}
-          className="text-xs border rounded-lg px-2 py-1.5 hover:border-black transition"
+          className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition"
         >
-          Asignar categoría, género y etiquetas
+          Asignar género, colección y etiquetas
         </button>
       </div>
 
@@ -163,7 +163,7 @@ export default function TshirtFieldOverridesPanel({
           {hasPriceOverride && <Badge>Precio individual asignado</Badge>}
           {hasVariantsOverride && <Badge>Variantes individuales asignadas</Badge>}
           {hasPromotionOverride && <Badge>Promoción individual asignada</Badge>}
-          {hasCategoryOverride && <Badge>Categoría/género/etiquetas individuales</Badge>}
+          {hasCategoryOverride && <Badge>Colección/género/etiquetas individuales</Badge>}
         </div>
       )}
 

@@ -69,7 +69,7 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
       if (!Number.isFinite(item.price) || item.price <= 0) {
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }
-      if (!item.categoryIds || item.categoryIds.length === 0) return { error: `${label}: selecciona una categoría` }
+      if (!item.categoryIds || item.categoryIds.length === 0) return { error: `${label}: selecciona una colección` }
       if (!item.genderIds || item.genderIds.length === 0) return { error: `${label}: selecciona al menos un género` }
       if (!item.variants || item.variants.length === 0) {
         return { error: `${label}: selecciona al menos una variante (color y talla)` }

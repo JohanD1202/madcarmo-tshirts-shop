@@ -42,6 +42,12 @@ export type Tshirt = {
   id: string
   name: string
   slug: string
+  // Identificador corto autogenerado por el sistema (MDC-0001...).
+  // Protegido a nivel de base de datos (ver
+  // supabase/migrations/20260730000000_tshirt_reference_auto_generation.sql):
+  // nunca forma parte de TshirtInsert/TshirtUpdate a propósito, para que no
+  // haya forma de compilar código que intente asignarlo o modificarlo.
+  reference: string
   price: number
   description: string
   created_at: string
@@ -58,7 +64,7 @@ export type Tshirt = {
   // editar SEO manualmente desde el panel "Modificar SEO".
   seo_auto: boolean
   // Orden manual del catálogo en /admin/camisetas (drag & drop). No editable
-  // directamente — solo vía reorderTshirtsPage/moveTshirtToPosition (ver
+  // directamente — solo vía reorderTshirtsSubset/moveTshirtToPosition (ver
   // lib/services/tshirts_service.ts).
   display_order: number
   image: TshirtImage[]
@@ -173,6 +179,13 @@ export type Promotion = {
   ends_at: string | null
   active: boolean
   created_at: string
+  // Campaña a la que pertenece esta promoción (opcional). NULL para
+  // promociones independientes, igual que antes de que existieran campañas.
+  campaign_id: string | null
+  // Si es true, starts_at/ends_at se mantienen sincronizados con los de
+  // campaign_id (ver syncPromotionsToCampaignSchedule en
+  // promotions_service.ts). Sin efecto si campaign_id es null.
+  use_campaign_schedule: boolean
 }
 
 export type PromotionInsert = {
@@ -182,6 +195,8 @@ export type PromotionInsert = {
   discount_value: number
   starts_at?: string | null
   ends_at?: string | null
+  campaign_id?: string | null
+  use_campaign_schedule?: boolean
 }
 
 export type PromotionUpdate = Partial<{
@@ -192,16 +207,121 @@ export type PromotionUpdate = Partial<{
   starts_at: string | null
   ends_at: string | null
   active: boolean
+  campaign_id: string | null
+  use_campaign_schedule: boolean
 }>
 
+// Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en
+// lib/constants/campaign_types.ts para las etiquetas en español, y
+// CAMPAIGN_DEFAULT_SCHEDULES en lib/constants/campaign_default_schedules.ts
+// para los horarios predeterminados 2026). "otro" permite que el admin le
+// dé cualquier nombre libre a la campaña. "colombia" es el tipo genérico
+// para cualquier evento relacionado con Colombia (reemplaza a los antiguos
+// "partido_de_colombia"/"dia_de_la_independencia", consolidados en la
+// migración 20260814000000_campaign_types_schedule_update.sql). "night_sale"
+// solo está activa de 6:00 PM a 6:00 AM (ver lib/utils/night_sale.ts).
+export type CampaignType =
+  | 'navidad'
+  | 'ano_nuevo'
+  | 'ano_viejo'
+  | 'reyes_magos'
+  | 'san_valentin'
+  | 'semana_santa'
+  | 'dia_de_la_madre'
+  | 'dia_del_padre'
+  | 'colombia'
+  | 'halloween'
+  | 'hot_sale'
+  | 'black_friday'
+  | 'cyberlunes'
+  | 'night_sale'
+  | 'otro'
+
+// Una campaña concreta (ej. "Navidad 2026"). El estado (programada / activa
+// / finalizada) no se guarda: se deriva de starts_at/ends_at contra la
+// fecha actual (ver getCampaignStatus en lib/services/campaigns_service.ts).
+export type Campaign = {
+  id: string
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  // Texto opcional junto al contador en el Header. Si es NULL/vacío, se usa
+  // `name` (ver getCampaignCountdownText en lib/utils/campaign_status.ts).
+  countdown_text: string | null
+  // Interruptor manual del admin, independiente de starts_at/ends_at (ver
+  // getCampaignStatus vs. getActiveCampaign en campaigns_service.ts).
+  is_active: boolean
+  // Nombre de color (ver lib/constants/color_palette.ts), NULL = usa el
+  // default de Madcarmo (ver lib/constants/campaign_theme.ts). El CHECK
+  // campaigns_countdown_colors_distinct en BD impide que coincida con
+  // countdown_text_color.
+  countdown_bg_color: string | null
+  countdown_text_color: string | null
+  // Título/subtítulo libres del Hero de campaña (ver campaign_hero_media).
+  hero_title: string | null
+  hero_subtitle: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type CampaignInsert = {
+  // Generado en el cliente antes de subir los Heroes a Storage, para poder
+  // asociarlos a la campaña en la misma Server Action que la crea (ver
+  // CampaignForm.tsx modo "create" y createCampaignAction) — mismo patrón
+  // que TshirtInsert.id.
+  id?: string
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  countdown_text?: string | null
+  countdown_bg_color?: string | null
+  countdown_text_color?: string | null
+  hero_title?: string | null
+  hero_subtitle?: string | null
+}
+
+export type CampaignUpdate = Partial<{
+  name: string
+  campaign_type: CampaignType
+  starts_at: string
+  ends_at: string
+  countdown_text: string | null
+  is_active: boolean
+  countdown_bg_color: string | null
+  countdown_text_color: string | null
+  hero_title: string | null
+  hero_subtitle: string | null
+}>
+
+// Un elemento del Hero de campaña (imagen o video, ver
+// lib/services/campaign_hero_media_service.ts). Hasta 5 por campaña,
+// garantizado por campaign_hero_media_enforce_max_trigger en BD y por
+// addCampaignHeroMedia en la capa de servicio.
+export type CampaignHeroMedia = {
+  id: string
+  campaign_id: string
+  media_type: 'image' | 'video'
+  url: string
+  // Orden de subida/carrusel — asignado por addCampaignHeroMedia, nunca a mano.
+  sequence: number
+  // Hero principal: como máximo uno por campaña (índice único parcial
+  // campaign_hero_media_one_primary_per_campaign). El primero subido queda
+  // principal automáticamente; ver setPrimaryCampaignHeroMedia para cambiarlo.
+  is_primary: boolean
+  created_at: string
+}
+
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
-// tres presente (garantizado por el CHECK en la base de datos).
+// cuatro presente (garantizado por el CHECK en la base de datos).
 export type PromotionTarget = {
   id: string
   promotion_id: string
   tshirt_id: string | null
   category_id: string | null
   tag_id: string | null
+  gender_id: string | null
 }
 
 export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'
@@ -229,4 +349,361 @@ export type ProfileUpdate = Partial<{
   second_last_name: string | null
   document_type: DocumentType | null
   document_number: string | null
+  phone: string | null
 }>
+
+// Fila de public.addresses (ver 20260806010000_account_addresses.sql).
+// Direcciones guardadas por el usuario en Mi Cuenta — independientes de
+// orders.shipping_*, que congela la dirección al momento de cada pedido.
+export type Address = {
+  id: string
+  profile_id: string
+  // Nombre con el que el usuario identifica la dirección (ej. "Casa",
+  // "Trabajo"). Solo presentación, no participa en el checkout.
+  label: string
+  recipient_name: string
+  department: string
+  city: string
+  address: string
+  neighborhood: string
+  complement: string | null
+  // Como máximo una fila TRUE por profile_id (ver índice
+  // addresses_one_default_per_profile en
+  // 20260806010000_account_addresses.sql). Cambiarla se hace únicamente
+  // vía setDefaultAddress (RPC set_default_address), nunca con un UPDATE
+  // directo de esta columna.
+  is_default: boolean
+  created_at: string
+  updated_at: string
+}
+
+export type AddressInsert = {
+  label: string
+  recipient_name: string
+  department: string
+  city: string
+  address: string
+  neighborhood: string
+  complement?: string | null
+  // Si es true, createAddress inserta la fila como no-default y luego
+  // llama a setDefaultAddress — nunca se inserta directamente con
+  // is_default = true (ver addresses_service.ts).
+  is_default?: boolean
+}
+
+// Mismos valores que el CHECK de order_status_history.status (ver
+// 20260726150000_checkout_database_refactor.sql). 'pending' es el status
+// inicial de todo pedido nuevo, antes de que exista pago confirmado.
+export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled'
+
+// Payload de inserción para orders. `reference` NO es parte de este tipo a
+// propósito (igual que Tshirt.reference): la genera exclusivamente el
+// trigger orders_set_reference (ver
+// 20260802000000_orders_payment_structure_improvement.sql), nunca el
+// cliente. `shipping_cost`/`currency` tampoco se envían: shipping_cost
+// queda NULL (sin lógica de tarifas todavía) y currency usa el DEFAULT
+// 'COP' de la base de datos.
+export type OrderInsert = {
+  profile_id: string
+  recipient_name: string
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string
+  shipping_city: string
+  shipping_address: string
+  shipping_neighborhood: string
+  shipping_complement: string | null
+  shipping_notes: string | null
+  shipping_phone: string
+  customer_name: string
+  customer_email: string
+  customer_document: string
+  customer_phone: string
+  subtotal: number
+  discount: number
+  shipping_cost: null
+  total: number
+  status: OrderStatus
+}
+
+export type Order = OrderInsert & {
+  id: string
+  reference: string
+}
+
+// Snapshot del producto comprado al momento de la compra (ver
+// 20260726150000_checkout_database_refactor.sql /
+// 20260802000000_orders_payment_structure_improvement.sql). variant_id
+// identifica la variante real comprada (color + talla); product_id es el
+// vínculo vivo al producto (tshirt), nulo si se elimina después — el
+// historial de la compra sigue viviendo en las columnas congeladas
+// (product_name/color/size/image_url/unit_price), no en estos vínculos.
+export type OrderItemInsert = {
+  order_id: string
+  variant_id: string
+  product_id: string
+  quantity: number
+  unit_price: number
+  product_name: string
+  color: string
+  size: Size
+  image_url: string
+}
+
+// Único status que este código escribe. El CHECK real de payment.status en
+// la base de datos puede admitir más valores (ej. 'approved', 'rejected'),
+// pero esos los escribirá la futura integración con la pasarela, no el
+// checkout.
+export type PaymentStatus = 'pending'
+
+// Payload de inserción para payment, creado junto con el pedido pero antes
+// de cualquier integración real de pago. Todas las columnas relacionadas
+// con el proveedor (provider_transaction_id, external_reference,
+// webhook_payload, provider_response, provider_fee, net_amount,
+// payment_method_detail, failure_reason, checkout_session_id, refunded_at)
+// se omiten a propósito y quedan NULL: todavía no existe transacción real
+// que las llene — las completará la futura integración con Wompi.
+export type PaymentInsert = {
+  order_id: string
+  status: PaymentStatus
+  amount: number
+  // Pasarela prevista (ver lib/checkout/checkout_order_payload.ts); no hay
+  // integración real todavía, así que ningún campo específico del
+  // proveedor se llena aquí.
+  provider: string
+}
+
+// Item tal como lo espera el parámetro p_items de la función
+// create_checkout_order (ver
+// 20260803000000_checkout_create_order_rpc.sql): mismas columnas que
+// OrderItemInsert, sin order_id — lo asigna la función internamente, no
+// existe todavía cuando se arma este payload en el cliente.
+export type CheckoutOrderItemPayload = Omit<OrderItemInsert, 'order_id'>
+
+// Parámetros de la RPC create_checkout_order — única forma en la que el
+// checkout crea orders + order_items + payment (una sola llamada,
+// atómica: ver la función en Postgres). Los campos opcionales del
+// formulario (documento del destinatario, complemento, notas) se envían
+// como '' cuando están vacíos; la función los normaliza a NULL con
+// NULLIF, así que este tipo no necesita `| null` en ningún campo.
+export type CreateCheckoutOrderParams = {
+  p_recipient_name: string
+  p_recipient_document_type: string
+  p_recipient_document_number: string
+  p_shipping_department: string
+  p_shipping_city: string
+  p_shipping_address: string
+  p_shipping_neighborhood: string
+  p_shipping_complement: string
+  p_shipping_notes: string
+  p_shipping_phone: string
+  p_customer_name: string
+  p_customer_email: string
+  p_customer_document: string
+  p_customer_phone: string
+  p_subtotal: number
+  p_discount: number
+  p_total: number
+  p_payment_provider: string
+  p_items: CheckoutOrderItemPayload[]
+}
+
+export type CreateCheckoutOrderResult = {
+  id: string
+  reference: string
+}
+
+// Fila de /mi-cuenta/pedidos: pedidos del usuario autenticado. Deliberadamente
+// más angosto que AdminOrderListItem (sin customer_name/customer_phone/
+// payment_status/payment_provider) — el dueño de la sesión ya sabe quién
+// compró; solo necesita ubicar el pedido y ver su estado.
+export type MyOrderListItem = {
+  id: string
+  reference: string
+  created_at: string
+  status: OrderStatus
+  total: number
+}
+
+// Producto comprado dentro de un pedido, tal como se muestra en
+// /mi-cuenta/pedidos — mismas columnas congeladas de order_items que usa
+// OrderTrackingResult (product_name/color/size/image_url/quantity/unit_price).
+export type MyOrderItem = {
+  id: string
+  product_name: string
+  color: string
+  size: Size
+  image_url: string
+  quantity: number
+  unit_price: number
+}
+
+export type MyOrderWithItems = MyOrderListItem & { items: MyOrderItem[] }
+
+// ============================================================
+// Admin de pedidos (/admin/pedidos) — tipos de LECTURA, verificados contra
+// el esquema real de Supabase (orders/order_items/payment tienen drift:
+// nunca se crearon con CREATE TABLE en una migración versionada). Separados
+// de Order/OrderInsert/OrderItemInsert/PaymentInsert de arriba porque esos
+// documentan la forma que escribe el checkout (create_checkout_order), no
+// todo lo que puede leerse de las tablas.
+
+// Mismos valores que el CHECK payment_status_check en la base de datos.
+// Distinto de PaymentStatus (arriba): ese documenta el único valor que el
+// checkout escribe hoy ('pending'); este cubre también lo que una futura
+// integración de pasarela puede llegar a escribir.
+export type OrderPaymentStatus = 'pending' | 'approved' | 'rejected' | 'refunded'
+
+// Fila de /admin/pedidos. payment_status/payment_provider salen de
+// `payment`, una tabla distinta de `orders` (ver getAdminOrdersPage) — null
+// solo si un pedido nunca tuvo fila de payment asociada (no debería ocurrir
+// en pedidos creados por create_checkout_order, pero no se asume).
+export type AdminOrderListItem = {
+  id: string
+  reference: string
+  created_at: string
+  customer_name: string | null
+  customer_phone: string | null
+  total: number
+  status: OrderStatus
+  payment_status: OrderPaymentStatus | null
+  // Valor real de payment.provider ('wompi' hoy; cualquier otro proveedor
+  // futuro se muestra tal cual, sin mapeo hardcodeado — ver columna "Método
+  // de pago" en OrdersTable).
+  payment_provider: string | null
+}
+
+// Producto comprado, tal como quedó congelado en order_items al momento de
+// la compra (ver checkout_database_refactor.sql) — no se joinea `tshirt`.
+export type AdminOrderItem = {
+  id: string
+  product_name: string | null
+  color: string | null
+  size: string | null
+  image_url: string | null
+  quantity: number
+  unit_price: number
+  // Copia congelada de tshirt.reference (MDC-0001...) al momento de la
+  // compra (ver 20260808000000_order_items_product_reference.sql). Solo
+  // poblada por getAdminOrder (admin) — get_order_tracking (público) no la
+  // selecciona, así que en PublicOrderDetail siempre llega undefined.
+  product_reference?: string | null
+}
+
+export type AdminOrderPayment = {
+  id: string
+  status: OrderPaymentStatus
+  provider: string
+  method: string | null
+  amount: number
+  currency: string
+  provider_transaction_id: string | null
+  external_reference: string | null
+  payment_method_detail: string | null
+  failure_reason: string | null
+  provider_fee: number | null
+  net_amount: number | null
+  checkout_session_id: string | null
+  payment_date: string | null
+  refunded_at: string | null
+}
+
+// Ficha pública de /rastrear-pedido (ver get_order_tracking en
+// 20260805020000_orders_add_shipping_neighborhood.sql). Requiere
+// referencia + customer_document coincidiendo, validados en una única
+// consulta dentro de la RPC. Deliberadamente más angosto que
+// AdminOrderDetail: sin id/profile_id, sin customer_* (el documento del
+// comprador es solo un parámetro de búsqueda, nunca se devuelve), sin
+// payment y sin shipping_address/shipping_complement/shipping_notes — la
+// RPC que la alimenta jamás selecciona esas columnas, así que este tipo
+// nunca podría rellenarlas aunque quisiera. recipient_name/
+// recipient_document_number/shipping_phone/shipping_neighborhood viajan
+// completos hasta el server component para poder enmascararse de forma
+// consistente en la UI (ver lib/utils/mask_personal_data.ts) — nunca se
+// renderizan tal cual. items reutiliza AdminOrderItem: la RPC devuelve las
+// mismas columnas por producto.
+export type PublicOrderDetail = {
+  reference: string
+  created_at: string
+  status: OrderStatus
+  delivery_method: 'standard' | 'pickup' | null
+  subtotal: number
+  discount: number
+  shipping_cost: number | null
+  total: number
+  recipient_name: string | null
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string | null
+  shipping_city: string | null
+  shipping_neighborhood: string | null
+  shipping_phone: string
+  items: AdminOrderItem[]
+}
+
+// Ficha de /admin/pedidos/[id]. payment es null solo si el pedido no tiene
+// ninguna fila en `payment` (ver getAdminOrder).
+export type AdminOrderDetail = {
+  id: string
+  reference: string
+  created_at: string
+  updated_at: string
+  status: OrderStatus
+  subtotal: number
+  discount: number
+  shipping_cost: number
+  total: number
+  currency: string
+  delivery_method: 'standard' | 'pickup' | null
+  customer_name: string | null
+  customer_email: string | null
+  customer_document: string | null
+  customer_phone: string | null
+  recipient_name: string | null
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string | null
+  shipping_city: string | null
+  shipping_address: string | null
+  shipping_neighborhood: string | null
+  shipping_complement: string | null
+  shipping_notes: string | null
+  // Teléfono de contacto para la entrega. No existe recipient_phone en el
+  // esquema (ver checkout_database_refactor.sql): shipping_phone cumple ese
+  // rol, incluso en pedidos con recoger en tienda.
+  shipping_phone: string
+  paid_at: string | null
+  delivered_at: string | null
+  cancelled_at: string | null
+  refunded_at: string | null
+  items: AdminOrderItem[]
+  payment: AdminOrderPayment | null
+}
+
+// ============================================================
+// Correos automáticos de pedido (ver
+// lib/notifications/order_notifications_service.ts). Fila devuelta por el
+// "claim" atómico sobre orders.notifications_sent_at (UPDATE ... WHERE
+// notifications_sent_at IS NULL ... RETURNING) — solo las columnas que
+// necesitan las plantillas de correo, no todo AdminOrderDetail.
+export type OrderNotificationData = {
+  id: string
+  reference: string
+  customer_name: string | null
+  customer_email: string | null
+  subtotal: number
+  discount: number
+  total: number
+  created_at: string
+}
+
+// Item de order_items para las plantillas de correo — mismas columnas que
+// AdminOrderItem, sin id/image_url (las plantillas de correo no muestran
+// imágenes de producto).
+export type OrderNotificationItem = {
+  product_name: string | null
+  color: string | null
+  size: string | null
+  quantity: number
+  unit_price: number
+}

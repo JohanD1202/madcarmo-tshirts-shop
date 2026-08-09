@@ -3,19 +3,20 @@
 import { useState } from 'react'
 import { Heart, ShoppingCart } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
-import { getColorValue } from '@/lib/constants/color_map'
-import { formatColorName } from '@/lib/utils/format_color_name'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import FormAlert from '@/components/admin/FormAlert'
+import ColorSelector from '@/components/ui/ColorSelector'
+import SizeSelector from '@/components/ui/SizeSelector'
 import QuantitySelector from './QuantitySelector'
 
 type ProductPurchasePanelProps = {
   tshirtId: string
   name: string
+  reference: string
   price: number
   originalPrice: number
   freeShipping: boolean
@@ -26,6 +27,7 @@ type ProductPurchasePanelProps = {
 export default function ProductPurchasePanel({
   tshirtId,
   name,
+  reference,
   price,
   originalPrice,
   freeShipping,
@@ -91,6 +93,7 @@ export default function ProductPurchasePanel({
       tshirtId,
       variantId: variant.id,
       name,
+      reference,
       color: variant.color,
       size: variant.size,
       price,
@@ -112,60 +115,27 @@ export default function ProductPurchasePanel({
       {colors.length > 0 && (
         <div>
           <p className="text-sm font-medium mb-3">Color</p>
-          <div className="flex gap-3 flex-wrap">
-            {colors.map((color) => {
-              const isSelected = selectedColor === color
-              return (
-                <button
-                  key={`color-${color}`}
-                  type="button"
-                  onClick={() => handleSelectColor(color)}
-                  aria-label={formatColorName(color)}
-                  aria-pressed={isSelected}
-                  title={formatColorName(color)}
-                  className={`
-                    w-9 h-9 rounded-full border transition
-                    ${isSelected
-                      ? 'border-black ring-2 ring-black ring-offset-2'
-                      : 'border-gray-300 hover:border-gray-500'}
-                  `}
-                  style={{ backgroundColor: getColorValue(color) }}
-                />
-              )
-            })}
-          </div>
+          <ColorSelector
+            colors={colors}
+            isSelected={(color) => selectedColor === color}
+            onSelect={handleSelectColor}
+          />
         </div>
       )}
 
       {sizes.length > 0 && (
         <div>
           <p className="text-sm font-medium mb-3">Talla</p>
-          <div className="flex gap-2 flex-wrap">
-            {sizes.map((size) => {
-              const available = isSizeAvailable(size)
-              return (
-                <button
-                  key={`size-${size}`}
-                  type="button"
-                  disabled={!available}
-                  onClick={() => {
-                    setSelectedSize(size)
-                    setError(null)
-                  }}
-                  className={`
-                    w-12 h-12 rounded-lg text-sm border transition
-                    ${!available
-                      ? 'text-gray-300 border-gray-200 cursor-not-allowed line-through'
-                      : selectedSize === size
-                        ? 'bg-black text-white border-black'
-                        : 'border-gray-300 hover:border-black'}
-                  `}
-                >
-                  {size}
-                </button>
-              )
-            })}
-          </div>
+          <SizeSelector
+            sizes={sizes}
+            isSelected={(size) => selectedSize === size}
+            isDisabled={(size) => !isSizeAvailable(size)}
+            selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+            onSelect={(size) => {
+              setSelectedSize((current) => (current === size ? null : size))
+              setError(null)
+            }}
+          />
         </div>
       )}
 
@@ -180,7 +150,7 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           onClick={handleAddToCart}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
         >
           <ShoppingCart size={18} />
           AGREGAR AL CARRITO
@@ -189,7 +159,7 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           aria-label="Agregar a favoritos"
-          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition"
+          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
         >
           <Heart size={18} />
         </button>

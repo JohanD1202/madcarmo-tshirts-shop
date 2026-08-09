@@ -7,7 +7,7 @@ type PriceDisplayProps = {
 
 export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps) {
   const { originalPrice, finalPrice, hasDiscount, discountType, discountValue, discountLabel, freeShipping } = pricing
-  const priceClass = size === 'lg' ? 'text-2xl font-semibold' : 'text-lg font-medium'
+  const priceClass = size === 'lg' ? 'text-2xl font-bold' : 'text-lg font-bold'
 
   const badgeText = discountType === 'percentage' ? `${discountValue}%` : discountLabel
 
@@ -23,12 +23,12 @@ export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps
           <span className={`text-red-600 ${priceClass}`}>
             ${finalPrice.toLocaleString('es-CO')}
           </span>
-          <span className={`text-gray-400 line-through ${priceClass}`}>
+          <span className={`text-gray-400 dark:text-gray-500 line-through ${priceClass}`}>
             ${originalPrice.toLocaleString('es-CO')}
           </span>
         </>
       ) : (
-        <span className={`text-gray-800 ${priceClass}`}>
+        <span className={`text-gray-800 dark:text-gray-200 ${priceClass}`}>
           ${finalPrice.toLocaleString('es-CO')}
         </span>
       )}

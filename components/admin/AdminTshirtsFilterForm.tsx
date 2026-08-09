@@ -81,19 +81,19 @@ export default function AdminTshirtsFilterForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-4 mb-6 flex flex-col gap-4">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col gap-4">
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <input
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Buscar por nombre..."
-          className="border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
+          placeholder="Buscar por nombre o referencia (MDC-0001)..."
+          className="border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
         />
         <select
           value={visibility}
           onChange={(e) => setVisibility(e.target.value as TshirtVisibilityFilter)}
-          className="border rounded-lg px-3 py-2 text-sm bg-white"
+          className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
         >
           <option value="all">Visibles y ocultas</option>
           <option value="visible">Solo visibles</option>
@@ -102,21 +102,22 @@ export default function AdminTshirtsFilterForm({
       </div>
 
       <div>
-        <p className="text-sm font-medium mb-2">Categoría</p>
+        <p className="text-sm font-medium mb-2">Género</p>
         <ChipMultiSelect
-          options={categories.map((category) => ({ id: category.id, label: category.name }))}
-          selectedIds={categoryIds}
-          onChange={handleCategoryIdsChange}
+          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+          selectedIds={genderIds}
+          onChange={setGenderIds}
           singleSelect
         />
       </div>
 
       <div>
-        <p className="text-sm font-medium mb-2">Géneros</p>
+        <p className="text-sm font-medium mb-2">Colección</p>
         <ChipMultiSelect
-          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-          selectedIds={genderIds}
-          onChange={setGenderIds}
+          options={categories.map((category) => ({ id: category.id, label: category.name }))}
+          selectedIds={categoryIds}
+          onChange={handleCategoryIdsChange}
+          singleSelect
         />
       </div>
 

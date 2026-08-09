@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import { useToast } from '@/contexts/ToastContext'
 import { defaultKnownVariants } from '@/lib/utils/tshirt_variant_groups'
 import { bulkUpdateTshirtsAction } from '@/lib/actions/admin_tshirts_bulk_edit_actions'
 import type { BulkEditItemInput } from '@/lib/actions/admin_tshirts_bulk_edit_types'
+import { clearBulkEditDraft, loadBulkEditDraft, saveBulkEditDraft } from '@/lib/admin/bulk_edit_draft_storage'
 import BulkEditGlobalConfigForm, { type BulkEditGlobalConfig } from './BulkEditGlobalConfigForm'
 import BulkEditCard, { type BulkEditDraft } from './BulkEditCard'
 import { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
@@ -70,6 +71,35 @@ export default function BulkEditForm({
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
+  // Identifica este lote de Edición Masiva (el ?ids= de la URL) para no
+  // restaurar por error un borrador guardado para una selección distinta de
+  // camisetas.
+  const idsKey = useMemo(() => tshirts.map((tshirt) => tshirt.id).slice().sort().join(','), [tshirts])
+
+  // Restaura el progreso guardado (si lo hay y corresponde a este mismo
+  // lote) al montar — el admin puede haber recargado a mitad de la edición.
+  useEffect(() => {
+    const draft = loadBulkEditDraft()
+    if (!draft || draft.idsKey !== idsKey) return
+    /* eslint-disable react-hooks/set-state-in-effect -- hidratación única de
+       un borrador externo (localStorage) al montar, no una sincronización
+       derivada de props/estado. */
+    setDrafts(draft.drafts)
+    setOverridesByTshirtId(draft.overridesByTshirtId)
+    setGlobalConfig(draft.globalConfig)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [idsKey])
+
+  // Persiste el progreso en cada cambio, con un pequeño debounce (via
+  // cleanup de useEffect) para no escribir en localStorage en cada tecla.
+  useEffect(() => {
+    const timer = setTimeout(
+      () => saveBulkEditDraft({ idsKey, drafts, overridesByTshirtId, globalConfig }),
+      400
+    )
+    return () => clearTimeout(timer)
+  }, [idsKey, drafts, overridesByTshirtId, globalConfig])
+
   function handleDraftChange(tshirtId: string, next: BulkEditDraft) {
     setDrafts((prev) => ({ ...prev, [tshirtId]: next }))
   }
@@ -97,10 +127,10 @@ export default function BulkEditForm({
         return setState({ error: `${tshirt.name}: selecciona al menos una variante individual` })
       }
       if (overrides?.categoryIds !== undefined && overrides.categoryIds.length === 0) {
-        return setState({ error: `${tshirt.name}: selecciona una categoría individual` })
+        return setState({ error: `${tshirt.name}: selecciona una colección individual` })
       }
       if (overrides?.genderIds !== undefined && overrides.genderIds.length === 0) {
-        return setState({ error: `${tshirt.name}: selecciona al menos un género individual` })
+        return setState({ error: `${tshirt.name}: selecciona un género individual` })
       }
     }
 
@@ -111,8 +141,8 @@ export default function BulkEditForm({
       }
     }
     if (globalConfig.category.enabled) {
-      if (globalConfig.category.categoryIds.length === 0) return setState({ error: 'Selecciona una categoría' })
-      if (globalConfig.category.genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
+      if (globalConfig.category.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+      if (globalConfig.category.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
     }
     if (globalConfig.variants.enabled && globalConfig.variants.value.length === 0) {
       return setState({ error: 'Selecciona al menos una variante (color y talla)' })
@@ -166,6 +196,7 @@ export default function BulkEditForm({
 
       if (result.error) return setState({ error: result.error })
 
+      clearBulkEditDraft()
       showToast(result.success ?? 'Camisetas actualizadas')
       router.push(returnTo || '/admin/camisetas')
     })

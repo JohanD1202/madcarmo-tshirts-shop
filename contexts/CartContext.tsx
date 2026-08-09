@@ -12,6 +12,7 @@ import {
   addCartItem,
   setCartItemQuantity,
   removeCartItemFromStore,
+  clearCartStore,
 } from '@/lib/cart/cart_store'
 
 type CartContextValue = {
@@ -21,6 +22,7 @@ type CartContextValue = {
   addItem: (item: CartItem) => void
   setQuantity: (tshirtId: string, variantId: string, quantity: number) => void
   removeItem: (tshirtId: string, variantId: string) => void
+  clear: () => void
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
@@ -41,6 +43,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       addItem: addCartItem,
       setQuantity: setCartItemQuantity,
       removeItem: removeCartItemFromStore,
+      clear: clearCartStore,
     }),
     [items, isHydrated]
   )

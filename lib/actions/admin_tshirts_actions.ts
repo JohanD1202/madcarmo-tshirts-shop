@@ -22,7 +22,7 @@ import {
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
-  reorderTshirtsPage,
+  reorderTshirtsSubset,
   moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
 
@@ -68,7 +68,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       return { error: 'El precio debe ser un número mayor a 0' }
     }
 
-    if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+    if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
     if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
@@ -92,7 +92,12 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
 
-  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}`)
+  // `created=1`: le indica a la página de edición que muestre el banner de
+  // confirmación con la referencia recién generada por la base de datos
+  // (ver EditarCamisetaPage) — la Server Function nunca la genera ni la
+  // conoce de antemano, solo la lee de vuelta en `tshirt.reference` tras el
+  // INSERT (ver createTshirt en tshirts_service.ts).
+  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}&created=1`)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
@@ -130,7 +135,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
 
     if (formData.has('category_ids')) {
       const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
-      if (categoryIds.length === 0) return { error: 'Selecciona al menos una categoría' }
+      if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
       updates.category_ids = categoryIds
     }
 
@@ -199,14 +204,14 @@ export async function updateTshirtSeoAction(
   }
 }
 
-// Drag & drop en /admin/camisetas (solo disponible sin filtros activos, ver
-// AdminCamisetasPage): sin botón "Guardar", persiste apenas se suelta la
-// fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
-export async function reorderTshirtsPageAction(orderedIds: string[], pageOffset: number): Promise<{ error?: string }> {
+// Drag & drop en /admin/camisetas (con o sin filtros/búsqueda activos, ver
+// AdminCamisetasPage/TshirtList): sin botón "Guardar", persiste apenas se
+// suelta la fila — mismo patrón que reorderCategoriesAction/reorderTagsAction.
+export async function reorderTshirtsSubsetAction(orderedIds: string[]): Promise<{ error?: string }> {
   try {
     await requireAdmin()
 
-    await reorderTshirtsPage(orderedIds, pageOffset)
+    await reorderTshirtsSubset(orderedIds)
 
     revalidatePath('/admin/camisetas')
     revalidateStorefront()

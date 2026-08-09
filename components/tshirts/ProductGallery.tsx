@@ -9,7 +9,7 @@ type ProductGalleryProps = {
   name: string
 }
 
-const FALLBACK_IMAGE: TshirtImage = { id: 'fallback', tshirt_id: '', url: '/images/banner3.png', sequence: 0 }
+const FALLBACK_IMAGE: TshirtImage = { id: 'fallback', tshirt_id: '', url: '/images/placeholder-product.png', sequence: 0 }
 
 export default function ProductGallery({ images, name }: ProductGalleryProps) {
   const uniqueImages = Array.from(
@@ -24,7 +24,7 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
 
   return (
     <div>
-      <div className="relative w-full h-[380px] md:h-[500px] rounded-2xl overflow-hidden bg-gray-100">
+      <div className="relative w-full h-[380px] md:h-[500px] rounded-2xl overflow-hidden bg-gray-100 dark:bg-gray-800">
         <Image
           src={gallery[activeIndex].url}
           alt={name}
@@ -44,7 +44,7 @@ export default function ProductGallery({ images, name }: ProductGalleryProps) {
               onClick={() => setActiveIndex(index)}
               className={`
                 relative w-20 h-20 shrink-0 rounded-xl overflow-hidden border-2 transition
-                ${index === activeIndex ? 'border-black' : 'border-transparent'}
+                ${index === activeIndex ? 'border-black dark:border-gray-100' : 'border-transparent'}
               `}
             >
               <Image

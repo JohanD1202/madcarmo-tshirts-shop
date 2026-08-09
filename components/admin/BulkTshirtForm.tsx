@@ -1,6 +1,6 @@
 'use client'
 
-import { useRef, useState, useTransition } from 'react'
+import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload } from 'lucide-react'
 import type { Category, Gender, Promotion, Tag } from '@/types/database'
@@ -12,6 +12,7 @@ import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { createTshirtsBulkAction } from '@/lib/actions/admin_tshirts_bulk_actions'
 import { MAX_BULK_TSHIRTS } from '@/lib/actions/admin_tshirts_bulk_types'
+import { clearBulkTshirtDraft, loadBulkTshirtDraft, saveBulkTshirtDraft } from '@/lib/admin/bulk_tshirt_draft_storage'
 import BulkTshirtCard, { type DraftTshirtCard } from './BulkTshirtCard'
 import BulkGlobalConfigForm, { type BulkGlobalConfig } from './BulkGlobalConfigForm'
 import FormAlert from './FormAlert'
@@ -75,6 +76,28 @@ export default function BulkTshirtForm({
   const [config, setConfig] = useState<BulkGlobalConfig>(emptyConfig)
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  // Restaura el progreso guardado (si lo hay) al montar — el admin puede
+  // haber recargado la página a mitad de la carga masiva. Las imágenes ya
+  // están subidas a Storage en ese punto, así que restaurar `cards` solo
+  // implica volver a apuntar a esas mismas urls.
+  useEffect(() => {
+    const draft = loadBulkTshirtDraft()
+    if (!draft) return
+    /* eslint-disable react-hooks/set-state-in-effect -- hidratación única de
+       un borrador externo (localStorage) al montar, no una sincronización
+       derivada de props/estado. */
+    setCards(draft.cards)
+    setConfig(draft.config)
+    /* eslint-enable react-hooks/set-state-in-effect */
+  }, [])
+
+  // Persiste el progreso en cada cambio, con un pequeño debounce (via
+  // cleanup de useEffect) para no escribir en localStorage en cada tecla.
+  useEffect(() => {
+    const timer = setTimeout(() => saveBulkTshirtDraft({ cards, config }), 400)
+    return () => clearTimeout(timer)
+  }, [cards, config])
 
   async function handleMainFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
@@ -149,10 +172,10 @@ export default function BulkTshirtForm({
         return setState({ error: `Camiseta ${index + 1}: selecciona al menos una variante individual` })
       }
       if (card.overrides.categoryIds !== undefined && card.overrides.categoryIds.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona una categoría individual` })
+        return setState({ error: `Camiseta ${index + 1}: selecciona una colección individual` })
       }
       if (card.overrides.genderIds !== undefined && card.overrides.genderIds.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona al menos un género individual` })
+        return setState({ error: `Camiseta ${index + 1}: selecciona un género individual` })
       }
     }
 
@@ -164,8 +187,8 @@ export default function BulkTshirtForm({
     if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
       return setState({ error: 'El precio debe ser un número mayor a 0' })
     }
-    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una categoría' })
-    if (config.genderIds.length === 0) return setState({ error: 'Selecciona al menos un género' })
+    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+    if (config.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
     if (config.variants.length === 0) return setState({ error: 'Selecciona al menos una variante (color y talla)' })
 
     startTransition(async () => {
@@ -186,6 +209,7 @@ export default function BulkTshirtForm({
 
       if (result.error) return setState({ error: result.error })
 
+      clearBulkTshirtDraft()
       showToast(result.success ?? 'Camisetas creadas')
       router.push(returnTo || '/admin/camisetas')
     })
@@ -195,21 +219,21 @@ export default function BulkTshirtForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-8 pb-4">
       <FormAlert error={state.error} success={state.success} />
 
-      <div className="bg-white rounded-2xl border p-6">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-semibold">Imágenes principales</h2>
-          <span className="text-xs text-gray-400">
+          <span className="text-xs text-gray-400 dark:text-gray-500">
             {cards.length}/{MAX_BULK_TSHIRTS}
           </span>
         </div>
-        <p className="text-xs text-gray-400 mb-4">
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">
           Cada imagen que subas acá se convierte en una camiseta nueva. Máximo {MAX_BULK_TSHIRTS} por operación.
         </p>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={cards.length >= MAX_BULK_TSHIRTS || uploadingCount > 0}
-          className="flex items-center gap-2 border-2 border-dashed border-gray-300 rounded-xl px-6 py-4 text-sm text-gray-500 hover:border-black hover:text-black transition disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl px-6 py-4 text-sm text-gray-500 dark:text-gray-400 hover:border-black dark:hover:border-gray-100 hover:text-black dark:hover:text-gray-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Upload size={18} />
           {uploadingCount > 0

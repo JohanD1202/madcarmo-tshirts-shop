@@ -45,13 +45,6 @@ export default async function AdminCamisetasPage({
   const sale = sp.sale === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  // Orden manual (drag & drop / "Mover...") solo tiene sentido bien definido
-  // sobre el catálogo completo ordenado por display_order — con cualquier
-  // filtro activo, el listado visible es un subconjunto no contiguo de ese
-  // orden (ver reorderTshirtsPage en lib/services/tshirts_service.ts).
-  const isDefaultView =
-    !q && categoryIds.length === 0 && genderIds.length === 0 && tagIds.length === 0 && visibility === 'all' && !sale
-
   const [{ items: camisetas, total }, categories, genders, tags, tagCategoryIds, ranks] = await Promise.all([
     getAdminTshirtsPage(
       {
@@ -94,7 +87,7 @@ export default async function AdminCamisetasPage({
         <div className="flex items-center gap-3">
           <Link
             href={`/admin/camisetas/carga-masiva?from=${fromParam}`}
-            className="flex items-center gap-2 border px-4 py-2 rounded-lg text-sm hover:border-black transition"
+            className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:border-black dark:hover:border-gray-300 transition"
           >
             <Layers size={16} />
             Carga masiva
@@ -123,7 +116,7 @@ export default async function AdminCamisetasPage({
       />
 
       {camisetas.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           No hay camisetas que coincidan con estos filtros
         </div>
       ) : (
@@ -132,8 +125,6 @@ export default async function AdminCamisetasPage({
             tshirts={camisetas}
             ranksById={ranksById}
             totalCount={ranks.size}
-            pageOffset={(page - 1) * PAGE_SIZE}
-            isDefaultView={isDefaultView}
             fromParam={fromParam}
           />
 
@@ -144,7 +135,7 @@ export default async function AdminCamisetasPage({
                   key={pageNumber}
                   href={buildPageHref(currentParams, pageNumber)}
                   className={`w-9 h-9 flex items-center justify-center rounded-lg text-sm transition ${
-                    pageNumber === page ? 'bg-black text-white' : 'border hover:bg-gray-50'
+                    pageNumber === page ? 'bg-black text-white' : 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                   }`}
                 >
                   {pageNumber}

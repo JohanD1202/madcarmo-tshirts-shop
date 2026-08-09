@@ -41,7 +41,7 @@ export default function DeleteTagButton({ id, name, tshirtCount, redirectTo }: D
         type="button"
         onClick={() => setOpen(true)}
         aria-label={`Eliminar ${name}`}
-        className="flex items-center gap-1 text-gray-500 hover:text-red-600 transition"
+        className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
       >
         <Trash2 size={14} />
         Eliminar
@@ -61,7 +61,7 @@ export default function DeleteTagButton({ id, name, tshirtCount, redirectTo }: D
         onCancel={() => setOpen(false)}
         onConfirm={handleConfirm}
       />
-      {error && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {error && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </>
   )
 }

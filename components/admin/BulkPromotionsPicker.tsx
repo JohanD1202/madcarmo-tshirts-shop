@@ -25,7 +25,7 @@ export default function BulkPromotionsPicker({ availablePromotions, value, onCha
       <h3 className="font-semibold mb-4">Promociones</h3>
 
       {availablePromotions.length === 0 ? (
-        <p className="text-sm text-gray-400">No hay promociones activas para aplicar.</p>
+        <p className="text-sm text-gray-400 dark:text-gray-500">No hay promociones activas para aplicar.</p>
       ) : (
         <ul className="flex flex-col gap-2">
           {availablePromotions.map((promotion) => {
@@ -34,12 +34,12 @@ export default function BulkPromotionsPicker({ availablePromotions, value, onCha
               <li key={promotion.id}>
                 <label
                   className={`flex items-center gap-2 text-sm border rounded-lg px-3 py-2 cursor-pointer transition ${
-                    checked ? 'border-black bg-gray-50' : 'border-gray-200'
+                    checked ? 'border-black dark:border-gray-100 bg-gray-50 dark:bg-gray-800' : 'border-gray-200 dark:border-gray-800'
                   }`}
                 >
                   <input type="checkbox" checked={checked} onChange={() => handleToggle(promotion)} />
                   <span className="font-medium">{promotion.name}</span>
-                  <span className="text-gray-500">— {formatDiscount(promotion)}</span>
+                  <span className="text-gray-500 dark:text-gray-400">— {formatDiscount(promotion)}</span>
                 </label>
               </li>
             )

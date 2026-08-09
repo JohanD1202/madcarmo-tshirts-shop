@@ -3,13 +3,14 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Plus, Pencil, Trash2 } from 'lucide-react'
-import type { Category, Tag, Promotion } from '@/types/database'
+import type { Category, Tag, Promotion, Campaign, Gender } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
 import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
+import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 
 type PromotionListProps = {
   promotions: Promotion[]
@@ -17,6 +18,8 @@ type PromotionListProps = {
   categories: Category[]
   tags: Tag[]
   tshirts: { id: string; name: string }[]
+  genders: Gender[]
+  campaigns: Campaign[]
 }
 
 function formatDiscount(promotion: Promotion): string {
@@ -25,14 +28,22 @@ function formatDiscount(promotion: Promotion): string {
   return `$${promotion.discount_value.toLocaleString('es-CO')} de descuento`
 }
 
-function formatWindow(promotion: Promotion): string | null {
-  if (!promotion.starts_at && !promotion.ends_at) return null
-  const starts = promotion.starts_at ? new Date(promotion.starts_at).toLocaleDateString('es-CO') : '—'
-  const ends = promotion.ends_at ? new Date(promotion.ends_at).toLocaleDateString('es-CO') : '—'
+// Mismo formato visual que CampaignList.formatWindow (formatBogotaDateTime:
+// hora de Bogotá, AM/PM), pero contemplando fechas opcionales: sin fecha de
+// cierre nunca caduca por sí sola — ver isPromotionInEffect en
+// promotions_service. Sin fecha de inicio, la promoción ya está vigente
+// desde el momento en que se creó — se muestra created_at (fecha/hora
+// real, nunca un texto genérico como "ahora") para que la vigencia
+// mostrada sea siempre un dato real y estable, no relativo al momento en
+// que se abre la página.
+function formatWindow(promotion: Promotion): string {
+  const starts = formatBogotaDateTime(promotion.starts_at ?? promotion.created_at)
+  const ends = promotion.ends_at ? formatBogotaDateTime(promotion.ends_at) : 'Sin caducidad'
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, genders, campaigns }: PromotionListProps) {
+  const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -85,30 +96,44 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
 
       {error && <FormAlert error={error} />}
 
-      {creating && <PromotionForm mode="create" onDone={() => setCreating(false)} />}
+      {creating && (
+        <PromotionForm
+          mode="create"
+          campaigns={campaigns}
+          categories={categories}
+          tags={tags}
+          tshirts={tshirts}
+          genders={genders}
+          onDone={() => setCreating(false)}
+        />
+      )}
 
       {promotions.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           No hay promociones aún
         </div>
       ) : (
         <div className="flex flex-col gap-4">
           {promotions.map((promotion) => {
             const window = formatWindow(promotion)
+            const campaign = promotion.campaign_id ? campaignById.get(promotion.campaign_id) : undefined
 
             return (
-              <div key={promotion.id} className="bg-white rounded-2xl border p-6">
+              <div key={promotion.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
                 {editingId === promotion.id ? (
-                  <PromotionForm mode="edit" promotion={promotion} onDone={() => setEditingId(null)} />
+                  <PromotionForm mode="edit" promotion={promotion} campaigns={campaigns} onDone={() => setEditingId(null)} />
                 ) : (
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="font-semibold">{promotion.name}</p>
-                      <p className="text-sm text-gray-600 mt-1">{formatDiscount(promotion)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{formatDiscount(promotion)}</p>
                       {promotion.description && (
-                        <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
+                        <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">{promotion.description}</p>
                       )}
-                      {window && <p className="text-xs text-gray-400 mt-1">Vigencia: {window}</p>}
+                      <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {window}</p>
+                      {campaign && (
+                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Campaña: {campaign.name}</p>
+                      )}
                     </div>
 
                     <div className="flex items-center gap-3 shrink-0">
@@ -118,8 +143,8 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                         disabled={pendingId === promotion.id}
                         className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
                           promotion.active
-                            ? 'bg-green-50 text-green-700 hover:bg-green-100'
-                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                            ? 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-950/70'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
                         }`}
                       >
                         {promotion.active ? 'Activa' : 'Inactiva'}
@@ -127,7 +152,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       <button
                         type="button"
                         onClick={() => { setEditingId(promotion.id); setCreating(false) }}
-                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                        className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                       >
                         <Pencil size={14} />
                         Editar
@@ -135,7 +160,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       <button
                         type="button"
                         onClick={() => setDeletingId(promotion.id)}
-                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-red-600 transition"
+                        className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
                       >
                         <Trash2 size={14} />
                         Eliminar
@@ -145,11 +170,13 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                 )}
 
                 <PromotionTargetPicker
+                  mode="live"
                   promotionId={promotion.id}
                   targets={targetsByPromotion[promotion.id] ?? []}
                   categories={categories}
                   tags={tags}
                   tshirts={tshirts}
+                  genders={genders}
                 />
               </div>
             )
@@ -163,7 +190,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
 
         const targetCount = (targetsByPromotion[deletingPromotion.id] ?? []).length
         const description = targetCount > 0
-          ? `Esta promoción está aplicada a ${targetCount} producto${targetCount === 1 ? '' : 's'}/categoría${targetCount === 1 ? '' : 's'}. Al eliminarla, esos productos dejarán de mostrar el descuento automáticamente. Esta acción no se puede deshacer.`
+          ? `Esta promoción está aplicada a ${targetCount} producto${targetCount === 1 ? '' : 's'}/${targetCount === 1 ? 'colección' : 'colecciones'}. Al eliminarla, esos productos dejarán de mostrar el descuento automáticamente. Esta acción no se puede deshacer.`
           : '¿Está seguro de eliminar esta promoción? Esta acción no se puede deshacer.'
 
         return (
