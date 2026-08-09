@@ -64,13 +64,17 @@ export default function HeroSection({ heroMedia, heroTitle, heroSubtitle }: Hero
 
   if (heroMedia.length === 1) {
     return (
-      <div className="relative h-[70vh] sm:h-[80vh] lg:h-[90vh] w-full overflow-hidden bg-black">
+      <Link
+        href="/sale"
+        aria-label="Ver Sale"
+        className="relative block h-[70vh] sm:h-[80vh] lg:h-[90vh] w-full overflow-hidden bg-black"
+      >
         <CampaignHeroMedia media={heroMedia[0]} />
 
         <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
 
         <CampaignHeroOverlayText title={heroTitle} subtitle={heroSubtitle} />
-      </div>
+      </Link>
     )
   }
 

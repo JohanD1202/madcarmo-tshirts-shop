@@ -1,6 +1,7 @@
 'use client'
 
 import Link from 'next/link'
+import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
 import ButtonTextBar from '../header/ButtonTextBar'
@@ -12,7 +13,7 @@ import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
-import { CAMPAIGN_TYPE_ICON } from '@/lib/constants/campaign_theme'
+import { CAMPAIGN_TYPE_DECORATION } from '@/lib/constants/campaign_theme'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
@@ -94,6 +95,12 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
   const supabase = createClient()
+  // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
+  // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
+  // decoración mostrar. null cuando no hay campaña o el tipo no tiene
+  // decoración configurada (ej. "otro"): el Header se ve exactamente igual
+  // que antes de esta funcionalidad.
+  const decoration = activeCampaign ? CAMPAIGN_TYPE_DECORATION[activeCampaign.campaign_type] : null
 
   useEffect(() => {
     // Obtener sesión actual
@@ -149,12 +156,28 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
         </div>
 
         {/* 🔹 CENTRO */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[60%] flex items-center gap-1.5">
+        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[60%] flex items-center gap-2">
+          {decoration?.left && (
+            <Image
+              src={decoration.left.src}
+              alt=""
+              width={decoration.left.width}
+              height={decoration.left.height}
+              className="h-6 sm:h-7 w-auto object-contain shrink-0"
+              aria-hidden="true"
+            />
+          )}
           <span className="text-3xl font-semibold tracking-[0.1em]">Madcarmo</span>
-          {activeCampaign && (() => {
-            const DecorationIcon = CAMPAIGN_TYPE_ICON[activeCampaign.campaign_type]
-            return <DecorationIcon size={18} className="text-gray-700 shrink-0" aria-hidden="true" />
-          })()}
+          {decoration?.right && (
+            <Image
+              src={decoration.right.src}
+              alt=""
+              width={decoration.right.width}
+              height={decoration.right.height}
+              className="h-6 sm:h-7 w-auto object-contain shrink-0"
+              aria-hidden="true"
+            />
+          )}
         </div>
 
         {/* 🔹 DERECHA */}

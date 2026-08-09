@@ -1,16 +1,20 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { CampaignHeroMedia as CampaignHeroMediaType } from '@/types/database'
 import CampaignHeroMedia from './CampaignHeroMedia'
 import CampaignHeroOverlayText from './CampaignHeroOverlayText'
 
 const AUTOPLAY_INTERVAL_MS = 6000
-// Duración del fade-out/fade-in — ni tan rápido que se sienta brusco, ni
-// tan lento que estorbe el ritmo del carrusel (recomendación: 400-600ms
-// para un Hero de tienda).
-const FADE_MS = 500
+// Duración del desplazamiento horizontal — ni tan rápido que se sienta
+// brusco, ni tan lento que estorbe el ritmo del carrusel (mismo valor que
+// tenía el fade anterior, ya validado para un Hero de tienda).
+const SLIDE_MS = 500
+const SALE_HREF = '/sale'
+
+type Direction = 1 | -1
 
 type CampaignHeroCarouselProps = {
   media: CampaignHeroMediaType[]
@@ -18,70 +22,126 @@ type CampaignHeroCarouselProps = {
   subtitle: string | null
 }
 
+type SlideTransition = {
+  pendingIndex: number
+  direction: Direction
+  // 'start': el slide entrante ya está montado pero fuera de pantalla, sin
+  // transición CSS todavía (evita que el navegador anime el "salto" a esa
+  // posición inicial). 'active': se agrega la transición y ambos slides se
+  // mueven a su posición final — ver transitionTo().
+  phase: 'start' | 'active'
+}
+
 // Carrusel del Hero de campaña, solo para 2-5 elementos (1 elemento se
-// muestra sin carrusel, ver HeroSection.tsx). Monta únicamente el slide
-// activo en el DOM — evita que varios <video> se reproduzcan en paralelo y
-// no necesita pausar manualmente los inactivos (ver requisito de video). El
-// autoplay se reinicia en cada cambio de `index` (manual o automático), así
-// que navegar a mano no hace que el siguiente auto-avance llegue "de
-// sorpresa" antes de tiempo.
+// muestra sin carrusel, ver HeroSection.tsx). Desplazamiento horizontal real
+// vía transform: translateX en vez de fade: durante la transición coexisten
+// dos slides (el que sale y el que entra), cada uno ocupando el 100% del
+// ancho del contenedor — por eso translateX(±100%) los mueve exactamente un
+// ancho completo sin medir el contenedor en JS. Fuera de una transición solo
+// se monta 1 slide (mismo criterio que la versión anterior: nunca reproducir
+// varios <video> en paralelo, y no montar los 5 heroes de una vez).
 //
-// Transición: en vez de cambiar `index` directamente, todo pasa por
-// transitionTo(), que primero baja la opacidad del slide actual a 0
-// (fade-out), y solo cuando termina esa animación cambia `index` (desmonta
-// el slide viejo, monta el nuevo ya en opacidad 0) y la sube de nuevo a 1
-// (fade-in) — el fondo negro del contenedor cubre el instante intermedio
-// entre ambos, así que nunca se ve un flash de fondo vacío. El doble
-// requestAnimationFrame fuerza un pintado con opacidad 0 antes de animar a
-// 1, para que la transición CSS se dispare de forma confiable.
+// Secuencia de una transición (goNext/goPrev/autoplay), toda a través de
+// transitionTo():
+// 1) Fija pendingIndex + direction y entra en fase 'start': el slide
+//    entrante ya está en el DOM pero posicionado fuera de pantalla
+//    (translateX 100%/-100% según dirección), sin transición CSS.
+// 2) Doble requestAnimationFrame fuerza un pintado en esa posición antes de
+//    pasar a fase 'active', que agrega `transition: transform` y anima
+//    ambos slides a su posición final (el saliente termina fuera de
+//    pantalla, el entrante llega a 0%) — sin este doble rAF el navegador
+//    podría fusionar ambos cambios de estilo y saltar directo al final.
+// 3) Al cabo de SLIDE_MS (sincronizado con la duración de la transición
+//    CSS), se fija `index` en pendingIndex y se limpia la transición: queda
+//    un solo slide, ya en 0%, sin transición — el viejo se desmonta ahí. No
+//    hay fondo vacío entre medio porque el contenedor siempre tiene bg-black
+//    y ambos slides cubren el 100% del alto/ancho durante todo el proceso.
 export default function CampaignHeroCarousel({ media, title, subtitle }: CampaignHeroCarouselProps) {
   const primaryIndex = media.findIndex((item) => item.is_primary)
   const [index, setIndex] = useState(primaryIndex === -1 ? 0 : primaryIndex)
-  const [visible, setVisible] = useState(true)
+  const [transition, setTransition] = useState<SlideTransition | null>(null)
   const transitioningRef = useRef(false)
+  const indexRef = useRef(index)
 
-  function transitionTo(nextIndexFn: (current: number) => number) {
+  useEffect(() => {
+    indexRef.current = index
+  }, [index])
+
+  function transitionTo(direction: Direction) {
     if (transitioningRef.current) return
     transitioningRef.current = true
-    setVisible(false)
+
+    const current = indexRef.current
+    const pendingIndex = direction === 1
+      ? (current + 1) % media.length
+      : (current - 1 + media.length) % media.length
+
+    setTransition({ pendingIndex, direction, phase: 'start' })
+
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        setTransition((state) => (state ? { ...state, phase: 'active' } : state))
+      })
+    })
 
     window.setTimeout(() => {
-      setIndex(nextIndexFn)
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          setVisible(true)
-          transitioningRef.current = false
-        })
-      })
-    }, FADE_MS)
+      setIndex(pendingIndex)
+      setTransition(null)
+      transitioningRef.current = false
+    }, SLIDE_MS)
   }
 
   useEffect(() => {
     const intervalId = setInterval(() => {
-      transitionTo((current) => (current + 1) % media.length)
+      transitionTo(1)
     }, AUTOPLAY_INTERVAL_MS)
     return () => clearInterval(intervalId)
   }, [index, media.length])
 
   function goNext() {
-    transitionTo((current) => (current + 1) % media.length)
+    transitionTo(1)
   }
 
   function goPrev() {
-    transitionTo((current) => (current - 1 + media.length) % media.length)
+    transitionTo(-1)
   }
 
   const current = media[index]
+  const pending = transition ? media[transition.pendingIndex] : null
+
+  // direction 1 (siguiente): el entrante arranca a la derecha (100%) y
+  // llega a 0%; el saliente va de 0% a la izquierda (-100%).
+  // direction -1 (anterior): el entrante arranca a la izquierda (-100%) y
+  // llega a 0%; el saliente va de 0% a la derecha (100%).
+  const isActive = transition?.phase === 'active'
+  const outgoingX = isActive ? (transition!.direction === 1 ? '-100%' : '100%') : '0%'
+  const incomingStartX = transition?.direction === 1 ? '100%' : '-100%'
+  const incomingX = isActive ? '0%' : incomingStartX
+  const slideTransitionStyle = isActive ? `transform ${SLIDE_MS}ms ease-in-out` : 'none'
 
   return (
     <div className="group relative h-[70vh] sm:h-[80vh] lg:h-[90vh] w-full overflow-hidden bg-black">
-      <div className={`absolute inset-0 transition-opacity ease-in-out ${visible ? 'opacity-100' : 'opacity-0'}`} style={{ transitionDuration: `${FADE_MS}ms` }}>
-        <CampaignHeroMedia key={current.id} media={current} />
-      </div>
+      <Link href={SALE_HREF} aria-label="Ver Sale" className="absolute inset-0 z-0 block">
+        <div
+          className="absolute inset-0"
+          style={{ transform: `translateX(${outgoingX})`, transition: slideTransitionStyle }}
+        >
+          <CampaignHeroMedia key={current.id} media={current} />
+        </div>
 
-      <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+        {pending && (
+          <div
+            className="absolute inset-0"
+            style={{ transform: `translateX(${incomingX})`, transition: slideTransitionStyle }}
+          >
+            <CampaignHeroMedia key={pending.id} media={pending} />
+          </div>
+        )}
 
-      <CampaignHeroOverlayText title={title} subtitle={subtitle} />
+        <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/10 to-transparent" />
+
+        <CampaignHeroOverlayText title={title} subtitle={subtitle} />
+      </Link>
 
       <button
         type="button"

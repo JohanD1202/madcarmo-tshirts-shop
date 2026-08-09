@@ -6,7 +6,7 @@ import type { Campaign } from '@/types/database'
 import { getColorValue } from '@/lib/constants/color_map'
 import { getCampaignCountdownText } from '@/lib/utils/campaign_status'
 import { getCampaignCountdown, formatCampaignCountdown, type CampaignCountdown } from '@/lib/utils/campaign_countdown'
-import { CAMPAIGN_TYPE_ICON, DEFAULT_COUNTDOWN_BG_COLOR, DEFAULT_COUNTDOWN_TEXT_COLOR } from '@/lib/constants/campaign_theme'
+import { DEFAULT_COUNTDOWN_BG_COLOR, DEFAULT_COUNTDOWN_TEXT_COLOR } from '@/lib/constants/campaign_theme'
 import { getCurrentNightSaleWindowEnd } from '@/lib/utils/night_sale'
 
 type CampaignCountdownBarProps = {
@@ -61,7 +61,6 @@ export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarP
 
   const bgHex = getColorValue(campaign.countdown_bg_color ?? DEFAULT_COUNTDOWN_BG_COLOR)
   const textHex = getColorValue(campaign.countdown_text_color ?? DEFAULT_COUNTDOWN_TEXT_COLOR)
-  const Icon = CAMPAIGN_TYPE_ICON[campaign.campaign_type]
 
   if (!countdown || countdown.ended) {
     return <div className="w-full h-[40px]" style={{ backgroundColor: bgHex }} />
@@ -72,10 +71,7 @@ export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarP
       className="w-full min-h-[40px] flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-xs sm:text-sm font-medium tracking-wide px-4 py-1.5 text-center"
       style={{ backgroundColor: bgHex, color: textHex }}
     >
-      <span className="flex items-center gap-1.5 min-w-0 max-w-full">
-        <Icon size={16} className="shrink-0" aria-hidden="true" />
-        <span className="truncate">{getCampaignCountdownText(campaign)}</span>
-      </span>
+      <span className="min-w-0 max-w-full truncate">{getCampaignCountdownText(campaign)}</span>
       <span className="whitespace-nowrap">{formatCampaignCountdown(countdown)}</span>
     </div>
   )
