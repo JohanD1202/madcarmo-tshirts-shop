@@ -123,19 +123,19 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
       <h2 className="text-lg font-semibold mb-6">Autenticación</h2>
 
-      <div className="border border-gray-200 rounded-xl p-5 max-w-2xl">
+      <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 max-w-2xl">
         <FormAlert error={alert.error} success={alert.success} />
 
         <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <KeyRound size={18} className="text-gray-400" />
+          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+            <KeyRound size={18} className="text-gray-400 dark:text-gray-500" />
           </div>
           <div className="flex-1">
             <p className="text-sm font-medium">Contraseña</p>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
               {step === 'code_sent'
                 ? `Se ha enviado un código de verificación a ${email}.`
                 : hasPassword
@@ -148,7 +148,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
               type="button"
               onClick={requestCode}
               disabled={isSending}
-              className="px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 hover:bg-gray-50 transition shrink-0 disabled:opacity-50"
+              className="px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition shrink-0 disabled:opacity-50"
             >
               {isSending ? 'Enviando...' : hasPassword ? 'Cambiar contraseña' : 'Definir contraseña'}
             </button>
@@ -156,7 +156,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
         </div>
 
         {step === 'code_sent' && (
-          <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-6 pt-6 border-t border-gray-100">
+          <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
             <div>
               <label className="block text-sm font-medium mb-2">Código</label>
               <input
@@ -167,14 +167,14 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
                 onChange={(e) => handleCodeChange(e.target.value)}
                 maxLength={6}
                 placeholder="000000"
-                className="w-full max-w-[160px] border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm tracking-[0.3em] text-center"
+                className="w-full max-w-[160px] border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm tracking-[0.3em] text-center"
               />
-              {fieldErrors.code && <p className="text-xs text-red-600 mt-1">{fieldErrors.code}</p>}
+              {fieldErrors.code && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{fieldErrors.code}</p>}
               <button
                 type="button"
                 onClick={requestCode}
                 disabled={isSending || cooldown > 0}
-                className="block text-sm text-gray-600 hover:text-black underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
+                className="block text-sm text-gray-600 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
               >
                 {isSending ? 'Reenviando...' : cooldown > 0 ? `Reenviar Código (${cooldown}s)` : 'Reenviar Código'}
               </button>
@@ -189,10 +189,10 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
                   setPassword(e.target.value)
                   setFieldErrors((prev) => ({ ...prev, password: undefined }))
                 }}
-                className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+                className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
               />
-              {fieldErrors.password && <p className="text-xs text-red-600 mt-1">{fieldErrors.password}</p>}
-              <ul className="text-xs text-gray-400 mt-2 list-disc list-inside space-y-0.5">
+              {fieldErrors.password && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{fieldErrors.password}</p>}
+              <ul className="text-xs text-gray-400 dark:text-gray-500 mt-2 list-disc list-inside space-y-0.5">
                 <li>Mínimo 8 caracteres</li>
                 <li>1 número</li>
                 <li>1 letra mayúscula</li>
@@ -208,9 +208,9 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
                   setConfirmPassword(e.target.value)
                   setFieldErrors((prev) => ({ ...prev, confirmPassword: undefined }))
                 }}
-                className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+                className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
               />
-              {fieldErrors.confirmPassword && <p className="text-xs text-red-600 mt-1">{fieldErrors.confirmPassword}</p>}
+              {fieldErrors.confirmPassword && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{fieldErrors.confirmPassword}</p>}
             </div>
 
             <button

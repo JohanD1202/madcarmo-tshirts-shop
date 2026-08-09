@@ -101,21 +101,21 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
       {creating && <CampaignForm mode="create" onDone={() => setCreating(false)} />}
 
       {campaigns.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           No hay campañas aún
         </div>
       ) : (
         grouped.map(({ status, heading, items }) => (
           items.length > 0 && (
             <div key={status} className="flex flex-col gap-3">
-              {heading && <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide">{heading}</h2>}
+              {heading && <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{heading}</h2>}
 
               <div className="flex flex-col gap-4">
                 {items.map((campaign) => {
                   const promotionCount = promotionCountByCampaign[campaign.id] ?? 0
 
                   return (
-                    <div key={campaign.id} className="bg-white rounded-2xl border p-6">
+                    <div key={campaign.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
                       {editingId === campaign.id ? (
                         <CampaignForm
                           mode="edit"
@@ -129,11 +129,11 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                             <div className="flex items-center gap-2">
                               <p className="font-semibold">{campaign.name}</p>
                             </div>
-                            <p className="text-sm text-gray-600 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
-                            <p className="text-sm text-gray-700 mt-1">Vigencia: {formatWindow(campaign)}</p>
-                            <p className="text-sm text-gray-700 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
+                            <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
+                            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {formatWindow(campaign)}</p>
+                            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
                             {promotionCount > 0 && (
-                              <p className="text-sm text-gray-700 mt-1">
+                              <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
                                 {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}
                               </p>
                             )}
@@ -146,8 +146,8 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                               disabled={pendingId === campaign.id}
                               className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
                                 campaign.is_active
-                                  ? 'bg-green-50 text-green-700 hover:bg-green-100'
-                                  : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                  ? 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-950/70'
+                                  : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
                               }`}
                             >
                               {campaign.is_active ? 'Activa' : 'Inactiva'}
@@ -155,7 +155,7 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                             <button
                               type="button"
                               onClick={() => { setEditingId(campaign.id); setCreating(false) }}
-                              className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                              className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                             >
                               <Pencil size={14} />
                               Editar
@@ -163,7 +163,7 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                             <button
                               type="button"
                               onClick={() => setDeletingId(campaign.id)}
-                              className="flex items-center gap-1 text-sm text-gray-500 hover:text-red-600 transition"
+                              className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
                             >
                               <Trash2 size={14} />
                               Eliminar

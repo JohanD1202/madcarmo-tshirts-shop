@@ -61,7 +61,7 @@ export default function CopyReferenceButton({ reference, variant = 'icon' }: Cop
       onClick={handleClick}
       title="Copiar referencia"
       aria-label={`Copiar referencia ${reference}`}
-      className="flex items-center gap-1 text-gray-500 hover:text-black transition"
+      className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
     >
       <Copy size={14} />
       {variant === 'label' && 'Copiar referencia'}

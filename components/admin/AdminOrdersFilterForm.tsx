@@ -71,22 +71,22 @@ export default function AdminOrdersFilterForm({
   }
 
   return (
-    <div className="bg-white rounded-2xl border p-4 mb-6 flex flex-col sm:flex-row gap-3">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col sm:flex-row gap-3">
       <div className="relative flex-1">
-        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
         <input
           type="text"
           value={q}
           onChange={(e) => setQ(e.target.value)}
           placeholder="Buscar por referencia, cliente, documento o teléfono..."
-          className="w-full border rounded-lg pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg pl-9 pr-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
         />
       </div>
 
       <select
         value={status}
         onChange={(e) => handleStatusChange(e.target.value as OrderStatus | '')}
-        className="border rounded-lg px-3 py-2 text-sm bg-white"
+        className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
       >
         <option value="">Todos los estados</option>
         {ORDER_STATUS_VALUES.map((value) => (
@@ -99,7 +99,7 @@ export default function AdminOrdersFilterForm({
       <select
         value={paymentStatus}
         onChange={(e) => handlePaymentStatusChange(e.target.value as OrderPaymentStatus | '')}
-        className="border rounded-lg px-3 py-2 text-sm bg-white"
+        className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
       >
         <option value="">Todos los pagos</option>
         {PAYMENT_STATUS_VALUES.map((value) => (

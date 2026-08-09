@@ -74,12 +74,12 @@ export default function BulkTshirtCategoryModal({
             <button
               type="button"
               onClick={onClear}
-              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-black transition"
+              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
             >
               Usar configuración global
             </button>
           )}
-          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border hover:bg-gray-50 transition">
+          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition">
             Cancelar
           </button>
           <button type="button" onClick={handleSave} className="px-4 py-2 rounded-lg text-sm text-white bg-black hover:bg-gray-800 transition">
@@ -88,11 +88,11 @@ export default function BulkTshirtCategoryModal({
         </>
       }
     >
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{error}</p>}
       <div className="flex flex-col gap-6">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Género <span className="text-red-600">*</span>
+            Género <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
@@ -104,7 +104,7 @@ export default function BulkTshirtCategoryModal({
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Colección <span className="text-red-600">*</span>
+            Colección <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}

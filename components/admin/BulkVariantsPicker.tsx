@@ -79,7 +79,7 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
       <h3 className="font-semibold mb-4">Variantes</h3>
 
       {groups.length === 0 && (
-        <p className="text-sm text-gray-400 mb-4">Selecciona al menos un color y una talla.</p>
+        <p className="text-sm text-gray-400 dark:text-gray-500 mb-4">Selecciona al menos un color y una talla.</p>
       )}
 
       <div className="flex items-start gap-4 flex-wrap mb-6">
@@ -91,7 +91,7 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
         <button
           type="button"
           onClick={() => setColorPickerOpen(true)}
-          className="flex items-center gap-1 text-sm border border-dashed rounded-lg px-3 py-2 hover:border-black transition self-start"
+          className="flex items-center gap-1 text-sm border border-dashed dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-300 transition self-start"
         >
           <Plus size={14} /> Otro color
         </button>
@@ -99,9 +99,9 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
 
       <div className="flex flex-col gap-3">
         {groups.map((group) => (
-          <div key={group.name} className="bg-gray-50 rounded-xl p-4">
+          <div key={group.name} className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4">
             <div className="flex items-center gap-2 mb-3">
-              <span className="w-4 h-4 rounded-full border shrink-0" style={{ backgroundColor: group.hex }} />
+              <span className="w-4 h-4 rounded-full border dark:border-gray-600 shrink-0" style={{ backgroundColor: group.hex }} />
               <span className="text-sm font-medium">{group.name}</span>
             </div>
             <SizeSelector

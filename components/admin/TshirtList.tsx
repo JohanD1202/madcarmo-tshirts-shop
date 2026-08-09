@@ -95,10 +95,10 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
             aria-label={`Seleccionar ${camiseta.name}`}
           />
         </td>
-        <td className="px-6 py-4 text-gray-300">
+        <td className="px-6 py-4 text-gray-300 dark:text-gray-600">
           <GripVertical size={16} />
         </td>
-        <td className="px-6 py-4 text-gray-600">{ranksById[camiseta.id] ?? '—'}</td>
+        <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{ranksById[camiseta.id] ?? '—'}</td>
         <td className="px-6 py-4">
           {camiseta.image[0] ? (
             <Image
@@ -109,21 +109,21 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
               className="w-12 h-12 object-cover rounded-lg"
             />
           ) : (
-            <div className="w-12 h-12 bg-gray-100 rounded-lg" />
+            <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-lg" />
           )}
         </td>
         <td className="px-6 py-4">
           <p className="font-medium">{camiseta.name}</p>
           <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
         </td>
-        <td className="px-6 py-4 text-gray-600 font-bold">
+        <td className="px-6 py-4 text-gray-600 dark:text-gray-400 font-bold">
           ${camiseta.price.toLocaleString('es-CO')}
         </td>
         <td className="px-6 py-4">
           {camiseta.is_visible ? (
-            <span className="text-xs px-2 py-1 rounded-full bg-green-50 text-green-700">Visible</span>
+            <span className="text-xs px-2 py-1 rounded-full bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400">Visible</span>
           ) : (
-            <span className="text-xs px-2 py-1 rounded-full bg-gray-100 text-gray-500">Oculta</span>
+            <span className="text-xs px-2 py-1 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">Oculta</span>
           )}
         </td>
         <td className="px-6 py-4">
@@ -131,14 +131,14 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
             <button
               type="button"
               onClick={() => { setMoveError(''); setMoveTarget(camiseta) }}
-              className="flex items-center gap-1 text-gray-500 hover:text-black transition"
+              className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
             >
               <Move size={14} />
               Mover...
             </button>
             <Link
               href={`/admin/camisetas/${camiseta.id}?from=${fromParam}`}
-              className="flex items-center gap-1 text-gray-500 hover:text-black transition"
+              className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
             >
               <Pencil size={14} />
               Editar
@@ -151,9 +151,9 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
   }
 
   const tableHead = (
-    <thead className="border-b bg-gray-50">
+    <thead className="border-b dark:border-gray-800 bg-gray-50 dark:bg-gray-800">
       <tr>
-        <th className="text-left px-6 py-4 font-medium text-gray-500 w-8">
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400 w-8">
           <input
             type="checkbox"
             checked={allSelected}
@@ -161,13 +161,13 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
             aria-label="Seleccionar todas las camisetas visibles"
           />
         </th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500 w-8"></th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500">Orden</th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500">Foto</th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500">Nombre</th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500">Precio</th>
-        <th className="text-left px-6 py-4 font-medium text-gray-500">Estado</th>
-        <th className="text-right px-6 py-4 font-medium text-gray-500">Acciones</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400 w-8"></th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Orden</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Foto</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Nombre</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Precio</th>
+        <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Estado</th>
+        <th className="text-right px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Acciones</th>
       </tr>
     </thead>
   )
@@ -186,7 +186,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
       {reorderError && <FormAlert error={reorderError} />}
 
       {/* Tabla — desktop */}
-      <div className="hidden md:block bg-white rounded-2xl border overflow-hidden">
+      <div className="hidden md:block bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-hidden">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={items.map((c) => c.id)} strategy={verticalListSortingStrategy}>
             <table className="w-full text-sm">
@@ -206,7 +206,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
       {/* Cards — mobile */}
       <div className="md:hidden flex flex-col gap-4">
         {items.map((camiseta) => (
-          <div key={camiseta.id} className="bg-white rounded-2xl border p-4 flex gap-4">
+          <div key={camiseta.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex gap-4">
             <input
               type="checkbox"
               checked={selectedIds.has(camiseta.id)}
@@ -223,16 +223,16 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
                 className="w-16 h-16 object-cover rounded-lg shrink-0"
               />
             ) : (
-              <div className="w-16 h-16 bg-gray-100 rounded-lg shrink-0" />
+              <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
             )}
 
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-xs text-gray-400">#{ranksById[camiseta.id] ?? '—'}</span>
+                <span className="text-xs text-gray-400 dark:text-gray-500">#{ranksById[camiseta.id] ?? '—'}</span>
                 <p className="font-medium truncate">{camiseta.name}</p>
               </div>
               <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
-              <p className="text-gray-600 text-sm font-bold mt-1">
+              <p className="text-gray-600 dark:text-gray-400 text-sm font-bold mt-1">
                 ${camiseta.price.toLocaleString('es-CO')}
               </p>
 
@@ -240,14 +240,14 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
                 <button
                   type="button"
                   onClick={() => { setMoveError(''); setMoveTarget(camiseta) }}
-                  className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                  className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                 >
                   <Move size={14} />
                   Mover...
                 </button>
                 <Link
                   href={`/admin/camisetas/${camiseta.id}?from=${fromParam}`}
-                  className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                  className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                 >
                   <Pencil size={14} />
                   Editar

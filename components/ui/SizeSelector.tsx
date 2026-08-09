@@ -28,10 +28,10 @@ export default function SizeSelector({ sizes, isSelected, onSelect, isDisabled, 
             className={`
               w-12 h-12 rounded-lg text-sm border transition
               ${disabled
-                ? 'text-gray-300 border-gray-200 cursor-not-allowed line-through'
+                ? 'text-gray-300 dark:text-gray-600 border-gray-200 dark:border-gray-800 cursor-not-allowed line-through'
                 : selected
                   ? 'bg-black text-white border-black'
-                  : 'border-gray-300 hover:border-black'}
+                  : 'border-gray-300 dark:border-gray-700 hover:border-black dark:hover:border-gray-400'}
             `}
           >
             {size}

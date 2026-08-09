@@ -49,7 +49,7 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
   }
 
   return (
-    <div className="bg-white rounded-2xl border p-6">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
       <h2 className="font-semibold mb-4">Promociones</h2>
 
       <FormAlert error={state.error} success={state.success} />
@@ -59,12 +59,12 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
           <p className="text-sm font-medium mb-2">Promoción activa heredada</p>
           <ul className="flex flex-col gap-2">
             {inherited.map((promotion) => (
-              <li key={promotion.targetId} className="text-sm bg-gray-50 rounded-lg px-3 py-2">
-                <span className="text-green-600 mr-2">✓</span>
+              <li key={promotion.targetId} className="text-sm bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2">
+                <span className="text-green-600 dark:text-green-400 mr-2">✓</span>
                 <span className="font-medium">{promotion.name}</span>
-                <span className="text-gray-500"> — {formatDiscount(promotion)}</span>
-                {!promotion.inEffect && <span className="text-gray-400 ml-2">(no vigente aún/ya)</span>}
-                <p className="text-xs text-gray-400 mt-1 ml-6">
+                <span className="text-gray-500 dark:text-gray-400"> — {formatDiscount(promotion)}</span>
+                {!promotion.inEffect && <span className="text-gray-400 dark:text-gray-500 ml-2">(no vigente aún/ya)</span>}
+                <p className="text-xs text-gray-400 dark:text-gray-500 mt-1 ml-6">
                   Heredada desde {promotion.source === 'category' ? 'colección' : 'etiqueta'} {promotion.sourceName ?? ''}
                 </p>
               </li>
@@ -74,7 +74,7 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
       )}
 
       {applied.length === 0 && (
-        <p className="text-sm text-gray-400 mb-4">Aún no tiene promociones aplicadas</p>
+        <p className="text-sm text-gray-400 dark:text-gray-500 mb-4">Aún no tiene promociones aplicadas</p>
       )}
 
       {availablePromotions.length > 0 && (
@@ -88,7 +88,7 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
                 <li key={promotion.id}>
                   <label
                     className={`flex items-center gap-2 text-sm border rounded-lg px-3 py-2 transition ${
-                      checked ? 'border-black bg-gray-50' : 'border-gray-200'
+                      checked ? 'border-black dark:border-gray-100 bg-gray-50 dark:bg-gray-800' : 'border-gray-200 dark:border-gray-800'
                     } ${disabled && !checked ? 'opacity-50' : 'cursor-pointer'}`}
                   >
                     <input
@@ -98,7 +98,7 @@ export default function TshirtPromotionsPanel({ tshirtId, applied, availableProm
                       onChange={() => handleToggle(promotion)}
                     />
                     <span className="font-medium">{promotion.name}</span>
-                    <span className="text-gray-500">— {formatDiscount(promotion)}</span>
+                    <span className="text-gray-500 dark:text-gray-400">— {formatDiscount(promotion)}</span>
                   </label>
                 </li>
               )

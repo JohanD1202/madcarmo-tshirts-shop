@@ -219,21 +219,21 @@ export default function BulkTshirtForm({
     <form onSubmit={handleSubmit} className="flex flex-col gap-8 pb-4">
       <FormAlert error={state.error} success={state.success} />
 
-      <div className="bg-white rounded-2xl border p-6">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-semibold">Imágenes principales</h2>
-          <span className="text-xs text-gray-400">
+          <span className="text-xs text-gray-400 dark:text-gray-500">
             {cards.length}/{MAX_BULK_TSHIRTS}
           </span>
         </div>
-        <p className="text-xs text-gray-400 mb-4">
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">
           Cada imagen que subas acá se convierte en una camiseta nueva. Máximo {MAX_BULK_TSHIRTS} por operación.
         </p>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={cards.length >= MAX_BULK_TSHIRTS || uploadingCount > 0}
-          className="flex items-center gap-2 border-2 border-dashed border-gray-300 rounded-xl px-6 py-4 text-sm text-gray-500 hover:border-black hover:text-black transition disabled:opacity-50 disabled:cursor-not-allowed"
+          className="flex items-center gap-2 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl px-6 py-4 text-sm text-gray-500 dark:text-gray-400 hover:border-black dark:hover:border-gray-100 hover:text-black dark:hover:text-gray-100 transition disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Upload size={18} />
           {uploadingCount > 0

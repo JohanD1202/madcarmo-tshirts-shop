@@ -19,8 +19,8 @@ type OrderStatusManagerProps = {
 function ConfirmRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="mt-2 first:mt-0">
-      <p className="text-xs text-gray-400">{label}</p>
-      <p className="text-sm text-black">{value}</p>
+      <p className="text-xs text-gray-400 dark:text-gray-500">{label}</p>
+      <p className="text-sm text-black dark:text-gray-100">{value}</p>
     </div>
   )
 }
@@ -77,7 +77,7 @@ export default function OrderStatusManager({ orderId, reference, status }: Order
         disabled={isPending}
         onChange={(e) => requestChange(e.target.value as OrderStatus)}
         aria-label="Estado del pedido"
-        className="border rounded-lg px-3 py-2 text-sm bg-white disabled:opacity-50"
+        className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100 disabled:opacity-50"
       >
         {ORDER_STATUS_VALUES.map((option) => (
           <option key={option} value={option}>
@@ -86,7 +86,7 @@ export default function OrderStatusManager({ orderId, reference, status }: Order
         ))}
       </select>
 
-      {isPending && <Loader2 size={16} className="animate-spin text-gray-400" aria-label="Actualizando..." />}
+      {isPending && <Loader2 size={16} className="animate-spin text-gray-400 dark:text-gray-500" aria-label="Actualizando..." />}
 
       <ConfirmDialog
         open={pendingStatus !== null}

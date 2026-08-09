@@ -62,14 +62,14 @@ function ResultsBody({
 > & { onProductClick: () => void }) {
   if (query.trim().length < minQueryLength) {
     return (
-      <p className="px-4 py-8 text-sm text-gray-400 text-center">
+      <p className="px-4 py-8 text-sm text-gray-400 dark:text-gray-500 text-center">
         Escribe al menos {minQueryLength} caracteres para buscar
       </p>
     )
   }
 
   return (
-    <div className="grid md:grid-cols-[30%_70%] md:divide-x md:divide-gray-100 divide-y md:divide-y-0 divide-gray-100">
+    <div className="grid md:grid-cols-[30%_70%] md:divide-x md:divide-gray-100 divide-y md:divide-y-0 divide-gray-100 dark:divide-gray-800">
       <SearchSuggestions
         suggestions={suggestions}
         activeSuggestion={activeLabel}
@@ -80,7 +80,7 @@ function ResultsBody({
 
       <div className="flex flex-col min-w-0">
         <div className="flex items-center justify-between gap-3 px-4 pt-4 pb-2">
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 truncate">
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 truncate">
             {activeLabel ? `Resultados para: ${activeLabel}` : 'Resultados'}
           </h3>
 
@@ -91,7 +91,7 @@ function ResultsBody({
           <button
             type="button"
             onClick={onSubmit}
-            className="shrink-0 text-xs font-medium text-black underline hover:text-gray-600 transition"
+            className="shrink-0 text-xs font-medium text-black dark:text-gray-100 underline hover:text-gray-600 dark:hover:text-gray-400 transition"
           >
             Ver todos los productos
           </button>
@@ -101,7 +101,7 @@ function ResultsBody({
             panel — sin interferir con la navegación del Link. */}
         <div className="px-4 pb-4 overflow-y-auto" onClick={onProductClick}>
           {products.length === 0 ? (
-            <p className="py-8 text-sm text-gray-400 text-center">
+            <p className="py-8 text-sm text-gray-400 dark:text-gray-500 text-center">
               {loading ? 'Buscando…' : 'No se encontraron productos'}
             </p>
           ) : (
@@ -136,14 +136,14 @@ export default function SearchPanel({
       // pegado a la esquina donde vive el input — ver comentario en
       // SearchBar.tsx sobre por qué containerRef ya no es `relative`.
       className="
-        fixed inset-0 z-[120] bg-white flex flex-col
+        fixed inset-0 z-[120] bg-white dark:bg-gray-900 flex flex-col
         md:absolute md:inset-auto md:top-full md:left-1/2 md:-translate-x-1/2 md:mt-2
         md:w-[min(1040px,92vw)] md:max-h-[75vh] md:rounded-2xl md:shadow-2xl
-        md:border md:border-gray-100 md:flex-none
+        md:border md:border-gray-100 md:dark:border-gray-800 md:flex-none
       "
     >
       {/* Cabecera solo mobile: input + cerrar (drawer a pantalla completa) */}
-      <div className="flex items-center gap-2 p-4 border-b border-gray-100 md:hidden shrink-0">
+      <div className="flex items-center gap-2 p-4 border-b border-gray-100 dark:border-gray-800 md:hidden shrink-0">
         <div className="relative flex-1">
           <input
             autoFocus
@@ -152,13 +152,13 @@ export default function SearchPanel({
             onChange={(e) => onQueryChange(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
             placeholder="¿Qué estás buscando?"
-            className="w-full border border-gray-200 rounded-full py-2.5 pl-4 pr-10 text-sm outline-none focus:border-black transition"
+            className="w-full border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-full py-2.5 pl-4 pr-10 text-sm outline-none focus:border-black dark:focus:border-gray-400 transition"
           />
           <button
             type="button"
             aria-label="Buscar"
             onClick={onSubmit}
-            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 transition"
+            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <Search size={16} />
           </button>
@@ -167,7 +167,7 @@ export default function SearchPanel({
           type="button"
           aria-label="Cerrar búsqueda"
           onClick={onClose}
-          className="p-2 rounded hover:bg-gray-100 transition shrink-0"
+          className="p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition shrink-0"
         >
           <X size={20} />
         </button>

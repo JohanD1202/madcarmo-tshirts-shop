@@ -67,7 +67,7 @@ export default async function MujerPage({ searchParams }: PageProps) {
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10">
       <h1 className="text-4xl">Ropa para Mujer</h1>
-      <p className="text-gray-700 mt-2 max-w-2xl">
+      <p className="text-gray-700 dark:text-gray-300 mt-2 max-w-2xl">
         Piezas pensadas para un estilo oversized y auténtico, con diseños únicos en cada colección.
       </p>
 

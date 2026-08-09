@@ -49,15 +49,15 @@ export default function RegistroPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-2xl shadow-sm w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <div className="bg-white dark:bg-gray-900 p-8 rounded-2xl shadow-sm w-full max-w-md">
 
         <h1 className="text-2xl font-semibold mb-6">
           Crear cuenta
         </h1>
 
         {error && (
-          <p className="text-red-500 text-sm mb-4 bg-red-50 p-3 rounded-lg">
+          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
             {error}
           </p>
         )}
@@ -67,7 +67,7 @@ export default function RegistroPage() {
           placeholder="Email"
           value={email}
           onChange={e => { setEmail(e.target.value); setError('') }}
-          className="w-full border rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
         <input
           type="password"
@@ -75,7 +75,7 @@ export default function RegistroPage() {
           value={password}
           onChange={e => { setPassword(e.target.value); setError('') }}
           onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
-          className="w-full border rounded-lg px-4 py-3 mb-4 outline-none focus:ring-2 focus:ring-black"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-4 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
 
         <button
@@ -87,14 +87,14 @@ export default function RegistroPage() {
         </button>
 
         <div className="flex items-center my-4">
-          <div className="flex-1 h-px bg-gray-200" />
-          <span className="px-3 text-gray-400 text-sm">o</span>
-          <div className="flex-1 h-px bg-gray-200" />
+          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
+          <span className="px-3 text-gray-400 dark:text-gray-500 text-sm">o</span>
+          <div className="flex-1 h-px bg-gray-200 dark:bg-gray-700" />
         </div>
 
         <button
           onClick={handleGoogle}
-          className="w-full border py-3 rounded-lg flex items-center justify-center gap-3 hover:bg-gray-50 transition"
+          className="w-full border dark:border-gray-700 py-3 rounded-lg flex items-center justify-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800 transition"
         >
           <svg viewBox="0 0 24 24" className="w-5 h-5">
             <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
@@ -105,7 +105,7 @@ export default function RegistroPage() {
           Continuar con Google
         </button>
 
-        <p className="text-center text-sm text-gray-500 mt-6">
+        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
           ¿Ya tienes cuenta?
           <Link
             href={nextParam ? `/login?next=${encodeURIComponent(nextParam)}` : '/login'}

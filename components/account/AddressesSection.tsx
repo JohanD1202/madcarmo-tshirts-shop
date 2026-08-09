@@ -24,7 +24,7 @@ const EMPTY_FORM = {
 function Field({ label, value, children }: { label: string; value: string; children?: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-xs text-gray-400 dark:text-gray-500">{label}</p>
       <p className="text-sm mt-0.5">{children ?? value}</p>
     </div>
   )
@@ -42,10 +42,10 @@ function AddressCard({
   isPending: boolean
 }) {
   return (
-    <div className="border border-gray-200 rounded-xl p-5">
+    <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5">
       <div className="flex items-start justify-between gap-3 mb-4">
         <div className="flex items-center gap-2">
-          <MapPin size={18} className="text-gray-400 shrink-0" />
+          <MapPin size={18} className="text-gray-400 dark:text-gray-500 shrink-0" />
           <h3 className="text-sm font-semibold">{address.label}</h3>
           {address.is_default && (
             <span className="flex items-center gap-1 text-xs px-2 py-0.5 rounded-full bg-black text-white">
@@ -58,7 +58,7 @@ function AddressCard({
           type="button"
           onClick={() => onDelete(address.id)}
           disabled={isPending}
-          className="text-gray-400 hover:text-red-600 transition p-1 disabled:opacity-50 shrink-0"
+          className="text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-500 transition p-1 disabled:opacity-50 shrink-0"
           aria-label="Eliminar dirección"
         >
           <Trash2 size={16} />
@@ -82,7 +82,7 @@ function AddressCard({
           disabled={isPending}
           className="accent-black"
         />
-        <span className={address.is_default ? 'text-gray-500' : ''}>Dirección predeterminada</span>
+        <span className={address.is_default ? 'text-gray-500 dark:text-gray-400' : ''}>Dirección predeterminada</span>
       </label>
     </div>
   )
@@ -147,7 +147,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-lg font-semibold">Direcciones</h2>
         <button
@@ -161,7 +161,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
       </div>
 
       {showForm && (
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5 max-w-2xl mb-8 pb-8 border-b border-gray-100">
+        <form onSubmit={handleSubmit} className="flex flex-col gap-5 max-w-2xl mb-8 pb-8 border-b border-gray-100 dark:border-gray-800">
           <FormAlert error={state.error} success={state.success} />
 
           <div>
@@ -171,7 +171,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               value={form.label}
               onChange={(e) => setField('label', e.target.value)}
               placeholder="Ej: Casa, Trabajo"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
 
@@ -182,7 +182,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               value={form.recipientName}
               onChange={(e) => setField('recipientName', e.target.value)}
               placeholder="Nombre de quien recibe en esta dirección"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
 
@@ -192,7 +192,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               <select
                 value={form.department}
                 onChange={(e) => setDepartment(e.target.value)}
-                className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+                className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
               >
                 <option value="" disabled>
                   Seleccione departamento
@@ -205,15 +205,15 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               </select>
             </div>
             <div>
-              <label className={`block text-sm font-medium mb-2 ${!form.department ? 'text-gray-400' : ''}`}>Municipio</label>
+              <label className={`block text-sm font-medium mb-2 ${!form.department ? 'text-gray-400 dark:text-gray-500' : ''}`}>Municipio</label>
               <select
                 value={form.city}
                 onChange={(e) => setField('city', e.target.value)}
                 disabled={!form.department}
                 className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm ${
                   !form.department
-                    ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-                    : 'bg-white border-gray-300 focus:ring-black'
+                    ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700'
+                    : 'bg-white border-gray-300 focus:ring-black dark:bg-gray-900 dark:text-gray-100 dark:border-gray-700 dark:focus:ring-gray-500'
                 }`}
               >
                 <option value="" disabled>
@@ -235,7 +235,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               value={form.address}
               onChange={(e) => setField('address', e.target.value)}
               placeholder="Ej: Calle 10 # 20-30"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
 
@@ -246,7 +246,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               value={form.neighborhood}
               onChange={(e) => setField('neighborhood', e.target.value)}
               placeholder="Ej: Barrio Laureles o Conjunto Los Almendros"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
 
@@ -257,7 +257,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
               value={form.complement}
               onChange={(e) => setField('complement', e.target.value)}
               placeholder="Apto, torre, interior (opcional)"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
 
@@ -287,7 +287,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
                 setState({})
               }}
               disabled={isPending}
-              className="px-8 py-3 rounded-full text-sm font-medium tracking-wide border border-gray-300 hover:bg-gray-50 transition disabled:opacity-50"
+              className="px-8 py-3 rounded-full text-sm font-medium tracking-wide border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
             >
               Cancelar
             </button>
@@ -296,7 +296,7 @@ export default function AddressesSection({ addresses }: { addresses: Address[] }
       )}
 
       {addresses.length === 0 ? (
-        <p className="text-sm text-gray-500">Aún no tienes direcciones guardadas.</p>
+        <p className="text-sm text-gray-500 dark:text-gray-400">Aún no tienes direcciones guardadas.</p>
       ) : (
         <div className="flex flex-col gap-3">
           {addresses.map((address) => (

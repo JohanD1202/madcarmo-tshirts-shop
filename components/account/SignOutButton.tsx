@@ -23,7 +23,7 @@ export default function SignOutButton() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap text-gray-600 hover:bg-red-50 hover:text-red-600 transition"
+        className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap text-gray-600 hover:bg-red-50 hover:text-red-600 dark:text-gray-400 dark:hover:bg-red-950/40 dark:hover:text-red-500 transition"
       >
         <LogOut size={16} />
         Cerrar sesión

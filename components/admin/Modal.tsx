@@ -31,14 +31,14 @@ export default function Modal({ open, title, onClose, children, footer, size = '
       onClick={onClose}
     >
       <div
-        className={`bg-white rounded-2xl shadow-lg w-full p-6 max-h-[85vh] overflow-y-auto ${
+        className={`bg-white dark:bg-gray-900 rounded-2xl shadow-lg w-full p-6 max-h-[85vh] overflow-y-auto ${
           size === 'lg' ? 'max-w-lg' : 'max-w-md'
         }`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">{title}</h2>
-          <button type="button" onClick={onClose} className="text-gray-400 hover:text-black transition" aria-label="Cerrar">
+          <button type="button" onClick={onClose} className="text-gray-400 hover:text-black dark:text-gray-500 dark:hover:text-gray-100 transition" aria-label="Cerrar">
             <X size={18} />
           </button>
         </div>

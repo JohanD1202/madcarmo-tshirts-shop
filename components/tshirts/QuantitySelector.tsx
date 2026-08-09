@@ -19,12 +19,12 @@ export default function QuantitySelector({ value, onChange }: QuantitySelectorPr
   const [isEditing, setIsEditing] = useState(false)
 
   return (
-    <div className="inline-flex items-center border border-gray-300 rounded-full overflow-hidden">
+    <div className="inline-flex items-center border border-gray-300 dark:border-gray-700 rounded-full overflow-hidden">
       <button
         type="button"
         onClick={() => onChange(clamp(value - 1))}
         disabled={value <= 1}
-        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent transition"
+        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
       >
         −
       </button>
@@ -38,13 +38,13 @@ export default function QuantitySelector({ value, onChange }: QuantitySelectorPr
           value={value}
           onChange={(e) => onChange(clamp(Number(e.target.value)))}
           onBlur={() => setIsEditing(false)}
-          className="w-16 h-10 text-center text-sm outline-none"
+          className="w-16 h-10 text-center text-sm outline-none bg-transparent dark:text-gray-100"
         />
       ) : value >= STEP_MAX ? (
         <button
           type="button"
           onClick={() => setIsEditing(true)}
-          className="w-16 h-10 text-center text-sm font-medium hover:bg-gray-100 transition"
+          className="w-16 h-10 text-center text-sm font-medium hover:bg-gray-100 dark:hover:bg-gray-800 transition"
         >
           {value}+
         </button>
@@ -58,7 +58,7 @@ export default function QuantitySelector({ value, onChange }: QuantitySelectorPr
         type="button"
         onClick={() => onChange(clamp(value + 1))}
         disabled={value >= ABSOLUTE_MAX}
-        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent transition"
+        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
       >
         +
       </button>

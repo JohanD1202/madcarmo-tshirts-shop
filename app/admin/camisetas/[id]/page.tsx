@@ -54,14 +54,14 @@ export default async function EditarCamisetaPage({
       <div>
         <Link
           href={returnTo}
-          className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-black transition mb-4"
+          className="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition mb-4"
         >
           <ArrowLeft size={14} />
           Volver a la lista
         </Link>
 
         {justCreated && (
-          <div className="bg-green-50 text-green-700 rounded-lg p-4 text-sm mb-4">
+          <div className="bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 rounded-lg p-4 text-sm mb-4">
             <p className="font-medium">Camiseta creada correctamente.</p>
             <p className="mt-1">
               <TshirtReferenceBadge reference={tshirt.reference} />
@@ -72,7 +72,7 @@ export default async function EditarCamisetaPage({
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-2xl font-semibold">Editar {tshirt.name}</h1>
-            <p className="flex items-center gap-2 text-xs text-gray-400 mt-1">
+            <p className="flex items-center gap-2 text-xs text-gray-400 dark:text-gray-500 mt-1">
               <TshirtReferenceBadge reference={tshirt.reference} />
               <span>(Identificador generado por el sistema)</span>
             </p>

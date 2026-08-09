@@ -57,7 +57,7 @@ export default function TshirtReferenceBadge({ reference, className = '', size =
       type="button"
       onClick={handleCopy}
       title="Copiar referencia"
-      className={`inline-flex items-center gap-1 font-bold ${TEXT_SIZE[size]} text-gray-900 hover:text-black transition ${className}`}
+      className={`inline-flex items-center gap-1 font-bold ${TEXT_SIZE[size]} text-gray-900 dark:text-gray-100 hover:text-black dark:hover:text-white transition ${className}`}
     >
       Referencia: <span className="font-mono">{reference}</span>
       {copied ? <Check size={12} /> : <Copy size={12} />}

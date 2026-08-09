@@ -19,7 +19,7 @@ export default function ToastViewport({ toasts, onDismiss }: ToastViewportProps)
           role="status"
           className={`
             flex items-center gap-2 rounded-xl px-4 py-3 text-sm shadow-lg
-            ${toast.type === 'success' ? 'bg-black text-white' : 'bg-red-600 text-white'}
+            ${toast.type === 'success' ? 'bg-black text-white dark:bg-gray-800' : 'bg-red-600 text-white'}
           `}
         >
           {toast.type === 'success' ? (

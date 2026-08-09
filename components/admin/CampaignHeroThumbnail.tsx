@@ -32,7 +32,7 @@ export default function CampaignHeroThumbnail({
   onExpand,
 }: CampaignHeroThumbnailProps) {
   return (
-    <div className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-gray-100">
+    <div className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
       <button
         type="button"
         onClick={onExpand}
@@ -53,7 +53,7 @@ export default function CampaignHeroThumbnail({
       )}
 
       {busy && (
-        <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px] pointer-events-none">
+        <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 text-black dark:text-gray-100 flex items-center justify-center text-[10px] pointer-events-none">
           Procesando...
         </div>
       )}
@@ -73,7 +73,7 @@ export default function CampaignHeroThumbnail({
         disabled={disabled}
         onClick={onSetPrimary}
         title={isPrimary ? 'Hero principal' : 'Usar como Hero principal'}
-        className="absolute bottom-1 right-1 bg-white/90 rounded-full p-1 disabled:opacity-30 transition text-black"
+        className="absolute bottom-1 right-1 bg-white/90 dark:bg-gray-900/90 rounded-full p-1 disabled:opacity-30 transition text-black dark:text-gray-100"
       >
         <Star size={14} fill={isPrimary ? 'currentColor' : 'none'} />
       </button>

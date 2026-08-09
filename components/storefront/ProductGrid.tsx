@@ -13,7 +13,7 @@ type ProductGridProps = {
 // (ProductCard) en los dos casos, sin duplicar este bloque en cada página.
 export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4 }: ProductGridProps) {
   if (products.length === 0) {
-    return <div className="text-gray-400 py-16 text-center">{emptyMessage}</div>
+    return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
 
   return (

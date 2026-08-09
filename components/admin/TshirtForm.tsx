@@ -250,16 +250,16 @@ export default function TshirtForm(props: TshirtFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white rounded-2xl border p-6 flex flex-col gap-6'}>
+    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'}>
     {images}
 
-    <div className={mode === 'edit' ? 'bg-white rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
+    <div className={mode === 'edit' ? 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
         <div>
           <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600">*</span>
+            Imagen principal <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           {imagePreview ? (
             <div className="relative w-40 h-40">
@@ -271,7 +271,7 @@ export default function TshirtForm(props: TshirtFormProps) {
                 alt="Vista previa"
               />
               {uploadingImage && (
-                <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-xs rounded-xl">
+                <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-xs text-black dark:text-gray-100 rounded-xl">
                   Subiendo...
                 </div>
               )}
@@ -286,14 +286,14 @@ export default function TshirtForm(props: TshirtFormProps) {
             </div>
           ) : (
             <label className="cursor-pointer">
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 hover:border-black hover:text-black transition">
+              <div className="w-40 h-40 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition">
                 <Upload size={24} />
                 <span className="text-xs">Subir imagen</span>
               </div>
               <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
             </label>
           )}
-          <p className="text-xs text-gray-400 mt-2">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
             Podrás agregar más imágenes, ajustar variantes y aplicar promociones justo después de crearla.
           </p>
           <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
@@ -307,7 +307,7 @@ export default function TshirtForm(props: TshirtFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -318,14 +318,14 @@ export default function TshirtForm(props: TshirtFormProps) {
           onChange={(e) => setDescription(e.target.value)}
           placeholder="Descripción de la camiseta..."
           rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Género <span className="text-red-600">*</span>
+            Género <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
@@ -357,13 +357,13 @@ export default function TshirtForm(props: TshirtFormProps) {
             onChange={(e) => setPrice(e.target.value)}
             onWheel={(e) => e.currentTarget.blur()}
             placeholder="Ej: 79900"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
           />
         </div>
 
         <div>
           <label className="block text-sm font-medium mb-2">
-            Colección <span className="text-red-600">*</span>
+            Colección <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <ChipMultiSelect
             options={categories.map((category) => ({ id: category.id, label: category.name }))}

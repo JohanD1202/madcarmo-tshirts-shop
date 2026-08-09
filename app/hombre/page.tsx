@@ -67,7 +67,7 @@ export default async function HombrePage({ searchParams }: PageProps) {
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10">
       <h1 className="text-4xl">Ropa para Hombre</h1>
-      <p className="text-gray-700 mt-2 max-w-2xl">
+      <p className="text-gray-700 dark:text-gray-300 mt-2 max-w-2xl">
         En esta temporada, se destaca por sus cortes modernos que garantizan un estilo auténtico en todo momento. Piezas únicas, donde la moda y el estilo son protagonistas.
       </p>
 

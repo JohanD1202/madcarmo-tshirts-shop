@@ -14,8 +14,8 @@ import VariantDisplay from '@/components/ui/VariantDisplay'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <div className="bg-white rounded-2xl border p-6">
-      <h2 className="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">{title}</h2>
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
+      <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-4">{title}</h2>
       {children}
     </div>
   )
@@ -24,7 +24,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs text-gray-400">{label}</p>
+      <p className="text-xs text-gray-400 dark:text-gray-500">{label}</p>
       <p className="text-sm mt-0.5">{value ?? '—'}</p>
     </div>
   )
@@ -51,7 +51,7 @@ export default async function AdminPedidoDetallePage({
       <div>
         <Link
           href={returnTo}
-          className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-black transition mb-4"
+          className="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition mb-4"
         >
           <ArrowLeft size={14} />
           Volver a la lista
@@ -59,7 +59,7 @@ export default async function AdminPedidoDetallePage({
 
         <div>
           <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
-          <p className="text-sm text-gray-700 mt-1">
+          <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
             {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
           </p>
         </div>
@@ -70,7 +70,7 @@ export default async function AdminPedidoDetallePage({
           <Field label="Referencia" value={order.reference} />
           <Field label="Fecha" value={`${formatOrderDate(order.created_at)} ${formatOrderTime(order.created_at)}`} />
           <div className="col-span-2 sm:col-span-1">
-            <p className="text-xs text-gray-400 mb-1">Estado</p>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Estado</p>
             <OrderStatusManager orderId={order.id} reference={order.reference} status={order.status} />
           </div>
           <Field label="Subtotal" value={<span className="font-bold">{formatMoney(order.subtotal)}</span>} />
@@ -81,7 +81,7 @@ export default async function AdminPedidoDetallePage({
       </Section>
 
       <Section title="Productos">
-        <div className="flex flex-col divide-y">
+        <div className="flex flex-col divide-y dark:divide-gray-800">
           {order.items.map((item) => (
             <div key={item.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
               {item.image_url ? (
@@ -93,7 +93,7 @@ export default async function AdminPedidoDetallePage({
                   className="w-14 h-14 object-cover rounded-lg shrink-0"
                 />
               ) : (
-                <div className="w-14 h-14 bg-gray-100 rounded-lg shrink-0" />
+                <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
               )}
 
               <div className="flex-1 min-w-0">
@@ -106,9 +106,9 @@ export default async function AdminPedidoDetallePage({
                 </div>
               </div>
 
-              <div className="text-sm text-gray-600 text-right shrink-0">
+              <div className="text-sm text-gray-600 dark:text-gray-400 text-right shrink-0">
                 <p>{item.quantity} × <span className="font-bold">{formatMoney(item.unit_price)}</span></p>
-                <p className="font-bold text-black">{formatMoney(item.quantity * item.unit_price)}</p>
+                <p className="font-bold text-black dark:text-gray-100">{formatMoney(item.quantity * item.unit_price)}</p>
               </div>
             </div>
           ))}
@@ -136,7 +136,7 @@ export default async function AdminPedidoDetallePage({
 
       <Section title="Dirección de envío">
         {order.delivery_method === 'pickup' ? (
-          <p className="text-sm text-gray-600">Este pedido es para recoger en tienda — no tiene dirección de envío.</p>
+          <p className="text-sm text-gray-600 dark:text-gray-400">Este pedido es para recoger en tienda — no tiene dirección de envío.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
             <Field label="Dirección" value={order.shipping_address} />
@@ -194,7 +194,7 @@ export default async function AdminPedidoDetallePage({
             )}
           </div>
         ) : (
-          <p className="text-sm text-gray-400">Este pedido no tiene información de pago registrada.</p>
+          <p className="text-sm text-gray-400 dark:text-gray-500">Este pedido no tiene información de pago registrada.</p>
         )}
       </Section>
     </div>

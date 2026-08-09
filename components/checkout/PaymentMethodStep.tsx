@@ -54,11 +54,11 @@ export default function PaymentMethodStep({ buyerInfo, items, summary, onOrderCr
 
   return (
     <div className="text-center py-6">
-      <p className="text-sm text-gray-500">
+      <p className="text-sm text-gray-500 dark:text-gray-400">
         El pago en línea estará disponible próximamente. Al continuar, registramos tu pedido y te contactaremos para coordinar el pago.
       </p>
 
-      {error && <p className="text-sm text-red-600 mt-4">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400 mt-4">{error}</p>}
 
       <button
         type="button"

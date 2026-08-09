@@ -50,7 +50,7 @@ export default async function AdminPedidosPage({
       <AdminOrdersFilterForm initialQuery={q} initialStatus={status} initialPaymentStatus={paymentStatus} />
 
       {orders.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           {q || status || paymentStatus
             ? 'No hay pedidos que coincidan con estos filtros'
             : 'Todavía no hay pedidos registrados'}
@@ -66,7 +66,7 @@ export default async function AdminPedidosPage({
                   key={pageNumber}
                   href={buildPageHref(currentParams, pageNumber)}
                   className={`w-9 h-9 flex items-center justify-center rounded-lg text-sm transition ${
-                    pageNumber === page ? 'bg-black text-white' : 'border hover:bg-gray-50'
+                    pageNumber === page ? 'bg-black text-white' : 'border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800'
                   }`}
                 >
                   {pageNumber}

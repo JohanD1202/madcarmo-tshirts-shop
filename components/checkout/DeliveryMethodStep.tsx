@@ -44,7 +44,7 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
   return (
     <div>
       <label className="block text-sm font-medium mb-2">
-        {label} {required && <span className="text-red-600">*</span>}
+        {label} {required && <span className="text-red-600 dark:text-red-400">*</span>}
       </label>
       <input
         type={type}
@@ -52,11 +52,11 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         placeholder={placeholder}
-        className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm ${
-          hasError ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'
+        className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 ${
+          hasError ? 'border-red-400 focus:ring-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-700 focus:ring-black dark:focus:ring-gray-500'
         }`}
       />
-      {hasError && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {hasError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </div>
   )
 }
@@ -81,8 +81,8 @@ function Select({ label, value, options, placeholder, disabled = false, error, s
 
   return (
     <div>
-      <label className={`block text-sm font-medium mb-2 ${disabled ? 'text-gray-400' : ''}`}>
-        {label} {required && <span className="text-red-600">*</span>}
+      <label className={`block text-sm font-medium mb-2 ${disabled ? 'text-gray-400 dark:text-gray-500' : ''}`}>
+        {label} {required && <span className="text-red-600 dark:text-red-400">*</span>}
       </label>
       <select
         value={value}
@@ -91,8 +91,8 @@ function Select({ label, value, options, placeholder, disabled = false, error, s
         disabled={disabled}
         className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm ${
           disabled
-            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed'
-            : `bg-white ${hasError ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'}`
+            ? 'bg-gray-100 text-gray-400 border-gray-200 cursor-not-allowed dark:bg-gray-800 dark:text-gray-500 dark:border-gray-700'
+            : `bg-white dark:bg-gray-900 dark:text-gray-100 ${hasError ? 'border-red-400 focus:ring-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-700 focus:ring-black dark:focus:ring-gray-500'}`
         }`}
       >
         {/* Solo deshabilitada cuando el campo es obligatorio (Departamento/
@@ -110,7 +110,7 @@ function Select({ label, value, options, placeholder, disabled = false, error, s
           </option>
         ))}
       </select>
-      {hasError && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {hasError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </div>
   )
 }
@@ -183,7 +183,7 @@ export default function DeliveryMethodStep({
           <label
             key={option.value}
             className={`flex items-start gap-3 border rounded-xl px-4 py-4 cursor-pointer transition ${
-              value === option.value ? 'border-black' : 'border-gray-200 hover:border-gray-300'
+              value === option.value ? 'border-black dark:border-gray-100' : 'border-gray-200 hover:border-gray-300 dark:border-gray-800 dark:hover:border-gray-700'
             }`}
           >
             <input
@@ -195,7 +195,7 @@ export default function DeliveryMethodStep({
             />
             <div>
               <p className="text-sm font-medium">{option.label}</p>
-              <p className="text-xs text-gray-500 mt-0.5">{option.description}</p>
+              <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">{option.description}</p>
             </div>
           </label>
         ))}
@@ -203,7 +203,7 @@ export default function DeliveryMethodStep({
 
       {value === 'standard' && (
         <div className="flex flex-col gap-5 pt-2">
-          <h3 className="text-sm font-semibold text-gray-900 -mb-1">Datos de envío</h3>
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-gray-100 -mb-1">Datos de envío</h3>
 
           {savedAddresses.length >= 2 && (
             <div>
@@ -214,7 +214,7 @@ export default function DeliveryMethodStep({
                   const selected = savedAddresses.find((a) => a.id === e.target.value)
                   if (selected) onSelectSavedAddress(selected)
                 }}
-                className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+                className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
               >
                 <option value="" disabled>
                   Selecciona una dirección guardada
@@ -238,7 +238,7 @@ export default function DeliveryMethodStep({
               onBlur={() => handleBlur('recipientName')}
               placeholder="Nombre de quien recibe el pedido"
             />
-            <p className="text-xs text-gray-500 mt-1">
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
               Se completa automáticamente con tu nombre; puedes editarlo si el pedido lo recibirá otra persona.
             </p>
           </div>
@@ -336,23 +336,23 @@ export default function DeliveryMethodStep({
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Indicaciones adicionales para la entrega (opcional)"
               rows={3}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
             />
           </div>
 
           {showLoginPrompt && (
-            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
+            <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 dark:text-gray-400 dark:bg-gray-800 dark:border-gray-800">
               Guarda esta información para no repetirla en tu próxima compra.{' '}
               <Link
                 href={`/registro?next=${encodeURIComponent('/carrito')}`}
-                className="font-semibold underline hover:text-black"
+                className="font-semibold underline hover:text-black dark:hover:text-gray-100"
               >
                 Regístrate
               </Link>{' '}
               si no tienes una cuenta o{' '}
               <Link
                 href={`/login?next=${encodeURIComponent('/carrito')}`}
-                className="font-semibold underline hover:text-black"
+                className="font-semibold underline hover:text-black dark:hover:text-gray-100"
               >
                 Inicia Sesión
               </Link>{' '}

@@ -8,6 +8,7 @@ import { getCampaignCountdownText } from '@/lib/utils/campaign_status'
 import { getCampaignCountdown, formatCampaignCountdown, type CampaignCountdown } from '@/lib/utils/campaign_countdown'
 import { DEFAULT_COUNTDOWN_BG_COLOR, DEFAULT_COUNTDOWN_TEXT_COLOR } from '@/lib/constants/campaign_theme'
 import { getCurrentNightSaleWindowEnd } from '@/lib/utils/night_sale'
+import ThemeToggle from '@/components/ui/ThemeToggle'
 
 type CampaignCountdownBarProps = {
   campaign: Campaign
@@ -62,17 +63,30 @@ export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarP
   const bgHex = getColorValue(campaign.countdown_bg_color ?? DEFAULT_COUNTDOWN_BG_COLOR)
   const textHex = getColorValue(campaign.countdown_text_color ?? DEFAULT_COUNTDOWN_TEXT_COLOR)
 
+  // El botón de tema vive superpuesto (absolute) a la derecha en los dos
+  // returns de este componente, en vez de ser un hijo más de la fila
+  // centrada — así el contador/texto de campaña siguen centrándose exactamente
+  // igual que antes (`justify-center` no se entera de que el botón existe).
   if (!countdown || countdown.ended) {
-    return <div className="w-full h-[40px]" style={{ backgroundColor: bgHex }} />
+    return (
+      <div className="relative w-full h-[40px]" style={{ backgroundColor: bgHex }}>
+        <div className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2">
+          <ThemeToggle className="inline-flex items-center justify-center rounded-full p-1.5 hover:bg-black/10 dark:hover:bg-white/10 transition-colors shrink-0" />
+        </div>
+      </div>
+    )
   }
 
   return (
     <div
-      className="w-full min-h-[40px] flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-xs sm:text-sm font-medium tracking-wide px-4 py-1.5 text-center"
+      className="relative w-full min-h-[40px] flex flex-wrap items-center justify-center gap-x-3 gap-y-0.5 text-xs sm:text-sm font-medium tracking-wide px-4 py-1.5 text-center"
       style={{ backgroundColor: bgHex, color: textHex }}
     >
       <span className="min-w-0 max-w-full truncate">{getCampaignCountdownText(campaign)}</span>
       <span className="whitespace-nowrap">{formatCampaignCountdown(countdown)}</span>
+      <div className="absolute right-3 sm:right-6 top-1/2 -translate-y-1/2">
+        <ThemeToggle />
+      </div>
     </div>
   )
 }

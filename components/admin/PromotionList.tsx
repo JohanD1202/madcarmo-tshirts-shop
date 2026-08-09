@@ -109,7 +109,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
       )}
 
       {promotions.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           No hay promociones aún
         </div>
       ) : (
@@ -119,20 +119,20 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
             const campaign = promotion.campaign_id ? campaignById.get(promotion.campaign_id) : undefined
 
             return (
-              <div key={promotion.id} className="bg-white rounded-2xl border p-6">
+              <div key={promotion.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
                 {editingId === promotion.id ? (
                   <PromotionForm mode="edit" promotion={promotion} campaigns={campaigns} onDone={() => setEditingId(null)} />
                 ) : (
                   <div className="flex items-start justify-between gap-4">
                     <div>
                       <p className="font-semibold">{promotion.name}</p>
-                      <p className="text-sm text-gray-600 mt-1">{formatDiscount(promotion)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{formatDiscount(promotion)}</p>
                       {promotion.description && (
-                        <p className="text-sm text-gray-400 mt-1">{promotion.description}</p>
+                        <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">{promotion.description}</p>
                       )}
-                      <p className="text-sm text-gray-700 mt-1">Vigencia: {window}</p>
+                      <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {window}</p>
                       {campaign && (
-                        <p className="text-sm text-gray-700 mt-1">Campaña: {campaign.name}</p>
+                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Campaña: {campaign.name}</p>
                       )}
                     </div>
 
@@ -143,8 +143,8 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                         disabled={pendingId === promotion.id}
                         className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
                           promotion.active
-                            ? 'bg-green-50 text-green-700 hover:bg-green-100'
-                            : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                            ? 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-950/70'
+                            : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
                         }`}
                       >
                         {promotion.active ? 'Activa' : 'Inactiva'}
@@ -152,7 +152,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       <button
                         type="button"
                         onClick={() => { setEditingId(promotion.id); setCreating(false) }}
-                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-black transition"
+                        className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                       >
                         <Pencil size={14} />
                         Editar
@@ -160,7 +160,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                       <button
                         type="button"
                         onClick={() => setDeletingId(promotion.id)}
-                        className="flex items-center gap-1 text-sm text-gray-500 hover:text-red-600 transition"
+                        className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
                       >
                         <Trash2 size={14} />
                         Eliminar

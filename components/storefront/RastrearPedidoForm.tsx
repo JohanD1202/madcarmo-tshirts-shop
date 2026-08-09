@@ -71,7 +71,7 @@ export default function RastrearPedidoForm() {
             if (error) setError('')
           }}
           placeholder="Ingresa tu número de pedido"
-          className="flex-1 border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black"
+          className="flex-1 border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
         <input
           type="text"
@@ -81,7 +81,7 @@ export default function RastrearPedidoForm() {
             if (error) setError('')
           }}
           placeholder="Cédula del comprador"
-          className="flex-1 border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black"
+          className="flex-1 border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
         <button
           type="submit"
@@ -93,7 +93,7 @@ export default function RastrearPedidoForm() {
       </form>
 
       {error && (
-        <p className="text-red-500 text-sm mt-3 bg-red-50 p-3 rounded-lg">{error}</p>
+        <p className="text-red-500 dark:text-red-400 text-sm mt-3 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">{error}</p>
       )}
 
       {order && (

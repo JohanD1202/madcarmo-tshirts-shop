@@ -99,13 +99,13 @@ export default function SearchBar() {
           onKeyDown={(e) => e.key === 'Enter' && handleSubmit()}
           placeholder="¿Qué estás buscando?"
           aria-label="Buscar productos"
-          className="w-40 lg:w-64 border border-gray-200 rounded-full py-2 pl-4 pr-9 text-sm outline-none focus:border-black transition"
+          className="w-40 lg:w-64 border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-full py-2 pl-4 pr-9 text-sm outline-none focus:border-black dark:focus:border-gray-400 transition"
         />
         <button
           type="button"
           aria-label="Buscar"
           onClick={handleSubmit}
-          className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 transition"
+          className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition"
         >
           <Search size={16} />
         </button>
@@ -116,7 +116,7 @@ export default function SearchBar() {
         type="button"
         aria-label="Buscar"
         onClick={() => setMobileOpen(true)}
-        className="md:hidden hover:bg-gray-200 p-2 rounded inline-flex"
+        className="md:hidden hover:bg-gray-200 dark:hover:bg-gray-800 p-2 rounded inline-flex"
       >
         <Search size={22} />
       </button>

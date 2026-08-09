@@ -35,7 +35,7 @@ function ToggleSection({
   children: React.ReactNode
 }) {
   return (
-    <div className="border-t pt-6 first:border-t-0 first:pt-0">
+    <div className="border-t dark:border-gray-800 pt-6 first:border-t-0 first:pt-0">
       <label className="flex items-center gap-2 cursor-pointer mb-4">
         <input type="checkbox" checked={enabled} onChange={(e) => onToggle(e.target.checked)} />
         <span className="text-sm font-medium">{label}</span>
@@ -77,10 +77,10 @@ export default function BulkEditGlobalConfigForm({
   }
 
   return (
-    <div className="bg-white rounded-2xl border p-6 flex flex-col gap-6">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6 flex flex-col gap-6">
       <div>
         <h2 className="font-semibold text-lg">Configuración global</h2>
-        <p className="text-sm text-gray-700 mt-1">
+        <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">
           Activa solo los campos que quieras cambiar — se aplicarán a todas las camisetas seleccionadas. Los campos
           que dejes apagados no se tocan.
         </p>
@@ -97,7 +97,7 @@ export default function BulkEditGlobalConfigForm({
           onChange={(e) => onChange({ ...value, price: { ...value.price, value: e.target.value } })}
           onWheel={(e) => e.currentTarget.blur()}
           placeholder="Ej: 79900"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
       </ToggleSection>
 
@@ -109,7 +109,7 @@ export default function BulkEditGlobalConfigForm({
         <div className="flex flex-col gap-6">
           <div>
             <label className="block text-sm font-medium mb-2">
-              Género <span className="text-red-600">*</span>
+              Género <span className="text-red-600 dark:text-red-400">*</span>
             </label>
             <ChipMultiSelect
               options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
@@ -121,7 +121,7 @@ export default function BulkEditGlobalConfigForm({
 
           <div>
             <label className="block text-sm font-medium mb-2">
-              Colección <span className="text-red-600">*</span>
+              Colección <span className="text-red-600 dark:text-red-400">*</span>
             </label>
             <ChipMultiSelect
               options={categories.map((category) => ({ id: category.id, label: category.name }))}

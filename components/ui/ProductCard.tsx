@@ -92,7 +92,7 @@ export default function ProductCard({
   }
 
   return (
-    <Link href={`/producto/${slug}`} className="block bg-white rounded-2xl overflow-hidden">
+    <Link href={`/producto/${slug}`} className="block bg-white dark:bg-gray-900 rounded-2xl overflow-hidden">
 
       {/* Imagen */}
       <div

@@ -19,7 +19,7 @@ export function OrderStatusBadge({ status }: { status: OrderStatus }) {
 // asume — ver getAdminOrdersPage/getAdminOrder).
 export function PaymentStatusBadge({ status }: { status: OrderPaymentStatus | null }) {
   if (!status) {
-    return <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-gray-100 text-gray-400">—</span>
+    return <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500">—</span>
   }
 
   return (

@@ -80,36 +80,36 @@ export default function CategoryList({ categories }: CategoryListProps) {
       {creating && <CategoryForm mode="create" onDone={() => setCreating(false)} />}
 
       {items.length === 0 ? (
-        <div className="bg-white rounded-2xl border px-6 py-12 text-center text-gray-400">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
           No hay colecciones aún
         </div>
       ) : (
-        <div className="bg-white rounded-2xl border overflow-hidden">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-hidden">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <SortableContext items={items.map((c) => c.id)} strategy={verticalListSortingStrategy}>
               <table className="w-full text-sm">
-                <thead className="border-b bg-gray-50">
+                <thead className="border-b dark:border-gray-800 bg-gray-50 dark:bg-gray-800">
                   <tr>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500 w-8"></th>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500">Orden</th>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500">Nombre</th>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500">Slug</th>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500">Camisetas</th>
-                    <th className="text-left px-6 py-4 font-medium text-gray-500">Estado</th>
-                    <th className="text-right px-6 py-4 font-medium text-gray-500">Acciones</th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400 w-8"></th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Orden</th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Nombre</th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Slug</th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Camisetas</th>
+                    <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Estado</th>
+                    <th className="text-right px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Acciones</th>
                   </tr>
                 </thead>
                 <tbody>
                   {items.map((category, index) => (
                     <Fragment key={category.id}>
                       <SortableRow id={category.id}>
-                        <td className="px-6 py-4 text-gray-300">
+                        <td className="px-6 py-4 text-gray-300 dark:text-gray-600">
                           <GripVertical size={16} />
                         </td>
-                        <td className="px-6 py-4 text-gray-600">{index + 1}</td>
+                        <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{index + 1}</td>
                         <td className="px-6 py-4 font-medium">{category.name}</td>
-                        <td className="px-6 py-4 text-gray-500">{category.slug}</td>
-                        <td className="px-6 py-4 text-gray-600">{category.tshirt_count ?? 0}</td>
+                        <td className="px-6 py-4 text-gray-500 dark:text-gray-400">{category.slug}</td>
+                        <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{category.tshirt_count ?? 0}</td>
                         <td className="px-6 py-4">
                           <button
                             type="button"
@@ -117,8 +117,8 @@ export default function CategoryList({ categories }: CategoryListProps) {
                             disabled={pendingId === category.id}
                             className={`text-xs px-3 py-1 rounded-full transition disabled:opacity-50 ${
                               category.active
-                                ? 'bg-green-50 text-green-700 hover:bg-green-100'
-                                : 'bg-gray-100 text-gray-500 hover:bg-gray-200'
+                                ? 'bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 hover:bg-green-100 dark:hover:bg-green-950/70'
+                                : 'bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:bg-gray-200 dark:hover:bg-gray-700'
                             }`}
                           >
                             {category.active ? 'Activa' : 'Inactiva'}
@@ -129,7 +129,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
                             <button
                               type="button"
                               onClick={() => { setEditingId(editingId === category.id ? null : category.id); setCreating(false) }}
-                              className="flex items-center gap-1 text-gray-500 hover:text-black transition"
+                              className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
                             >
                               <Pencil size={14} />
                               Editar
@@ -143,7 +143,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
                                   ? 'No se puede eliminar: tiene camisetas asociadas'
                                   : undefined
                               }
-                              className="flex items-center gap-1 text-gray-500 hover:text-red-600 transition disabled:opacity-30 disabled:hover:text-gray-500 disabled:cursor-not-allowed"
+                              className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition disabled:opacity-30 disabled:hover:text-gray-500 dark:disabled:hover:text-gray-400 disabled:cursor-not-allowed"
                             >
                               <Trash2 size={14} />
                               Eliminar
@@ -152,8 +152,8 @@ export default function CategoryList({ categories }: CategoryListProps) {
                         </td>
                       </SortableRow>
                       {editingId === category.id && (
-                        <tr className="border-b last:border-0">
-                          <td colSpan={7} className="px-6 py-6 bg-gray-50">
+                        <tr className="border-b dark:border-gray-800 last:border-0">
+                          <td colSpan={7} className="px-6 py-6 bg-gray-50 dark:bg-gray-800">
                             <div className="flex flex-col gap-4">
                               <div>
                                 <SeoManageButton

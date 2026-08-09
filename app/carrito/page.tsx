@@ -258,7 +258,7 @@ export default function CarritoPage() {
         </div>
 
         <div className="hidden md:block md:col-span-1">
-          <div className="bg-gray-50 rounded-2xl p-6 sticky top-6">
+          <div className="bg-gray-50 dark:bg-gray-800 rounded-2xl p-6 sticky top-6">
             <OrderSummarySidebar items={items} summary={summary} />
           </div>
         </div>

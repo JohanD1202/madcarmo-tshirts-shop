@@ -97,13 +97,13 @@ export default function CampaignHeroDraftManager({
   }
 
   return (
-    <div className="border-t pt-5 mt-2">
+    <div className="border-t dark:border-gray-800 pt-5 mt-2">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="font-semibold text-sm">
-            Hero <span className="text-red-600">*</span>
+            Hero <span className="text-red-600 dark:text-red-400">*</span>
           </h3>
-          <p className="text-xs text-gray-700 mt-0.5">
+          <p className="text-xs text-gray-700 dark:text-gray-400 mt-0.5">
             {media.length}/{MAX_CAMPAIGN_HERO_MEDIA} — imágenes (.jpg/.png/.webp) o video (.mp4)
           </p>
         </div>
@@ -111,7 +111,7 @@ export default function CampaignHeroDraftManager({
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading || atMax}
-          className="flex items-center gap-1 text-sm border rounded-lg px-3 py-2 hover:border-black transition disabled:opacity-50"
+          className="flex items-center gap-1 text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition disabled:opacity-50"
         >
           <Upload size={14} /> {uploading ? 'Subiendo...' : atMax ? 'Máximo alcanzado' : 'Añadir Hero'}
         </button>
@@ -128,7 +128,7 @@ export default function CampaignHeroDraftManager({
       <FormAlert error={error} />
 
       {media.length === 0 ? (
-        <p className="text-sm text-gray-400 py-4 text-center">Añade al menos 1 imagen o video</p>
+        <p className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">Añade al menos 1 imagen o video</p>
       ) : (
         <div className="flex gap-3 flex-wrap">
           {media.map((item) => (

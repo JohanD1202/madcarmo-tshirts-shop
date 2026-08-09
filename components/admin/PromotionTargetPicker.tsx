@@ -138,19 +138,19 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
   const pending = props.mode === 'live' && isPending
 
   return (
-    <div className="mt-4 border-t pt-4">
+    <div className="mt-4 border-t dark:border-gray-800 pt-4">
       <FormAlert error={state.error} success={state.success} />
 
       <p className="text-sm font-semibold mb-3">Aplicado a:</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-700 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
+        <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (
-            <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 rounded-lg px-3 py-2">
+            <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2">
               <span>
-                <span className="text-gray-400 mr-2">
+                <span className="text-gray-400 dark:text-gray-500 mr-2">
                   {target.type === 'category' ? 'Colección' : target.type === 'tag' ? 'Etiqueta' : target.type === 'gender' ? 'Género' : 'Camiseta'}
                 </span>
                 {target.name}
@@ -158,7 +158,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
               <button
                 type="button"
                 onClick={() => setConfirmRemoveId(target.id)}
-                className="text-gray-400 hover:text-red-600 transition"
+                className="text-gray-400 dark:text-gray-500 hover:text-red-600 dark:hover:text-red-500 transition"
                 aria-label={`Quitar ${target.name}`}
               >
                 <X size={14} />
@@ -174,7 +174,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
             <select
               value={selectedIds[0] ?? ''}
               onChange={(e) => setSelectedIds(e.target.value ? [e.target.value] : [])}
-              className="flex-1 border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+              className="flex-1 border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
             >
               <option value="">Selecciona una camiseta...</option>
               {tshirts.map((item) => (
@@ -191,7 +191,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
                     ? 'Todas las etiquetas ya tienen esta promoción aplicada.'
                     : 'Todos los géneros ya tienen esta promoción aplicada.'
               return options.length === 0 ? (
-                <p className="text-sm text-gray-400">{emptyLabel}</p>
+                <p className="text-sm text-gray-400 dark:text-gray-500">{emptyLabel}</p>
               ) : (
                 <ChipMultiSelect
                   options={options.map((item) => ({ id: item.id, label: item.name }))}
@@ -213,7 +213,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
             <button
               type="button"
               onClick={() => { setPicker(null); setSelectedIds([]) }}
-              className="border px-4 py-2 rounded-lg text-sm hover:bg-gray-50 transition"
+              className="border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
             >
               Cancelar
             </button>
@@ -224,28 +224,28 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
           <button
             type="button"
             onClick={() => setPicker('category')}
-            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a colección
           </button>
           <button
             type="button"
             onClick={() => setPicker('tag')}
-            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a etiqueta
           </button>
           <button
             type="button"
             onClick={() => setPicker('gender')}
-            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a género
           </button>
           <button
             type="button"
             onClick={() => setPicker('tshirt')}
-            className="text-sm border rounded-lg px-3 py-2 hover:border-black transition"
+            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a producto
           </button>

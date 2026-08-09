@@ -55,13 +55,13 @@ export default function BulkTshirtCard({
   onRemove,
 }: BulkTshirtCardProps) {
   return (
-    <div className="bg-white rounded-2xl border p-4 flex flex-col gap-4">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex flex-col gap-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-medium text-gray-400">Camiseta {index + 1}</span>
+        <span className="text-xs font-medium text-gray-400 dark:text-gray-500">Camiseta {index + 1}</span>
         <button
           type="button"
           onClick={onRemove}
-          className="text-gray-400 hover:text-red-600 transition"
+          className="text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-500 transition"
           title="Quitar del lote"
         >
           <Trash2 size={14} />
@@ -76,14 +76,14 @@ export default function BulkTshirtCard({
 
       <div>
         <label className="block text-xs font-medium mb-1">
-          Nombre <span className="text-red-600">*</span>
+          Nombre <span className="text-red-600 dark:text-red-400">*</span>
         </label>
         <input
           type="text"
           value={card.name}
           onChange={(e) => onChange({ ...card, name: e.target.value })}
           placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
-          className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm"
         />
       </div>
 
@@ -94,7 +94,7 @@ export default function BulkTshirtCard({
           onChange={(e) => onChange({ ...card, description: e.target.value })}
           placeholder="Descripción de la camiseta..."
           rows={2}
-          className="w-full border rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
         />
       </div>
 

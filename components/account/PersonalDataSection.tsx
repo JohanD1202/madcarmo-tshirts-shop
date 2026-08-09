@@ -46,7 +46,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-6 sm:p-8">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
       <h2 className="text-lg font-semibold mb-6">Datos personales</h2>
 
       <form onSubmit={handleSubmit} className="flex flex-col gap-5 max-w-2xl">
@@ -60,7 +60,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
               value={firstName}
               onChange={(e) => setFirstName(e.target.value)}
               placeholder="Ej: Juan"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
           <div>
@@ -70,7 +70,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
               value={secondName}
               onChange={(e) => setSecondName(e.target.value)}
               placeholder="Ej: David (opcional)"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
         </div>
@@ -83,7 +83,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
               value={lastName}
               onChange={(e) => setLastName(e.target.value)}
               placeholder="Ej: Pérez"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
           <div>
@@ -93,7 +93,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
               value={secondLastName}
               onChange={(e) => setSecondLastName(e.target.value)}
               placeholder="Ej: Gómez (opcional)"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
         </div>
@@ -104,9 +104,9 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
             type="email"
             value={email}
             disabled
-            className="w-full border border-gray-200 rounded-lg px-4 py-3 outline-none text-sm bg-gray-100 text-gray-500 cursor-not-allowed"
+            className="w-full border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 outline-none text-sm bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 cursor-not-allowed"
           />
-          <p className="text-sm text-gray-700 mt-1">Es tu usuario de acceso, no se puede editar desde aquí.</p>
+          <p className="text-sm text-gray-700 dark:text-gray-200 mt-1">Es tu usuario de acceso, no se puede editar desde aquí.</p>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -115,7 +115,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
             <select
               value={documentType}
               onChange={(e) => setDocumentType(e.target.value)}
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+              className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
             >
               <option value="">Selecciona un tipo</option>
               {DOCUMENT_TYPE_OPTIONS.map((option) => (
@@ -132,7 +132,7 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
               value={documentNumber}
               onChange={(e) => setDocumentNumber(e.target.value)}
               placeholder="Ej: 1020304050"
-              className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
             />
           </div>
         </div>
@@ -144,11 +144,11 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             placeholder="Ej: 3001234567"
-            className="w-full border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+            className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
           />
         </div>
 
-        <label className="flex items-start gap-3 text-sm cursor-pointer pt-2 border-t border-gray-100">
+        <label className="flex items-start gap-3 text-sm cursor-pointer pt-2 border-t border-gray-100 dark:border-gray-800">
           {/* Solo visual: no se envía ni activa ninguna lógica. */}
           <input type="checkbox" className="mt-0.5 accent-black" />
           <span>Quiero recibir el boletín informativo con promociones</span>

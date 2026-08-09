@@ -10,7 +10,7 @@ function Section({ id, title, children }: { id: string; title: string; children:
   return (
     <section id={id} className="scroll-mt-24">
       <h2 className="text-xl font-semibold mb-3">{title}</h2>
-      <div className="flex flex-col gap-3 text-sm text-gray-700 leading-relaxed">{children}</div>
+      <div className="flex flex-col gap-3 text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{children}</div>
     </section>
   )
 }
@@ -19,13 +19,13 @@ export default function PoliticasPage() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-16">
       <h1 className="text-3xl font-semibold mb-2">Políticas de Madcarmo</h1>
-      <p className="text-sm text-gray-500 mb-10">Última actualización: 26 de julio de 2026</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-10">Última actualización: 26 de julio de 2026</p>
 
-      <nav className="mb-12 border border-gray-200 rounded-2xl p-6">
+      <nav className="mb-12 border border-gray-200 dark:border-gray-800 rounded-2xl p-6">
         <p className="text-sm font-medium mb-3">Contenido</p>
-        <ul className="text-sm text-gray-600 flex flex-col gap-2 list-disc list-inside">
-          <li><Link href="#tratamiento-datos" className="hover:text-black underline">Política de Tratamiento de Datos Personales (Habeas Data)</Link></li>
-          <li><Link href="#terminos-compra" className="hover:text-black underline">Términos y condiciones de compra</Link></li>
+        <ul className="text-sm text-gray-600 dark:text-gray-400 flex flex-col gap-2 list-disc list-inside">
+          <li><Link href="#tratamiento-datos" className="hover:text-black dark:hover:text-gray-200 underline">Política de Tratamiento de Datos Personales (Habeas Data)</Link></li>
+          <li><Link href="#terminos-compra" className="hover:text-black dark:hover:text-gray-200 underline">Términos y condiciones de compra</Link></li>
         </ul>
       </nav>
 

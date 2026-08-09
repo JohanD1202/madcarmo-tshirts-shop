@@ -199,7 +199,7 @@ export default function PromotionForm(props: PromotionFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
       <div>
@@ -209,7 +209,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Black Friday"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -220,7 +220,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           onChange={(e) => setDescription(e.target.value)}
           rows={2}
           placeholder="Opcional"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -230,7 +230,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           <select
             value={discountType}
             onChange={(e) => setDiscountType(e.target.value as PromotionDiscountType)}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           >
             {DISCOUNT_TYPE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>{option.label}</option>
@@ -248,7 +248,7 @@ export default function PromotionForm(props: PromotionFormProps) {
             onChange={(e) => setDiscountValue(e.target.value)}
             disabled={discountType === 'free_shipping'}
             placeholder={discountType === 'free_shipping' ? 'No aplica' : 'Ej: 20'}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-400"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
       </div>
@@ -258,7 +258,7 @@ export default function PromotionForm(props: PromotionFormProps) {
         <select
           value={campaignId}
           onChange={(e) => handleCampaignChange(e.target.value)}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         >
           <option value="">Sin campaña</option>
           {campaigns.map((campaign) => (
@@ -267,7 +267,7 @@ export default function PromotionForm(props: PromotionFormProps) {
         </select>
       </div>
 
-      <label className={`flex items-center gap-2 text-sm ${selectedCampaign ? 'text-black' : 'text-gray-400'}`}>
+      <label className={`flex items-center gap-2 text-sm ${selectedCampaign ? 'text-black dark:text-gray-100' : 'text-gray-400 dark:text-gray-500'}`}>
         <input
           type="checkbox"
           checked={useCampaignSchedule}
@@ -286,7 +286,7 @@ export default function PromotionForm(props: PromotionFormProps) {
             value={startsAt}
             onChange={(e) => setStartsAt(e.target.value)}
             disabled={useCampaignSchedule}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-400"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
         <div>
@@ -296,13 +296,13 @@ export default function PromotionForm(props: PromotionFormProps) {
             value={endsAt}
             onChange={(e) => setEndsAt(e.target.value)}
             disabled={useCampaignSchedule}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-400"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-400 dark:disabled:text-gray-500"
           />
         </div>
       </div>
 
       {mode === 'create' && (
-        <p className="text-xs text-gray-400">
+        <p className="text-xs text-gray-400 dark:text-gray-500">
           Si dejas las fechas opcionales, la promoción comienza desde este momento y no caducará hasta que la inactives o elimines
         </p>
       )}
@@ -332,7 +332,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           type="button"
           onClick={onDone}
           disabled={isPending}
-          className="border px-5 py-3 rounded-lg hover:bg-gray-50 transition text-sm disabled:opacity-50"
+          className="border dark:border-gray-700 px-5 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
         >
           Cancelar
         </button>

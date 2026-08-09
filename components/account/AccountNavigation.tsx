@@ -29,7 +29,7 @@ export default function AccountNavigation() {
             key={href}
             href={href}
             className={`flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition ${
-              isActive ? 'bg-black text-white' : 'text-gray-600 hover:bg-gray-100'
+              isActive ? 'bg-black text-white' : 'text-gray-600 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800'
             }`}
           >
             <Icon size={16} />

@@ -20,7 +20,7 @@ type TshirtVariantsManagerProps = {
 // sí solo.
 export default function TshirtVariantsManager({ value, onChange }: TshirtVariantsManagerProps) {
   return (
-    <div className="bg-white rounded-2xl border p-6">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
       <BulkVariantsPicker value={value} onChange={onChange} />
     </div>
   )

@@ -43,7 +43,7 @@ export default function SeoManageButton({
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="flex items-center gap-2 border px-4 py-2 rounded-lg text-sm hover:bg-gray-50 transition"
+        className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
       >
         <Search size={14} />
         Modificar SEO

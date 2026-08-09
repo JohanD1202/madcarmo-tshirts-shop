@@ -158,7 +158,7 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           aria-label="Agregar a favoritos"
-          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 flex items-center justify-center hover:border-black transition"
+          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
         >
           <Heart size={18} />
         </button>

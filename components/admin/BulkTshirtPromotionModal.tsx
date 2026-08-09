@@ -47,12 +47,12 @@ export default function BulkTshirtPromotionModal({
             <button
               type="button"
               onClick={onClear}
-              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-black transition"
+              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 transition"
             >
               Usar promoción global
             </button>
           )}
-          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border hover:bg-gray-50 transition">
+          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition">
             Cancelar
           </button>
           <button

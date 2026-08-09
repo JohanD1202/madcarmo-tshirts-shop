@@ -3,60 +3,60 @@ import { LayoutDashboard, Package, Shirt, Tag, Tags, BadgePercent, PartyPopper }
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-screen bg-gray-100">
+    <div className="flex min-h-screen bg-gray-100 dark:bg-gray-950">
 
       {/* Sidebar */}
-      <aside className="w-64 shrink-0 bg-white border-r flex flex-col">
-        <div className="px-6 py-5 border-b">
+      <aside className="w-64 shrink-0 bg-white dark:bg-gray-900 border-r dark:border-gray-800 flex flex-col">
+        <div className="px-6 py-5 border-b dark:border-gray-800">
           <span className="text-lg font-semibold tracking-wide">Madcarmo Admin</span>
         </div>
 
         <nav className="flex flex-col gap-1 p-4">
           <Link
             href="/admin"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <LayoutDashboard size={18} />
             Dashboard
           </Link>
           <Link
             href="/admin/pedidos"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <Package size={18} />
             Pedidos
           </Link>
           <Link
             href="/admin/camisetas"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <Shirt size={18} />
             Camisetas
           </Link>
           <Link
             href="/admin/categorias"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <Tag size={18} />
             Colecciones
           </Link>
           <Link
             href="/admin/etiquetas"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <Tags size={18} />
             Etiquetas
           </Link>
           <Link
             href="/admin/promociones"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <BadgePercent size={18} />
             Promociones
           </Link>
           <Link
             href="/admin/campanas"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 hover:bg-gray-100 transition"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <PartyPopper size={18} />
             Campañas

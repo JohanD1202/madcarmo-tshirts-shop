@@ -47,22 +47,22 @@ export default function CheckoutStepsHeader({ steps }: CheckoutStepsHeaderProps)
                   isActive
                     ? 'bg-black text-white'
                     : isComplete
-                      ? 'bg-gray-200 text-gray-600'
-                      : 'bg-gray-100 text-gray-300'
+                      ? 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-400'
+                      : 'bg-gray-100 text-gray-300 dark:bg-gray-800 dark:text-gray-600'
                 }`}
               >
                 {isComplete ? <Check size={12} /> : item.step}
               </span>
               <span
                 className={`text-xs sm:text-sm font-medium whitespace-nowrap transition ${
-                  isActive ? 'text-black' : isComplete ? 'text-gray-500' : 'text-gray-300'
+                  isActive ? 'text-black dark:text-gray-100' : isComplete ? 'text-gray-500 dark:text-gray-400' : 'text-gray-300 dark:text-gray-600'
                 }`}
               >
                 {item.label}
               </span>
             </button>
 
-            {index < steps.length - 1 && <span className="w-4 sm:w-10 h-px bg-gray-200" aria-hidden="true" />}
+            {index < steps.length - 1 && <span className="w-4 sm:w-10 h-px bg-gray-200 dark:bg-gray-700" aria-hidden="true" />}
           </li>
         )
       })}

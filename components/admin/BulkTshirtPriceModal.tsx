@@ -46,12 +46,12 @@ export default function BulkTshirtPriceModal({ initialValue, hasOverride, onCanc
             <button
               type="button"
               onClick={onClear}
-              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-black transition"
+              className="mr-auto px-4 py-2 rounded-lg text-sm text-gray-500 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 transition"
             >
               Usar precio global
             </button>
           )}
-          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border hover:bg-gray-50 transition">
+          <button type="button" onClick={onCancel} className="px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition">
             Cancelar
           </button>
           <button type="button" onClick={handleSave} className="px-4 py-2 rounded-lg text-sm text-white bg-black hover:bg-gray-800 transition">
@@ -60,7 +60,7 @@ export default function BulkTshirtPriceModal({ initialValue, hasOverride, onCanc
         </>
       }
     >
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      {error && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{error}</p>}
       <label className="block text-sm font-medium mb-2">Precio (COP)</label>
       <input
         type="number"
@@ -68,7 +68,7 @@ export default function BulkTshirtPriceModal({ initialValue, hasOverride, onCanc
         onChange={(e) => setPrice(e.target.value)}
         onWheel={(e) => e.currentTarget.blur()}
         placeholder="Ej: 79900"
-        className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+        className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
       />
     </Modal>
   )

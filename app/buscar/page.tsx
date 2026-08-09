@@ -83,7 +83,7 @@ export default async function BuscarPage({ searchParams }: PageProps) {
       <h1 className="text-4xl">{q ? `Resultados para "${q}"` : 'Buscar'}</h1>
 
       {!q ? (
-        <p className="text-gray-500 mt-2">Escribe algo en el buscador para ver resultados.</p>
+        <p className="text-gray-500 dark:text-gray-400 mt-2">Escribe algo en el buscador para ver resultados.</p>
       ) : (
         <>
           <CategoryFilterBar

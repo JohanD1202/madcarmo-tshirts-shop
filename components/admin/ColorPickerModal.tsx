@@ -76,15 +76,15 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
       onClick={handleClose}
     >
-      <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
+      <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg w-full max-w-md p-6" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
           <h2 className="text-lg font-semibold">Nuevo color</h2>
-          <button type="button" onClick={handleClose} className="text-gray-400 hover:text-black transition" aria-label="Cerrar">
+          <button type="button" onClick={handleClose} className="text-gray-400 hover:text-black dark:text-gray-500 dark:hover:text-gray-100 transition" aria-label="Cerrar">
             <X size={18} />
           </button>
         </div>
 
-        {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+        {error && <p className="text-sm text-red-600 dark:text-red-400 mb-3">{error}</p>}
 
         <label className="block text-sm font-medium mb-2">Elige un color</label>
         <div className="grid grid-cols-6 gap-2 mb-4">
@@ -95,7 +95,7 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
               title={swatch.name}
               onClick={() => handlePick(swatch)}
               className={`w-8 h-8 rounded-full border-2 transition ${
-                hex === swatch.hex ? 'border-black scale-110' : 'border-gray-200'
+                hex === swatch.hex ? 'border-black dark:border-gray-100 scale-110' : 'border-gray-200 dark:border-gray-700'
               }`}
               style={{ backgroundColor: swatch.hex }}
             />
@@ -107,7 +107,7 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Verde militar"
-          className="w-full border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm mb-4"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm mb-4"
         />
 
         <label className="block text-sm font-medium mb-2">Tallas</label>
@@ -116,7 +116,7 @@ export default function ColorPickerModal({ open, existingNames, onCancel, onConf
         </div>
 
         <div className="flex justify-end gap-3">
-          <button type="button" onClick={handleClose} className="px-4 py-2 rounded-lg text-sm border hover:bg-gray-50 transition">
+          <button type="button" onClick={handleClose} className="px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition">
             Cancelar
           </button>
           <button type="button" onClick={handleConfirm} className="px-4 py-2 rounded-lg text-sm text-white bg-black hover:bg-gray-800 transition">

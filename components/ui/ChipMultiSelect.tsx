@@ -44,7 +44,7 @@ export default function ChipMultiSelect({ options, selectedIds, onChange, single
             type="button"
             onClick={() => toggle(option.id)}
             className={`px-4 py-2 rounded-full text-sm border transition ${
-              selected ? 'bg-black text-white border-black' : 'border-gray-300 hover:border-black'
+              selected ? 'bg-black text-white border-black' : 'border-gray-300 dark:border-gray-700 hover:border-black dark:hover:border-gray-400'
             }`}
           >
             {option.label}

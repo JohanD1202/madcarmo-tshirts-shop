@@ -192,7 +192,7 @@ export default function CampaignForm(props: CampaignFormProps) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white rounded-2xl border p-6 flex flex-col gap-5">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-5">
       <FormAlert error={state.error} success={state.success} />
 
       <div>
@@ -202,7 +202,7 @@ export default function CampaignForm(props: CampaignFormProps) {
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Navidad 2026"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
@@ -211,7 +211,7 @@ export default function CampaignForm(props: CampaignFormProps) {
         <select
           value={campaignType}
           onChange={(e) => handleCampaignTypeChange(e.target.value as CampaignType)}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         >
           {CAMPAIGN_TYPE_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>{option.label}</option>
@@ -231,13 +231,13 @@ export default function CampaignForm(props: CampaignFormProps) {
           Usar horario predeterminado
         </label>
         {!hasDefaultSchedule && (
-          <p className="text-xs text-gray-700 mt-1">No hay horario predeterminado para este tipo de campaña</p>
+          <p className="text-xs text-gray-700 dark:text-gray-400 mt-1">No hay horario predeterminado para este tipo de campaña</p>
         )}
       </div>
 
       {isNightSale ? (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-gray-600 bg-gray-50 border rounded-lg px-4 py-3">
+          <p className="text-sm text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border dark:border-gray-700 rounded-lg px-4 py-3">
             Las campañas Night Sale solo están activas de 6:00 PM a 6:00 AM.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
@@ -247,7 +247,7 @@ export default function CampaignForm(props: CampaignFormProps) {
                 type="date"
                 value={nightStartDate}
                 onChange={(e) => setNightStartDate(e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
               />
             </div>
             <div>
@@ -256,7 +256,7 @@ export default function CampaignForm(props: CampaignFormProps) {
                 type="date"
                 value={nightEndDate}
                 onChange={(e) => setNightEndDate(e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
               />
             </div>
           </div>
@@ -270,7 +270,7 @@ export default function CampaignForm(props: CampaignFormProps) {
               value={displayedStartsAt}
               disabled={useDefaultSchedule}
               onChange={(e) => setCustomStartsAt(e.target.value)}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-500"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
             />
           </div>
           <div>
@@ -280,13 +280,13 @@ export default function CampaignForm(props: CampaignFormProps) {
               value={displayedEndsAt}
               disabled={useDefaultSchedule}
               onChange={(e) => setCustomEndsAt(e.target.value)}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm disabled:bg-gray-50 disabled:text-gray-500"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
             />
           </div>
         </div>
       )}
 
-      <div className="border-t pt-5">
+      <div className="border-t dark:border-gray-800 pt-5">
 
         <div className="flex flex-col gap-4">
           <div>
@@ -296,13 +296,13 @@ export default function CampaignForm(props: CampaignFormProps) {
               value={countdownText}
               onChange={(e) => setCountdownText(e.target.value)}
               placeholder="Si se deja vacío, se usa el nombre de la campaña"
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
             />
           </div>
 
           <div>
             <h3 className="font-semibold text-sm mb-3">Barra del Contador:</h3>
-            <p className="text-sm text-gray-700 mb-4">
+            <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">
               Si no se elige un color, se usa el predeterminado de cada campaña.
             </p>
             <p className="text-sm font-medium mb-2">Color de fondo</p>
@@ -323,40 +323,40 @@ export default function CampaignForm(props: CampaignFormProps) {
           </div>
 
           {countdownColorsClash && (
-            <p className="text-sm text-red-600">El color de fondo y el color de letras deben ser diferentes</p>
+            <p className="text-sm text-red-600 dark:text-red-400">El color de fondo y el color de letras deben ser diferentes</p>
           )}
         </div>
       </div>
 
-      <div className="border-t pt-5">
+      <div className="border-t dark:border-gray-800 pt-5">
         <h3 className="font-semibold text-sm mb-1">Hero</h3>
-        <p className="text-xs text-gray-700 mb-4">
+        <p className="text-xs text-gray-700 dark:text-gray-400 mb-4">
           Título y subtítulo mostrados sobre el Hero de campaña. Sin contenido automático.
         </p>
 
         <div className="flex flex-col gap-4">
           <div>
             <label className="block text-sm font-medium mb-2">
-              Título <span className="text-red-600">*</span>
+              Título <span className="text-red-600 dark:text-red-400">*</span>
             </label>
             <input
               type="text"
               value={heroTitle}
               onChange={(e) => setHeroTitle(e.target.value)}
               placeholder="Ej: Feliz Navidad"
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
             />
           </div>
           <div>
             <label className="block text-sm font-medium mb-2">
-              Subtítulo <span className="text-red-600">*</span>
+              Subtítulo <span className="text-red-600 dark:text-red-400">*</span>
             </label>
             <input
               type="text"
               value={heroSubtitle}
               onChange={(e) => setHeroSubtitle(e.target.value)}
               placeholder="Ej: Hasta agotar existencias"
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
             />
           </div>
         </div>
@@ -386,7 +386,7 @@ export default function CampaignForm(props: CampaignFormProps) {
           type="button"
           onClick={onDone}
           disabled={isPending}
-          className="border px-5 py-3 rounded-lg hover:bg-gray-50 transition text-sm disabled:opacity-50"
+          className="border dark:border-gray-700 px-5 py-3 rounded-lg hover:bg-gray-50 dark:hover:bg-gray-800 transition text-sm disabled:opacity-50"
         >
           Cancelar
         </button>

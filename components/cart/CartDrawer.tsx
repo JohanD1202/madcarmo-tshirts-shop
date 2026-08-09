@@ -100,16 +100,16 @@ export default function CartDrawer() {
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
         tabIndex={-1}
-        className={`absolute right-0 top-0 h-full w-full max-w-md bg-white shadow-2xl flex flex-col transition-transform duration-300 ease-out outline-none ${
+        className={`absolute right-0 top-0 h-full w-full max-w-md bg-white dark:bg-gray-900 shadow-2xl flex flex-col transition-transform duration-300 ease-out outline-none ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100">
+        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 dark:border-gray-800">
           <div>
             <h2 id="cart-drawer-title" className="text-lg font-semibold">
               Tu carrito
             </h2>
-            <p className="text-sm text-gray-500 mt-0.5">
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
               {totals.itemCount} {totals.itemCount === 1 ? 'producto' : 'productos'}
             </p>
           </div>
@@ -118,7 +118,7 @@ export default function CartDrawer() {
             type="button"
             aria-label="Cerrar carrito"
             onClick={close}
-            className="p-2 rounded hover:bg-gray-100 transition"
+            className="p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
             <X size={22} />
           </button>
@@ -152,14 +152,14 @@ export default function CartDrawer() {
               })}
             </div>
 
-            <div className="border-t border-gray-100 px-6 py-6 shrink-0">
-              <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+            <div className="border-t border-gray-100 dark:border-gray-800 px-6 py-6 shrink-0">
+              <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 mb-2">
                 <span>Precio original</span>
                 <span className="font-bold">${totals.originalSubtotal.toLocaleString('es-CO')}</span>
               </div>
 
               {totals.discount > 0 && (
-                <div className="flex items-center justify-between text-sm text-gray-600 mb-2">
+                <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 mb-2">
                   <span className="flex items-center gap-2">
                     Descuento aplicado
                     <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
@@ -174,12 +174,12 @@ export default function CartDrawer() {
 
               {totals.freeShipping && (
                 <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-600">Envío</span>
+                  <span className="text-gray-600 dark:text-gray-400">Envío</span>
                   <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 mt-4 pt-4 mb-6">
+              <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 dark:border-gray-800 mt-4 pt-4 mb-6">
                 <span>Total</span>
                 <span>${totals.total.toLocaleString('es-CO')}</span>
               </div>
@@ -195,7 +195,7 @@ export default function CartDrawer() {
               <button
                 type="button"
                 onClick={close}
-                className="block w-full text-center text-sm text-gray-500 mt-4 hover:text-black transition"
+                className="block w-full text-center text-sm text-gray-500 dark:text-gray-400 mt-4 hover:text-black dark:hover:text-gray-100 transition"
               >
                 Seguir comprando
               </button>

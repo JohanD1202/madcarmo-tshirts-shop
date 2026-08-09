@@ -32,12 +32,12 @@ export default async function SalePage({ searchParams }: PageProps) {
   return (
     <div className="max-w-7xl mx-auto px-6 sm:px-10 py-10">
       <h1 className="text-4xl">Sale</h1>
-      <p className="text-gray-700 mt-2 max-w-2xl">
+      <p className="text-gray-700 dark:text-gray-300 mt-2 max-w-2xl">
         Piezas seleccionadas con descuento por tiempo limitado. Aprovecha antes de que termine la promoción.
       </p>
 
       {products.length === 0 ? (
-        <div className="text-gray-400 py-16 text-center">No hay promociones activas en este momento.</div>
+        <div className="text-gray-400 dark:text-gray-500 py-16 text-center">No hay promociones activas en este momento.</div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-8">
           {products.map((product, index) => (

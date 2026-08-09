@@ -66,14 +66,14 @@ export default function BulkTshirtActionsBar({ selectedIds, editHref, onCancel, 
         <button
           type="button"
           onClick={() => router.push(editHref)}
-          className="bg-white text-black px-4 py-2 rounded-lg text-sm hover:bg-gray-100 transition"
+          className="bg-white dark:bg-gray-900 text-black dark:text-gray-100 px-4 py-2 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition"
         >
           Editar seleccionadas
         </button>
         <button
           type="button"
           onClick={() => setConfirmOpen(true)}
-          className="bg-white text-black px-4 py-2 rounded-lg text-sm hover:bg-gray-100 transition"
+          className="bg-white dark:bg-gray-900 text-black dark:text-gray-100 px-4 py-2 rounded-lg text-sm hover:bg-gray-100 dark:hover:bg-gray-800 transition"
         >
           Eliminar seleccionadas
         </button>

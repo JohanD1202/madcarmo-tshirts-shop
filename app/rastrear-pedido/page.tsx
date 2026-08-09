@@ -49,7 +49,7 @@ export default function RastrearPedidoPage() {
               </div>
               <div>
                 <p className="font-medium mb-1">{step.title}</p>
-                <p className="text-sm text-gray-600 leading-relaxed">{step.text}</p>
+                <p className="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">{step.text}</p>
               </div>
             </li>
           ))}

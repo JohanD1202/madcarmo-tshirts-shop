@@ -73,11 +73,11 @@ export default async function Home() {
             <div className="mb-10 flex items-end justify-between gap-4">
               <div>
                 <h2 className="text-4xl font-semibold tracking-wide">{section.title}</h2>
-                <p className="text-gray-500 mt-2">{section.subtitle}</p>
+                <p className="text-gray-500 dark:text-gray-400 mt-2">{section.subtitle}</p>
               </div>
               <Link
                 href={section.href}
-                className="text-sm underline underline-offset-4 hover:text-gray-600 transition shrink-0"
+                className="text-sm underline underline-offset-4 hover:text-gray-600 dark:hover:text-gray-400 transition shrink-0"
               >
                 Ver todo
               </Link>

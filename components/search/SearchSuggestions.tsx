@@ -17,12 +17,12 @@ export default function SearchSuggestions({
 }: SearchSuggestionsProps) {
   return (
     <div className="flex flex-col">
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 px-4 pt-4 pb-2">
+      <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 px-4 pt-4 pb-2">
         Sugerencias
       </h3>
 
       {suggestions.length === 0 && !loading && (
-        <p className="px-4 pb-4 text-sm text-gray-400">Sin sugerencias</p>
+        <p className="px-4 pb-4 text-sm text-gray-400 dark:text-gray-500">Sin sugerencias</p>
       )}
 
       <ul className="flex flex-col pb-2 overflow-y-auto">
@@ -36,8 +36,8 @@ export default function SearchSuggestions({
               className={`
                 w-full text-left px-4 py-2.5 text-sm transition-colors truncate
                 ${suggestion.toLowerCase() === activeSuggestion.toLowerCase()
-                  ? 'bg-gray-100 text-black font-medium'
-                  : 'text-gray-600 hover:bg-gray-50 hover:text-black'}
+                  ? 'bg-gray-100 text-black font-medium dark:bg-gray-800 dark:text-gray-100'
+                  : 'text-gray-600 hover:bg-gray-50 hover:text-black dark:text-gray-400 dark:hover:bg-gray-800 dark:hover:text-gray-100'}
               `}
             >
               {suggestion}

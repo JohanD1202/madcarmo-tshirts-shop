@@ -45,17 +45,17 @@ const LABEL_TEXT: Record<VariantDisplaySize, string> = {
 // lib/utils/format_color_name.ts) — la MISMA lógica de nombre/valor visual
 // que usan ColorSelector/SizeSelector. Nunca reimplementa el mapeo acá.
 export default function VariantDisplay({ color, size, displaySize = 'sm', layout = 'stacked', className = '' }: VariantDisplayProps) {
-  if (!color && !size) return <span className={`text-sm text-gray-400 ${className}`}>—</span>
+  if (!color && !size) return <span className={`text-sm text-gray-400 dark:text-gray-500 ${className}`}>—</span>
 
   const swatch = color && (
     <span
-      className={`rounded-full border border-gray-300 shrink-0 ${SWATCH_DIMENSION[displaySize]}`}
+      className={`rounded-full border border-gray-300 dark:border-gray-800 shrink-0 ${SWATCH_DIMENSION[displaySize]}`}
       style={{ backgroundColor: getColorValue(color) }}
       aria-hidden="true"
     />
   )
-  const colorLabel = color && <span className={`${LABEL_TEXT[displaySize]} text-gray-900`}>Color: {formatColorName(color)}</span>
-  const sizeLabel = size && <span className={`${LABEL_TEXT[displaySize]} text-gray-900`}>Talla: {size}</span>
+  const colorLabel = color && <span className={`${LABEL_TEXT[displaySize]} text-gray-900 dark:text-gray-100`}>Color: {formatColorName(color)}</span>
+  const sizeLabel = size && <span className={`${LABEL_TEXT[displaySize]} text-gray-900 dark:text-gray-100`}>Talla: {size}</span>
 
   if (layout === 'inline') {
     return (

@@ -25,7 +25,7 @@ export default async function NuevaCamisetaPage({
     <div className="max-w-2xl">
       <Link
         href={returnTo}
-        className="inline-flex items-center gap-1 text-sm text-gray-500 hover:text-black transition mb-4"
+        className="inline-flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition mb-4"
       >
         <ArrowLeft size={14} />
         Volver a la lista

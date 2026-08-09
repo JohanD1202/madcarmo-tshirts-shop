@@ -36,7 +36,7 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
   return (
     <div>
       <label className="block text-sm font-medium mb-2">
-        {label} {required && <span className="text-red-600">*</span>}
+        {label} {required && <span className="text-red-600 dark:text-red-400">*</span>}
       </label>
       <input
         type={type}
@@ -44,11 +44,11 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
         onChange={(e) => onChange(e.target.value)}
         onBlur={onBlur}
         placeholder={placeholder}
-        className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm ${
-          hasError ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'
+        className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm dark:bg-gray-900 dark:text-gray-100 ${
+          hasError ? 'border-red-400 focus:ring-red-400 dark:border-red-500' : 'border-gray-300 dark:border-gray-700 focus:ring-black dark:focus:ring-gray-500'
         }`}
       />
-      {hasError && <p className="text-xs text-red-600 mt-1">{error}</p>}
+      {hasError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{error}</p>}
     </div>
   )
 }
@@ -77,7 +77,7 @@ function CheckboxField({ checked, onChange, onBlur, error, showError, children }
         />
         <span>{children}</span>
       </label>
-      {hasError && <p className="text-xs text-red-600 mt-1 ml-7">{error}</p>}
+      {hasError && <p className="text-xs text-red-600 dark:text-red-400 mt-1 ml-7">{error}</p>}
     </div>
   )
 }
@@ -172,14 +172,14 @@ export default function BuyerInfoForm({
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>
           <label className="block text-sm font-medium mb-2">
-            Tipo de documento <span className="text-red-600">*</span>
+            Tipo de documento <span className="text-red-600 dark:text-red-400">*</span>
           </label>
           <select
             value={data.customer.documentType}
             onChange={(e) => setDocumentType(e.target.value as CheckoutDocumentType)}
             onBlur={() => handleBlur('documentType')}
-            className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm bg-white ${
-              shouldShow('documentType') && errors.documentType ? 'border-red-400 focus:ring-red-400' : 'border-gray-300 focus:ring-black'
+            className={`w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100 ${
+              shouldShow('documentType') && errors.documentType ? 'border-red-400 focus:ring-red-400 dark:border-red-500' : 'border-gray-300 focus:ring-black dark:border-gray-700 dark:focus:ring-gray-500'
             }`}
           >
             <option value="" disabled>
@@ -192,7 +192,7 @@ export default function BuyerInfoForm({
             ))}
           </select>
           {shouldShow('documentType') && errors.documentType && (
-            <p className="text-xs text-red-600 mt-1">{errors.documentType}</p>
+            <p className="text-xs text-red-600 dark:text-red-400 mt-1">{errors.documentType}</p>
           )}
         </div>
         <Field
@@ -206,7 +206,7 @@ export default function BuyerInfoForm({
         />
       </div>
 
-      <div className="flex flex-col gap-3 pt-2 border-t border-gray-100">
+      <div className="flex flex-col gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
         <CheckboxField
           checked={data.ageConfirmed}
           onChange={setAgeConfirmed}
@@ -225,7 +225,7 @@ export default function BuyerInfoForm({
           showError={shouldShow('habeasDataAccepted')}
         >
           He leído y acepto la Política de Tratamiento de Datos Personales.{' '}
-          <Link href="/politicas" target="_blank" rel="noopener noreferrer" className="underline hover:text-black">
+          <Link href="/politicas" target="_blank" rel="noopener noreferrer" className="underline hover:text-black dark:hover:text-gray-100">
             Ver más
           </Link>
         </CheckboxField>

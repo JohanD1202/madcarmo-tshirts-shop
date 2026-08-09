@@ -36,11 +36,11 @@ export default function ColorSelector({ colors, isSelected, onSelect, isDisabled
           >
             <span
               className={`w-9 h-9 rounded-full border transition ${
-                selected ? 'border-black ring-2 ring-black ring-offset-2' : 'border-gray-300 hover:border-gray-500'
+                selected ? 'border-black ring-2 ring-black ring-offset-2 dark:ring-offset-gray-900' : 'border-gray-300 dark:border-gray-700 hover:border-gray-500 dark:hover:border-gray-400'
               }`}
               style={{ backgroundColor: getColorValue(color) }}
             />
-            <span className={`text-xs whitespace-nowrap ${selected ? 'font-semibold text-black' : 'text-gray-600'}`}>
+            <span className={`text-xs whitespace-nowrap ${selected ? 'font-semibold text-black dark:text-gray-100' : 'text-gray-600 dark:text-gray-400'}`}>
               {formatColorName(color)}
             </span>
           </button>

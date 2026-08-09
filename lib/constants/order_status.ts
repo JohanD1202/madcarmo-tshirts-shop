@@ -14,11 +14,11 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 }
 
 export const ORDER_STATUS_BADGE_CLASSES: Record<OrderStatus, string> = {
-  pending: 'bg-yellow-50 text-yellow-700',
-  confirmed: 'bg-blue-50 text-blue-700',
-  shipped: 'bg-purple-50 text-purple-700',
-  delivered: 'bg-green-50 text-green-700',
-  cancelled: 'bg-red-50 text-red-700',
+  pending: 'bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400',
+  confirmed: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400',
+  shipped: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400',
+  delivered: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-400',
+  cancelled: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
 }
 
 // Valores reales del CHECK payment_status_check en Supabase. No existen
@@ -34,10 +34,10 @@ export const PAYMENT_STATUS_LABELS: Record<OrderPaymentStatus, string> = {
 }
 
 export const PAYMENT_STATUS_BADGE_CLASSES: Record<OrderPaymentStatus, string> = {
-  pending: 'bg-yellow-50 text-yellow-700',
-  approved: 'bg-green-50 text-green-700',
-  rejected: 'bg-red-50 text-red-700',
-  refunded: 'bg-gray-100 text-gray-600',
+  pending: 'bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400',
+  approved: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-400',
+  rejected: 'bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400',
+  refunded: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
 }
 
 // 'pickup' no es seleccionable todavía en el checkout (ver

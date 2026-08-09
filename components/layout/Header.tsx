@@ -14,6 +14,7 @@ import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import { CAMPAIGN_TYPE_DECORATION } from '@/lib/constants/campaign_theme'
+import ThemeToggle from '@/components/ui/ThemeToggle'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
@@ -41,7 +42,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
     <div className="relative group/gender">
       <Link
         href={basePath}
-        className="text-[15px] font-medium text-black hover:text-gray-500 transition"
+        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 transition"
         style={{ fontFamily: 'Fredoka' }}
       >
         {gender.name}
@@ -49,31 +50,31 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
 
       {gender.categories.length > 0 && (
         <div className="absolute left-0 top-full pt-2 hidden group-hover/gender:block z-50">
-          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px]">
+          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
             <Link
               href={basePath}
-              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 transition"
+              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition"
             >
               Camisetas
             </Link>
-            <div className="my-2 border-t border-gray-100" />
+            <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
             {gender.categories.map((category) => (
               <div key={category.id} className="relative group/cat">
                 <Link
                   href={`${basePath}?categoria=${category.slug}`}
-                  className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                  className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                 >
                   {category.name}
                 </Link>
 
                 {category.tags.length > 0 && (
                   <div className="absolute left-full top-0 pl-2 hidden group-hover/cat:block">
-                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px]">
+                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
                       {category.tags.map((tag) => (
                         <Link
                           key={tag.id}
                           href={`${basePath}?categoria=${category.slug}&tag=${tag.slug}`}
-                          className="block px-4 py-2 text-sm hover:bg-gray-50 transition"
+                          className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                         >
                           {tag.name}
                         </Link>
@@ -93,7 +94,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
 export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
-  const styleTextHeader = "text-sm font-normal text-gray-700 tracking-wide"
+  const styleTextHeader = "text-sm font-normal text-gray-700 dark:text-gray-200 tracking-wide"
   const supabase = createClient()
   // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
   // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
@@ -126,7 +127,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
       {activeCampaign ? (
         <CampaignCountdownBar campaign={activeCampaign} />
       ) : (
-        <div className="w-full h-[40px] bg-gray-300 flex items-center">
+        <div className="w-full h-[40px] bg-gray-300 dark:bg-gray-800 flex items-center">
           <div className="flex-[5]" />
           <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
           <div className="w-5" />
@@ -137,12 +138,14 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           <span className={styleTextHeader}>|</span>
           <button
             onClick={() => setIndiceWidget(6)}
-            className="h-[40px] w-[200px] bg-gray-300 text-gray-700 text-sm font-medium"
+            className="h-[40px] w-[200px] bg-gray-300 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-medium"
           >
             ¿NECESITAS AYUDA?
           </button>
           <span className={styleTextHeader}>|</span>
-          <div className="flex-1" />
+          <div className="flex-1 flex justify-end pr-3">
+            <ThemeToggle />
+          </div>
         </div>
       )}
 
@@ -155,7 +158,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
           ))}
-          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
+          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
         </div>
@@ -245,34 +248,34 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
 
         {/* 👤 Usuario con dropdown */}
 <div className="relative group">
-  <button className="hover:bg-gray-200 p-2 rounded inline-flex">
+  <button className="hover:bg-gray-200 dark:hover:bg-gray-800 p-2 rounded inline-flex">
     <User size={26} />
   </button>
 
   <div className="absolute right-0 top-8 w-52 pt-2 hidden group-hover:block z-50">
-    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden">
+    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
       {user ? (
         <>
-          <p className="px-4 py-3 text-xs text-gray-400 border-b truncate">
+          <p className="px-4 py-3 text-xs text-gray-400 border-b dark:text-gray-500 dark:border-gray-800 truncate">
             {user.email}
           </p>
           <Link
             href="/mi-cuenta"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Mi cuenta
           </Link>
           {isAdmin && (
             <Link
               href="/admin"
-              className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 transition"
+              className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
             >
               Panel Admin
             </Link>
           )}
           <Link
             href="/rastrear-pedido"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Rastrea tu pedido
           </Link>
@@ -281,13 +284,13 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
         <>
           <Link
             href="/login"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Iniciar sesión
           </Link>
           <Link
             href="/rastrear-pedido"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 transition"
+            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
             Rastrea tu pedido
           </Link>

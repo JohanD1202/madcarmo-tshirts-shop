@@ -119,11 +119,11 @@ export default function CampaignHeroMediaManager({ campaignId, heroMedia }: Camp
   }
 
   return (
-    <div className="border-t pt-5 mt-2">
+    <div className="border-t dark:border-gray-800 pt-5 mt-2">
       <div className="flex items-center justify-between mb-4">
         <div>
           <h3 className="font-semibold text-sm">Hero de campaña</h3>
-          <p className="text-xs text-gray-700 mt-0.5">
+          <p className="text-xs text-gray-700 dark:text-gray-400 mt-0.5">
             {sorted.length}/{MAX_CAMPAIGN_HERO_MEDIA} — imágenes (.jpg/.png/.webp) o video (.mp4)
           </p>
         </div>
@@ -131,7 +131,7 @@ export default function CampaignHeroMediaManager({ campaignId, heroMedia }: Camp
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={uploading || atMax}
-          className="flex items-center gap-1 text-sm border rounded-lg px-3 py-2 hover:border-black transition disabled:opacity-50"
+          className="flex items-center gap-1 text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition disabled:opacity-50"
         >
           <Upload size={14} /> {uploading ? 'Subiendo...' : atMax ? 'Máximo alcanzado' : 'Subir'}
         </button>
@@ -148,7 +148,7 @@ export default function CampaignHeroMediaManager({ campaignId, heroMedia }: Camp
       <FormAlert error={state.error} success={state.success} />
 
       {sorted.length === 0 && optimistic.length === 0 ? (
-        <p className="text-sm text-gray-400 py-4 text-center">
+        <p className="text-sm text-gray-400 dark:text-gray-500 py-4 text-center">
           Sin Hero todavía — se usa el Hero por defecto del Home
         </p>
       ) : (
@@ -168,10 +168,10 @@ export default function CampaignHeroMediaManager({ campaignId, heroMedia }: Camp
           ))}
 
           {optimistic.map((preview) => (
-            <div key={preview.tempId} className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-gray-100">
+            <div key={preview.tempId} className="relative w-24 h-24 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={preview.url} alt="" className="w-24 h-24 object-cover" />
-              <div className="absolute inset-0 bg-white/60 flex items-center justify-center text-[10px]">
+              <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-[10px] text-black dark:text-gray-100">
                 Subiendo...
               </div>
             </div>

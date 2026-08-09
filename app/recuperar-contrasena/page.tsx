@@ -133,16 +133,16 @@ export default function RecuperarContrasenaPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gray-50">
-      <div className="bg-white p-8 rounded-2xl shadow-sm w-full max-w-md">
+    <div className="min-h-screen flex items-center justify-center bg-gray-50 dark:bg-gray-950">
+      <div className="bg-white dark:bg-gray-900 p-8 rounded-2xl shadow-sm w-full max-w-md">
         <div className="flex items-center gap-3 mb-2">
-          <div className="w-10 h-10 rounded-full bg-gray-100 flex items-center justify-center shrink-0">
-            <KeyRound size={18} className="text-gray-400" />
+          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+            <KeyRound size={18} className="text-gray-400 dark:text-gray-500" />
           </div>
           <h1 className="text-2xl font-semibold">Recuperar contraseña</h1>
         </div>
 
-        <p className="text-sm text-gray-500 mb-6">
+        <p className="text-sm text-gray-500 dark:text-gray-400 mb-6">
           {step === 'email'
             ? 'Ingresa el correo electrónico asociado a tu cuenta.'
             : `Ingresa el código de 6 dígitos que enviamos a ${email.trim()}.`}
@@ -159,9 +159,9 @@ export default function RecuperarContrasenaPage() {
               value={email}
               onChange={(e) => { setEmail(e.target.value); setEmailError(undefined) }}
               onKeyDown={(e) => e.key === 'Enter' && handleSendCode()}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+              className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 text-sm"
             />
-            {emailError && <p className="text-xs text-red-600 mt-1">{emailError}</p>}
+            {emailError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{emailError}</p>}
 
             <button
               type="button"
@@ -183,15 +183,15 @@ export default function RecuperarContrasenaPage() {
               onChange={(e) => handleCodeChange(e.target.value)}
               maxLength={6}
               placeholder="000000"
-              className="w-full max-w-[160px] border border-gray-300 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm tracking-[0.3em] text-center"
+              className="w-full max-w-[160px] border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 text-sm tracking-[0.3em] text-center"
             />
-            {codeError && <p className="text-xs text-red-600 mt-1">{codeError}</p>}
+            {codeError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{codeError}</p>}
 
             <button
               type="button"
               onClick={handleResend}
               disabled={isSending || cooldown > 0}
-              className="text-left text-sm text-gray-600 hover:text-black underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
+              className="text-left text-sm text-gray-600 hover:text-black dark:text-gray-400 dark:hover:text-gray-200 underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
             >
               {isSending ? 'Reenviando...' : cooldown > 0 ? `Reenviar Código (${cooldown}s)` : 'Reenviar Código'}
             </button>
@@ -206,7 +206,7 @@ export default function RecuperarContrasenaPage() {
           </form>
         )}
 
-        <p className="text-center text-sm text-gray-500 mt-6">
+        <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
           <Link href="/login" className="underline">
             Volver a Iniciar sesión
           </Link>
