@@ -130,8 +130,9 @@ export default function ProductPurchasePanel({
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
             isDisabled={(size) => !isSizeAvailable(size)}
+            selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
             onSelect={(size) => {
-              setSelectedSize(size)
+              setSelectedSize((current) => (current === size ? null : size))
               setError(null)
             }}
           />
@@ -149,7 +150,7 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           onClick={handleAddToCart}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 transition"
+          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
         >
           <ShoppingCart size={18} />
           AGREGAR AL CARRITO

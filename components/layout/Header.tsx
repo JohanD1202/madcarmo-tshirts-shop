@@ -127,7 +127,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
       {activeCampaign ? (
         <CampaignCountdownBar campaign={activeCampaign} />
       ) : (
-        <div className="w-full h-[40px] bg-gray-300 dark:bg-gray-800 flex items-center">
+        <div className="w-full h-[40px] bg-gray-300 dark:bg-gray-900 flex items-center">
           <div className="flex-[5]" />
           <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
           <div className="w-5" />
@@ -138,7 +138,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           <span className={styleTextHeader}>|</span>
           <button
             onClick={() => setIndiceWidget(6)}
-            className="h-[40px] w-[200px] bg-gray-300 dark:bg-gray-800 text-gray-700 dark:text-gray-200 text-sm font-medium"
+            className="h-[40px] w-[200px] bg-gray-300 dark:bg-gray-900 text-gray-700 dark:text-gray-200 text-sm font-medium"
           >
             ¿NECESITAS AYUDA?
           </button>
@@ -149,8 +149,12 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
         </div>
       )}
 
-      {/* 🔸 Navbar */}
-      <div className="relative flex items-center justify-between py-4 px-6">
+      {/* 🔸 Navbar — dark:bg-gray-900 es el mismo token de fondo que usa el
+          panel Admin (ver app/admin/layout.tsx: aside/cards) para su
+          superficie oscura elevada, reutilizado acá para que el Header no
+          se vea negro puro (heredaría --background: #0a0a0a de body) sino
+          ese mismo azul oscuro ya establecido en el resto de la app. */}
+      <div className="relative flex items-center justify-between py-4 px-6 dark:bg-gray-900">
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">

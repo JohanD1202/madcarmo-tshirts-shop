@@ -18,7 +18,12 @@
 }
 
 .dark {
-  --background: #0a0a0a;
+  /* Misma variable de tema que ya generan las utilidades `dark:bg-gray-900`
+     usadas en el Header (components/layout/Header.tsx) y en el panel Admin
+     (app/admin/layout.tsx) — así el fondo principal de toda la tienda y el
+     Header comparten una única fuente de verdad: si ese azul cambiara acá,
+     cambiaría en los dos lugares a la vez. */
+  --background: var(--color-gray-900);
   --foreground: #ededed;
 }
 

@@ -172,7 +172,7 @@ export default function ProductCard({
       </div>
 
       {/* Info */}
-      <div className="py-4">
+      <div className="py-4 pl-[3px]">
         <h3 className="text-lg font-medium">{name}</h3>
         <div className="mt-1">
           <PriceDisplay pricing={pricing} />

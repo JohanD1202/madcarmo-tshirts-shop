@@ -14,7 +14,7 @@ export default function CheckoutStepCard({ step, title, status, lockedMessage, c
   const complete = status === 'complete'
 
   return (
-    <div className={`rounded-2xl border transition ${locked ? 'border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-800' : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-900'}`}>
+    <div className={`rounded-2xl border transition ${locked ? 'border-gray-100 bg-gray-50 dark:border-gray-800 dark:bg-gray-800' : 'border-gray-200 bg-white dark:border-gray-800 dark:bg-gray-800'}`}>
       <div className="flex items-center gap-3 px-6 py-5">
         <span
           className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center text-sm font-medium ${

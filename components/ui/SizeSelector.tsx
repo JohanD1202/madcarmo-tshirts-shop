@@ -4,6 +4,11 @@ type SizeSelectorProps = {
   onSelect: (size: string) => void
   isDisabled?: (size: string) => boolean
   className?: string
+  // Clases del estado "elegido" — override puntual del detalle de producto
+  // (ver ProductPurchasePanel.tsx) para que se vea fondo blanco/texto negro
+  // en modo oscuro sin tocar el look del panel Admin, que reusa este mismo
+  // componente y debe quedar exactamente igual.
+  selectedClassName?: string
 }
 
 // Selector visual de talla — card/botón cuadrado, mismo diseño en toda la
@@ -12,7 +17,14 @@ type SizeSelectorProps = {
 // concepto de disponibilidad). El llamador decide qué significa "elegido" y
 // qué pasa al hacer click (`isSelected`/`onSelect`); este componente solo
 // presenta.
-export default function SizeSelector({ sizes, isSelected, onSelect, isDisabled, className = '' }: SizeSelectorProps) {
+export default function SizeSelector({
+  sizes,
+  isSelected,
+  onSelect,
+  isDisabled,
+  className = '',
+  selectedClassName = 'bg-black text-white border-black',
+}: SizeSelectorProps) {
   return (
     <div className={`flex gap-2 flex-wrap ${className}`}>
       {sizes.map((size) => {
@@ -30,7 +42,7 @@ export default function SizeSelector({ sizes, isSelected, onSelect, isDisabled, 
               ${disabled
                 ? 'text-gray-300 dark:text-gray-600 border-gray-200 dark:border-gray-800 cursor-not-allowed line-through'
                 : selected
-                  ? 'bg-black text-white border-black'
+                  ? selectedClassName
                   : 'border-gray-300 dark:border-gray-700 hover:border-black dark:hover:border-gray-400'}
             `}
           >
