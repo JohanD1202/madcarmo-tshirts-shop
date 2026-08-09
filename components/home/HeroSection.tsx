@@ -27,7 +27,6 @@ export default function HeroSection({ heroMedia, heroTitle, heroSubtitle }: Hero
         <video
           className="absolute inset-0 h-full w-full object-cover"
           src="/videos/hero.mp4"
-          poster="/images/banner4.png"
           autoPlay
           muted
           loop

@@ -9,7 +9,7 @@ type ProductGalleryProps = {
   name: string
 }
 
-const FALLBACK_IMAGE: TshirtImage = { id: 'fallback', tshirt_id: '', url: '/images/banner3.png', sequence: 0 }
+const FALLBACK_IMAGE: TshirtImage = { id: 'fallback', tshirt_id: '', url: '/images/placeholder-product.png', sequence: 0 }
 
 export default function ProductGallery({ images, name }: ProductGalleryProps) {
   const uniqueImages = Array.from(

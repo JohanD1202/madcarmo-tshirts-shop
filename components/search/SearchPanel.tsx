@@ -32,7 +32,7 @@ function ProductsGrid({ products }: { products: SearchProduct[] }) {
           <ProductCard
             id={product.id}
             slug={product.slug}
-            image={product.image[0]?.url || '/images/banner3.png'}
+            image={product.image[0]?.url || '/images/placeholder-product.png'}
             name={product.name}
             reference={product.reference}
             price={product.price}

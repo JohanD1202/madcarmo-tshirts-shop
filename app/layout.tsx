@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import Script from 'next/script'
+import { cookies } from 'next/headers'
 import Header from '@/components/layout/Header'
 import Footer from '@/components/layout/Footer'
 import FloatingWhatsAppButton from '@/components/whatsapp/FloatingWhatsAppButton'
@@ -12,26 +12,8 @@ import CartDrawer from '@/components/cart/CartDrawer'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { createClient } from '@/lib/supabase/server'
+import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
 import './globals.css'
-
-// Aplica la clase `dark` al <html> ANTES de que React hidrate (strategy
-// beforeInteractive => se inyecta en <head> y corre antes que cualquier
-// otro JS de la página), leyendo la preferencia guardada por
-// ThemeContext.tsx. Sin esto habría un flash del tema contrario en cada
-// carga para quien tiene modo oscuro guardado: el servidor siempre renderiza
-// en claro (no tiene acceso a localStorage), así que sin este script el
-// usuario vería claro-oscuro-claro-oscuro por una fracción de segundo. Try/
-// catch por si localStorage no está disponible (modo privado estricto, etc.).
-const THEME_INIT_SCRIPT = `
-  (function () {
-    try {
-      var theme = localStorage.getItem('madcarmo-theme');
-      if (theme === 'dark') {
-        document.documentElement.classList.add('dark');
-      }
-    } catch (e) {}
-  })();
-`
 
 const fredoka = Fredoka({
   subsets: ['latin'],
@@ -71,15 +53,19 @@ export default async function RootLayout({
     : { data: null }
   const isAdmin = profile?.role === 'admin'
 
+  // Tema leído server-side desde la cookie (única fuente de verdad, ver
+  // lib/constants/theme.ts y contexts/ThemeContext.tsx): el HTML inicial ya
+  // sale con la clase `dark` correcta cuando corresponde, sin ningún
+  // <script> inline que la aplique después — así no hay nodo que una
+  // extensión del navegador pueda interceptar antes de la hidratación, ni
+  // diferencia entre servidor y cliente que reconciliar.
+  const cookieStore = await cookies()
+  const initialTheme = cookieStore.get(THEME_COOKIE_NAME)?.value === 'dark' ? 'dark' : 'light'
+
   return (
-    <html lang="es" suppressHydrationWarning>
-      <head>
-        <Script id="theme-init" strategy="beforeInteractive">
-          {THEME_INIT_SCRIPT}
-        </Script>
-      </head>
+    <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
-        <ThemeProvider>
+        <ThemeProvider initialTheme={initialTheme}>
           <CartProvider>
             <ToastProvider>
               <CartDrawerProvider>

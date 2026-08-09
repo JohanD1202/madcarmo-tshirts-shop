@@ -1,6 +1,5 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import { Moon, Sun } from 'lucide-react'
 import { useTheme } from '@/contexts/ThemeContext'
 
@@ -19,25 +18,13 @@ type ThemeToggleProps = {
 
 // Único botón de modo oscuro de toda la app (vive en la barra
 // gris/campaña del Header — ver CampaignCountdownBar.tsx y el fallback sin
-// campaña en Header.tsx). `mounted` evita mostrar el ícono equivocado
-// durante el primer render en cliente: antes de montar, ThemeContext
-// siempre reporta 'light' (ver ThemeContext.tsx), así que sin esta guarda
-// el botón mostraría brevemente la luna aunque el tema real ya sea oscuro.
-// El server también renderiza con `mounted=false`, así que este primer
-// render coincide en server y cliente — no hay hydration mismatch.
+// campaña en Header.tsx). `theme` viene de ThemeProvider ya inicializado
+// con el valor leído por el servidor (ver app/layout.tsx), así que es
+// correcto desde el primer render tanto en servidor como en cliente.
 export default function ThemeToggle({ className }: ThemeToggleProps) {
   const { theme, toggleTheme } = useTheme()
-  const [mounted, setMounted] = useState(false)
 
-  useEffect(() => {
-    /* eslint-disable-next-line react-hooks/set-state-in-effect -- "ya
-       montado" es intencionalmente un flag de una sola vez al montar, no una
-       sincronización derivada de props/estado (ver comentario del
-       componente). */
-    setMounted(true)
-  }, [])
-
-  const isDark = mounted && theme === 'dark'
+  const isDark = theme === 'dark'
 
   return (
     <button

@@ -59,7 +59,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           price={pricing.finalPrice}
           originalPrice={pricing.originalPrice}
           freeShipping={pricing.freeShipping}
-          image={product.image[0]?.url ?? '/images/banner3.png'}
+          image={product.image[0]?.url ?? '/images/placeholder-product.png'}
           variants={product.tshirt_variants ?? []}
         />
 
