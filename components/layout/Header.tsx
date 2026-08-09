@@ -101,6 +101,11 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
   // decoración configurada (ej. "otro"): el Header se ve exactamente igual
   // que antes de esta funcionalidad.
   const decoration = activeCampaign ? CAMPAIGN_TYPE_DECORATION[activeCampaign.campaign_type] : null
+  // Colombia es la única campaña cuya decoración #1 se queda junto al logo
+  // sin una #2 que la contrapese — eso descentra visualmente el logo dentro
+  // del cluster [bandera, logo] (ver bloque CENTRO más abajo). Caso especial
+  // acotado a este único tipo, no un mecanismo genérico.
+  const isColombia = activeCampaign?.campaign_type === 'colombia'
 
   useEffect(() => {
     // Obtener sesión actual
@@ -145,7 +150,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
       <div className="relative flex items-center justify-between py-4 px-6">
 
         {/* 🔹 IZQUIERDA */}
-        <div className="flex items-center gap-8">
+        <div className="flex items-center gap-8 shrink-0">
           <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
@@ -155,33 +160,82 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           </Link>
         </div>
 
-        {/* 🔹 CENTRO */}
-        <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-[60%] flex items-center gap-2">
-          {decoration?.left && (
-            <Image
-              src={decoration.left.src}
-              alt=""
-              width={decoration.left.width}
-              height={decoration.left.height}
-              className="h-6 sm:h-7 w-auto object-contain shrink-0"
-              aria-hidden="true"
-            />
+        {/* 🔹 CENTRO — ya no es `absolute` (eso sacaba el bloque del flujo del
+            flex y evitaba que las decoraciones pudieran crecer en alto sin
+            solaparse con la barra superior/Hero). Ahora es un hijo flex-1
+            más de la fila: se centra en el espacio real disponible entre
+            IZQUIERDA y DERECHA (min-w-0 permite que ceda ese espacio en vez
+            de forzar overflow), y su alto participa en el alto de la fila
+            junto a los demás elementos — así el Header crece lo justo para
+            acomodar decoraciones más grandes, sin alturas fijas ni hacks de
+            translate-y para centrar verticalmente (lo hace `items-center`
+            de la fila, igual que con IZQUIERDA/DERECHA).
+            La imagen #2 ya NO vive acá — ver el bloque pegado al buscador
+            justo debajo de este. Solo la imagen #1 se queda junto al logo.
+            Todas las decoraciones son clicables a /sale (mismo patrón que
+            el Hero de campaña: Link con aria-label="Ver Sale"); `className="contents"`
+            en el Link para que el ancla no participe en el layout flex y no
+            afecte tamaño/posición/centrado de nada. */}
+        <div className="flex-1 min-w-0 flex items-center justify-center">
+          {decoration?.left && !isColombia && (
+            <Link href="/sale" aria-label="Ver Sale" className="contents">
+              <Image
+                src={decoration.left.src}
+                alt=""
+                width={decoration.left.width}
+                height={decoration.left.height}
+                className="hidden md:block md:h-9 md:mr-4 lg:h-12 lg:mr-6 xl:h-14 w-auto object-contain shrink-0"
+                aria-hidden="true"
+              />
+            </Link>
           )}
-          <span className="text-3xl font-semibold tracking-[0.1em]">Madcarmo</span>
-          {decoration?.right && (
+          {/* `relative` es inofensivo para el resto de campañas (no tienen
+              nada posicionado `absolute` adentro) — solo cobra efecto para
+              Colombia, ver más abajo. */}
+          <span className="relative text-3xl font-semibold tracking-[0.1em] shrink-0">
+            Madcarmo
+            {/* Colombia: la bandera se saca del flujo del flex (absolute,
+                anclada al borde izquierdo de este <span>) para que el logo
+                sea el único elemento que participa del `justify-center` de
+                arriba y quede centrado — sin mover la bandera de su
+                posición visual actual (mismo tamaño/gap que antes, solo
+                cambia el mecanismo de posicionamiento). */}
+            {decoration?.left && isColombia && (
+              <Link href="/sale" aria-label="Ver Sale" className="contents">
+                <Image
+                  src={decoration.left.src}
+                  alt=""
+                  width={decoration.left.width}
+                  height={decoration.left.height}
+                  className="hidden md:block absolute right-full top-1/2 -translate-y-1/2 md:mr-4 lg:mr-6 md:h-9 lg:h-12 xl:h-14 w-auto object-contain"
+                  aria-hidden="true"
+                />
+              </Link>
+            )}
+          </span>
+        </div>
+
+        {/* Imagen #2 — pegada a la barra de búsqueda (mr-2 = 8px de
+            separación real respecto a DERECHA/SearchBar, dentro del rango
+            de 5-10px pedido). Vive fuera del cluster centrado de CENTRO a
+            propósito: así su presencia no vuelve a descentrar el logo, y la
+            separación al buscador es un margen fijo (no depende de cuánto
+            espacio sobre entre nav e íconos). */}
+        {decoration?.right && (
+          <Link href="/sale" aria-label="Ver Sale" className="contents">
             <Image
               src={decoration.right.src}
               alt=""
               width={decoration.right.width}
               height={decoration.right.height}
-              className="h-6 sm:h-7 w-auto object-contain shrink-0"
+              className="hidden md:block md:h-9 lg:h-12 xl:h-14 w-auto object-contain shrink-0 mr-2"
               aria-hidden="true"
             />
-          )}
-        </div>
+          </Link>
+        )}
 
         {/* 🔹 DERECHA */}
-        <div className="flex items-center gap-1">
+        <div className="flex items-center gap-1 shrink-0">
 
         {/* 🔎 Buscador */}
         <SearchBar />

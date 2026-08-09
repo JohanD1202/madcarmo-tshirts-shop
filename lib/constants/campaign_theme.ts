@@ -24,8 +24,8 @@ export type CampaignDecoration = {
   // Imagen #1 — a la izquierda, muy cerca del logo. null = sin decoración
   // izquierda para este tipo (Header.tsx no reserva espacio vacío).
   left: CampaignDecorationImage | null
-  // Imagen #2 — en el espacio entre el logo y el buscador. null = sin
-  // decoración derecha.
+  // Imagen #2 — pegada a la barra de búsqueda (~5-10px de separación, ver
+  // Header.tsx). null = sin decoración derecha.
   right: CampaignDecorationImage | null
 }
 
@@ -34,20 +34,23 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     left: { src: '/images/halloween/bat.png', width: 662, height: 662 },
     right: { src: '/images/halloween/pumpkin.png', width: 364, height: 364 },
   },
+  // Sin imagen #1: se eliminó (ver tarea de reposicionamiento) — solo queda
+  // el árbol, pegado al buscador.
   navidad: {
-    left: { src: '/images/christmas/espheres.png', width: 1300, height: 1300 },
+    left: null,
     right: { src: '/images/christmas/tree.png', width: 740, height: 740 },
   },
-  // Año Viejo y Año Nuevo comparten la imagen #2 (new_year.jpg) a propósito
-  // — son campañas distintas, ver AGENTS.md de la tarea — pero cada una
-  // tiene su propia imagen #1.
+  // Año Viejo y Año Nuevo: se eliminó new_year.jpg (antes imagen #2,
+  // compartida entre ambas). La imagen que quedó de cada una (antes #1)
+  // pasó al slot `right` porque ahora debe quedar pegada al buscador, no
+  // junto al logo.
   ano_viejo: {
-    left: { src: '/images/new_years_eve/fireworks.png', width: 360, height: 360 },
-    right: { src: '/images/new_year/new_year.jpg', width: 1633, height: 980 },
+    left: null,
+    right: { src: '/images/new_years_eve/fireworks.png', width: 360, height: 360 },
   },
   ano_nuevo: {
-    left: { src: '/images/new_years_eve/cheers.png', width: 800, height: 800 },
-    right: { src: '/images/new_year/new_year.jpg', width: 1633, height: 980 },
+    left: null,
+    right: { src: '/images/new_years_eve/cheers.png', width: 800, height: 800 },
   },
   reyes_magos: {
     left: null,
@@ -57,9 +60,10 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     left: { src: '/images/valentines_day/kiss.png', width: 360, height: 360 },
     right: { src: '/images/valentines_day/heart.png', width: 626, height: 626 },
   },
+  // Sin imagen #2: se eliminó (eggs.png) — la paloma se queda donde estaba.
   semana_santa: {
     left: { src: '/images/easter_week/pigeon.png', width: 360, height: 360 },
-    right: { src: '/images/easter_week/eggs.png', width: 360, height: 360 },
+    right: null,
   },
   dia_de_la_madre: {
     left: { src: '/images/mothers_day/rose.png', width: 740, height: 740 },
@@ -77,13 +81,19 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     left: null,
     right: { src: '/images/hot_sale/red_tag.png', width: 822, height: 414 },
   },
+  // Antes en `left` (junto al logo, descentrándolo al no tener contraparte
+  // — ver Header.tsx). Pasa a `right` (pegada al buscador): además de
+  // acercarla al buscador, el logo queda solo en el cluster centrado y por
+  // lo tanto centrado de nuevo, sin necesitar ningún caso especial en
+  // Header.tsx (a diferencia de Colombia, que sí mantiene su decoración en
+  // `left`).
   black_friday: {
-    left: { src: '/images/black_friday/black_tag.png', width: 740, height: 740 },
-    right: null,
+    left: null,
+    right: { src: '/images/black_friday/black.png', width: 740, height: 740 },
   },
   cyberlunes: {
-    left: { src: '/images/cyber_monday/blue_tag.png', width: 640, height: 640 },
-    right: null,
+    left: null,
+    right: { src: '/images/cyber_monday/blue.png', width: 640, height: 640 },
   },
   night_sale: {
     left: { src: '/images/night_sale/sale_tag.png', width: 512, height: 512 },
