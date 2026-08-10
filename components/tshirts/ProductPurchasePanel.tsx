@@ -1,16 +1,19 @@
 'use client'
 
-import { useState } from 'react'
-import { Heart, ShoppingCart } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
+import { ShoppingCart } from 'lucide-react'
 import type { TshirtVariant } from '@/types/database'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
+import { useFavorites } from '@/contexts/FavoritesContext'
 import FormAlert from '@/components/admin/FormAlert'
 import ColorSelector from '@/components/ui/ColorSelector'
 import SizeSelector from '@/components/ui/SizeSelector'
+import FavoriteButton from '@/components/ui/FavoriteButton'
 import QuantitySelector from './QuantitySelector'
 
 type ProductPurchasePanelProps = {
@@ -45,6 +48,34 @@ export default function ProductPurchasePanel({
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
   const { showToast } = useToast()
+  const { isAuthenticated, addFavorite } = useFavorites()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const favoriteParamProcessed = useRef(false)
+
+  // Caso "usuario no autenticado → se autentica": el corazón de acá (ver
+  // FavoriteButton más abajo) manda a /login o /registro con
+  // ?next=<esta-ruta>?favorite=<tshirtId> cuando no hay sesión (ver
+  // FavoritesContext.tsx). Al volver ya autenticado, se guarda el
+  // favorito automáticamente una sola vez y se limpia el query param —
+  // así una recarga o volver atrás no lo vuelve a disparar. Espera a
+  // `isAuthenticated` (no solo a que exista `user`) para no arriesgar
+  // marcar el flujo como "procesado" antes de que FavoritesProvider
+  // termine de resolver la sesión.
+  useEffect(() => {
+    const favoriteParam = searchParams.get('favorite')
+    if (!favoriteParam || favoriteParam !== tshirtId) return
+    if (!isAuthenticated || favoriteParamProcessed.current) return
+
+    favoriteParamProcessed.current = true
+    addFavorite(tshirtId)
+
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete('favorite')
+    const query = params.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }, [searchParams, tshirtId, isAuthenticated, addFavorite, pathname, router])
 
   function isSizeAvailable(size: string) {
     return variants.some((v) =>
@@ -156,13 +187,12 @@ export default function ProductPurchasePanel({
           AGREGAR AL CARRITO
         </button>
 
-        <button
-          type="button"
-          aria-label="Agregar a favoritos"
+        <FavoriteButton
+          tshirtId={tshirtId}
+          size={18}
+          authRedirectPath={pathname}
           className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
-        >
-          <Heart size={18} />
-        </button>
+        />
       </div>
 
     </div>

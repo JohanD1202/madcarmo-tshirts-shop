@@ -8,6 +8,7 @@ import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
+import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
@@ -68,22 +69,24 @@ export default async function RootLayout({
         <ThemeProvider initialTheme={initialTheme}>
           <CartProvider>
             <ToastProvider>
-              <CartDrawerProvider>
-                {/* HEADER GLOBAL */}
-                <Header navData={navData} isAdmin={isAdmin} activeCampaign={activeCampaign} />
+              <FavoritesProvider>
+                <CartDrawerProvider>
+                  {/* HEADER GLOBAL */}
+                  <Header navData={navData} isAdmin={isAdmin} activeCampaign={activeCampaign} />
 
-                {/* CONTENIDO DE CADA PÁGINA */}
-                <div className="flex-1">{children}</div>
+                  {/* CONTENIDO DE CADA PÁGINA */}
+                  <div className="flex-1">{children}</div>
 
-                {/* FOOTER GLOBAL */}
-                <Footer navData={navData} />
+                  {/* FOOTER GLOBAL */}
+                  <Footer navData={navData} />
 
-                {/* BOTÓN FLOTANTE DE WHATSAPP */}
-                <FloatingWhatsAppButton />
+                  {/* BOTÓN FLOTANTE DE WHATSAPP */}
+                  <FloatingWhatsAppButton />
 
-                {/* DRAWER LATERAL DEL CARRITO */}
-                <CartDrawer />
-              </CartDrawerProvider>
+                  {/* DRAWER LATERAL DEL CARRITO */}
+                  <CartDrawer />
+                </CartDrawerProvider>
+              </FavoritesProvider>
             </ToastProvider>
           </CartProvider>
         </ThemeProvider>
