@@ -4,7 +4,10 @@ import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { KeyRound } from 'lucide-react'
 import { requestPasswordVerificationCodeAction, setAccountPasswordAction } from '@/lib/actions/account_auth_actions'
+import { validateNewPassword, PASSWORD_FIELD_ERRORS, CONFIRM_PASSWORD_FIELD_ERRORS } from '@/lib/auth/password_rules'
 import FormAlert from '@/components/admin/FormAlert'
+import PasswordInput from '@/components/ui/PasswordInput'
+import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
 
 // Solo para la cuenta regresiva visual del botón "Reenviar Código" — el
 // cooldown real se aplica en el servidor (ver
@@ -23,27 +26,17 @@ const CODE_ERRORS = new Set([
   'El código no es correcto.',
   'El código ha expirado. Solicita uno nuevo.',
 ])
-const PASSWORD_ERRORS = new Set([
-  'Ingresa una nueva contraseña.',
-  'La contraseña debe tener mínimo 8 caracteres.',
-  'La contraseña debe contener al menos un número.',
-  'La contraseña debe contener al menos una letra mayúscula.',
-])
-const CONFIRM_PASSWORD_ERRORS = new Set(['Confirma tu contraseña.', 'Las contraseñas no coinciden.'])
-
 function validatePasswordFields(code: string, password: string, confirmPassword: string): FieldErrors {
   const errors: FieldErrors = {}
 
   if (!code) errors.code = 'Ingresa el código de verificación.'
   else if (!/^\d{6}$/.test(code)) errors.code = 'El código debe tener 6 dígitos.'
 
-  if (!password) errors.password = 'Ingresa una nueva contraseña.'
-  else if (password.length < 8) errors.password = 'La contraseña debe tener mínimo 8 caracteres.'
-  else if (!/[0-9]/.test(password)) errors.password = 'La contraseña debe contener al menos un número.'
-  else if (!/[A-Z]/.test(password)) errors.password = 'La contraseña debe contener al menos una letra mayúscula.'
-
-  if (!confirmPassword) errors.confirmPassword = 'Confirma tu contraseña.'
-  else if (password !== confirmPassword) errors.confirmPassword = 'Las contraseñas no coinciden.'
+  const passwordError = validateNewPassword(password, confirmPassword)
+  if (passwordError) {
+    if (CONFIRM_PASSWORD_FIELD_ERRORS.has(passwordError)) errors.confirmPassword = passwordError
+    else errors.password = passwordError
+  }
 
   return errors
 }
@@ -106,8 +99,8 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
 
       if (result.error) {
         if (CODE_ERRORS.has(result.error)) setFieldErrors((prev) => ({ ...prev, code: result.error }))
-        else if (PASSWORD_ERRORS.has(result.error)) setFieldErrors((prev) => ({ ...prev, password: result.error }))
-        else if (CONFIRM_PASSWORD_ERRORS.has(result.error)) setFieldErrors((prev) => ({ ...prev, confirmPassword: result.error }))
+        else if (PASSWORD_FIELD_ERRORS.has(result.error)) setFieldErrors((prev) => ({ ...prev, password: result.error }))
+        else if (CONFIRM_PASSWORD_FIELD_ERRORS.has(result.error)) setFieldErrors((prev) => ({ ...prev, confirmPassword: result.error }))
         else setAlert({ error: result.error })
         return
       }
@@ -182,8 +175,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
 
             <div>
               <label className="block text-sm font-medium mb-2">Nueva Contraseña</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={password}
                 onChange={(e) => {
                   setPassword(e.target.value)
@@ -192,17 +184,12 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
                 className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
               />
               {fieldErrors.password && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{fieldErrors.password}</p>}
-              <ul className="text-xs text-gray-400 dark:text-gray-500 mt-2 list-disc list-inside space-y-0.5">
-                <li>Mínimo 8 caracteres</li>
-                <li>1 número</li>
-                <li>1 letra mayúscula</li>
-              </ul>
+              <PasswordRequirementsList password={password} />
             </div>
 
             <div>
               <label className="block text-sm font-medium mb-2">Confirmar Contraseña</label>
-              <input
-                type="password"
+              <PasswordInput
                 value={confirmPassword}
                 onChange={(e) => {
                   setConfirmPassword(e.target.value)

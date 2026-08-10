@@ -6,6 +6,7 @@ import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 import { validateEmailPassword, translateAuthError } from '@/lib/auth/auth_form_validation'
+import PasswordInput from '@/components/ui/PasswordInput'
 
 export default function LoginPage() {
   const supabase = createClient()
@@ -70,9 +71,8 @@ export default function LoginPage() {
           onChange={e => { setEmail(e.target.value); setError('') }}
           className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
-        <input
-          type="password"
-          placeholder="Contraseña (mínimo 6 caracteres)"
+        <PasswordInput
+          placeholder="Contraseña"
           value={password}
           onChange={e => { setPassword(e.target.value); setError('') }}
           onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}

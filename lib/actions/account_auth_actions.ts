@@ -7,9 +7,9 @@ import { AppError } from '@/lib/errors/app_error'
 import { type ActionState, errorMessage } from './action_state'
 import { issuePasswordVerificationCode, verifyAndConsumePasswordCode } from '@/lib/services/account_verification_service'
 import { sendPasswordVerificationCodeEmail } from '@/lib/email/account_email_service'
+import { validateNewPassword } from '@/lib/auth/password_rules'
 
 const CODE_REGEX = /^\d{6}$/
-const PASSWORD_MIN_LENGTH = 8
 
 // Dispara tanto el envío inicial ("Definir contraseña") como "Reenviar
 // Código": ambos son la misma operación (invalidar el anterior, generar
@@ -62,16 +62,6 @@ function mapUpdatePasswordError(code: string | undefined): string {
     default:
       return 'No se pudo guardar la contraseña. Intenta nuevamente.'
   }
-}
-
-function validateNewPassword(password: string, confirmPassword: string): string | null {
-  if (!password) return 'Ingresa una nueva contraseña.'
-  if (password.length < PASSWORD_MIN_LENGTH) return 'La contraseña debe tener mínimo 8 caracteres.'
-  if (!/[0-9]/.test(password)) return 'La contraseña debe contener al menos un número.'
-  if (!/[A-Z]/.test(password)) return 'La contraseña debe contener al menos una letra mayúscula.'
-  if (!confirmPassword) return 'Confirma tu contraseña.'
-  if (password !== confirmPassword) return 'Las contraseñas no coinciden.'
-  return null
 }
 
 // Verifica el código (server-side, nunca confía en el cliente) y, si es

@@ -14,7 +14,7 @@ import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 
 type CampaignListProps = {
   campaigns: Campaign[]
-  promotionCountByCampaign: Record<string, number>
+  promotionNamesByCampaign: Record<string, string[]>
   heroMediaByCampaign: Record<string, CampaignHeroMedia[]>
 }
 
@@ -35,7 +35,7 @@ function formatWindow(campaign: Campaign): string {
   return `${starts} → ${ends}`
 }
 
-export default function CampaignList({ campaigns, promotionCountByCampaign, heroMediaByCampaign }: CampaignListProps) {
+export default function CampaignList({ campaigns, promotionNamesByCampaign, heroMediaByCampaign }: CampaignListProps) {
   const router = useRouter()
   const [creating, setCreating] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -112,7 +112,8 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
 
               <div className="flex flex-col gap-4">
                 {items.map((campaign) => {
-                  const promotionCount = promotionCountByCampaign[campaign.id] ?? 0
+                  const promotionNames = promotionNamesByCampaign[campaign.id] ?? []
+                  const promotionCount = promotionNames.length
 
                   return (
                     <div key={campaign.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
@@ -133,8 +134,8 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
                             <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {formatWindow(campaign)}</p>
                             <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
                             {promotionCount > 0 && (
-                              <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-                                {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}
+                              <p className="text-sm text-gray-700 dark:text-gray-300 mt-1 break-words">
+                                {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}: {promotionNames.join(', ')}
                               </p>
                             )}
                           </div>
@@ -184,7 +185,7 @@ export default function CampaignList({ campaigns, promotionCountByCampaign, hero
         const deletingCampaign = campaigns.find((c) => c.id === deletingId)
         if (!deletingCampaign) return null
 
-        const promotionCount = promotionCountByCampaign[deletingCampaign.id] ?? 0
+        const promotionCount = (promotionNamesByCampaign[deletingCampaign.id] ?? []).length
         const description = promotionCount > 0
           ? `Esta campaña tiene ${promotionCount} promoción${promotionCount === 1 ? '' : 'es'} asociada${promotionCount === 1 ? '' : 's'}. Al eliminarla, esas promociones NO se borran: solo quedan sin campaña y siguen funcionando normalmente. Esta acción no se puede deshacer.`
           : '¿Está seguro de eliminar esta campaña? Esta acción no se puede deshacer.'
