@@ -12,6 +12,20 @@ type FavoritesContextValue = {
   // parámetro ?favorite= tras volver de login/registro (ver flujo de
   // "usuario no autenticado se autentica").
   isAuthenticated: boolean
+  // true desde el montaje hasta que favoriteIds está garantizado completo
+  // y correcto para la sesión actual: no solo que la sesión ya se resolvió
+  // (eso es isAuthenticated), sino que además, si hay usuario, la consulta
+  // a `favorites` para ESE usuario ya respondió. Sin esto, FavoritesSection
+  // no tiene forma de distinguir "todavía no sé si tiene favoritos" de
+  // "confirmé que no tiene" — ver bug de /mi-cuenta/favoritos vaciándose al
+  // recargar.
+  isLoading: boolean
+  // true si la última consulta de favoritos (la de arriba) falló. Mientras
+  // esté en true, favoriteIds NO es confiable (se queda con el valor que
+  // tenía antes del error) — FavoritesSection debe evitar reconciliar su
+  // lista contra un Set que no representa la realidad, para no confundir
+  // "no pude cargar tus favoritos" con "no tienes favoritos".
+  hasError: boolean
   favoriteIds: Set<string>
   isFavorite: (tshirtId: string) => boolean
   // Camiseta con un add/remove en curso contra Supabase — bloquea nuevos
@@ -59,15 +73,15 @@ function AddedToFavoritesMessage() {
 function UnauthenticatedFavoriteMessage({ tshirtId, authRedirectPath }: { tshirtId: string; authRedirectPath?: string }) {
   return (
     <span>
-      Necesitas Registrarte o Iniciar Sesión antes de agregar un producto a la lista. (
+      Necesitas{' '}
       <Link href={buildAuthHref('/registro', tshirtId, authRedirectPath)} className="underline font-medium">
-        Regístrate
+        Regístrarte
       </Link>
-      {'. '}
+      {' o '}
       <Link href={buildAuthHref('/login', tshirtId, authRedirectPath)} className="underline font-medium">
         Iniciar Sesión
       </Link>
-      )
+      {' antes de agregar un producto a la lista'}
     </span>
   )
 }
@@ -84,6 +98,8 @@ function UnauthenticatedFavoriteMessage({ tshirtId, authRedirectPath }: { tshirt
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
+  const [isLoading, setIsLoading] = useState(true)
+  const [hasError, setHasError] = useState(false)
   const [favoriteIds, setFavoriteIds] = useState<Set<string>>(new Set())
   const [pendingIds, setPendingIds] = useState<Set<string>>(new Set())
   const { showToast } = useToast()
@@ -104,17 +120,39 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
     return () => subscription.unsubscribe()
   }, [])
 
+  // Antes, este efecto solo dependía de `user` y marcaba "cargado"
+  // implícitamente en cuanto isAuthenticated se volvía true (efecto de
+  // arriba) — pero isAuthenticated=true solo significa "ya sé si hay
+  // sesión", no "ya sé cuáles son los favoritos": esta consulta a
+  // `favorites` es un segundo viaje de red, independiente y más lento.
+  // FavoritesSection filtraba su lista contra favoriteIds apenas
+  // isAuthenticated pasaba a true, así que en una recarga (F5) alcanzaba
+  // a filtrar contra el Set todavía vacío (esta consulta no había
+  // terminado) y vaciaba "Mis Favoritos" para siempre — nada volvía a
+  // repoblarlo porque ese filtro es de una sola vía. `isLoading` cierra
+  // exactamente esa ventana: se mantiene en true hasta que esta consulta
+  // (o su equivalente para "no hay usuario") termina de verdad.
   useEffect(() => {
+    if (!isAuthenticated) return
+
     if (!user) {
-      /* eslint-disable-next-line react-hooks/set-state-in-effect -- limpia
-         el Set al cerrar sesión (sincroniza con un sistema externo, la
-         sesión de Supabase, no una derivación de props/estado). */
+      /* eslint-disable react-hooks/set-state-in-effect -- limpia el Set al
+         cerrar sesión (sincroniza con un sistema externo, la sesión de
+         Supabase, no una derivación de props/estado). */
       setFavoriteIds(new Set())
+      setIsLoading(false)
+      setHasError(false)
+      /* eslint-enable react-hooks/set-state-in-effect */
       return
     }
 
     let cancelled = false
     const supabase = createClient()
+    // Arranca una nueva carga cada vez que cambia el usuario resuelto
+    // (sincroniza con la sesión de Supabase, no una derivación de
+    // props/estado).
+    setIsLoading(true)
+    setHasError(false)
 
     supabase
       .from('favorites')
@@ -124,15 +162,18 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
         if (cancelled) return
         if (error) {
           showToast('No se pudieron cargar tus Favoritos. Intenta de nuevo.', 'error')
+          setIsLoading(false)
+          setHasError(true)
           return
         }
         setFavoriteIds(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+        setIsLoading(false)
       })
 
     return () => {
       cancelled = true
     }
-  }, [user, showToast])
+  }, [user, isAuthenticated, showToast])
 
   const isFavorite = useCallback((tshirtId: string) => favoriteIds.has(tshirtId), [favoriteIds])
   const isPending = useCallback((tshirtId: string) => pendingIds.has(tshirtId), [pendingIds])
@@ -199,8 +240,8 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   )
 
   const value = useMemo<FavoritesContextValue>(
-    () => ({ isAuthenticated, favoriteIds, isFavorite, isPending, toggleFavorite, addFavorite }),
-    [isAuthenticated, favoriteIds, isFavorite, isPending, toggleFavorite, addFavorite]
+    () => ({ isAuthenticated, isLoading, hasError, favoriteIds, isFavorite, isPending, toggleFavorite, addFavorite }),
+    [isAuthenticated, isLoading, hasError, favoriteIds, isFavorite, isPending, toggleFavorite, addFavorite]
   )
 
   return <FavoritesContext.Provider value={value}>{children}</FavoritesContext.Provider>

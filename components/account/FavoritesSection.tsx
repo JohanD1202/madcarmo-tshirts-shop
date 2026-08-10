@@ -18,18 +18,23 @@ type FavoritesSectionProps = {
 // inmediato, sin depender de un refetch ni de recargar la página.
 export default function FavoritesSection({ items }: FavoritesSectionProps) {
   const [visibleItems, setVisibleItems] = useState(items)
-  const { favoriteIds, isAuthenticated } = useFavorites()
+  const { favoriteIds, isLoading, hasError } = useFavorites()
 
   useEffect(() => {
-    // Espera a que FavoritesProvider termine de resolver la sesión antes
-    // de filtrar: al montar, favoriteIds arranca vacío (todavía no cargó),
-    // y filtrar contra eso borraría la lista completa por un instante.
-    if (!isAuthenticated) return
+    // Espera a que FavoritesProvider termine de cargar los favoritos —no
+    // solo la sesión— antes de reconciliar: favoriteIds arranca vacío
+    // hasta que esa consulta responde, así que filtrar antes de tiempo
+    // (isLoading todavía en true) vaciaría "Mis Favoritos" por completo en
+    // cada recarga, sin nada que lo repueble después (ver bug corregido en
+    // FavoritesContext.tsx). Tampoco reconcilia si la consulta falló
+    // (hasError): favoriteIds no es confiable en ese caso, y lo correcto
+    // es seguir mostrando la lista que ya llegó server-side, no vaciarla.
+    if (isLoading || hasError) return
     /* eslint-disable-next-line react-hooks/set-state-in-effect -- reconcilia
        la lista local contra favoriteIds (sistema externo: Supabase vía
        FavoritesContext), no una derivación de props/estado. */
     setVisibleItems((current) => current.filter(({ tshirt }) => favoriteIds.has(tshirt.id)))
-  }, [favoriteIds, isAuthenticated])
+  }, [favoriteIds, isLoading, hasError])
 
   const promotionsByProduct = new Map(visibleItems.map(({ tshirt, promotions }) => [tshirt.id, promotions]))
 
@@ -49,6 +54,7 @@ export default function FavoritesSection({ items }: FavoritesSectionProps) {
           products={visibleItems.map(({ tshirt }) => tshirt)}
           promotionsByProduct={promotionsByProduct}
           emptyMessage="No tienes favoritos guardados."
+          preserveCardSize
         />
       )}
     </div>
