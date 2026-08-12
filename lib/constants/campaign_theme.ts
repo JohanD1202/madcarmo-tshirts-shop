@@ -12,6 +12,12 @@ import type { CampaignType } from '@/types/database'
 // campaign_type.
 export type CampaignDecorationImage = {
   src: string
+  // Variante para modo oscuro (ver useTheme en contexts/ThemeContext.tsx) —
+  // opcional: si no se define, `src` se usa en ambos modos (comportamiento
+  // por defecto, sin cambios para las campañas que no la necesitan).
+  // Header.tsx decide cuál mostrar; el resto de props (width/height) se
+  // comparte entre ambas variantes.
+  srcDark?: string
   // Dimensiones intrínsecas reales del archivo en public/images — next/image
   // las necesita para inferir el aspect ratio (ver Header.tsx, que renderiza
   // a una altura fija y ancho automático). No determinan el tamaño
@@ -38,27 +44,27 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
   // el árbol, pegado al buscador.
   navidad: {
     left: null,
-    right: { src: '/images/christmas/tree.png', width: 740, height: 740 },
+    right: { src: '/images/christmas/christmas_tree.png', width: 740, height: 740 },
   },
   // Año Viejo y Año Nuevo: se eliminó new_year.jpg (antes imagen #2,
   // compartida entre ambas). La imagen que quedó de cada una (antes #1)
   // pasó al slot `right` porque ahora debe quedar pegada al buscador, no
   // junto al logo.
   ano_viejo: {
-    left: null,
+    left: { src: '/images/new_year/2027.png', width: 645, height: 387 },
     right: { src: '/images/new_years_eve/fireworks.png', width: 360, height: 360 },
   },
   ano_nuevo: {
-    left: null,
-    right: { src: '/images/new_years_eve/cheers.png', width: 800, height: 800 },
+    left: { src: '/images/new_year/2027.png', width: 645, height: 387 },
+    right: { src: '/images/new_year/cheers_ny.png', width: 800, height: 800 },
   },
   reyes_magos: {
     left: null,
-    right: { src: '/images/three_wise_men/three_wise_men.png', width: 740, height: 740 },
+    right: { src: '/images/three_wise_men/wise_men.png', width: 740, height: 740 },
   },
   san_valentin: {
     left: { src: '/images/valentines_day/kiss.png', width: 360, height: 360 },
-    right: { src: '/images/valentines_day/heart.png', width: 626, height: 626 },
+    right: { src: '/images/valentines_day/heart_love.png', width: 626, height: 626 },
   },
   // Sin imagen #2: se eliminó (eggs.png) — la paloma se queda donde estaba.
   semana_santa: {
@@ -66,12 +72,17 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     right: null,
   },
   dia_de_la_madre: {
-    left: { src: '/images/mothers_day/rose.png', width: 740, height: 740 },
-    right: { src: '/images/valentines_day/heart.png', width: 626, height: 626 },
+    left: { src: '/images/mothers_day/mother_rose.png', width: 740, height: 740 },
+    right: { src: '/images/valentines_day/heart_love.png', width: 626, height: 626 },
   },
   dia_del_padre: {
     left: null,
-    right: { src: '/images/fathers_day/father.png', width: 512, height: 512 },
+    right: {
+      src: '/images/fathers_day/father.png',
+      srcDark: '/images/fathers_day/father_night.png',
+      width: 512,
+      height: 512,
+    },
   },
   colombia: {
     left: { src: '/images/colombia/flag.png', width: 662, height: 662 },
@@ -79,24 +90,39 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
   },
   hot_sale: {
     left: null,
-    right: { src: '/images/hot_sale/red_tag.png', width: 822, height: 414 },
+    right: { src: '/images/hot_sale/red_tag_sale.png', width: 822, height: 414 },
   },
   // Antes en `left` (junto al logo, descentrándolo al no tener contraparte
   // — ver Header.tsx). Pasa a `right` (pegada al buscador): además de
   // acercarla al buscador, el logo queda solo en el cluster centrado y por
-  // lo tanto centrado de nuevo, sin necesitar ningún caso especial en
+  // lo tanto centrado de nuevo, sin necesitar ningún caso special en
   // Header.tsx (a diferencia de Colombia, que sí mantiene su decoración en
   // `left`).
   black_friday: {
     left: null,
-    right: { src: '/images/black_friday/black.png', width: 740, height: 740 },
+    right: {
+      src: '/images/black_friday/b_friday.png',
+      srcDark: '/images/black_friday/b_friday_night.png',
+      width: 740,
+      height: 740,
+    },
   },
   cyberlunes: {
     left: null,
-    right: { src: '/images/cyber_monday/blue.png', width: 640, height: 640 },
+    right: {
+      src: '/images/cyber_monday/c_monday.png',
+      srcDark: '/images/cyber_monday/c_monday_night.png',
+      width: 640,
+      height: 640,
+    },
   },
   night_sale: {
-    left: { src: '/images/night_sale/sale_tag.png', width: 512, height: 512 },
+    left: {
+      src: '/images/night_sale/sale_tag.png',
+      srcDark: '/images/night_sale/sale_tag_night.png',
+      width: 512,
+      height: 512,
+    },
     right: null,
   },
   // Sin imagen #1: solo la playa, pegada al buscador (mismo slot que

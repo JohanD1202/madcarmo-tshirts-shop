@@ -12,8 +12,9 @@ import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
-import { CAMPAIGN_TYPE_DECORATION } from '@/lib/constants/campaign_theme'
+import { CAMPAIGN_TYPE_DECORATION, type CampaignDecorationImage } from '@/lib/constants/campaign_theme'
 import ThemeToggle from '@/components/ui/ThemeToggle'
+import { useTheme } from '@/contexts/ThemeContext'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
@@ -90,11 +91,19 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
   )
 }
 
+// Resuelve qué archivo mostrar según el modo actual — `srcDark` es opcional
+// (ver CampaignDecorationImage en campaign_theme.ts), así que las campañas
+// que no lo definen siguen usando `src` en ambos modos sin cambios.
+function decorationSrc(image: CampaignDecorationImage, theme: 'light' | 'dark') {
+  return theme === 'dark' && image.srcDark ? image.srcDark : image.src
+}
+
 export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 dark:text-gray-200 tracking-wide"
   const supabase = createClient()
+  const { theme } = useTheme()
   // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
   // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
   // decoración mostrar. null cuando no hay campaña o el tipo no tiene
@@ -141,10 +150,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           >
             ¿NECESITAS AYUDA?
           </button>
-          <span className={styleTextHeader}>|</span>
-          <div className="flex-1 flex justify-end pr-3">
-            <ThemeToggle />
-          </div>
+          <div className="flex-1" />
         </div>
       )}
 
@@ -185,7 +191,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           {decoration?.left && !isColombia && (
             <Link href="/sale" aria-label="Ver Sale" className="contents">
               <Image
-                src={decoration.left.src}
+                src={decorationSrc(decoration.left, theme)}
                 alt=""
                 width={decoration.left.width}
                 height={decoration.left.height}
@@ -208,7 +214,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
             {decoration?.left && isColombia && (
               <Link href="/sale" aria-label="Ver Sale" className="contents">
                 <Image
-                  src={decoration.left.src}
+                  src={decorationSrc(decoration.left, theme)}
                   alt=""
                   width={decoration.left.width}
                   height={decoration.left.height}
@@ -229,7 +235,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
         {decoration?.right && (
           <Link href="/sale" aria-label="Ver Sale" className="contents">
             <Image
-              src={decoration.right.src}
+              src={decorationSrc(decoration.right, theme)}
               alt=""
               width={decoration.right.width}
               height={decoration.right.height}
@@ -244,6 +250,10 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
 
         {/* 🔎 Buscador */}
         <SearchBar />
+
+        {/* 🌙 Modo claro/oscuro — mismo gap-1 de esta fila que separa
+            buscador/carrito/usuario, así que no necesita margen propio. */}
+        <ThemeToggle />
 
         {/* 🛒 Carrito */}
         <CartIcon />
