@@ -151,22 +151,23 @@ export default function PersonalDataSection({ profile, email, newsletterStatus }
           />
         </div>
 
-        <button
-          type="submit"
-          disabled={isPending}
-          className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
-        >
-          {isPending ? 'Guardando...' : 'Guardar cambios'}
-        </button>
+        
       </form>
 
       {/* Fuera del <form> de arriba a propósito — ver comentario en
           NewsletterAccountSection.tsx: tiene su propio input+botón, y
           marcar/desmarcar actúa de inmediato (no espera a "Guardar
           cambios"). */}
-      <div className="max-w-2xl mt-6">
+      <div className="max-w-2xl mt-2 mb-5">
         <NewsletterAccountSection email={email} initialStatus={newsletterStatus} />
       </div>
+      <button
+          type="submit"
+          disabled={isPending}
+          className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+        >
+          {isPending ? 'Guardando...' : 'Guardar cambios'}
+        </button>
     </div>
   )
 }

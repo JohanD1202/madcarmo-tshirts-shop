@@ -9,7 +9,9 @@ import { type ActionState, errorMessage } from './action_state'
 import {
   issueNewsletterConfirmationToken,
   consumeNewsletterConfirmationToken,
+  consumeNewsletterUnsubscribeToken,
   type ConfirmationResult,
+  type UnsubscribeResult,
 } from '@/lib/services/newsletter_confirmation_service'
 import { getNewsletterSubscriptionStatus, upsertPendingNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
 import { sendNewsletterConfirmationEmail } from '@/lib/email/newsletter_email_service'
@@ -102,6 +104,27 @@ export async function confirmNewsletterSubscriptionTokenAction(token: string): P
     return { status }
   } catch {
     return { status: 'invalid', error: 'No pudimos confirmar tu suscripción. Intenta nuevamente.' }
+  }
+}
+
+export type UnsubscribeNewsletterTokenState = ActionState & { status: UnsubscribeResult }
+
+// Procesa el clic sobre "Desuscribirme" al pie de un correo del Newsletter
+// (ver app/newsletter/desuscribir). Funciona sin sesión — el email sale
+// exclusivamente del token, nunca de un parámetro que el visitante pueda
+// manipular. Nunca lanza por token expirado/inválido/ya usado — esos son
+// resultados esperados que la página debe poder mostrar de forma amigable.
+export async function unsubscribeNewsletterByTokenAction(token: string): Promise<UnsubscribeNewsletterTokenState> {
+  try {
+    const status = await consumeNewsletterUnsubscribeToken(token)
+
+    // Sin efecto si nadie está viendo /mi-cuenta ahora mismo — revalidatePath
+    // es un no-op seguro para rutas que no están en caché.
+    if (status === 'unsubscribed') revalidatePath('/mi-cuenta')
+
+    return { status }
+  } catch {
+    return { status: 'invalid', error: 'No pudimos procesar tu solicitud de desuscripción.' }
   }
 }
 

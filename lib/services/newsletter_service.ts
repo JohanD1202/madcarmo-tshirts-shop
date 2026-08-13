@@ -32,13 +32,14 @@ export async function getNewsletterSubscriptionStatus(email: string): Promise<Ne
   return (data as SubscriberRow | null)?.status ?? null
 }
 
-// Registra que un email pidió (o volvió a pedir) el código de verificación.
-// UPSERT sobre lower(email) (ver índice único en la migración): un mismo
-// correo nunca termina en dos filas, incluso si ya estuvo 'unsubscribed'
-// antes — simplemente reutiliza la misma fila y la vuelve a poner en
-// 'pending'. profileId se guarda solo si viene informado (sesión activa al
-// momento de pedir el código); nunca se sobreescribe a NULL un profile_id ya
-// guardado.
+// Registra que un email pidió (o volvió a pedir) el enlace de confirmación.
+// UPSERT sobre email (ver UNIQUE en 20260819010000_newsletter_subscribers_email_unique_constraint.sql):
+// un mismo correo nunca termina en dos filas, incluso si ya estuvo
+// 'unsubscribed' antes (ver requisito "volver a suscribirse") — simplemente
+// reutiliza la misma fila y la vuelve a poner en 'pending', nunca 'confirmed'
+// directamente. profileId se guarda solo si viene informado (sesión activa
+// al momento de pedir el enlace); nunca se sobreescribe a NULL un
+// profile_id ya guardado.
 export async function upsertPendingNewsletterSubscription(email: string, profileId: string | null): Promise<void> {
   const admin = createAdminClient()
   const normalizedEmail = normalizeEmail(email)
