@@ -10,8 +10,10 @@ import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
+import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
+import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
 import { createClient } from '@/lib/supabase/server'
 import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
 import './globals.css'
@@ -63,6 +65,14 @@ export default async function RootLayout({
   const cookieStore = await cookies()
   const initialTheme = cookieStore.get(THEME_COOKIE_NAME)?.value === 'dark' ? 'dark' : 'light'
 
+  // Config estática por ahora (ver lib/constants/newsletter_promo.ts) —
+  // resuelta acá, server-side, y pasada como prop, exactamente igual que
+  // activeCampaign arriba. El día que exista Admin -> Promociones del
+  // Newsletter, getNewsletterPromoConfig() pasa a leer de Supabase (y a ser
+  // async, sumándose al Promise.all de arriba) sin que NewsletterPromo ni
+  // sus hijos cambien: ya reciben la config completa como prop.
+  const newsletterPromoConfig = getNewsletterPromoConfig()
+
   return (
     <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
@@ -85,6 +95,9 @@ export default async function RootLayout({
 
                   {/* DRAWER LATERAL DEL CARRITO */}
                   <CartDrawer />
+
+                  {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
+                  <NewsletterPromo config={newsletterPromoConfig} />
                 </CartDrawerProvider>
               </FavoritesProvider>
             </ToastProvider>
