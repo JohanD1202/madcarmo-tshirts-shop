@@ -8,6 +8,7 @@ import { requestAccountRecoveryCodeAction, verifyAccountRecoveryCodeAction } fro
 import { useToast } from '@/contexts/ToastContext'
 import { createClient } from '@/lib/supabase/client'
 import FormAlert from '@/components/admin/FormAlert'
+import CodeInput from '@/components/ui/CodeInput'
 
 // Solo para la cuenta regresiva visual del botón "Reenviar Código" — el
 // cooldown real se aplica en el servidor (ver
@@ -175,17 +176,7 @@ export default function RecuperarContrasenaPage() {
         ) : (
           <form onSubmit={handleVerify} className="flex flex-col gap-1">
             <label className="block text-sm font-medium mb-2">Código de acceso</label>
-            <input
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              value={code}
-              onChange={(e) => handleCodeChange(e.target.value)}
-              maxLength={6}
-              placeholder="000000"
-              className="w-full max-w-[160px] border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 text-sm tracking-[0.3em] text-center"
-            />
-            {codeError && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{codeError}</p>}
+            <CodeInput value={code} onChange={handleCodeChange} error={codeError} />
 
             <button
               type="button"

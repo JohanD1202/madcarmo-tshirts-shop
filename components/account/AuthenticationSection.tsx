@@ -8,6 +8,7 @@ import { validateNewPassword, PASSWORD_FIELD_ERRORS, CONFIRM_PASSWORD_FIELD_ERRO
 import FormAlert from '@/components/admin/FormAlert'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
+import CodeInput from '@/components/ui/CodeInput'
 
 // Solo para la cuenta regresiva visual del botón "Reenviar Código" — el
 // cooldown real se aplica en el servidor (ver
@@ -152,17 +153,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
           <form onSubmit={handleSubmit} className="flex flex-col gap-5 mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
             <div>
               <label className="block text-sm font-medium mb-2">Código</label>
-              <input
-                type="text"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                value={code}
-                onChange={(e) => handleCodeChange(e.target.value)}
-                maxLength={6}
-                placeholder="000000"
-                className="w-full max-w-[160px] border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm tracking-[0.3em] text-center"
-              />
-              {fieldErrors.code && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{fieldErrors.code}</p>}
+              <CodeInput value={code} onChange={handleCodeChange} error={fieldErrors.code} />
               <button
                 type="button"
                 onClick={requestCode}

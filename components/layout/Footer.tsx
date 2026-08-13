@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { ShieldCheck, Wallet, Truck } from 'lucide-react'
 import SocialLinks from './SocialLinks'
 import FooterAccordion from './FooterAccordion'
+import NewsletterSubscribeForm from '@/components/newsletter/NewsletterSubscribeForm'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 
@@ -79,36 +80,50 @@ export default function Footer({ navData }: FooterProps) {
         </div>
       </div>
 
-      {/* Menú desplegable */}
-      <div className="px-6 py-2 md:py-10">
-        <div className="mx-auto grid max-w-5xl grid-cols-1 md:grid-cols-4 md:gap-8">
-          <FooterAccordion title="Centro de ayuda" isOpen={openSection === 'ayuda'} onToggle={() => toggle('ayuda')}>
-            <Link href="/rastrear-pedido" className="hover:text-white transition">Rastrea tu pedido</Link>
-            <Link href="/mi-cuenta" className="hover:text-white transition">Mi Cuenta</Link>
-          </FooterAccordion>
+      {/* Newsletter + menú desplegable — Newsletter vive a la izquierda de
+          "Centro de ayuda" (primer elemento del grid de abajo), envueltos
+          juntos en una fila flex para no tocar el grid de 4 columnas que ya
+          usan los acordeones (mismo max-w-5xl de siempre). En mobile
+          (flex-col, por defecto) el Newsletter cae arriba de los
+          acordeones, igual que pide el layout responsive. */}
+      <div className="px-6 py-8 md:py-10">
+        <div className="mx-auto flex max-w-5xl flex-col gap-10 md:flex-row md:items-start md:gap-10">
+          <div className="md:max-w-sm md:shrink-0">
+            <h3 className="text-xl sm:text-xl font-medium tracking-tight text-white mb-4">
+              SUSCRÍBETE A NUESTRO NEWSLETTER
+            </h3>
+            <NewsletterSubscribeForm variant="footer" />
+          </div>
 
-          <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
-            {/* Sin página propia todavía (ver requisito "no debe navegar a
-                ninguna página, dejar preparado para futura implementación"):
-                span, no Link, para no crear un href roto. */}
-            <span className="cursor-default text-gray-500">Acerca de Madcarmo</span>
-          </FooterAccordion>
+          <div className="grid grid-cols-1 md:grid-cols-4 md:gap-8 md:flex-1">
+            <FooterAccordion title="Centro de ayuda" isOpen={openSection === 'ayuda'} onToggle={() => toggle('ayuda')}>
+              <Link href="/rastrear-pedido" className="hover:text-white transition">Rastrea tu pedido</Link>
+              <Link href="/mi-cuenta" className="hover:text-white transition">Mi Cuenta</Link>
+            </FooterAccordion>
 
-          <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>
-            {collections.length > 0 ? (
-              collections.map((collection) => (
-                <Link key={collection.slug} href={collection.href} className="hover:text-white transition">
-                  {collection.name}
-                </Link>
-              ))
-            ) : (
-              <span className="text-gray-500">Próximamente</span>
-            )}
-          </FooterAccordion>
+            <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
+              {/* Sin página propia todavía (ver requisito "no debe navegar a
+                  ninguna página, dejar preparado para futura implementación"):
+                  span, no Link, para no crear un href roto. */}
+              <span className="cursor-default text-gray-500">Acerca de Madcarmo</span>
+            </FooterAccordion>
 
-          <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
-            <Link href="/politicas#tratamiento-datos" className="hover:text-white transition">Tratamiento de datos</Link>
-          </FooterAccordion>
+            <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>
+              {collections.length > 0 ? (
+                collections.map((collection) => (
+                  <Link key={collection.slug} href={collection.href} className="hover:text-white transition">
+                    {collection.name}
+                  </Link>
+                ))
+              ) : (
+                <span className="text-gray-500">Próximamente</span>
+              )}
+            </FooterAccordion>
+
+            <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
+              <Link href="/politicas#tratamiento-datos" className="hover:text-white transition">Tratamiento de datos</Link>
+            </FooterAccordion>
+          </div>
         </div>
       </div>
 

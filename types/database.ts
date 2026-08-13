@@ -356,6 +356,29 @@ export type ProfileUpdate = Partial<{
 // Fila de public.addresses (ver 20260806010000_account_addresses.sql).
 // Direcciones guardadas por el usuario en Mi Cuenta — independientes de
 // orders.shipping_*, que congela la dirección al momento de cada pedido.
+// Fila de public.newsletter_subscribers (ver
+// 20260819000000_newsletter_subscribers.sql). pending = pidió el enlace de
+// confirmación y no ha hecho clic; confirmed = confirmó por el enlace;
+// unsubscribed = se dio de baja desde Mi Cuenta. Solo 'confirmed' cuenta
+// como suscriptor activo (ver getConfirmedSubscriberEmails en
+// newsletter_service.ts, preparado para el futuro envío de promociones
+// desde Admin).
+export type NewsletterSubscriptionStatus = 'pending' | 'confirmed' | 'unsubscribed'
+
+export type NewsletterSubscriber = {
+  id: string
+  email: string
+  // NULL para visitantes sin cuenta Madcarmo — vínculo best-effort, nunca
+  // la clave de identidad de esta tabla (esa es email).
+  profile_id: string | null
+  status: NewsletterSubscriptionStatus
+  subscribed_at: string
+  confirmed_at: string | null
+  unsubscribed_at: string | null
+  created_at: string
+  updated_at: string
+}
+
 export type Address = {
   id: string
   profile_id: string

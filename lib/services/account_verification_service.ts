@@ -1,6 +1,19 @@
-import { randomInt, createHash } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AppError } from '@/lib/errors/app_error'
+import {
+  CODE_EXPIRATION_MINUTES,
+  RESEND_COOLDOWN_SECONDS,
+  MAX_ATTEMPTS,
+  hashCode,
+  generateSixDigitCode,
+} from '@/lib/services/verification_code_core'
+
+// CODE_EXPIRATION_MINUTES se re-exporta desde acá (en vez de que los
+// consumidores importen de verification_code_core.ts directamente) porque
+// account_email_service.ts ya lo importa de este módulo — reexportarlo
+// evita tocar ese import existente. RESEND_COOLDOWN_SECONDS/MAX_ATTEMPTS
+// son de uso interno de este archivo únicamente, no necesitan re-exportarse.
+export { CODE_EXPIRATION_MINUTES }
 
 // account_password_verification_codes (ver
 // 20260807000000_account_password_verification_codes.sql) tiene RLS
@@ -17,22 +30,7 @@ import { AppError } from '@/lib/errors/app_error'
 // nunca toca el código vivo del otro purpose para el mismo profile_id.
 export type VerificationCodePurpose = 'set_password' | 'account_recovery'
 
-export const CODE_EXPIRATION_MINUTES = 10
-const RESEND_COOLDOWN_SECONDS = 60
-const MAX_ATTEMPTS = 5
-
 const CODE_COLUMNS = 'id, code_hash, attempts, expires_at, used_at, created_at'
-
-function hashCode(code: string): string {
-  return createHash('sha256').update(code).digest('hex')
-}
-
-// crypto.randomInt (no Math.random): el código es un secreto de un solo
-// uso, necesita el mismo nivel de aleatoriedad que cualquier token de
-// sesión.
-function generateSixDigitCode(): string {
-  return String(randomInt(0, 1_000_000)).padStart(6, '0')
-}
 
 type CodeRow = {
   id: string
