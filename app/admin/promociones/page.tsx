@@ -4,16 +4,18 @@ import { getTags } from '@/lib/services/tags_service'
 import { getTshirtsLite } from '@/lib/services/tshirts_service'
 import { getCampaigns } from '@/lib/services/campaigns_service'
 import { getGenders } from '@/lib/services/genders_service'
+import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 import PromotionList from '@/components/admin/PromotionList'
 
 export default async function AdminPromocionesPage() {
-  const [promotions, categories, tags, tshirts, campaigns, genders] = await Promise.all([
+  const [promotions, categories, tags, tshirts, campaigns, genders, newsletterDiscountPercentage] = await Promise.all([
     getPromotions(),
     getCategories(),
     getTags(),
     getTshirtsLite(),
     getCampaigns(),
     getGenders(),
+    getNewsletterDiscountPercentage(),
   ])
 
   const targetsEntries = await Promise.all(
@@ -30,6 +32,7 @@ export default async function AdminPromocionesPage() {
       tshirts={tshirts}
       genders={genders}
       campaigns={campaigns}
+      newsletterDiscountPercentage={newsletterDiscountPercentage}
     />
   )
 }

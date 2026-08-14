@@ -8,9 +8,12 @@ import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
+import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
+import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
+import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
 import { createClient } from '@/lib/supabase/server'
 import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
 import './globals.css'
@@ -43,10 +46,11 @@ export default async function RootLayout({
   // getActiveCampaign() se resuelve acá (server-side, sin queries nuevas
   // desde el cliente) para alimentar la barra de contador y la decoración
   // del logo en TODO el sitio (ver Header.tsx) — no solo el Home.
-  const [navData, activeCampaign, { data: { user } }] = await Promise.all([
+  const [navData, activeCampaign, { data: { user } }, newsletterPromoConfig] = await Promise.all([
     getHeaderNavData(),
     getActiveCampaign(),
     supabase.auth.getUser(),
+    getNewsletterPromoConfig(),
   ])
   const { data: profile } = user
     ? await supabase.from('profiles').select('role').eq('id', user.id).single()
@@ -68,22 +72,27 @@ export default async function RootLayout({
         <ThemeProvider initialTheme={initialTheme}>
           <CartProvider>
             <ToastProvider>
-              <CartDrawerProvider>
-                {/* HEADER GLOBAL */}
-                <Header navData={navData} isAdmin={isAdmin} activeCampaign={activeCampaign} />
+              <FavoritesProvider>
+                <CartDrawerProvider>
+                  {/* HEADER GLOBAL */}
+                  <Header navData={navData} isAdmin={isAdmin} activeCampaign={activeCampaign} />
 
-                {/* CONTENIDO DE CADA PÁGINA */}
-                <div className="flex-1">{children}</div>
+                  {/* CONTENIDO DE CADA PÁGINA */}
+                  <div className="flex-1">{children}</div>
 
-                {/* FOOTER GLOBAL */}
-                <Footer navData={navData} />
+                  {/* FOOTER GLOBAL */}
+                  <Footer navData={navData} />
 
-                {/* BOTÓN FLOTANTE DE WHATSAPP */}
-                <FloatingWhatsAppButton />
+                  {/* BOTÓN FLOTANTE DE WHATSAPP */}
+                  <FloatingWhatsAppButton />
 
-                {/* DRAWER LATERAL DEL CARRITO */}
-                <CartDrawer />
-              </CartDrawerProvider>
+                  {/* DRAWER LATERAL DEL CARRITO */}
+                  <CartDrawer />
+
+                  {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
+                  <NewsletterPromo config={newsletterPromoConfig} />
+                </CartDrawerProvider>
+              </FavoritesProvider>
             </ToastProvider>
           </CartProvider>
         </ThemeProvider>

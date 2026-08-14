@@ -76,4 +76,8 @@ export const CAMPAIGN_DEFAULT_SCHEDULES: Partial<Record<CampaignType, CampaignDe
     startsAt: d(2027, 1, 1, 0, 0, 0),
     endsAt: d(2027, 1, 3, 23, 59, 59),
   },
+  summer: {
+    startsAt: d(2026, 6, 1, 0, 0, 0),
+    endsAt: d(2026, 9, 1, 0, 0, 0),
+  },
 }

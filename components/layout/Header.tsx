@@ -4,7 +4,6 @@ import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useEffect } from 'react'
 import { User } from 'lucide-react'
-import ButtonTextBar from '../header/ButtonTextBar'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
 import CampaignCountdownBar from './CampaignCountdownBar'
@@ -13,8 +12,9 @@ import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
-import { CAMPAIGN_TYPE_DECORATION } from '@/lib/constants/campaign_theme'
+import { CAMPAIGN_TYPE_DECORATION, type CampaignDecorationImage } from '@/lib/constants/campaign_theme'
 import ThemeToggle from '@/components/ui/ThemeToggle'
+import { useTheme } from '@/contexts/ThemeContext'
 
 type HeaderProps = {
   navData: HeaderNavGender[]
@@ -42,7 +42,7 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
     <div className="relative group/gender">
       <Link
         href={basePath}
-        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 transition"
+        className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition"
         style={{ fontFamily: 'Fredoka' }}
       >
         {gender.name}
@@ -91,11 +91,19 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
   )
 }
 
+// Resuelve qué archivo mostrar según el modo actual — `srcDark` es opcional
+// (ver CampaignDecorationImage en campaign_theme.ts), así que las campañas
+// que no lo definen siguen usando `src` en ambos modos sin cambios.
+function decorationSrc(image: CampaignDecorationImage, theme: 'light' | 'dark') {
+  return theme === 'dark' && image.srcDark ? image.srcDark : image.src
+}
+
 export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const styleTextHeader = "text-sm font-normal text-gray-700 dark:text-gray-200 tracking-wide"
   const supabase = createClient()
+  const { theme } = useTheme()
   // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
   // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
   // decoración mostrar. null cuando no hay campaña o el tipo no tiene
@@ -142,10 +150,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           >
             ¿NECESITAS AYUDA?
           </button>
-          <span className={styleTextHeader}>|</span>
-          <div className="flex-1 flex justify-end pr-3">
-            <ThemeToggle />
-          </div>
+          <div className="flex-1" />
         </div>
       )}
 
@@ -158,11 +163,10 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">
-          <ButtonTextBar text="Inicio" onClick={() => setIndiceWidget(0)} />
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
           ))}
-          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 transition" style={{ fontFamily: 'Fredoka' }}>
+          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
         </div>
@@ -187,7 +191,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
           {decoration?.left && !isColombia && (
             <Link href="/sale" aria-label="Ver Sale" className="contents">
               <Image
-                src={decoration.left.src}
+                src={decorationSrc(decoration.left, theme)}
                 alt=""
                 width={decoration.left.width}
                 height={decoration.left.height}
@@ -200,7 +204,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
               nada posicionado `absolute` adentro) — solo cobra efecto para
               Colombia, ver más abajo. */}
           <span className="relative text-3xl font-semibold tracking-[0.1em] shrink-0">
-            Madcarmo
+            <Link href="/">Madcarmo</Link>
             {/* Colombia: la bandera se saca del flujo del flex (absolute,
                 anclada al borde izquierdo de este <span>) para que el logo
                 sea el único elemento que participa del `justify-center` de
@@ -210,7 +214,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
             {decoration?.left && isColombia && (
               <Link href="/sale" aria-label="Ver Sale" className="contents">
                 <Image
-                  src={decoration.left.src}
+                  src={decorationSrc(decoration.left, theme)}
                   alt=""
                   width={decoration.left.width}
                   height={decoration.left.height}
@@ -231,7 +235,7 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
         {decoration?.right && (
           <Link href="/sale" aria-label="Ver Sale" className="contents">
             <Image
-              src={decoration.right.src}
+              src={decorationSrc(decoration.right, theme)}
               alt=""
               width={decoration.right.width}
               height={decoration.right.height}
@@ -246,6 +250,10 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
 
         {/* 🔎 Buscador */}
         <SearchBar />
+
+        {/* 🌙 Modo claro/oscuro — mismo gap-1 de esta fila que separa
+            buscador/carrito/usuario, así que no necesita margen propio. */}
+        <ThemeToggle />
 
         {/* 🛒 Carrito */}
         <CartIcon />

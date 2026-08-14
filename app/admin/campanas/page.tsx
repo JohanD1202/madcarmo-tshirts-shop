@@ -11,10 +11,10 @@ export default async function AdminCampanasPage() {
     getAllCampaignHeroMedia(),
   ])
 
-  const promotionCountByCampaign: Record<string, number> = {}
+  const promotionNamesByCampaign: Record<string, string[]> = {}
   for (const promotion of promotions) {
     if (!promotion.campaign_id) continue
-    promotionCountByCampaign[promotion.campaign_id] = (promotionCountByCampaign[promotion.campaign_id] ?? 0) + 1
+    promotionNamesByCampaign[promotion.campaign_id] = [...(promotionNamesByCampaign[promotion.campaign_id] ?? []), promotion.name]
   }
 
   const heroMediaByCampaign: Record<string, CampaignHeroMedia[]> = {}
@@ -25,7 +25,7 @@ export default async function AdminCampanasPage() {
   return (
     <CampaignList
       campaigns={campaigns}
-      promotionCountByCampaign={promotionCountByCampaign}
+      promotionNamesByCampaign={promotionNamesByCampaign}
       heroMediaByCampaign={heroMediaByCampaign}
     />
   )

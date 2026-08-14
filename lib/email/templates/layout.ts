@@ -68,6 +68,16 @@ export function renderButton(href: string, label: string): string {
   return `<table role="presentation" cellPadding="0" cellSpacing="0"><tr><td style="border-radius:999px; background-color:#000000;"><a href="${href}" style="display:inline-block; padding:14px 28px; color:#ffffff; font-size:14px; font-weight:600; letter-spacing:0.02em; text-decoration:none; border-radius:999px;">${escapeHtml(label)}</a></td></tr></table>`
 }
 
+// Pie de "Desuscribirme" compartido por todos los correos del Newsletter
+// (confirmación hoy; promociones desde Admin en el futuro, ver requisito) —
+// deliberadamente un enlace de texto discreto, nunca un botón, para que no
+// se confunda con la acción principal del correo (renderButton).
+export function renderUnsubscribeFooter(unsubscribeUrl: string): string {
+  return `<p style="margin:24px 0 0; font-size:12px; line-height:1.6; color:#9ca3af;">
+    ¿Ya no quieres recibir nuestros correos? <a href="${unsubscribeUrl}" style="color:#6b7280; text-decoration:underline;">Desuscribirme</a>
+  </p>`
+}
+
 export function renderItemsTable(
   items: Array<{ product_name: string | null; color: string | null; size: string | null; quantity: number; unit_price: number }>,
   formatMoney: (value: number) => string

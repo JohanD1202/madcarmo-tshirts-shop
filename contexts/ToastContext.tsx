@@ -1,13 +1,14 @@
 'use client'
 
 import { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react'
-import type { Toast, ToastType } from '@/types/toast'
+import type { ReactNode } from 'react'
+import type { Toast, ToastPosition, ToastType } from '@/types/toast'
 import ToastViewport from '@/components/ui/ToastViewport'
 
 const TOAST_DURATION_MS = 2500
 
 type ToastContextValue = {
-  showToast: (message: string, type?: ToastType) => void
+  showToast: (message: ReactNode, type?: ToastType, position?: ToastPosition) => void
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null)
@@ -21,9 +22,9 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   }, [])
 
   const showToast = useCallback(
-    (message: string, type: ToastType = 'success') => {
+    (message: ReactNode, type: ToastType = 'success', position: ToastPosition = 'bottom-right') => {
       const id = `toast-${nextId.current++}`
-      setToasts((current) => [...current, { id, message, type }])
+      setToasts((current) => [...current, { id, message, type, position }])
       setTimeout(() => dismissToast(id), TOAST_DURATION_MS)
     },
     [dismissToast]

@@ -6,13 +6,16 @@ import type { Profile } from '@/types/database'
 import { DOCUMENT_TYPE_OPTIONS } from '@/lib/checkout/checkout_constants'
 import { updatePersonalDataAction } from '@/lib/actions/account_actions'
 import FormAlert from '@/components/admin/FormAlert'
+import NewsletterAccountSection from '@/components/account/NewsletterAccountSection'
+import type { NewsletterSubscriptionStatus } from '@/types/database'
 
 type PersonalDataSectionProps = {
   profile: Profile
   email: string
+  newsletterStatus: NewsletterSubscriptionStatus | null
 }
 
-export default function PersonalDataSection({ profile, email }: PersonalDataSectionProps) {
+export default function PersonalDataSection({ profile, email, newsletterStatus }: PersonalDataSectionProps) {
   const router = useRouter()
   const [firstName, setFirstName] = useState(profile.first_name ?? '')
   const [secondName, setSecondName] = useState(profile.second_name ?? '')
@@ -148,20 +151,23 @@ export default function PersonalDataSection({ profile, email }: PersonalDataSect
           />
         </div>
 
-        <label className="flex items-start gap-3 text-sm cursor-pointer pt-2 border-t border-gray-100 dark:border-gray-800">
-          {/* Solo visual: no se envía ni activa ninguna lógica. */}
-          <input type="checkbox" className="mt-0.5 accent-black" />
-          <span>Quiero recibir el boletín informativo con promociones</span>
-        </label>
+        
+      </form>
 
-        <button
+      {/* Fuera del <form> de arriba a propósito — ver comentario en
+          NewsletterAccountSection.tsx: tiene su propio input+botón, y
+          marcar/desmarcar actúa de inmediato (no espera a "Guardar
+          cambios"). */}
+      <div className="max-w-2xl mt-2 mb-5">
+        <NewsletterAccountSection email={email} initialStatus={newsletterStatus} />
+      </div>
+      <button
           type="submit"
           disabled={isPending}
           className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
         >
           {isPending ? 'Guardando...' : 'Guardar cambios'}
         </button>
-      </form>
     </div>
   )
 }

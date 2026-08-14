@@ -302,7 +302,7 @@ export default function PromotionForm(props: PromotionFormProps) {
       </div>
 
       {mode === 'create' && (
-        <p className="text-xs text-gray-400 dark:text-gray-500">
+        <p className="text-sm text-gray-700 dark:text-gray-400">
           Si dejas las fechas opcionales, la promoción comienza desde este momento y no caducará hasta que la inactives o elimines
         </p>
       )}

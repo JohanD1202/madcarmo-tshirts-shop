@@ -6,18 +6,33 @@ type ProductGridProps = {
   promotionsByProduct: Map<string, Promotion[]>
   emptyMessage: string
   preloadCount?: number
+  // Ver FavoritesSection.tsx: dentro de Mi Cuenta el contenedor es más
+  // angosto que el del catálogo (max-w-5xl vs max-w-7xl, más el padding
+  // propio de esa sección) — con las columnas fraccionarias de abajo
+  // (sm:grid-cols-2 lg:grid-cols-4, que dividen el ancho disponible en N
+  // partes iguales) eso encogía cada card por debajo de su tamaño real en
+  // el catálogo. 212px es el ancho mínimo real de una card del catálogo
+  // (lg:grid-cols-4 dentro de max-w-7xl, medido en el breakpoint lg más
+  // angosto posible, 1024px de viewport) — con auto-fill + minmax, una
+  // card nunca baja de ese ancho: si no entran 4 por fila, entran menos,
+  // nunca se encogen para completar la fila.
+  preserveCardSize?: boolean
 }
 
 // Grid de resultados reutilizado por los listados de género (/hombre,
 // /mujer, /ninos, /unisex) y por /buscar — mismo layout y misma tarjeta
 // (ProductCard) en los dos casos, sin duplicar este bloque en cada página.
-export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4 }: ProductGridProps) {
+export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4, preserveCardSize = false }: ProductGridProps) {
   if (products.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
 
+  const gridClassName = preserveCardSize
+    ? 'grid gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5'
+
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5">
+    <div className={gridClassName}>
       {products.map((product, index) => (
         <ProductCard
           key={product.id}

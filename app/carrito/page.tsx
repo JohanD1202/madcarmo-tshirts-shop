@@ -5,6 +5,7 @@ import { useCart } from '@/contexts/CartContext'
 import { useToast } from '@/contexts/ToastContext'
 import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { useSavedAddresses } from '@/hooks/useSavedAddresses'
+import { useNewsletterCheckoutBenefit } from '@/hooks/useNewsletterCheckoutBenefit'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
 import { loadCheckoutStep, saveCheckoutStep, clearCheckoutStep } from '@/lib/checkout/checkout_step_storage'
@@ -56,7 +57,12 @@ export default function CarritoPage() {
     saveCheckoutStep(currentStep)
   }, [currentStep])
 
-  const summary = useMemo(() => computeCheckoutSummary(items), [items])
+  // Vista previa (no autoritativa, ver useNewsletterCheckoutBenefit): se
+  // reevalúa cada vez que cambia el correo tipeado en el paso 2. Antes de
+  // que exista un correo, newsletterBenefit.eligible es false y el resumen
+  // no muestra ningún descuento Newsletter (requisito 26).
+  const newsletterBenefit = useNewsletterCheckoutBenefit(buyerInfo.data.customer.email)
+  const summary = useMemo(() => computeCheckoutSummary(items, newsletterBenefit), [items, newsletterBenefit])
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
   // predeterminada (o, si ninguna está marcada, la más reciente — ver

@@ -20,6 +20,7 @@ export const CAMPAIGN_TYPE_OPTIONS: { value: CampaignType; label: string }[] = [
   { value: 'black_friday', label: 'Black Friday' },
   { value: 'cyberlunes', label: 'Cyber Monday' },
   { value: 'night_sale', label: 'Night Sale' },
+  { value: 'summer', label: 'Summer' },
   { value: 'otro', label: 'Otro' },
 ]
 

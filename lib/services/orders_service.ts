@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES } from '@/lib/constants/order_status'
 import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem, MyOrderItem, MyOrderWithItems } from '@/types/database'
@@ -110,7 +111,7 @@ export async function getAdminOrdersPage(
 
 const DETAIL_COLUMNS = `
   id, reference, created_at, updated_at, status,
-  subtotal, discount, shipping_cost, total, currency, delivery_method,
+  subtotal, discount, newsletter_discount, newsletter_discount_percentage, shipping_cost, total, currency, delivery_method,
   customer_name, customer_email, customer_document, customer_phone,
   recipient_name, recipient_document_type, recipient_document_number,
   shipping_department, shipping_city, shipping_address, shipping_neighborhood, shipping_complement, shipping_notes, shipping_phone,
@@ -244,6 +245,47 @@ export async function getOrdersByProfile(profileId: string): Promise<MyOrderWith
   const itemsByOrder = await getOrderItemsByOrderIds(orders.map((order) => order.id))
 
   return orders.map((order) => ({ ...order, items: itemsByOrder.get(order.id) ?? [] }))
+}
+
+// Solo para la vista previa optimista del checkout (ver
+// getNewsletterCheckoutBenefitAction en lib/actions/newsletter_actions.ts):
+// NUNCA la fuente de verdad de "ya realizó su primera compra" — esa
+// verificación real y definitiva vuelve a ejecutarse dentro de
+// create_checkout_order (SECURITY DEFINER, ver
+// 20260821000000_newsletter_first_purchase_discount.sql) al momento de
+// crear el pedido, sin importar lo que esta función haya devuelto antes.
+//
+// paid_at IS NOT NULL, no payment.status = 'approved': paid_at se fija UNA
+// SOLA VEZ (trigger sync_orders_paid_at_from_payment) y nunca se limpia,
+// así que sigue siendo verdad aunque el pago se reembolse después
+// (payment.status pasa a 'refunded') — una compra reembolsada SIGUE
+// contando como "ya realizó su primera compra" (decisión explícita, ver
+// cabecera de la migración: evita que reembolsar y volver a comprar sea
+// una forma trivial de reutilizar el beneficio indefinidamente). Si
+// llegara a consultarse directamente payment.status = 'approved' en vez de
+// paid_at, un pedido reembolsado dejaría de contar — exactamente el
+// resultado que NO se quiere.
+//
+// createAdminClient(), no el cliente de sesión: la policy "customer sees
+// own orders" (profile_id = auth.uid()) impediría consultar el historial de
+// CUALQUIER correo (incluido el de un invitado sin sesión) — necesario acá
+// porque el comprador que está tipeando su correo en el checkout no
+// necesariamente tiene sesión iniciada como ese correo.
+export async function hasPaidOrderForEmail(email: string): Promise<boolean> {
+  const normalizedEmail = email.trim().toLowerCase()
+  if (!normalizedEmail) return false
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('orders')
+    .select('id')
+    .ilike('customer_email', normalizedEmail)
+    .not('paid_at', 'is', null)
+    .limit(1)
+
+  handleError(error)
+
+  return (data ?? []).length > 0
 }
 
 // Cambia el estado de un pedido. order_status_history se llena solo (ver

@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
-import { validateEmailPassword, translateAuthError } from '@/lib/auth/auth_form_validation'
+import { validateEmail, translateAuthError } from '@/lib/auth/auth_form_validation'
+import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
+import PasswordInput from '@/components/ui/PasswordInput'
+import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
 
 export default function RegistroPage() {
   const supabase = createClient()
@@ -21,7 +24,7 @@ export default function RegistroPage() {
   const [loading, setLoading] = useState(false)
 
   async function handleEmailAuth() {
-    const validationError = validateEmailPassword(email, password)
+    const validationError = validateEmail(email) ?? validateNewPasswordNoConfirm(password)
     if (validationError) return setError(validationError)
 
     setLoading(true)
@@ -69,14 +72,16 @@ export default function RegistroPage() {
           onChange={e => { setEmail(e.target.value); setError('') }}
           className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
         />
-        <input
-          type="password"
-          placeholder="Contraseña (mínimo 6 caracteres)"
-          value={password}
-          onChange={e => { setPassword(e.target.value); setError('') }}
-          onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
-          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-4 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
-        />
+        <div className="mb-4">
+          <PasswordInput
+            placeholder="Contraseña"
+            value={password}
+            onChange={e => { setPassword(e.target.value); setError('') }}
+            onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
+            className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
+          />
+          <PasswordRequirementsList password={password} />
+        </div>
 
         <button
           onClick={handleEmailAuth}

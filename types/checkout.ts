@@ -66,11 +66,26 @@ export type CheckoutSummary = {
   discount: number
   // % efectivo de descuento sobre subtotal (0 si no hay descuento).
   discountPercent: number
+  // Vista previa del descuento de primera compra del Newsletter (ver
+  // getNewsletterCheckoutBenefitAction) — SOLO para mostrarlo antes de
+  // pagar, nunca lo que realmente se cobra: create_checkout_order vuelve a
+  // calcular esto desde cero en servidor. 0 mientras no se conoce el correo
+  // del comprador o no es elegible (nunca un -X% ficticio, ver requisito 26).
+  newsletterDiscount: number
+  newsletterDiscountPercent: number
+  newsletterEligible: boolean
   // true si algún item del carrito tiene envío gratis vigente.
   freeShipping: boolean
   // null representa "se calculará" (aún no hay lógica de envío)
   shippingCost: number | null
+  // Total final a mostrar al comprador (ya con newsletterDiscount restado).
   total: number
+  // Mismo total, pero SIN restar newsletterDiscount — es lo que se envía
+  // como p_total a create_checkout_order (ver checkout_order_payload.ts):
+  // el servidor resta su propio cálculo verificado del descuento Newsletter
+  // a partir de este valor, nunca de `total` (que ya lo trae restado del
+  // lado del cliente) — restarlo dos veces cobraría de menos.
+  totalBeforeNewsletterDiscount: number
 }
 
 // Madcarmo solo ofrece envío a domicilio por ahora. Se modela como unión
