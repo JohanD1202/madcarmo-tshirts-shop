@@ -17,6 +17,7 @@ import {
   applyPromotionToGenders,
   removePromotionTarget,
 } from '@/lib/services/promotions_service'
+import { updateNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 
 const DISCOUNT_TYPES: PromotionDiscountType[] = ['percentage', 'fixed_amount', 'free_shipping']
 
@@ -249,6 +250,44 @@ export async function applyPromotionToGendersAction(promotionId: string, genderI
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+// Admin -> Promociones -> Newsletter (ver requisitos 6-11 de la tarea):
+// único punto de escritura de newsletter_settings.discount_percentage.
+// requireAdmin() primero, igual que cualquier otra mutación de este
+// archivo — la policy RLS "admin manages newsletter settings"
+// (public.is_admin(), ver 20260821000000_newsletter_first_purchase_discount.sql)
+// es la guarda real en base de datos, esta es la guarda de la capa de
+// aplicación; ninguna reemplaza a la otra.
+export async function updateNewsletterDiscountAction(_prevState: ActionState, formData: FormData): Promise<ActionState & { percentage?: number }> {
+  try {
+    await requireAdmin()
+
+    const raw = ((formData.get('discount_percentage') as string | null) ?? '').trim()
+
+    // Entero estricto (sin decimales, sin signo, sin espacios): /^\d+$/
+    // rechaza vacío, texto, negativos y decimales de una sola vez, antes
+    // de siquiera convertir a número — Number('') o Number(' ') no lanzan
+    // pero tampoco son el error "vacío"/"texto" que se le quiere mostrar
+    // al admin.
+    if (!raw || !/^\d+$/.test(raw)) {
+      return { error: 'El porcentaje debe ser un número entero, sin decimales ni signos' }
+    }
+
+    const percentage = Number(raw)
+    if (percentage < 1 || percentage > 100) {
+      return { error: 'El porcentaje debe estar entre 1% y 100%' }
+    }
+
+    const saved = await updateNewsletterDiscountPercentage(percentage)
+
+    revalidatePath('/admin/promociones')
+    revalidateStorefront()
+
+    return { success: 'Descuento del Newsletter actualizado', percentage: saved }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al guardar el descuento del Newsletter') }
   }
 }
 

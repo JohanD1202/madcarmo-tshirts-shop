@@ -53,7 +53,11 @@ export function buildCreateCheckoutOrderParams(
     p_customer_phone: customer.phone.trim(),
     p_subtotal: summary.subtotal,
     p_discount: summary.discount,
-    p_total: summary.total,
+    // El servidor resta su propio cálculo verificado del descuento
+    // Newsletter a partir de ESTE valor (ver
+    // create_checkout_order/20260821000000_newsletter_first_purchase_discount.sql)
+    // — nunca de summary.total, que ya lo trae restado para la UI.
+    p_total: summary.totalBeforeNewsletterDiscount,
     p_payment_provider: PAYMENT_PROVIDER,
     p_items: buildOrderItemsPayload(items),
   }

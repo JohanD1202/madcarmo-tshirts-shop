@@ -75,6 +75,12 @@ export default async function AdminPedidoDetallePage({
           </div>
           <Field label="Subtotal" value={<span className="font-bold">{formatMoney(order.subtotal)}</span>} />
           <Field label="Descuento" value={<span className="font-bold">{formatMoney(order.discount)}</span>} />
+          {order.newsletter_discount > 0 && (
+            <Field
+              label={`Descuento Newsletter${order.newsletter_discount_percentage != null ? ` (${order.newsletter_discount_percentage}%)` : ''}`}
+              value={<span className="font-bold">{formatMoney(order.newsletter_discount)}</span>}
+            />
+          )}
           <Field label="Envío" value={<span className="font-bold">{formatMoney(order.shipping_cost)}</span>} />
           <Field label="Total" value={<span className="font-bold">{formatMoney(order.total)}</span>} />
         </div>

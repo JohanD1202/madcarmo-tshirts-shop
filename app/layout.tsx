@@ -46,10 +46,11 @@ export default async function RootLayout({
   // getActiveCampaign() se resuelve acá (server-side, sin queries nuevas
   // desde el cliente) para alimentar la barra de contador y la decoración
   // del logo en TODO el sitio (ver Header.tsx) — no solo el Home.
-  const [navData, activeCampaign, { data: { user } }] = await Promise.all([
+  const [navData, activeCampaign, { data: { user } }, newsletterPromoConfig] = await Promise.all([
     getHeaderNavData(),
     getActiveCampaign(),
     supabase.auth.getUser(),
+    getNewsletterPromoConfig(),
   ])
   const { data: profile } = user
     ? await supabase.from('profiles').select('role').eq('id', user.id).single()
@@ -64,14 +65,6 @@ export default async function RootLayout({
   // diferencia entre servidor y cliente que reconciliar.
   const cookieStore = await cookies()
   const initialTheme = cookieStore.get(THEME_COOKIE_NAME)?.value === 'dark' ? 'dark' : 'light'
-
-  // Config estática por ahora (ver lib/constants/newsletter_promo.ts) —
-  // resuelta acá, server-side, y pasada como prop, exactamente igual que
-  // activeCampaign arriba. El día que exista Admin -> Promociones del
-  // Newsletter, getNewsletterPromoConfig() pasa a leer de Supabase (y a ser
-  // async, sumándose al Promise.all de arriba) sin que NewsletterPromo ni
-  // sus hijos cambien: ya reciben la config completa como prop.
-  const newsletterPromoConfig = getNewsletterPromoConfig()
 
   return (
     <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>

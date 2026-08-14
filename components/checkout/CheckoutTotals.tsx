@@ -26,6 +26,23 @@ export default function CheckoutTotals({ summary }: CheckoutTotalsProps) {
         </div>
       )}
 
+      {/* Solo cuando el servidor ya confirmó elegibilidad real (ver
+          getNewsletterCheckoutBenefitAction) — nunca un -X% ficticio para
+          alguien que no cumple las condiciones (requisito 26). */}
+      {summary.newsletterDiscount > 0 && (
+        <div className="flex items-center justify-between text-gray-600 dark:text-gray-400 py-1">
+          <span className="flex items-center gap-2">
+            Descuento Newsletter
+            <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
+              {summary.newsletterDiscountPercent}%
+            </span>
+          </span>
+          <span className="text-red-600 font-bold">
+            -${summary.newsletterDiscount.toLocaleString('es-CO')}
+          </span>
+        </div>
+      )}
+
       <div className="flex items-center justify-between text-gray-600 dark:text-gray-400 py-1">
         <span>Envío</span>
         {summary.freeShipping ? (

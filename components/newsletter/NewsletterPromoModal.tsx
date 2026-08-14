@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react'
 import { X } from 'lucide-react'
 import NewsletterSubscribeForm from './NewsletterSubscribeForm'
-import type { NewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
+import type { NewsletterPromoConfig } from '@/types/newsletter_promo'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'

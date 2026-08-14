@@ -211,6 +211,18 @@ export type PromotionUpdate = Partial<{
   use_campaign_schedule: boolean
 }>
 
+// Fila única (id = 1) de public.newsletter_settings (ver
+// 20260821000000_newsletter_first_purchase_discount.sql). Única fuente de
+// verdad del % de descuento de primera compra del Newsletter — leída tanto
+// por el popup/checkout (lectura pública) como por create_checkout_order
+// (cálculo del monto real a cobrar) y editable únicamente desde Admin ->
+// Promociones -> Newsletter.
+export type NewsletterSettings = {
+  id: 1
+  discount_percentage: number
+  updated_at: string
+}
+
 // Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en
 // lib/constants/campaign_types.ts para las etiquetas en español, y
 // CAMPAIGN_DEFAULT_SCHEDULES en lib/constants/campaign_default_schedules.ts
@@ -675,6 +687,13 @@ export type AdminOrderDetail = {
   status: OrderStatus
   subtotal: number
   discount: number
+  // Descuento de primera compra del Newsletter aplicado a este pedido (0 si
+  // no aplicó), y el % vigente en el momento de la compra (NULL si
+  // newsletter_discount es 0) — ver create_checkout_order en
+  // 20260821000000_newsletter_first_purchase_discount.sql. Independiente de
+  // `discount`, que sigue siendo exclusivamente el de promociones de producto.
+  newsletter_discount: number
+  newsletter_discount_percentage: number | null
   shipping_cost: number
   total: number
   currency: string

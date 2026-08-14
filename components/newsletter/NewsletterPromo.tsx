@@ -9,7 +9,7 @@ import {
   getServerNewsletterPromoDismissedSnapshot,
   dismissNewsletterPromo,
 } from '@/lib/newsletter/newsletter_promo_dismissed_store'
-import type { NewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
+import type { NewsletterPromoConfig } from '@/types/newsletter_promo'
 
 type NewsletterPromoProps = {
   config: NewsletterPromoConfig
