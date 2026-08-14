@@ -48,6 +48,5 @@ export function useNewsletterCheckoutBenefit(email: string): NewsletterCheckoutB
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [email])
-
   return benefit
 }
