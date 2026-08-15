@@ -4,7 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
-import { compareSizes } from '@/lib/constants/size_order'
+import { compareSizes, pickDefaultSize } from '@/lib/constants/size_order'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
@@ -13,6 +13,7 @@ import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import type { Promotion, TshirtVariant } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
+import ProductCardQuantityControl from './ProductCardQuantityControl'
 
 type ProductCardProps = {
   id: string
@@ -42,7 +43,16 @@ export default function ProductCard({
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
-  const [selectedSize, setSelectedSize] = useState<string | null>(null)
+
+  const sizes = [...variants].sort((a, b) => compareSizes(a.size, b.size))
+
+  // Talla y cantidad por defecto (ver pickDefaultSize en size_order.ts):
+  // computadas una sola vez a partir de las variantes de esta tarjeta —
+  // `variants` no cambia durante la vida del componente, así que un
+  // inicializador perezoso alcanza (mismo patrón que useState(() => ...)
+  // en otros componentes de este proyecto).
+  const [selectedSize, setSelectedSize] = useState<string | null>(() => pickDefaultSize(sizes))
+  const [quantity, setQuantity] = useState(1)
 
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
@@ -50,23 +60,37 @@ export default function ProductCard({
 
   const pricing = computeDiscountedPrice(price, promotions)
 
-  const sizes = [...variants].sort((a, b) => compareSizes(a.size, b.size))
-
   function handleSelectSize(e: React.MouseEvent, size: string) {
     e.preventDefault()
     e.stopPropagation()
     setSelectedSize(size)
   }
 
+  // Cada nueva sesión de hover arranca limpia: talla por defecto (XS o el
+  // primer fallback disponible) y cantidad 1 — evita que quede "pegada" una
+  // talla/cantidad elegida en un hover anterior y nunca agregada al
+  // carrito (ver requisito "estado inicial de talla/cantidad").
+  function handleMouseLeave() {
+    setShowOverlay(false)
+    setSelectedSize(pickDefaultSize(sizes))
+    setQuantity(1)
+  }
+
   function handleAddToCart(e: React.MouseEvent) {
     e.preventDefault()
     e.stopPropagation()
 
-    if (!selectedSize) {
-      showToast('Selecciona una talla primero', 'error')
-      return
-    }
+    // La UI ya garantiza una talla válida por defecto (ver pickDefaultSize):
+    // esto solo puede ser null si NINGUNA variante de esta tarjeta está
+    // disponible, caso en el que el botón de abajo ni siquiera se
+    // renderiza — no hace falta un toast de error acá (ver requisito
+    // "eliminar el flujo de error por no seleccionar talla").
+    if (!selectedSize) return
 
+    // Defensa en profundidad (la capa de UI ya garantiza que selectedSize
+    // sea una talla realmente disponible, pero no se elimina esta
+    // validación — ver requisito "mantén las validaciones de seguridad
+    // necesarias").
     const variant = variants.find((v) => v.size === selectedSize && v.available)
     if (!variant) {
       showToast('Esta talla no está disponible', 'error')
@@ -84,12 +108,13 @@ export default function ProductCard({
       originalPrice: pricing.originalPrice,
       freeShipping: pricing.freeShipping,
       image,
-      quantity: 1,
+      quantity,
       stock: DEFAULT_VARIANT_STOCK,
     })
 
     showToast(`${name} se agregó al carrito`)
     openCartDrawer()
+    setQuantity(1)
   }
 
   return (
@@ -99,7 +124,7 @@ export default function ProductCard({
       <div
         className="relative w-full h-[420px] overflow-hidden"
         onMouseEnter={() => setShowOverlay(true)}
-        onMouseLeave={() => setShowOverlay(false)}
+        onMouseLeave={handleMouseLeave}
       >
 
         <Image
@@ -116,6 +141,20 @@ export default function ProductCard({
             ${showOverlay ? 'scale-110' : 'scale-100'}
           `}
         />
+
+        {/* Selector de cantidad — esquina superior derecha, solo durante el
+            hover de la tarjeta. Mismo timing (duration-200) que el propio
+            control usa para expandirse, para que aparecer/desaparecer con
+            la tarjeta se sienta parte del mismo gesto. */}
+        <div
+          className={`
+            absolute top-3 right-3 z-20
+            transition-opacity duration-200
+            ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
+          `}
+        >
+          <ProductCardQuantityControl value={quantity} onChange={setQuantity} />
+        </div>
 
         {/* Panel bottom */}
         <div
@@ -154,19 +193,23 @@ export default function ProductCard({
             ))}
           </div>
 
-            {/* Botón */}
-            <button
-              type="button"
-              onClick={handleAddToCart}
-              className="
-                bg-white/90 text-black px-6 py-3 rounded-full
-                flex items-center gap-2
-                hover:bg-black hover:text-white transition
-              "
-            >
-              <ShoppingCart size={16} />
-              AGREGAR AL CARRITO
-            </button>
+            {/* Botón — oculto si ninguna variante de esta tarjeta está
+                disponible (no hay ninguna talla que agregar, ver
+                pickDefaultSize). */}
+            {selectedSize && (
+              <button
+                type="button"
+                onClick={handleAddToCart}
+                className="
+                  bg-white/90 text-black px-6 py-3 rounded-full
+                  flex items-center gap-2
+                  hover:bg-black hover:text-white transition
+                "
+              >
+                <ShoppingCart size={16} />
+                AGREGAR AL CARRITO
+              </button>
+            )}
 
           </div>
         </div>

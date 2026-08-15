@@ -337,7 +337,7 @@ export type PromotionTarget = {
   gender_id: string | null
 }
 
-export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'
+export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'
 
 // Mismos valores que el CHECK de profiles.document_type / orders.recipient_document_type.
 export type DocumentType = 'CC' | 'CE' | 'NIT' | 'PPT' | 'PA'

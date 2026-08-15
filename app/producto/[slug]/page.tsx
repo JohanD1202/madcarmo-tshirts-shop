@@ -64,7 +64,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
         />
 
         {product.description && (
-          <Accordion title="Información del producto">
+          <Accordion title="Detalles del producto">
             {product.description}
           </Accordion>
         )}
