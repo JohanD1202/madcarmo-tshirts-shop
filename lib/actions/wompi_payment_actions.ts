@@ -1,0 +1,86 @@
+'use server'
+
+import { createClient } from '@/lib/supabase/server'
+import { prepareWompiPayment } from '@/lib/checkout/checkout_order'
+import { buildWompiCheckoutUrl, fetchWompiTransaction } from '@/lib/payments/wompi_client'
+import { processWompiTransactionUpdate } from '@/lib/payments/wompi_payment_service'
+import type { CartItem } from '@/types/cart'
+import type { CheckoutBuyerInfo } from '@/types/checkout'
+import type { WompiPaymentAttemptStatusResult } from '@/types/database'
+
+function siteUrl(path: string): string {
+  const base = (process.env.NEXT_PUBLIC_SITE_URL ?? '').replace(/\/+$/, '')
+  return `${base}${path}`
+}
+
+export type StartWompiPaymentResult = { ok: true; checkoutUrl: string } | { ok: false; error: string }
+
+// Reemplaza al viejo flujo "crear pedido y mostrar éxito in-page": prepara
+// el intento de pago (prepareWompiPayment, recalcula el precio real
+// server-side) y devuelve la URL de Web Checkout de Wompi ya firmada, para
+// que PaymentMethodStep redirija al navegador. Nunca crea un pedido acá.
+//
+// Devuelve { error } en vez de lanzar: un Server Action que lanza cruza el
+// límite servidor/cliente de forma menos predecible (mismo criterio ya
+// usado en el resto de Server Actions de este proyecto, ver
+// lib/actions/admin_orders_actions.ts) — acá interesa además preservar el
+// mensaje real de validación (carrito vacío, producto ya no disponible,
+// etc.), así que se captura todo dentro de la función.
+export async function startWompiPaymentAction(buyerInfo: CheckoutBuyerInfo, items: CartItem[]): Promise<StartWompiPaymentResult> {
+  try {
+    const attempt = await prepareWompiPayment({ buyerInfo, items })
+
+    const redirectUrl = siteUrl(`/carrito/retorno?ref=${encodeURIComponent(attempt.reference)}`)
+    const checkoutUrl = buildWompiCheckoutUrl({
+      reference: attempt.reference,
+      amountInCents: attempt.amountInCents,
+      currency: attempt.currency,
+      redirectUrl,
+      customerEmail: buyerInfo.customer.email.trim() || undefined,
+    })
+
+    return { ok: true, checkoutUrl }
+  } catch (err) {
+    console.error('Error preparando el pago con Wompi', err)
+    return { ok: false, error: err instanceof Error ? err.message : 'No se pudo iniciar el pago. Intenta de nuevo en unos segundos.' }
+  }
+}
+
+// Usada por la página de retorno (app/carrito/retorno/page.tsx). NUNCA es
+// la fuente de verdad por sí misma: lee el estado real ya guardado en
+// payment_attempts y, si sigue pendiente y hay un transaction id
+// disponible (del propio query param `id` que agrega Wompi al volver),
+// consulta la API de Wompi en vivo y dispara el mismo camino de
+// finalización que usa el webhook de eventos — así el pedido queda listo
+// aunque el cliente vuelva antes de que el webhook async haya llegado, sin
+// que la página de retorno decida nada por sí misma (la decisión sigue
+// siendo de processWompiTransactionUpdate, verificada contra Wompi).
+export async function getWompiReturnStatusAction(
+  reference: string,
+  wompiTransactionId?: string
+): Promise<WompiPaymentAttemptStatusResult | null> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('get_wompi_payment_attempt_status', { p_reference: reference }).maybeSingle()
+
+  if (error || !data) return null
+
+  const status = data as WompiPaymentAttemptStatusResult
+  if (status.status !== 'pending' || !wompiTransactionId) return status
+
+  const transaction = await fetchWompiTransaction(wompiTransactionId)
+  // Si el transaction id no corresponde a esta referencia, se ignora sin
+  // procesar nada — evita que un `id` manipulado en la URL de retorno
+  // dispare la finalización de un intento ajeno.
+  if (!transaction || transaction.reference !== reference) return status
+
+  try {
+    const result = await processWompiTransactionUpdate(transaction)
+    return {
+      status: result.attempt_status as WompiPaymentAttemptStatusResult['status'],
+      order_reference: result.order_reference,
+    }
+  } catch (err) {
+    console.error(`Error verificando el pago ${reference} desde la página de retorno`, err)
+    return status
+  }
+}

@@ -1,31 +1,38 @@
 import type { CartItem } from '@/types/cart'
-import type { CheckoutBuyerInfo, CheckoutSummary } from '@/types/checkout'
-import type { CreateCheckoutOrderResult } from '@/types/database'
+import type { CheckoutBuyerInfo } from '@/types/checkout'
 import { validateCheckoutBuyerInfo, validateCheckoutShipping } from './checkout_validation'
-import { buildCreateCheckoutOrderParams } from './checkout_order_payload'
-import { callCreateCheckoutOrderRpc } from './checkout_order_repository'
+import { buildPrepareWompiPaymentParams } from './checkout_order_payload'
+import { callPrepareWompiPaymentRpc } from './checkout_order_repository'
 
 // Error propio de este flujo: le permite al componente distinguir "el
 // formulario no es válido" de un error real de red o de la base de datos,
 // sin tener que parsear mensajes.
 export class CheckoutValidationError extends Error {}
 
-export type CreateOrderParams = {
+export type PrepareWompiPaymentInput = {
   buyerInfo: CheckoutBuyerInfo
   items: CartItem[]
-  summary: CheckoutSummary
 }
 
-export type { CreateCheckoutOrderResult as CreateOrderResult } from '@/types/database'
+export type PreparedWompiPayment = {
+  attemptId: string
+  reference: string
+  amountInCents: number
+  currency: string
+}
 
-// Punto de entrada único del checkout para persistir el pedido. Reutiliza
-// las mismas validaciones que ya bloquean cada paso en la UI
-// (validateCheckoutBuyerInfo/validateCheckoutShipping) como última
-// guarda antes de llamar a Supabase — en el flujo normal esto nunca
-// debería fallar porque el botón "Continuar al pago" solo es alcanzable
-// con esos pasos ya completos, pero no depende de que la UI lo garantice
-// correctamente.
-export async function createOrder({ buyerInfo, items, summary }: CreateOrderParams): Promise<CreateCheckoutOrderResult> {
+// Punto de entrada único del checkout para iniciar un pago con Wompi.
+// Reutiliza las mismas validaciones que ya bloquean cada paso en la UI
+// (validateCheckoutBuyerInfo/validateCheckoutShipping) como última guarda
+// antes de llamar a Supabase — en el flujo normal esto nunca debería
+// fallar porque el botón "Pagar" solo es alcanzable con esos pasos ya
+// completos, pero no depende de que la UI lo garantice correctamente.
+//
+// A diferencia del viejo createOrder(), esto NO crea un pedido: solo
+// prepara un intento de pago (payment_attempts) con el precio real ya
+// recalculado server-side. El pedido real solo se crea cuando Wompi
+// confirma el pago aprobado (ver lib/payments/wompi_payment_service.ts).
+export async function prepareWompiPayment({ buyerInfo, items }: PrepareWompiPaymentInput): Promise<PreparedWompiPayment> {
   const buyerErrors = validateCheckoutBuyerInfo(buyerInfo)
   const shippingErrors = validateCheckoutShipping(buyerInfo)
 
@@ -37,9 +44,17 @@ export async function createOrder({ buyerInfo, items, summary }: CreateOrderPara
     throw new CheckoutValidationError('Tu carrito está vacío.')
   }
 
-  // Sin chequeo de sesión: create_checkout_order acepta tanto compradores
+  // Sin chequeo de sesión: prepare_wompi_payment acepta tanto compradores
   // autenticados (profile_id = auth.uid()) como invitados (profile_id
-  // NULL) — ver 20260807010000_guest_checkout.sql. El correo/nombre/
-  // documento del comprador siempre sale de buyerInfo, nunca de la sesión.
-  return callCreateCheckoutOrderRpc(buildCreateCheckoutOrderParams(buyerInfo, items, summary))
+  // NULL) — mismo criterio que create_checkout_order tenía (ver
+  // 20260807010000_guest_checkout.sql). El correo/nombre/documento del
+  // comprador siempre sale de buyerInfo, nunca de la sesión.
+  const result = await callPrepareWompiPaymentRpc(buildPrepareWompiPaymentParams(buyerInfo, items))
+
+  return {
+    attemptId: result.attempt_id,
+    reference: result.reference,
+    amountInCents: result.amount_in_cents,
+    currency: result.currency,
+  }
 }

@@ -553,6 +553,115 @@ export type CreateCheckoutOrderResult = {
   reference: string
 }
 
+// ============================================================
+// Wompi — pago antes de que exista un pedido real (ver
+// supabase/migrations/20260825000000_wompi_payment_attempts.sql /
+// 20260825010000_wompi_payment_rpcs.sql). create_checkout_order /
+// CreateCheckoutOrderParams / CreateCheckoutOrderResult de arriba quedan
+// intactos en la base de datos pero ya no los llama el checkout — ver
+// prepare_wompi_payment más abajo, el nuevo punto de entrada.
+
+// Item ya preciado server-side por prepare_wompi_payment (precio real,
+// color/talla resueltos desde la variante, nunca lo que mandó el
+// navegador), congelado dentro de payment_attempts.checkout_payload hasta
+// que el pago se apruebe y finalize_wompi_payment_attempt lo convierta en
+// una fila real de order_items.
+export type WompiCheckoutPayloadItem = {
+  variant_id: string
+  product_id: string
+  quantity: number
+  unit_price: number
+  product_name: string
+  color: string
+  size: Size
+  image_url: string
+  product_reference: string | null
+}
+
+// Snapshot completo guardado en payment_attempts.checkout_payload —
+// exactamente lo necesario para crear orders + order_items si Wompi
+// aprueba el pago (ver finalize_wompi_payment_attempt). Ya preciado: el
+// total acá es el mismo monto que se le pidió cobrar a Wompi, nunca se
+// vuelve a recalcular al aprobar.
+export type WompiCheckoutPayload = {
+  recipient_name: string
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string
+  shipping_city: string
+  shipping_address: string
+  shipping_neighborhood: string
+  shipping_complement: string | null
+  shipping_notes: string | null
+  shipping_phone: string
+  customer_name: string
+  customer_email: string
+  customer_document: string
+  customer_phone: string
+  subtotal: number
+  discount: number
+  newsletter_discount: number
+  newsletter_discount_percentage: number | null
+  shipping_cost: number
+  total: number
+  items: WompiCheckoutPayloadItem[]
+}
+
+// Parámetros de la RPC prepare_wompi_payment — reemplaza a
+// CreateCheckoutOrderParams como punto de entrada del checkout (ver
+// lib/checkout/checkout_order_payload.ts). Sin p_subtotal/p_discount/
+// p_total ni p_payment_provider: create_checkout_order nunca usaba los
+// primeros tres para el cálculo real (ver
+// 20260821000000_newsletter_first_purchase_discount.sql), y el proveedor
+// es siempre 'wompi' acá, no un parámetro.
+export type PrepareWompiPaymentParams = {
+  p_recipient_name: string
+  p_recipient_document_type: string
+  p_recipient_document_number: string
+  p_shipping_department: string
+  p_shipping_city: string
+  p_shipping_address: string
+  p_shipping_neighborhood: string
+  p_shipping_notes: string
+  p_shipping_complement: string
+  p_shipping_phone: string
+  p_customer_name: string
+  p_customer_email: string
+  p_customer_document: string
+  p_customer_phone: string
+  p_items: CheckoutOrderItemPayload[]
+}
+
+export type PrepareWompiPaymentResult = {
+  attempt_id: string
+  reference: string
+  amount_in_cents: number
+  currency: string
+}
+
+// Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
+// (el de `payment`, más abajo): 'declined'/'voided'/'error' nunca llegan a
+// producir una fila de `payment`, porque el pedido solo se crea si el
+// intento aprueba.
+export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error'
+
+// Resultado de get_wompi_payment_attempt_status — lo único que necesita
+// mostrar /carrito/retorno.
+export type WompiPaymentAttemptStatusResult = {
+  status: WompiPaymentAttemptStatus
+  order_reference: string | null
+}
+
+// Resultado de finalize_wompi_payment_attempt — solo se invoca desde
+// servidor (ver lib/payments/wompi_payment_service.ts), nunca desde el
+// navegador.
+export type FinalizeWompiPaymentAttemptResult = {
+  order_id: string | null
+  order_reference: string | null
+  already_processed: boolean
+  attempt_status: string
+}
+
 // Fila de /mi-cuenta/pedidos: pedidos del usuario autenticado. Deliberadamente
 // más angosto que AdminOrderListItem (sin customer_name/customer_phone/
 // payment_status/payment_provider) — el dueño de la sesión ya sabe quién

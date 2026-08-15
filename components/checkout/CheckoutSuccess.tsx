@@ -1,29 +1,65 @@
 import Link from 'next/link'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, Clock, XCircle, HelpCircle } from 'lucide-react'
+
+export type CheckoutResultStatus = 'approved' | 'pending' | 'declined' | 'unknown'
 
 type CheckoutSuccessProps = {
-  reference: string
+  status: CheckoutResultStatus
+  orderReference: string | null
 }
 
-// Pantalla final del checkout mientras no exista integración de pago: el
-// pedido ya se creó (orders + order_items) con status 'pending'; no hay
-// registro de payment todavía (lo crea la futura integración con la
-// pasarela). Mismo patrón visual que EmptyCart, para consistencia con el
-// resto del flujo de carrito.
-export default function CheckoutSuccess({ reference }: CheckoutSuccessProps) {
+// Página de retorno del pago con Wompi (ver app/carrito/retorno/page.tsx).
+// El resultado que muestra viene siempre de una verificación real hecha en
+// servidor (getWompiReturnStatusAction) — nunca de los query params por sí
+// solos. Mismo patrón visual que antes de la integración de pago (icono +
+// tarjeta + botón), ahora parametrizado por resultado en vez de un único
+// mensaje de éxito.
+const CONTENT: Record<CheckoutResultStatus, { icon: typeof CheckCircle2; iconClass: string; title: string; description: (ref: string | null) => string }> = {
+  approved: {
+    icon: CheckCircle2,
+    iconClass: 'text-black dark:text-gray-100',
+    title: '¡Tu pedido fue confirmado!',
+    description: (ref) =>
+      ref
+        ? `Tu pago fue aprobado y tu pedido quedó confirmado. Te enviamos un correo con los detalles.`
+        : 'Tu pago fue aprobado. Te enviamos un correo con los detalles de tu pedido.',
+  },
+  pending: {
+    icon: Clock,
+    iconClass: 'text-yellow-600 dark:text-yellow-400',
+    title: 'Tu pago está pendiente',
+    description: () => 'Wompi todavía está confirmando tu pago. Te avisaremos por correo apenas se confirme — no es necesario que intentes pagar de nuevo.',
+  },
+  declined: {
+    icon: XCircle,
+    iconClass: 'text-red-600 dark:text-red-400',
+    title: 'Tu pago fue rechazado',
+    description: () => 'El pago no pudo completarse y tu pedido no fue confirmado. Puedes volver a intentarlo desde el carrito.',
+  },
+  unknown: {
+    icon: HelpCircle,
+    iconClass: 'text-gray-500 dark:text-gray-400',
+    title: 'No pudimos verificar tu pago',
+    description: () => 'Si alcanzaste a pagar, te contactaremos por correo apenas confirmemos el resultado con Wompi.',
+  },
+}
+
+export default function CheckoutSuccess({ status, orderReference }: CheckoutSuccessProps) {
+  const { icon: Icon, iconClass, title, description } = CONTENT[status]
+
   return (
     <div className="flex flex-col items-center justify-center text-center py-24 px-6">
       <div className="w-20 h-20 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center mb-6">
-        <CheckCircle2 size={32} className="text-black dark:text-gray-100" />
+        <Icon size={32} className={iconClass} />
       </div>
 
-      <h2 className="text-xl font-semibold mb-2">¡Tu pedido fue creado correctamente!</h2>
-      <p className="text-gray-500 dark:text-gray-400 mb-1 max-w-sm">
-        Referencia <span className="font-medium text-black dark:text-gray-100">{reference}</span>
-      </p>
-      <p className="text-gray-500 dark:text-gray-400 mb-8 max-w-sm">
-        Tu pedido quedó registrado y pendiente de pago. El siguiente paso será completar el pago — nos pondremos en contacto para coordinarlo (todavía no hay pago en línea disponible).
-      </p>
+      <h2 className="text-xl font-semibold mb-2">{title}</h2>
+      {orderReference && (
+        <p className="text-gray-500 dark:text-gray-400 mb-1 max-w-sm">
+          Referencia <span className="font-medium text-black dark:text-gray-100">{orderReference}</span>
+        </p>
+      )}
+      <p className="text-gray-500 dark:text-gray-400 mb-8 max-w-sm">{description(orderReference)}</p>
 
       <Link
         href="/"
