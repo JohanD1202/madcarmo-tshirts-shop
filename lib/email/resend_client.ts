@@ -28,12 +28,27 @@ export function getEmailFrom(): string {
 // account, ...) para no duplicar esta llamada en cada uno.
 export type SendResult = { ok: true } | { ok: false; error: string }
 
-export async function sendEmail(to: string, subject: string, html: string): Promise<SendResult> {
+// content: Buffer en memoria (nunca una ruta a disco/Storage) — pensado
+// para el adjunto temporal de "pedido empacado" (ver requisito "la imagen
+// NO debe guardarse permanentemente"): vive únicamente durante esta
+// invocación y se descarta al terminar, sin tocar filesystem/Storage/DB.
+// contentId, si se define, hace que Resend lo entregue como inline (
+// referenciable en el HTML como `cid:...`) en vez de adjunto descargable.
+export type EmailAttachment = { filename: string; content: Buffer; contentType?: string; contentId?: string }
+
+export async function sendEmail(
+  to: string,
+  subject: string,
+  html: string,
+  options?: { attachments?: EmailAttachment[]; replyTo?: string }
+): Promise<SendResult> {
   const { error } = await getResendClient().emails.send({
     from: getEmailFrom(),
     to,
     subject,
     html,
+    ...(options?.attachments?.length ? { attachments: options.attachments } : {}),
+    ...(options?.replyTo ? { replyTo: options.replyTo } : {}),
   })
 
   if (error) return { ok: false, error: error.message }

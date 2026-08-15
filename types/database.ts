@@ -427,10 +427,14 @@ export type AddressInsert = {
   is_default?: boolean
 }
 
-// Mismos valores que el CHECK de order_status_history.status (ver
-// 20260726150000_checkout_database_refactor.sql). 'pending' es el status
-// inicial de todo pedido nuevo, antes de que exista pago confirmado.
-export type OrderStatus = 'pending' | 'confirmed' | 'shipped' | 'delivered' | 'cancelled'
+// Mismos valores que el CHECK de order_status_history.status / orders.status
+// (ver 20260823000000_order_status_flow_and_tracking.sql). 'confirmed' es
+// el status inicial de todo pedido nuevo (create_checkout_order). Flujo
+// permitido: confirmed -> packed -> shipped -> delivered, con cancelled
+// alcanzable desde confirmed/packed/shipped (ver ORDER_STATUS_TRANSITIONS
+// en lib/constants/order_status.ts, única fuente de verdad de qué
+// transición es válida).
+export type OrderStatus = 'confirmed' | 'packed' | 'shipped' | 'delivered' | 'cancelled'
 
 // Payload de inserción para orders. `reference` NO es parte de este tipo a
 // propósito (igual que Tshirt.reference): la genera exclusivamente el
@@ -715,6 +719,11 @@ export type AdminOrderDetail = {
   // esquema (ver checkout_database_refactor.sql): shipping_phone cumple ese
   // rol, incluso en pedidos con recoger en tienda.
   shipping_phone: string
+  // Guía/transportadora (ver 20260823000000_order_status_flow_and_tracking.sql).
+  // NULL hasta que el pedido pasa a 'shipped' — se capturan juntos en ese
+  // mismo cambio de estado, nunca por separado.
+  tracking_number: string | null
+  carrier_info: string | null
   paid_at: string | null
   delivered_at: string | null
   cancelled_at: string | null
@@ -749,4 +758,18 @@ export type OrderNotificationItem = {
   size: string | null
   quantity: number
   unit_price: number
+}
+
+// Fila devuelta por el "claim" atómico sobre order_status_history.notified_at
+// (ver lib/notifications/order_notifications_service.ts /
+// sendOrderStatusChangeNotification) — solo lo que necesitan las plantillas
+// de correo de cambio de estado (Empacado/Enviado/Entregado/Cancelado).
+// tracking_number/carrier_info solo se usan para el correo de Enviado.
+export type OrderStatusChangeEmailData = {
+  id: string
+  reference: string
+  customer_name: string | null
+  customer_email: string | null
+  tracking_number: string | null
+  carrier_info: string | null
 }

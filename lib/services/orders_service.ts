@@ -1,7 +1,8 @@
 import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
-import { ORDER_STATUS_VALUES } from '@/lib/constants/order_status'
+import { ORDER_STATUS_VALUES, ORDER_STATUS_LABELS } from '@/lib/constants/order_status'
+import { isValidOrderStatusTransition, validateOrderStatusChangeFields } from '@/lib/orders/order_status_rules'
 import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem, MyOrderItem, MyOrderWithItems } from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
@@ -115,6 +116,7 @@ const DETAIL_COLUMNS = `
   customer_name, customer_email, customer_document, customer_phone,
   recipient_name, recipient_document_type, recipient_document_number,
   shipping_department, shipping_city, shipping_address, shipping_neighborhood, shipping_complement, shipping_notes, shipping_phone,
+  tracking_number, carrier_info,
   paid_at, delivered_at, cancelled_at, refunded_at
 `
 
@@ -288,17 +290,80 @@ export async function hasPaidOrderForEmail(email: string): Promise<boolean> {
   return (data ?? []).length > 0
 }
 
-// Cambia el estado de un pedido. order_status_history se llena solo (ver
-// trigger log_order_status_history, checkout_database_refactor.sql) y
-// updated_at también (trigger set_orders_updated_at) — no hace falta
-// escribir ninguna otra tabla ni columna acá.
-export async function updateOrderStatus(id: string, status: OrderStatus): Promise<void> {
+export type UpdateOrderStatusFields = { trackingNumber?: string; carrierInfo?: string }
+
+// id de la fila de order_status_history que quedó registrada por ESTE
+// cambio (la escribe sola el trigger log_order_status_history, ver
+// checkout_database_refactor.sql — corre de forma síncrona dentro del mismo
+// UPDATE, así que ya existe en cuanto este UPDATE resuelve). La usa
+// sendOrderStatusChangeNotification (lib/notifications/order_notifications_service.ts)
+// para reclamar la notificación de ESTA transición puntual, no del pedido
+// en general.
+export type UpdateOrderStatusResult = { historyId: string }
+
+// Cambia el estado de un pedido, validando la transición contra
+// ORDER_STATUS_TRANSITIONS (ver lib/orders/order_status_rules.ts — única
+// fuente de verdad, misma que usa el select del admin) y, si el destino es
+// 'shipped', los campos de tracking obligatorios (ver requisito "Empacado ->
+// Enviado"). updated_at se actualiza solo (trigger set_orders_updated_at) —
+// no hace falta tocarlo acá.
+export async function updateOrderStatus(
+  id: string,
+  status: OrderStatus,
+  fields?: UpdateOrderStatusFields
+): Promise<UpdateOrderStatusResult> {
   if (!ORDER_STATUS_VALUES.includes(status)) {
     throw new AppError('Estado de pedido inválido', 'INVALID_ORDER_STATUS')
   }
 
   const supabase = await createClient()
-  const { error } = await supabase.from('orders').update({ status }).eq('id', id)
 
+  const { data: current, error: currentError } = await supabase
+    .from('orders')
+    .select('status')
+    .eq('id', id)
+    .maybeSingle()
+
+  handleError(currentError)
+  if (!current) throw new AppError('Pedido no encontrado', 'ORDER_NOT_FOUND', 404)
+
+  const currentStatus = current.status as OrderStatus
+  if (!isValidOrderStatusTransition(currentStatus, status)) {
+    throw new AppError(
+      `No se puede pasar un pedido de "${ORDER_STATUS_LABELS[currentStatus]}" a "${ORDER_STATUS_LABELS[status]}"`,
+      'INVALID_ORDER_STATUS_TRANSITION'
+    )
+  }
+
+  const fieldsError = validateOrderStatusChangeFields(status, {
+    trackingNumber: fields?.trackingNumber,
+    carrierInfo: fields?.carrierInfo,
+  })
+  if (fieldsError) throw new AppError(fieldsError, 'MISSING_ORDER_STATUS_FIELDS')
+
+  const updatePayload: Record<string, string> = { status }
+  if (status === 'shipped') {
+    updatePayload.tracking_number = fields!.trackingNumber!.trim()
+    updatePayload.carrier_info = fields!.carrierInfo!.trim()
+  }
+
+  const { error } = await supabase.from('orders').update(updatePayload).eq('id', id)
   handleError(error)
+
+  // order_status_history no tiene UNIQUE(order_id, status) — un pedido
+  // podría en teoría (no en este flujo, pero el trigger no lo impide)
+  // repetir estado; created_at DESC + limit 1 siempre agarra la fila que
+  // ESTE UPDATE acaba de crear, nunca una anterior.
+  const { data: historyRow, error: historyError } = await supabase
+    .from('order_status_history')
+    .select('id')
+    .eq('order_id', id)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  handleError(historyError)
+  if (!historyRow) throw new AppError('No se pudo registrar el cambio de estado', 'ORDER_STATUS_HISTORY_MISSING')
+
+  return { historyId: historyRow.id as string }
 }

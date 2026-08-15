@@ -157,6 +157,15 @@ export default async function AdminPedidoDetallePage({
             <Field label="Notas" value={order.shipping_notes} />
           </div>
         )}
+        {(order.tracking_number || order.carrier_info) && (
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mt-4 pt-4 border-t dark:border-gray-800">
+            <Field label="Número de guía" value={order.tracking_number} />
+            <div className="col-span-2 sm:col-span-3">
+              <p className="text-xs text-gray-400 dark:text-gray-500">Transportadora / seguimiento</p>
+              <p className="text-sm mt-0.5 whitespace-pre-line">{order.carrier_info ?? '—'}</p>
+            </div>
+          </div>
+        )}
       </Section>
 
       <Section title="Pago">

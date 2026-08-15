@@ -11,8 +11,9 @@ export type AdminNewOrderEmailData = {
 // Correo a administradores: notifica un pedido nuevo con lo necesario para
 // decidir si actuar sin entrar al panel (ver requisito "Correo a los
 // administradores"). "Total pagado" del requisito se muestra como "Total"
-// a secas: el pago todavía no está integrado (todo pedido nace 'pending'),
-// así que el monto es el total del pedido, no un pago ya confirmado.
+// a secas: el pago todavía no está integrado (todo pedido nace 'confirmed'
+// pero payment.status sigue 'pending'), así que el monto es el total del
+// pedido, no un pago ya confirmado.
 export function renderAdminNewOrderEmail({ order, items }: AdminNewOrderEmailData): RenderedEmail {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
   const adminOrderUrl = `${siteUrl}/admin/pedidos/${order.id}`

@@ -1,6 +1,16 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { sendAdminNewOrderEmail, sendOrderConfirmationEmail } from '@/lib/email/order_email_service'
-import type { OrderNotificationData, OrderNotificationItem } from '@/types/database'
+import {
+  sendAdminNewOrderEmail,
+  sendOrderConfirmationEmail,
+  sendOrderPackedEmail,
+  sendOrderShippedEmail,
+  sendOrderDeliveredEmail,
+  sendOrderCancelledEmail,
+} from '@/lib/email/order_email_service'
+import type { SendResult } from '@/lib/email/resend_client'
+import type { OrderNotificationData, OrderNotificationItem, OrderStatusChangeEmailData, OrderStatus } from '@/types/database'
+
+const STATUS_CHANGE_ORDER_COLUMNS = 'id, reference, customer_name, customer_email, tracking_number, carrier_info'
 
 const ORDER_COLUMNS = 'id, reference, customer_name, customer_email, subtotal, discount, total, created_at'
 const ITEM_COLUMNS = 'product_name, color, size, quantity, unit_price'
@@ -67,4 +77,88 @@ export async function sendOrderCreatedNotifications(orderId: string): Promise<vo
   }
 
   await Promise.allSettled(sends)
+}
+
+export type OrderStatusChangeNotifiableStatus = Extract<OrderStatus, 'packed' | 'shipped' | 'delivered' | 'cancelled'>
+
+export type OrderStatusChangeNotificationResult =
+  | { ok: true; skipped?: false }
+  | { ok: true; skipped: true } // ya se había enviado antes para esta MISMA transición — no-op, no es un error
+  | { ok: false; error: string }
+
+// Envía el correo correspondiente a UN cambio de estado puntual (ver
+// requisitos 6/8/9/10), identificado por su fila en order_status_history
+// (historyId) — no por orderId a secas, porque un mismo pedido pasa por
+// varias transiciones y cada una notifica una sola vez, independientemente
+// de las demás (a diferencia de sendOrderCreatedNotifications, que es
+// "una vez por pedido").
+//
+// Idempotencia (ver requisito 12 "evitar correos duplicados"): reclama la
+// fila con notified_at IS NULL, igual patrón que
+// sendOrderCreatedNotifications con orders.notifications_sent_at. A
+// diferencia de esa función, acá el claim NO se acepta como definitivo si
+// el envío falla: se libera (notified_at vuelve a NULL) para que un
+// reintento legítimo pueda lograrlo — ver requisito 14 ("no debemos dejar
+// al sistema creyendo que el correo fue enviado" si Resend falla). El
+// claim sigue protegiendo contra doble click/doble submit concurrente: dos
+// llamadas simultáneas para la MISMA fila nunca envían las dos el correo,
+// como mucho una gana el claim y la otra recibe skipped:true de inmediato.
+export async function sendOrderStatusChangeNotification(
+  historyId: string,
+  status: OrderStatusChangeNotifiableStatus,
+  photo?: { buffer: Buffer; contentType: string }
+): Promise<OrderStatusChangeNotificationResult> {
+  const admin = createAdminClient()
+
+  const { data: historyRow, error: claimError } = await admin
+    .from('order_status_history')
+    .update({ notified_at: new Date().toISOString() })
+    .eq('id', historyId)
+    .is('notified_at', null)
+    .select('order_id')
+    .maybeSingle()
+
+  if (claimError) return { ok: false, error: `No se pudo reclamar la notificación: ${claimError.message}` }
+  if (!historyRow) return { ok: true, skipped: true }
+
+  const { data: order, error: orderError } = await admin
+    .from('orders')
+    .select(STATUS_CHANGE_ORDER_COLUMNS)
+    .eq('id', historyRow.order_id as string)
+    .maybeSingle()
+
+  if (orderError || !order) {
+    await admin.from('order_status_history').update({ notified_at: null }).eq('id', historyId)
+    return { ok: false, error: orderError ? orderError.message : 'Pedido no encontrado' }
+  }
+
+  const typedOrder = order as OrderStatusChangeEmailData
+
+  if (!typedOrder.customer_email) {
+    await admin.from('order_status_history').update({ notified_at: null }).eq('id', historyId)
+    return { ok: false, error: 'El pedido no tiene correo de comprador registrado' }
+  }
+
+  let result: SendResult
+  switch (status) {
+    case 'packed':
+      result = await sendOrderPackedEmail(typedOrder.customer_email, typedOrder, photo)
+      break
+    case 'shipped':
+      result = await sendOrderShippedEmail(typedOrder.customer_email, typedOrder)
+      break
+    case 'delivered':
+      result = await sendOrderDeliveredEmail(typedOrder.customer_email, typedOrder)
+      break
+    case 'cancelled':
+      result = await sendOrderCancelledEmail(typedOrder.customer_email, typedOrder)
+      break
+  }
+
+  if (!result.ok) {
+    await admin.from('order_status_history').update({ notified_at: null }).eq('id', historyId)
+    return { ok: false, error: result.error }
+  }
+
+  return { ok: true }
 }
