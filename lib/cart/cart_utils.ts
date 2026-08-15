@@ -1,4 +1,5 @@
 import type { CartItem, CartTotals } from '@/types/cart'
+import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/cart_constants'
 
 function isSameLine(item: CartItem, tshirtId: string, variantId: string): boolean {
   return item.tshirtId === tshirtId && item.variantId === variantId
@@ -50,7 +51,14 @@ export function computeCartTotals(items: CartItem[]): CartTotals {
   const originalSubtotal = items.reduce((sum, item) => sum + item.originalPrice * item.quantity, 0)
   const discount = originalSubtotal - subtotal
   const discountPercent = discount > 0 && originalSubtotal > 0 ? Math.round((discount / originalSubtotal) * 100) : 0
-  const freeShipping = items.some((item) => item.freeShipping)
+  // Envío gratis por dos vías independientes, cualquiera activa el
+  // beneficio: (a) algún item trae una promoción de envío gratis vigente, o
+  // (b) el valor actual de los productos (subtotal, ya con descuentos de
+  // producto aplicados — no originalSubtotal) alcanza FREE_SHIPPING_THRESHOLD.
+  // Se recalcula desde cero en cada llamada (nunca se guarda como flag
+  // persistido en el carrito), así que baja automáticamente si el subtotal
+  // cae por debajo del umbral tras quitar/reducir items.
+  const freeShipping = items.some((item) => item.freeShipping) || subtotal >= FREE_SHIPPING_THRESHOLD
 
   return { itemCount, subtotal, originalSubtotal, discount, discountPercent, freeShipping, total: subtotal }
 }

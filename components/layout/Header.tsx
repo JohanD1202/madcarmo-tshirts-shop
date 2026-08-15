@@ -7,6 +7,7 @@ import { User } from 'lucide-react'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
 import CampaignCountdownBar from './CampaignCountdownBar'
+import AnnouncementBar from './AnnouncementBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
@@ -29,6 +30,11 @@ type HeaderProps = {
   // junto al logo — null cuando no hay campaña, el Header se ve exactamente
   // igual que antes de esta funcionalidad.
   activeCampaign: Campaign | null
+  // % vigente del descuento del Newsletter (ver getNewsletterPromoConfig en
+  // layout.tsx — misma fuente de verdad que usa el modal/barra lateral del
+  // Newsletter, nunca un segundo valor hardcodeado). Alimenta el mensaje
+  // rotativo de AnnouncementBar.
+  newsletterDiscountPercentage: number
 }
 
 // Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
@@ -98,10 +104,9 @@ function decorationSrc(image: CampaignDecorationImage, theme: 'light' | 'dark') 
   return theme === 'dark' && image.srcDark ? image.srcDark : image.src
 }
 
-export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps) {
+export default function Header({ navData, isAdmin, activeCampaign, newsletterDiscountPercentage }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
-  const styleTextHeader = "text-sm font-normal text-gray-700 dark:text-gray-200 tracking-wide"
   const supabase = createClient()
   const { theme } = useTheme()
   // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
@@ -131,27 +136,11 @@ export default function Header({ navData, isAdmin, activeCampaign }: HeaderProps
   return (
     <div className="flex flex-col w-full">
 
-      {/* 🔸 Barra superior: contador de campaña activa, o el mensaje por defecto */}
+      {/* 🔸 Barra superior: contador de campaña activa, o el banner promocional rotativo por defecto */}
       {activeCampaign ? (
         <CampaignCountdownBar campaign={activeCampaign} />
       ) : (
-        <div className="w-full h-[40px] bg-gray-300 dark:bg-gray-900 flex items-center">
-          <div className="flex-[5]" />
-          <span className={styleTextHeader}>ENVÍO GRATIS AL COMPRAR 3 O MÁS CAMISETAS</span>
-          <div className="w-5" />
-          <span className={styleTextHeader}>|</span>
-          <div className="w-5" />
-          <span className={styleTextHeader}>6 CAMISETAS x $255.000</span>
-          <div className="flex-[2]" />
-          <span className={styleTextHeader}>|</span>
-          <button
-            onClick={() => setIndiceWidget(6)}
-            className="h-[40px] w-[200px] bg-gray-300 dark:bg-gray-900 text-gray-700 dark:text-gray-200 text-sm font-medium"
-          >
-            ¿NECESITAS AYUDA?
-          </button>
-          <div className="flex-1" />
-        </div>
+        <AnnouncementBar newsletterDiscountPercentage={newsletterDiscountPercentage} />
       )}
 
       {/* 🔸 Navbar — dark:bg-gray-900 es el mismo token de fondo que usa el

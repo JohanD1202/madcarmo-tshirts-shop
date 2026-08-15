@@ -1,4 +1,5 @@
 import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
+import { getNewsletterSubscriptionStatus } from '@/lib/services/newsletter_service'
 import type { NewsletterPromoConfig } from '@/types/newsletter_promo'
 
 // Configuración de la promoción "SUSCRÍBETE — X% OFF" del Newsletter
@@ -13,11 +14,21 @@ import type { NewsletterPromoConfig } from '@/types/newsletter_promo'
 // NewsletterPromoModal no cambian de props: siguen recibiendo el objeto
 // completo (ahora importan su tipo de types/newsletter_promo.ts
 // directamente, nunca de este archivo — ver ese archivo para el motivo).
-export async function getNewsletterPromoConfig(): Promise<NewsletterPromoConfig> {
+//
+// `email` viene de supabase.auth.getUser() ya resuelto en app/layout.tsx
+// (no se vuelve a pedir sesión acá) — null para invitados, que siempre
+// obtienen subscribed: false (ver NewsletterPromoConfig.subscribed).
+export async function getNewsletterPromoConfig(email: string | null): Promise<NewsletterPromoConfig> {
+  const [discountPercentage, subscriptionStatus] = await Promise.all([
+    getNewsletterDiscountPercentage(),
+    email ? getNewsletterSubscriptionStatus(email) : Promise.resolve(null),
+  ])
+
   return {
     enabled: true,
-    discountPercentage: await getNewsletterDiscountPercentage(),
+    discountPercentage,
     title: 'SUSCRÍBETE',
     image: '/newsletter/promo-placeholder.jpg',
+    subscribed: subscriptionStatus === 'confirmed',
   }
 }

@@ -19,4 +19,11 @@ export type NewsletterPromoConfig = {
   // de imagen rota). Basta con agregar el archivo en `public/newsletter/`
   // para que aparezca, sin tocar ningún componente.
   image: string
+  // true cuando el servidor ya sabe (sesión iniciada + email con status
+  // 'confirmed' en newsletter_subscribers, ver getNewsletterSubscriptionStatus)
+  // que este visitante ya está suscrito. Siempre false para invitados sin
+  // sesión — no hay email con el que consultar. NewsletterPromo.tsx usa esto
+  // para no ofrecer de nuevo la captación (ni la barra, ni el auto-open) a
+  // quien ya está suscrito.
+  subscribed: boolean
 }

@@ -33,7 +33,9 @@ export type CartTotals = {
   discount: number
   // % efectivo de descuento sobre originalSubtotal (0 si no hay descuento).
   discountPercent: number
-  // true si algún item del carrito tiene envío gratis vigente.
+  // true si algún item tiene una promoción de envío gratis vigente, O si
+  // `subtotal` alcanza FREE_SHIPPING_THRESHOLD (ver computeCartTotals en
+  // cart_utils.ts) — única fuente de verdad, no lo recalcules en otro lugar.
   freeShipping: boolean
   total: number
 }

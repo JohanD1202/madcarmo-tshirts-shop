@@ -74,7 +74,8 @@ export type CheckoutSummary = {
   newsletterDiscount: number
   newsletterDiscountPercent: number
   newsletterEligible: boolean
-  // true si algún item del carrito tiene envío gratis vigente.
+  // true si algún item tiene envío gratis vigente o si el subtotal alcanza
+  // el umbral automático (ver freeShipping en types/cart.ts / computeCartTotals).
   freeShipping: boolean
   // null representa "se calculará" (aún no hay lógica de envío)
   shippingCost: number | null

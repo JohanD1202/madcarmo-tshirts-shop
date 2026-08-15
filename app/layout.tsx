@@ -6,6 +6,7 @@ import FloatingWhatsAppButton from '@/components/whatsapp/FloatingWhatsAppButton
 import { Fredoka } from 'next/font/google'
 import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
+import { NewsletterModalProvider } from '@/contexts/NewsletterModalContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { FavoritesProvider } from '@/contexts/FavoritesContext'
@@ -46,15 +47,18 @@ export default async function RootLayout({
   // getActiveCampaign() se resuelve acá (server-side, sin queries nuevas
   // desde el cliente) para alimentar la barra de contador y la decoración
   // del logo en TODO el sitio (ver Header.tsx) — no solo el Home.
-  const [navData, activeCampaign, { data: { user } }, newsletterPromoConfig] = await Promise.all([
+  const [navData, activeCampaign, { data: { user } }] = await Promise.all([
     getHeaderNavData(),
     getActiveCampaign(),
     supabase.auth.getUser(),
-    getNewsletterPromoConfig(),
   ])
-  const { data: profile } = user
-    ? await supabase.from('profiles').select('role').eq('id', user.id).single()
-    : { data: null }
+  // getNewsletterPromoConfig necesita el email de `user` (para resolver
+  // NewsletterPromoConfig.subscribed) — por eso corre después, no dentro del
+  // Promise.all de arriba. Sigue en paralelo con la consulta de profile.role.
+  const [{ data: profile }, newsletterPromoConfig] = await Promise.all([
+    user ? supabase.from('profiles').select('role').eq('id', user.id).single() : Promise.resolve({ data: null }),
+    getNewsletterPromoConfig(user?.email ?? null),
+  ])
   const isAdmin = profile?.role === 'admin'
 
   // Tema leído server-side desde la cookie (única fuente de verdad, ver
@@ -74,23 +78,30 @@ export default async function RootLayout({
             <ToastProvider>
               <FavoritesProvider>
                 <CartDrawerProvider>
-                  {/* HEADER GLOBAL */}
-                  <Header navData={navData} isAdmin={isAdmin} activeCampaign={activeCampaign} />
+                  <NewsletterModalProvider>
+                    {/* HEADER GLOBAL */}
+                    <Header
+                      navData={navData}
+                      isAdmin={isAdmin}
+                      activeCampaign={activeCampaign}
+                      newsletterDiscountPercentage={newsletterPromoConfig.discountPercentage}
+                    />
 
-                  {/* CONTENIDO DE CADA PÁGINA */}
-                  <div className="flex-1">{children}</div>
+                    {/* CONTENIDO DE CADA PÁGINA */}
+                    <div className="flex-1">{children}</div>
 
-                  {/* FOOTER GLOBAL */}
-                  <Footer navData={navData} />
+                    {/* FOOTER GLOBAL */}
+                    <Footer navData={navData} />
 
-                  {/* BOTÓN FLOTANTE DE WHATSAPP */}
-                  <FloatingWhatsAppButton />
+                    {/* BOTÓN FLOTANTE DE WHATSAPP */}
+                    <FloatingWhatsAppButton />
 
-                  {/* DRAWER LATERAL DEL CARRITO */}
-                  <CartDrawer />
+                    {/* DRAWER LATERAL DEL CARRITO */}
+                    <CartDrawer />
 
-                  {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
-                  <NewsletterPromo config={newsletterPromoConfig} />
+                    {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
+                    <NewsletterPromo config={newsletterPromoConfig} />
+                  </NewsletterModalProvider>
                 </CartDrawerProvider>
               </FavoritesProvider>
             </ToastProvider>
