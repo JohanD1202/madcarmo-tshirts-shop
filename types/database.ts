@@ -130,6 +130,82 @@ export type TshirtVariantInsert = {
   available: boolean
 }
 
+// Segundo tipo de producto (ver 20260827000000_caps_product_type.sql),
+// deliberadamente más chico que Tshirt: sin categories/tags (fuera del
+// alcance pedido). A diferencia de Tshirt, el género es una FK directa
+// obligatoria (gender_id NOT NULL) — no una relación many-to-many como
+// tshirt_genders — así que `genders` embebe un único objeto, no un array.
+// Solo existe una talla ('U', ver CapSize) — cap_variants no tiene color a
+// propósito, no reutiliza la forma de TshirtVariant.
+export type CapSize = 'U'
+
+export type Cap = {
+  id: string
+  name: string
+  slug: string
+  reference: string
+  price: number
+  description: string
+  created_at: string
+  is_visible: boolean
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  display_order: number
+  gender_id: string
+  genders: Gender
+  cap_images: CapImage[]
+  cap_variants: CapVariant[]
+}
+
+export type CapImage = {
+  id: string
+  cap_id: string
+  url: string
+  sequence: number
+}
+
+export type CapVariant = {
+  id: string
+  cap_id: string
+  size: CapSize
+  available: boolean
+}
+
+export type CapVariantInsert = {
+  cap_id: string
+  size: CapSize
+  available: boolean
+}
+
+export type CapInsert = {
+  // Generado en el cliente antes de subir la imagen a Storage (mismo patrón
+  // que TshirtInsert.id), para poder usar la ruta definitiva
+  // `caps/{id}/...` sin depender del default de la DB.
+  id?: string
+  name: string
+  slug?: string
+  meta_title?: string | null
+  meta_description?: string | null
+  seo_auto?: boolean
+  price: number
+  description: string
+  gender_id: string
+  display_order?: number
+}
+
+export type CapUpdate = Partial<{
+  name: string
+  slug: string
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  price: number
+  description: string
+  gender_id: string
+  is_visible: boolean
+}>
+
 export type Category = {
   id: string
   name: string

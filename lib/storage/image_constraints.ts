@@ -21,3 +21,10 @@ export function assertValidImageFile(file: File): void {
 export function buildTshirtImagePath(tshirtId: string): string {
   return `tshirts/${tshirtId}/${Date.now()}-${crypto.randomUUID()}.webp`
 }
+
+// Mismo bucket/reglas que buildTshirtImagePath, solo cambia el prefijo de
+// ruta (ver contexto en 20260827000000_caps_product_type.sql: el bucket
+// "images" se reutiliza tal cual para gorras).
+export function buildCapImagePath(capId: string): string {
+  return `caps/${capId}/${Date.now()}-${crypto.randomUUID()}.webp`
+}

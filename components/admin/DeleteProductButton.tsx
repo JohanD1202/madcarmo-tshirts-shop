@@ -11,6 +11,12 @@ type DeleteProductButtonProps = {
   name: string
   redirectTo?: string
   variant?: 'icon' | 'button'
+  // 'camiseta' por defecto (comportamiento histórico, sin cambios para los
+  // callsites existentes). Gorras pasa entityLabel="gorra" + deleteAction
+  // (ver DeleteCapButton en components/admin/CapList.tsx) para reutilizar
+  // este mismo componente sin duplicar la lógica de confirmación/pending.
+  entityLabel?: string
+  deleteAction?: (id: string) => Promise<{ error?: string }>
 }
 
 export default function DeleteProductButton({
@@ -18,6 +24,8 @@ export default function DeleteProductButton({
   name,
   redirectTo,
   variant = 'icon',
+  entityLabel = 'camiseta',
+  deleteAction = deleteTshirtAction,
 }: DeleteProductButtonProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
@@ -27,7 +35,7 @@ export default function DeleteProductButton({
   function handleConfirm() {
     setError('')
     startTransition(async () => {
-      const result = await deleteTshirtAction(id)
+      const result = await deleteAction(id)
 
       if (result.error) {
         setError(result.error)
@@ -58,7 +66,7 @@ export default function DeleteProductButton({
           onClick={() => setOpen(true)}
           className="border border-red-200 dark:border-red-900 text-red-600 dark:text-red-400 px-4 py-2 rounded-lg text-sm hover:bg-red-50 dark:hover:bg-red-950/40 transition"
         >
-          Eliminar camiseta
+          Eliminar {entityLabel}
         </button>
       )}
 

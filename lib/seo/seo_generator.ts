@@ -20,3 +20,11 @@ export function generateCategorySeoText(name: string): GeneratedSeoText {
     metaDescription: `Descubre las camisetas de ${name} en Madcarmo: diseños únicos, oversized y streetwear auténtico.`,
   }
 }
+
+// Mismo contrato que generateTshirtSeoText, para gorras.
+export function generateCapSeoText(name: string): GeneratedSeoText {
+  return {
+    metaTitle: `Gorra ${name}`,
+    metaDescription: `${name}: gorra original de Madcarmo, diseño único y envío a toda Colombia.`,
+  }
+}

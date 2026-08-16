@@ -1,0 +1,64 @@
+'use client'
+
+import { useState } from 'react'
+import { useRouter } from 'next/navigation'
+import { Search } from 'lucide-react'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
+import type { Gender } from '@/types/database'
+
+type AdminCapsFilterFormProps = {
+  genders: Gender[]
+  initialQuery: string
+  initialGenderIds: string[]
+}
+
+// Mismo componente que AdminTshirtsFilterForm, reducido: por ahora el único
+// filtro de Gorras es género (ver requisito "por ahora será el único
+// filtro") — sin colección/etiquetas/visibilidad/Sale.
+export default function AdminCapsFilterForm({ genders, initialQuery, initialGenderIds }: AdminCapsFilterFormProps) {
+  const router = useRouter()
+  const [q, setQ] = useState(initialQuery)
+  const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
+
+    const params = new URLSearchParams()
+    if (q) params.set('q', q)
+    genderIds.forEach((id) => params.append('gender', id))
+
+    router.push(`/admin/gorras?${params.toString()}`)
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col gap-4">
+      <input
+        type="text"
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Buscar por nombre o referencia (MDCG-0001)..."
+        className="border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black"
+      />
+
+      <div>
+        <p className="text-sm font-medium mb-2">Género</p>
+        <ChipMultiSelect
+          options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+          selectedIds={genderIds}
+          onChange={setGenderIds}
+          singleSelect
+        />
+      </div>
+
+      <div className="flex items-center justify-end">
+        <button
+          type="submit"
+          className="flex items-center gap-2 bg-black text-white rounded-lg px-4 py-2 text-sm hover:bg-gray-800 transition"
+        >
+          <Search size={16} className="text-white" />
+          Filtrar
+        </button>
+      </div>
+    </form>
+  )
+}

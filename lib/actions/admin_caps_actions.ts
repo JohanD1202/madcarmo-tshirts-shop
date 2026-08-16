@@ -1,0 +1,294 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { redirect } from 'next/navigation'
+import { requireAdmin } from '@/lib/auth/require_admin'
+import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
+import { type ActionState, errorMessage } from './action_state'
+import { sanitizeReturnTo } from '@/lib/utils/return_to'
+import {
+  getCap,
+  createCap,
+  updateCap,
+  updateCapSeo,
+  deleteCap,
+  addCapImage,
+  deleteCapImage,
+  setMainCapImage,
+  reorderCapsSubset,
+  moveCapToPosition,
+} from '@/lib/services/caps_service'
+
+// Mismo criterio de invalidación que revalidateStorefront (tshirts): Gorras
+// hoy solo tiene una ruta pública (/gorras, sin sub-rutas por género todavía,
+// ver app/gorras/page.tsx) así que no amerita un helper propio en
+// lib/cache/ — si en el futuro Gorras suma más rutas públicas, se extrae ahí.
+function revalidateCapsStorefront(): void {
+  revalidatePath('/gorras')
+}
+
+// Creación mínima: nombre/descripción/precio/género + imagen principal — el
+// mismo patrón que createTshirtAction (ver admin_tshirts_actions.ts), sin
+// categorías/géneros múltiples/etiquetas ni matriz de variantes (Gorras solo
+// tiene la talla universal 'U', creada automáticamente por createCap, ver
+// caps_service.ts). Imágenes adicionales se gestionan después, en
+// /admin/gorras/{id} (mismo componente CapImagesManager que crea/edita).
+export async function createCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+  let capId: string
+  let from = '/admin/gorras'
+
+  try {
+    await requireAdmin()
+
+    const name = (formData.get('name') as string | null)?.trim() ?? ''
+    const description = (formData.get('description') as string | null)?.trim() ?? ''
+    const priceRaw = formData.get('price') as string | null
+    const genderId = (formData.get('gender_id') as string | null) || ''
+    const id = (formData.get('cap_id') as string | null) || ''
+    const imageUrl = (formData.get('image_url') as string | null) || ''
+    from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/gorras')
+
+    if (!name) return { error: 'El nombre es requerido' }
+
+    const price = Number(priceRaw)
+    if (!priceRaw || Number.isNaN(price) || price <= 0) {
+      return { error: 'El precio debe ser un número mayor a 0' }
+    }
+
+    if (!genderId) return { error: 'Selecciona un género' }
+    if (!id) return { error: 'Falta el identificador de la gorra' }
+    if (!imageUrl) return { error: 'La imagen principal es requerida' }
+
+    const cap = await createCap({ id, name, description, price, gender_id: genderId })
+    capId = cap.id
+
+    await addCapImage(cap.id, imageUrl, 0)
+
+    revalidatePath('/admin/gorras')
+    revalidateCapsStorefront()
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al crear la gorra') }
+  }
+
+  redirect(`/admin/gorras/${capId}?from=${encodeURIComponent(from)}&created=1`)
+}
+
+export async function updateCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    const id = formData.get('id') as string | null
+    if (!id) return { error: 'Falta el identificador de la gorra' }
+
+    const updates: {
+      name?: string
+      description?: string
+      price?: number
+      gender_id?: string
+      is_visible?: boolean
+    } = {}
+
+    if (formData.has('name')) {
+      const name = (formData.get('name') as string).trim()
+      if (!name) return { error: 'El nombre es requerido' }
+      updates.name = name
+    }
+
+    if (formData.has('description')) {
+      updates.description = (formData.get('description') as string).trim()
+    }
+
+    if (formData.has('price')) {
+      const price = Number(formData.get('price'))
+      if (Number.isNaN(price) || price <= 0) return { error: 'El precio debe ser un número mayor a 0' }
+      updates.price = price
+    }
+
+    if (formData.has('gender_id')) {
+      const genderId = formData.get('gender_id') as string
+      if (!genderId) return { error: 'Selecciona un género' }
+      updates.gender_id = genderId
+    }
+
+    if (formData.has('is_visible')) {
+      updates.is_visible = (formData.get('is_visible') as string) === 'true'
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return { success: 'No hay cambios para guardar' }
+    }
+
+    await updateCap(id, updates)
+
+    revalidatePath('/admin/gorras')
+    revalidatePath(`/admin/gorras/${id}`)
+    revalidateCapsStorefront()
+
+    return { success: 'Cambios guardados' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+// Usada por el panel "Modificar SEO" (ver components/admin/SeoManageButton.tsx).
+export async function updateCapSeoAction(
+  capId: string,
+  input: { slug?: string; metaTitle?: string; metaDescription?: string; seoAuto: boolean }
+): Promise<ActionState> {
+  try {
+    await requireAdmin()
+
+    if (!input.seoAuto) {
+      if (input.slug !== undefined && !input.slug.trim()) return { error: 'El slug es requerido' }
+      if (input.metaTitle !== undefined && !input.metaTitle.trim()) return { error: 'El meta title es requerido' }
+      if (input.metaDescription !== undefined && !input.metaDescription.trim()) {
+        return { error: 'El meta description es requerido' }
+      }
+    }
+
+    await updateCapSeo(capId, input)
+
+    revalidatePath('/admin/gorras')
+    revalidatePath(`/admin/gorras/${capId}`)
+    revalidateCapsStorefront()
+
+    return { success: 'SEO actualizado' }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el SEO') }
+  }
+}
+
+// Toggle rápido de "Activo/Inactivo" en el listado y en la acción masiva
+// "Volverlas Invisibles/Visibles" — mismo patrón que
+// toggleTshirtVisibilityAction (ver admin_tshirts_actions.ts).
+export async function toggleCapVisibilityAction(id: string, isVisible: boolean): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await updateCap(id, { is_visible: isVisible })
+
+    revalidatePath('/admin/gorras')
+    revalidatePath(`/admin/gorras/${id}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el estado de la gorra') }
+  }
+}
+
+// Drag & drop en /admin/gorras — mismo patrón que reorderTshirtsSubsetAction.
+export async function reorderCapsSubsetAction(orderedIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await reorderCapsSubset(orderedIds)
+
+    revalidatePath('/admin/gorras')
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al reordenar las gorras') }
+  }
+}
+
+// Botón "Mover..." — mismo patrón que moveTshirtToPositionAction.
+export async function moveCapToPositionAction(capId: string, position: number): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    if (!Number.isFinite(position) || position < 1) {
+      return { error: 'La posición debe ser un número mayor o igual a 1' }
+    }
+
+    await moveCapToPosition(capId, position)
+
+    revalidatePath('/admin/gorras')
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al mover la gorra') }
+  }
+}
+
+// Sin borrado manual de variantes/imágenes en base de datos antes del
+// DELETE: cap_images/cap_variants tienen ON DELETE CASCADE hacia cap (ver
+// 20260827000000_caps_product_type.sql) — a diferencia de deleteTshirtAction,
+// que sí debe borrarlas a mano porque tshirt_variants/image son tablas drift
+// sin cascade confirmado. Los objetos de Storage sí se limpian a mano, igual
+// que camisetas (el cascade de la base no toca Storage).
+export async function deleteCapAction(id: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    const cap = await getCap(id)
+    if (!cap) return { error: 'La gorra ya no existe' }
+
+    await Promise.all(cap.cap_images.map((image) => deleteStorageObjectByUrl(image.url)))
+    await deleteCap(id)
+
+    revalidatePath('/admin/gorras')
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al eliminar la gorra') }
+  }
+}
+
+export async function addCapImageAction(capId: string, imageUrl: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    if (!imageUrl) return { error: 'Falta la imagen a agregar' }
+
+    const cap = await getCap(capId)
+    if (!cap) return { error: 'La gorra ya no existe' }
+
+    await addCapImage(capId, imageUrl, cap.cap_images.length)
+
+    revalidatePath(`/admin/gorras/${capId}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al subir la imagen') }
+  }
+}
+
+export async function deleteCapImageAction(
+  imageId: string,
+  imageUrl: string,
+  capId: string
+): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await deleteCapImage(imageId)
+    await deleteStorageObjectByUrl(imageUrl)
+
+    revalidatePath(`/admin/gorras/${capId}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al eliminar la imagen') }
+  }
+}
+
+export async function setMainCapImageAction(capId: string, imageId: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await setMainCapImage(capId, imageId)
+
+    revalidatePath(`/admin/gorras/${capId}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la imagen principal') }
+  }
+}
