@@ -20,7 +20,11 @@ export function CartDrawerProvider({ children }: { children: React.ReactNode }) 
 
   const close = useCallback(() => {
     setIsOpen(false)
-    triggerRef.current?.focus()
+    // preventScroll: devolver el foco al ícono del carrito (accesibilidad,
+    // ver CartIcon.tsx) no debe mover el scroll de la página — el
+    // comportamiento por defecto de focus() la lleva al inicio si el ícono
+    // no está ya en el viewport.
+    triggerRef.current?.focus({ preventScroll: true })
   }, [])
 
   const value = useMemo<CartDrawerContextValue>(

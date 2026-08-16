@@ -16,6 +16,7 @@ import BulkTshirtActionsBar from './BulkTshirtActionsBar'
 import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import TshirtVisibilityToggle from './TshirtVisibilityToggle'
 
 type TshirtListProps = {
   tshirts: Tshirt[]
@@ -47,13 +48,23 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
   // https://react.dev/learn/you-might-not-need-an-effect) en vez de un
   // useEffect, para no disparar un setState dentro de un efecto.
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set())
-  const [prevTshirts, setPrevTshirts] = useState(tshirts)
-  if (tshirts !== prevTshirts) {
-    setPrevTshirts(tshirts)
+  // Se compara por el conjunto de ids visibles (no por identidad de
+  // `tshirts`): una nueva página/filtro/búsqueda SÍ cambia qué ids están en
+  // pantalla y debe limpiar la selección, pero un refresh que solo actualiza
+  // campos (ej. is_visible tras la acción masiva "Volverlas Invisibles/
+  // Visibles", ver BulkTshirtActionsBar) no cambia esos ids y no debe
+  // arrastrar la selección — ver requisito "mantener selección coherente".
+  const idsKey = tshirts.map((camiseta) => camiseta.id).join(',')
+  const [prevIdsKey, setPrevIdsKey] = useState(idsKey)
+  if (idsKey !== prevIdsKey) {
+    setPrevIdsKey(idsKey)
     setSelectedIds(new Set())
   }
 
   const allSelected = items.length > 0 && items.every((camiseta) => selectedIds.has(camiseta.id))
+  const selectedTshirts = items
+    .filter((camiseta) => selectedIds.has(camiseta.id))
+    .map((camiseta) => ({ id: camiseta.id, is_visible: camiseta.is_visible }))
 
   function toggleSelectAll() {
     setSelectedIds(allSelected ? new Set() : new Set(items.map((camiseta) => camiseta.id)))
@@ -120,11 +131,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
           ${camiseta.price.toLocaleString('es-CO')}
         </td>
         <td className="px-6 py-4">
-          {camiseta.is_visible ? (
-            <span className="text-xs px-2 py-1 rounded-full bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400">Visible</span>
-          ) : (
-            <span className="text-xs px-2 py-1 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">Oculta</span>
-          )}
+          <TshirtVisibilityToggle tshirtId={camiseta.id} isVisible={camiseta.is_visible} />
         </td>
         <td className="px-6 py-4">
           <div className="flex items-center justify-end gap-4">
@@ -176,7 +183,7 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
     <>
       {selectedIds.size > 0 && (
         <BulkTshirtActionsBar
-          selectedIds={Array.from(selectedIds)}
+          selectedTshirts={selectedTshirts}
           editHref={editSelectedHref}
           onCancel={() => setSelectedIds(new Set())}
           onDeleted={() => setSelectedIds(new Set())}
@@ -232,9 +239,12 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
                 <p className="font-medium truncate">{camiseta.name}</p>
               </div>
               <TshirtReferenceBadge reference={camiseta.reference} className="mt-0.5" />
-              <p className="text-gray-600 dark:text-gray-400 text-sm font-bold mt-1">
-                ${camiseta.price.toLocaleString('es-CO')}
-              </p>
+              <div className="flex items-center gap-2 mt-1">
+                <p className="text-gray-600 dark:text-gray-400 text-sm font-bold">
+                  ${camiseta.price.toLocaleString('es-CO')}
+                </p>
+                <TshirtVisibilityToggle tshirtId={camiseta.id} isVisible={camiseta.is_visible} />
+              </div>
 
               <div className="flex items-center gap-4 mt-3">
                 <button

@@ -146,15 +146,20 @@ export default function ProductCard({
             hover de la tarjeta. Mismo timing (duration-200) que el propio
             control usa para expandirse, para que aparecer/desaparecer con
             la tarjeta se sienta parte del mismo gesto. */}
-        <div
-          className={`
-            absolute top-3 right-3 z-20
-            transition-opacity duration-200
-            ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
-          `}
-        >
-          <ProductCardQuantityControl value={quantity} onChange={setQuantity} />
-        </div>
+        {/* Oculto cuando ninguna variante de esta tarjeta está disponible
+            (no hay talla que agregar, ver pickDefaultSize) — mismo criterio
+            que el botón "AGREGAR AL CARRITO" del panel inferior. */}
+        {selectedSize && (
+          <div
+            className={`
+              absolute top-3 right-3 z-20
+              transition-opacity duration-200
+              ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
+            `}
+          >
+            <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} />
+          </div>
+        )}
 
         {/* Panel bottom */}
         <div

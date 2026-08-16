@@ -243,6 +243,30 @@ export async function moveTshirtToPositionAction(tshirtId: string, position: num
   }
 }
 
+// Toggle rápido de "Visible/Invisible" en el listado (/admin/camisetas, ver
+// TshirtVisibilityToggle) y en la acción masiva "Volverlas Invisibles/
+// Visibles" (ver BulkTshirtActionsBar, que llama esta misma acción una vez
+// por camiseta seleccionada — Promise.all, mismo patrón que ya usa
+// handleDelete ahí para eliminar en lote). Reutiliza el mismo campo
+// `is_visible` que ya gobierna la visibilidad pública (ver
+// getPublicTshirtsPage en tshirts_service.ts) y el checkbox "Visible" del
+// CRUD individual (TshirtForm) — un solo estado, sin duplicar lógica.
+export async function toggleTshirtVisibilityAction(id: string, isVisible: boolean): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await updateTshirt(id, { is_visible: isVisible })
+
+    revalidatePath('/admin/camisetas')
+    revalidatePath(`/admin/camisetas/${id}`)
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el estado de la camiseta') }
+  }
+}
+
 export async function deleteTshirtAction(id: string): Promise<{ error?: string }> {
   try {
     await requireAdmin()
