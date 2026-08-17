@@ -10,11 +10,11 @@ import { createCap, addCapImage } from '@/lib/services/caps_service'
 // Crea hasta MAX_BULK_CAPS gorras en una sola operación (ver "Carga Masiva",
 // BulkCapForm) — mismo patrón que createTshirtsBulkAction (ver
 // admin_tshirts_bulk_actions.ts): valida y aplica, gorra por gorra, cada item
-// que ya llega con nombre/descripción/imágenes/precio/género resueltos en el
-// cliente. Reutiliza createCap/addCapImage (lib/services/caps_service.ts) —
-// las mismas funciones que usa createCapAction — así que la talla universal
-// 'U' se crea automáticamente para cada una (ver createCap), sin lógica
-// nueva acá.
+// que ya llega con nombre/descripción/imágenes/precio/género/color/colección/
+// etiquetas resueltos en el cliente. Reutiliza createCap/addCapImage
+// (lib/services/caps_service.ts) — las mismas funciones que usa
+// createCapAction — así que la talla universal 'U' se crea automáticamente
+// para cada una (ver createCap), sin lógica nueva acá.
 export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<ActionState & { createdCount?: number }> {
   try {
     await requireAdmin()
@@ -35,6 +35,10 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
       images: string[]
       price: number
       genderId: string
+      color: string
+      colorHex: string
+      categoryIds: string[]
+      tagIds: string[]
     }
 
     const validatedItems: ValidatedItem[] = []
@@ -51,6 +55,10 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }
       if (!item.genderId) return { error: `${label}: selecciona un género` }
+      if (!item.color?.trim() || !item.colorHex) return { error: `${label}: selecciona un color` }
+      if (!item.categoryIds || item.categoryIds.length === 0) {
+        return { error: `${label}: selecciona una colección` }
+      }
 
       validatedItems.push({
         capId: item.capId,
@@ -59,6 +67,10 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
         images: item.images,
         price: item.price,
         genderId: item.genderId,
+        color: item.color.trim(),
+        colorHex: item.colorHex,
+        categoryIds: item.categoryIds,
+        tagIds: item.tagIds ?? [],
       })
     }
 
@@ -76,6 +88,10 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
           description: item.description,
           price: item.price,
           gender_id: item.genderId,
+          color: item.color,
+          color_hex: item.colorHex,
+          category_ids: item.categoryIds,
+          tag_ids: item.tagIds,
         })
         createdIds.push(cap.id)
 

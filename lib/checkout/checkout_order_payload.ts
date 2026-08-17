@@ -15,7 +15,8 @@ import { computeRecipientName } from './checkout_utils'
 function buildOrderItemsPayload(items: CartItem[]): CheckoutOrderItemPayload[] {
   return items.map((item) => ({
     variant_id: item.variantId,
-    product_id: item.tshirtId,
+    product_id: item.productId,
+    product_type: item.productType,
     quantity: item.quantity,
     unit_price: item.price,
     product_name: item.name,

@@ -1,0 +1,86 @@
+import type { Metadata } from 'next'
+import { getCapBySlug } from '@/lib/services/caps_service'
+import ProductGallery from '@/components/tshirts/ProductGallery'
+import CapPurchasePanel from '@/components/caps/CapPurchasePanel'
+import Accordion from '@/components/ui/Accordion'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import type { TshirtImage } from '@/types/database'
+
+type GorraPageProps = {
+  params: Promise<{ slug: string }>
+}
+
+export async function generateMetadata({ params }: GorraPageProps): Promise<Metadata> {
+  const { slug } = await params
+  const cap = await getCapBySlug(slug)
+
+  return {
+    title: cap.meta_title || cap.name,
+    description: cap.meta_description || cap.description || `${cap.name} — Madcarmo`,
+  }
+}
+
+// Ruta propia (NO /producto/[slug]): tshirt y cap tienen slugs únicos cada
+// uno en su propia tabla, sin UNIQUE compartido entre las dos — reutilizar
+// /producto/[slug] arriesgaría una colisión de slugs entre una camiseta y
+// una gorra. Server Component, igual que app/producto/[slug]/page.tsx — sin
+// cálculo de promociones (Gorras no participa del sistema de promociones en
+// este alcance, ver caps_service.ts).
+export default async function GorraPage({ params }: GorraPageProps) {
+  const { slug } = await params
+  const cap = await getCapBySlug(slug)
+
+  // ProductGallery (components/tshirts/ProductGallery.tsx) solo lee
+  // `url`/`sequence` de cada imagen — es agnóstico de a qué producto
+  // pertenecen, pero está tipado a TshirtImage[]. Se adapta la forma de
+  // cap_images acá (sin tocar ese componente): tshirt_id nunca se usa
+  // adentro, así que un valor vacío es inofensivo.
+  const galleryImages: TshirtImage[] = cap.cap_images.map((image) => ({
+    id: image.id,
+    tshirt_id: '',
+    url: image.url,
+    sequence: image.sequence,
+  }))
+
+  return (
+    <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
+
+      <ProductGallery images={galleryImages} name={cap.name} />
+
+      <div className="flex flex-col gap-6">
+        <div>
+          <h1 className="text-3xl font-semibold">{cap.name}</h1>
+          <p className="mt-1">
+            <TshirtReferenceBadge reference={cap.reference} />
+          </p>
+          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{cap.color}</p>
+          <div className="mt-3">
+            {/* Sin PriceDisplay/computeDiscountedPrice: Gorras no participa
+                del sistema de promociones en este alcance, el precio a
+                mostrar es siempre cap.price tal cual. */}
+            <span className="text-2xl font-bold text-gray-800 dark:text-gray-200">
+              ${cap.price.toLocaleString('es-CO')}
+            </span>
+          </div>
+        </div>
+
+        <CapPurchasePanel
+          capId={cap.id}
+          name={cap.name}
+          reference={cap.reference}
+          price={cap.price}
+          color={cap.color}
+          image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
+          variant={cap.cap_variants[0]}
+        />
+
+        {cap.description && (
+          <Accordion title="Detalles del producto">
+            {cap.description}
+          </Accordion>
+        )}
+      </div>
+
+    </div>
+  )
+}

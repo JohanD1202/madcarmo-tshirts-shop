@@ -3,7 +3,10 @@ import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { getCap } from '@/lib/services/caps_service'
 import { getGenders } from '@/lib/services/genders_service'
+import { getCategories } from '@/lib/services/categories_service'
+import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
+import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import CapForm from '@/components/admin/CapForm'
 import CapImagesManager from '@/components/admin/CapImagesManager'
 import DeleteProductButton from '@/components/admin/DeleteProductButton'
@@ -23,7 +26,13 @@ export default async function EditarGorraPage({
   const returnTo = sanitizeReturnTo(sp.from, '/admin/gorras')
   const justCreated = sp.created === '1'
 
-  const [cap, genders] = await Promise.all([getCap(id), getGenders()])
+  const [cap, genders, categories, tags, tagCategoryIds] = await Promise.all([
+    getCap(id),
+    getGenders(),
+    getCategories(),
+    getTags(),
+    getAllCategoryTagIds(),
+  ])
 
   if (!cap) notFound()
 
@@ -80,6 +89,9 @@ export default async function EditarGorraPage({
       <CapForm
         mode="edit"
         genders={genders}
+        categories={filterCategoriesByProductType(categories, 'cap')}
+        tags={filterTagsByProductType(tags, 'cap')}
+        tagCategoryIds={tagCategoryIds}
         cap={cap}
         returnTo={returnTo}
         images={<CapImagesManager capId={cap.id} images={cap.cap_images} />}

@@ -121,7 +121,8 @@ export default function ProductPurchasePanel({
     setError(null)
 
     addItem({
-      tshirtId,
+      productType: 'tshirt',
+      productId: tshirtId,
       variantId: variant.id,
       name,
       reference,

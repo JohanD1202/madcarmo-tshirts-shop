@@ -120,18 +120,30 @@ const DETAIL_COLUMNS = `
   paid_at, delivered_at, cancelled_at, refunded_at
 `
 
-// product_reference es la copia CONGELADA de tshirt.reference al momento
-// de compra (ver 20260808000000_order_items_product_reference.sql) —
-// existe en el esquema desde 20260802000000, pero create_checkout_order
-// solo la puebla desde esa migración en adelante. Para pedidos creados
-// antes de eso (product_reference queda NULL) se hace fallback embebiendo
-// la tabla tshirt vía la FK real order_items.product_id -> tshirt.id
-// (mismo patrón PostgREST que category_ids/tag_ids embebidos en
-// tshirts_datasource_impl.ts), trayendo la referencia VIGENTE del
-// producto en la misma consulta — sin N+1 ni segunda ida a la base. Si el
-// producto ya fue eliminado (product_id NULL), tshirt embebido llega null
-// y no hay referencia que mostrar, tal como documenta la columna.
-const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id, tshirt:product_id(reference)'
+// product_reference es la copia CONGELADA de tshirt.reference/cap.reference
+// al momento de compra (ver
+// 20260808000000_order_items_product_reference.sql) — existe en el
+// esquema desde 20260802000000, pero create_checkout_order solo la
+// puebla desde esa migración en adelante. Para pedidos creados antes de
+// eso (product_reference queda NULL) se hace fallback consultando la
+// tabla tshirt por product_id en un segundo paso (nunca un embed
+// PostgREST product_id->tshirt: esa FK se eliminó en
+// 20260828000004_order_items_product_type.sql para que product_id pueda
+// apuntar también a cap.id). Todo pedido con product_reference NULL es,
+// por construcción, anterior a que Gorras existiera en el checkout — así
+// que el fallback solo necesita mirar `tshirt`, nunca `cap`.
+const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id'
+
+async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<string, string>> {
+  if (productIds.length === 0) return new Map()
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('tshirt').select('id, reference').in('id', productIds)
+
+  handleError(error)
+
+  return new Map((data ?? []).map((row) => [row.id as string, row.reference as string]))
+}
 
 const PAYMENT_COLUMNS = `
   id, status, provider, method, amount, currency, provider_transaction_id,
@@ -160,8 +172,14 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 
   if (!orderRes.data) return null
 
-  type ItemRow = AdminOrderDetail['items'][number] & { tshirt: { reference: string } | null }
+  type ItemRow = AdminOrderDetail['items'][number] & { product_id: string | null }
   const rawItems = (itemsRes.data ?? []) as unknown as ItemRow[]
+
+  const legacyProductIds = rawItems
+    .filter((row) => !row.product_reference && row.product_id)
+    .map((row) => row.product_id as string)
+  const legacyReferences = await resolveLegacyTshirtReferences(legacyProductIds)
+
   const items: AdminOrderDetail['items'] = rawItems.map((row) => ({
     id: row.id,
     product_name: row.product_name,
@@ -170,7 +188,7 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     image_url: row.image_url,
     quantity: row.quantity,
     unit_price: row.unit_price,
-    product_reference: row.product_reference ?? row.tshirt?.reference ?? null,
+    product_reference: row.product_reference ?? (row.product_id ? legacyReferences.get(row.product_id) ?? null : null),
   }))
 
   return {

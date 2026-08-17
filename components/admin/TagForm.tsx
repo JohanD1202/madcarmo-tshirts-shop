@@ -1,16 +1,31 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Category, Tag } from '@/types/database'
+import type { Category, ProductType, Tag } from '@/types/database'
 import { createTagAction, updateTagAction } from '@/lib/actions/admin_tags_actions'
-import { slugify } from '@/lib/utils/slugify'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import FormAlert from './FormAlert'
+
+const PRODUCT_TYPE_OPTIONS: { id: ProductType; label: string }[] = [
+  { id: 'tshirt', label: 'Camisetas' },
+  { id: 'cap', label: 'Gorras' },
+  { id: 'both', label: 'Ambas' },
+]
 
 type TagFormProps =
   | { mode: 'create'; categories: Category[] }
   | { mode: 'edit'; tag: Tag; categories: Category[]; initialCategoryIds: string[] }
+
+// Colecciones cuyo product_type es compatible con el product_type elegido
+// para la etiqueta: 'tshirt'/'cap' solo aceptan colecciones del mismo tipo
+// o 'both'; 'both' acepta cualquier colección. Mismo criterio que se usa
+// en el admin de Gorras/Camisetas para decidir qué colecciones ofrecer.
+function categoriesForProductType(categories: Category[], productType: ProductType | null): Category[] {
+  if (!productType) return []
+  if (productType === 'both') return categories
+  return categories.filter((category) => category.product_type === productType || category.product_type === 'both')
+}
 
 export default function TagForm(props: TagFormProps) {
   const { mode, categories } = props
@@ -18,13 +33,7 @@ export default function TagForm(props: TagFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [slug, setSlug] = useState(initial?.slug ?? '')
-  // Mientras el admin no haya tocado el slug a mano, se recalcula en vivo a
-  // partir del nombre (misma función slugify que usa el servidor al
-  // guardar, para que la vista previa coincida exactamente con lo que se
-  // va a persistir) — apenas lo edita directamente, deja de seguir al
-  // nombre y queda tal cual lo escribió.
-  const [slugTouched, setSlugTouched] = useState(false)
+  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial ? [initial.product_type] : [])
   const [categoryIds, setCategoryIds] = useState<string[]>(
     mode === 'edit' ? props.initialCategoryIds : []
   )
@@ -32,14 +41,20 @@ export default function TagForm(props: TagFormProps) {
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
-  function handleNameChange(value: string) {
-    setName(value)
-    if (!slugTouched) setSlug(slugify(value))
-  }
+  const selectedProductType = (productTypeIds[0] as ProductType | undefined) ?? null
+  const visibleCategories = useMemo(
+    () => categoriesForProductType(categories, selectedProductType),
+    [categories, selectedProductType]
+  )
 
-  function handleSlugChange(value: string) {
-    setSlugTouched(true)
-    setSlug(value)
+  function handleProductTypeChange(ids: string[]) {
+    setProductTypeIds(ids)
+    // Cambiar el tipo de producto puede dejar seleccionada una colección que
+    // ya no aplica (ej. una colección solo de Gorras tras pasar a
+    // Camisetas) — se descarta para no enviar una asociación sin sentido.
+    const nextProductType = (ids[0] as ProductType | undefined) ?? null
+    const stillVisible = new Set(categoriesForProductType(categories, nextProductType).map((c) => c.id))
+    setCategoryIds((prev) => prev.filter((id) => stillVisible.has(id)))
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -49,13 +64,14 @@ export default function TagForm(props: TagFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
+    if (!selectedProductType) return setState({ error: 'Selecciona un tipo de producto' })
+
     if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una colección' })
 
     if (mode === 'create') {
       const formData = new FormData()
       formData.set('name', trimmedName)
-      const trimmedSlug = slug.trim()
-      if (trimmedSlug) formData.set('slug', trimmedSlug)
+      formData.set('product_type', selectedProductType)
       categoryIds.forEach((id) => formData.append('category_ids', id))
 
       startTransition(async () => {
@@ -66,13 +82,10 @@ export default function TagForm(props: TagFormProps) {
       return
     }
 
-    const trimmedSlug = slug.trim()
-    if (!trimmedSlug) return setState({ error: 'El slug es requerido' })
-
     const formData = new FormData()
     formData.set('id', initial!.id)
     formData.set('name', trimmedName)
-    formData.set('slug', trimmedSlug)
+    formData.set('product_type', selectedProductType)
     categoryIds.forEach((id) => formData.append('category_ids', id))
 
     startTransition(async () => {
@@ -94,35 +107,35 @@ export default function TagForm(props: TagFormProps) {
         <input
           type="text"
           value={name}
-          onChange={(e) => handleNameChange(e.target.value)}
+          onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Black & White"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 
       <div>
-        <label className="block text-sm font-medium mb-2">Slug</label>
-        <input
-          type="text"
-          value={slug}
-          onChange={(e) => handleSlugChange(e.target.value)}
-          placeholder="Ej: black-and-white"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        <label className="block text-sm font-medium mb-2">
+          Tipo de producto <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <ChipMultiSelect
+          options={PRODUCT_TYPE_OPTIONS}
+          selectedIds={productTypeIds}
+          onChange={handleProductTypeChange}
+          singleSelect
         />
-        <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-          Si lo dejas vacío, se genera automáticamente a partir del nombre.
-        </p>
       </div>
 
       <div>
         <label className="block text-sm font-medium mb-2">Colecciones</label>
-        {categories.length === 0 ? (
+        {!selectedProductType ? (
           <p className="text-sm text-gray-400 dark:text-gray-500">
-            No hay colecciones creadas todavía. Crea una colección antes de asignar esta etiqueta.
+            Elige primero un tipo de producto para ver sus colecciones.
           </p>
+        ) : visibleCategories.length === 0 ? (
+          <p className="text-sm text-gray-400 dark:text-gray-500">No existen colecciones creadas aún.</p>
         ) : (
           <ChipMultiSelect
-            options={categories.map((category) => ({ id: category.id, label: category.name }))}
+            options={visibleCategories.map((category) => ({ id: category.id, label: category.name }))}
             selectedIds={categoryIds}
             onChange={setCategoryIds}
           />

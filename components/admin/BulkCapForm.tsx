@@ -3,53 +3,52 @@
 import { useEffect, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload } from 'lucide-react'
-import type { Gender } from '@/types/database'
+import type { Category, Gender, Tag } from '@/types/database'
 import { createClient } from '@/lib/supabase/client'
 import { uploadCapImage } from '@/lib/storage/cap_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
-import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import { createCapsBulkAction } from '@/lib/actions/admin_caps_bulk_actions'
 import { MAX_BULK_CAPS } from '@/lib/actions/admin_caps_bulk_types'
 import { clearBulkCapDraft, loadBulkCapDraft, saveBulkCapDraft } from '@/lib/admin/bulk_cap_draft_storage'
 import BulkCapCard, { type DraftCapCard } from './BulkCapCard'
+import BulkCapGlobalConfigForm, { type BulkCapGlobalConfig } from './BulkCapGlobalConfigForm'
 import FormAlert from './FormAlert'
 
 type BulkCapFormProps = {
+  categories: Category[]
   genders: Gender[]
+  tags: Tag[]
+  tagCategoryIds: Record<string, string[]>
   returnTo: string
 }
 
-function emptyCard(capId: string, images: DraftCapCard['images'], applyFrom?: { price: string; genderId: string }): DraftCapCard {
-  return {
-    capId,
-    images,
-    name: '',
-    description: '',
-    price: applyFrom?.price ?? '',
-    genderId: applyFrom?.genderId ?? '',
-  }
+function emptyConfig(): BulkCapGlobalConfig {
+  return { price: '', genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] }
 }
 
 // Orquestador de "Carga Masiva de Gorras": sube hasta MAX_BULK_CAPS
-// imágenes principales (cada una genera una tarjeta/gorra), y cada tarjeta
-// edita directamente su propio nombre/descripción/precio/género/imágenes
-// (BulkCapCard) — a diferencia de BulkTshirtForm, SIN "Configuración para
-// todas" con override por tarjeta: Gorras solo tiene 2 campos variables
-// (precio, género), así que en vez de esa indirección se ofrece un atajo de
-// una sola vez ("Aplicar a todas") que copia el precio/género elegidos acá
-// arriba a cada tarjeta ya creada — después cada una sigue siendo
-// libremente editable. El CRUD individual (CapForm) sigue siendo el único
-// lugar para editar un campo puntual después de creada.
-export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
+// imágenes principales (cada una genera una tarjeta/gorra), permite editar
+// nombre/imágenes por tarjeta y descripción (opcional) (BulkCapCard) y reúne
+// el resto de los campos en una única "Configuración para todas las gorras"
+// (BulkCapGlobalConfigForm) que reutiliza los mismos componentes/
+// validaciones que el CRUD individual (CapForm). Cada tarjeta puede además
+// sobrescribir precio/género/color/colección/etiquetas solo para sí misma
+// (ver DraftCapOverrides en CapFieldOverridesPanel.tsx) — al guardar, se
+// resuelve acá mismo (override de la tarjeta si existe, si no el valor
+// global) antes de llamar a createCapsBulkAction, que ya recibe cada gorra
+// con sus campos definitivos. Mismo patrón que BulkTshirtForm — ya NO hay
+// botón "Aplicar a todas": cambiar la configuración global se refleja de
+// inmediato en cualquier tarjeta sin override propio, sin ningún clic
+// adicional. El CRUD individual (CapForm) sigue existiendo sin cambios.
+export default function BulkCapForm({ categories, genders, tags, tagCategoryIds, returnTo }: BulkCapFormProps) {
   const router = useRouter()
   const { showToast } = useToast()
   const inputRef = useRef<HTMLInputElement>(null)
 
   const [cards, setCards] = useState<DraftCapCard[]>([])
   const [uploadingCount, setUploadingCount] = useState(0)
-  const [applyPrice, setApplyPrice] = useState('')
-  const [applyGenderIds, setApplyGenderIds] = useState<string[]>([])
+  const [config, setConfig] = useState<BulkCapGlobalConfig>(emptyConfig)
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
@@ -60,13 +59,14 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
        un borrador externo (localStorage) al montar, no una sincronización
        derivada de props/estado. */
     setCards(draft.cards)
+    setConfig(draft.config)
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
 
   useEffect(() => {
-    const timer = setTimeout(() => saveBulkCapDraft({ cards }), 400)
+    const timer = setTimeout(() => saveBulkCapDraft({ cards, config }), 400)
     return () => clearTimeout(timer)
-  }, [cards])
+  }, [cards, config])
 
   async function handleMainFiles(e: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(e.target.files ?? [])
@@ -94,12 +94,13 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
       const capId = crypto.randomUUID()
       try {
         const { url } = await uploadCapImage(supabase, capId, file)
-        newCards.push(
-          emptyCard(capId, [{ tempId: crypto.randomUUID(), url }], {
-            price: applyPrice,
-            genderId: applyGenderIds[0] ?? '',
-          })
-        )
+        newCards.push({
+          capId,
+          images: [{ tempId: crypto.randomUUID(), url }],
+          name: '',
+          description: '',
+          overrides: {},
+        })
       } catch (err) {
         setState({ error: err instanceof AppError ? err.message : 'No se pudo subir una de las imágenes' })
       }
@@ -117,11 +118,6 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
     setCards((prev) => prev.filter((card) => card.capId !== capId))
   }
 
-  function handleApplyToAll() {
-    const genderId = applyGenderIds[0] ?? ''
-    setCards((prev) => prev.map((card) => ({ ...card, price: applyPrice || card.price, genderId: genderId || card.genderId })))
-  }
-
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setState({})
@@ -135,12 +131,35 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
     for (const [index, card] of cards.entries()) {
       if (!card.name.trim()) return setState({ error: `Gorra ${index + 1}: el nombre es requerido` })
       if (!card.images[0]) return setState({ error: `Gorra ${index + 1}: la imagen principal es requerida` })
-      const priceNumber = Number(card.price)
-      if (!card.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
-        return setState({ error: `Gorra ${index + 1}: el precio debe ser un número mayor a 0` })
+      if (card.overrides.price !== undefined) {
+        const overridePrice = Number(card.overrides.price)
+        if (!card.overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {
+          return setState({ error: `Gorra ${index + 1}: el precio individual debe ser un número mayor a 0` })
+        }
       }
-      if (!card.genderId) return setState({ error: `Gorra ${index + 1}: selecciona un género` })
+      if (card.overrides.categoryIds !== undefined) {
+        if ((card.overrides.genderIds?.length ?? 0) === 0) {
+          return setState({ error: `Gorra ${index + 1}: selecciona un género individual` })
+        }
+        if (!card.overrides.colorHex || !card.overrides.color?.trim()) {
+          return setState({ error: `Gorra ${index + 1}: selecciona un color individual` })
+        }
+        if (card.overrides.categoryIds.length === 0) {
+          return setState({ error: `Gorra ${index + 1}: selecciona una colección individual` })
+        }
+      }
     }
+
+    // La "Configuración para todas las gorras" debe seguir siendo válida
+    // siempre, sin importar cuántas tarjetas la sobrescriban — es el valor
+    // por defecto de cualquier gorra sin override (ver BulkCapGlobalConfigForm).
+    const priceNumber = Number(config.price)
+    if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
+      return setState({ error: 'El precio debe ser un número mayor a 0' })
+    }
+    if (config.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
+    if (!config.colorHex || !config.color.trim()) return setState({ error: 'Selecciona un color' })
+    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
 
     startTransition(async () => {
       const result = await createCapsBulkAction({
@@ -149,8 +168,12 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
           name: card.name.trim(),
           description: card.description.trim(),
           images: card.images.map((image) => image.url),
-          price: Number(card.price),
-          genderId: card.genderId,
+          price: card.overrides.price !== undefined ? Number(card.overrides.price) : priceNumber,
+          genderId: (card.overrides.genderIds ?? config.genderIds)[0] ?? '',
+          color: card.overrides.color ?? config.color,
+          colorHex: card.overrides.colorHex ?? config.colorHex,
+          categoryIds: card.overrides.categoryIds ?? config.categoryIds,
+          tagIds: card.overrides.tagIds ?? config.tagIds,
         })),
       })
 
@@ -192,46 +215,6 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
         <input ref={inputRef} type="file" accept="image/*" multiple onChange={handleMainFiles} className="hidden" />
       </div>
 
-      <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
-        <h2 className="font-semibold mb-1">Aplicar a todas</h2>
-        <p className="text-xs text-gray-400 dark:text-gray-500 mb-4">
-          Precio y género que se usarán para las nuevas imágenes que subas, y que también puedes aplicar de una vez a
-          las tarjetas ya creadas. Cada tarjeta sigue siendo editable individualmente después.
-        </p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-end">
-          <div>
-            <label className="block text-xs font-medium mb-1">Precio (COP)</label>
-            <input
-              type="number"
-              value={applyPrice}
-              onChange={(e) => setApplyPrice(e.target.value)}
-              onWheel={(e) => e.currentTarget.blur()}
-              placeholder="Ej: 79900"
-              className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-            />
-          </div>
-          <div>
-            <label className="block text-xs font-medium mb-1">Género</label>
-            <ChipMultiSelect
-              options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-              selectedIds={applyGenderIds}
-              onChange={setApplyGenderIds}
-              singleSelect
-            />
-          </div>
-        </div>
-        {cards.length > 0 && (
-          <button
-            type="button"
-            onClick={handleApplyToAll}
-            disabled={!applyPrice && applyGenderIds.length === 0}
-            className="mt-4 text-sm border dark:border-gray-700 rounded-lg px-4 py-2 hover:border-black dark:hover:border-gray-300 transition disabled:opacity-50"
-          >
-            Aplicar a las {cards.length} tarjetas actuales
-          </button>
-        )}
-      </div>
-
       {cards.length > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {cards.map((card, index) => (
@@ -239,13 +222,26 @@ export default function BulkCapForm({ genders, returnTo }: BulkCapFormProps) {
               key={card.capId}
               index={index}
               card={card}
+              categories={categories}
               genders={genders}
+              tags={tags}
+              tagCategoryIds={tagCategoryIds}
+              globalConfig={config}
               onChange={handleCardChange}
               onRemove={() => handleRemoveCard(card.capId)}
             />
           ))}
         </div>
       )}
+
+      <BulkCapGlobalConfigForm
+        categories={categories}
+        genders={genders}
+        tags={tags}
+        tagCategoryIds={tagCategoryIds}
+        value={config}
+        onChange={setConfig}
+      />
 
       <button
         type="submit"

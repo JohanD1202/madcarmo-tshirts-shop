@@ -4,7 +4,8 @@ import type { CartItem } from '@/types/cart'
 
 function makeItem(overrides: Partial<CartItem> = {}): CartItem {
   return {
-    tshirtId: 'tshirt-1',
+    productType: 'tshirt',
+    productId: 'tshirt-1',
     variantId: 'variant-xs',
     name: 'Camiseta X',
     reference: 'MDC-0001',
@@ -65,23 +66,23 @@ describe('addOrMergeItem — talla XS y combinación con cantidad', () => {
 describe('updateItemQuantity', () => {
   it('aumenta y disminuye la cantidad de la línea correcta', () => {
     const items = [makeItem({ variantId: 'variant-xs', quantity: 2 })]
-    const increased = updateItemQuantity(items, 'tshirt-1', 'variant-xs', 5)
+    const increased = updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 5)
     expect(increased[0].quantity).toBe(5)
 
-    const decreased = updateItemQuantity(increased, 'tshirt-1', 'variant-xs', 1)
+    const decreased = updateItemQuantity(increased, 'tshirt', 'tshirt-1', 'variant-xs', 1)
     expect(decreased[0].quantity).toBe(1)
   })
 
   it('quita la línea si la cantidad baja a 0', () => {
     const items = [makeItem({ variantId: 'variant-xs', quantity: 1 })]
-    expect(updateItemQuantity(items, 'tshirt-1', 'variant-xs', 0)).toHaveLength(0)
+    expect(updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 0)).toHaveLength(0)
   })
 })
 
 describe('removeCartItem', () => {
   it('elimina únicamente la variante indicada', () => {
     const items = [makeItem({ variantId: 'variant-xs', size: 'XS' }), makeItem({ variantId: 'variant-m', size: 'M' })]
-    const result = removeCartItem(items, 'tshirt-1', 'variant-xs')
+    const result = removeCartItem(items, 'tshirt', 'tshirt-1', 'variant-xs')
     expect(result).toHaveLength(1)
     expect(result[0].size).toBe('M')
   })

@@ -9,8 +9,9 @@ import type { CapUpdate } from '@/types/database'
 
 // Edita hasta N gorras EXISTENTES en una sola operación (Dashboard →
 // selección múltiple → "Editar seleccionadas", ver BulkEditCapForm) — mismo
-// patrón que bulkUpdateTshirtsAction, reducido: sin variantes/promoción/
-// categoría/etiquetas que resolver, solo name/description/price/gender_id.
+// patrón que bulkUpdateTshirtsAction, reducido: sin variantes/promoción que
+// resolver (Gorras no tiene esos campos), pero sí color/colección/etiquetas
+// además de name/description/price/gender_id.
 export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<ActionState & { updatedCount?: number }> {
   try {
     await requireAdmin()
@@ -29,6 +30,12 @@ export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<Act
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }
       if (item.genderId !== undefined && !item.genderId) return { error: `${label}: selecciona un género` }
+      if (item.color !== undefined || item.colorHex !== undefined) {
+        if (!item.color?.trim() || !item.colorHex) return { error: `${label}: selecciona un color` }
+      }
+      if (item.categoryIds !== undefined && item.categoryIds.length === 0) {
+        return { error: `${label}: selecciona una colección` }
+      }
     }
 
     // Sin transacción real ni rollback — mismo criterio que
@@ -43,6 +50,10 @@ export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<Act
       if (item.description !== undefined) updates.description = item.description.trim()
       if (item.price !== undefined) updates.price = item.price
       if (item.genderId !== undefined) updates.gender_id = item.genderId
+      if (item.color !== undefined) updates.color = item.color.trim()
+      if (item.colorHex !== undefined) updates.color_hex = item.colorHex
+      if (item.categoryIds !== undefined) updates.category_ids = item.categoryIds
+      if (item.tagIds !== undefined) updates.tag_ids = item.tagIds
 
       try {
         if (Object.keys(updates).length > 0) {

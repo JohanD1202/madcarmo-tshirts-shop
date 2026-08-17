@@ -12,6 +12,14 @@ import {
   setCategoryActive,
   reorderCategories,
 } from '@/lib/services/categories_service'
+import type { ProductType } from '@/types/database'
+
+const VALID_PRODUCT_TYPES: ProductType[] = ['tshirt', 'cap', 'both']
+
+function readProductType(formData: FormData): ProductType | null {
+  const value = formData.get('product_type') as string | null
+  return VALID_PRODUCT_TYPES.includes(value as ProductType) ? (value as ProductType) : null
+}
 
 export async function createCategoryAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -21,7 +29,10 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
 
     if (!name) return { error: 'El nombre es requerido' }
 
-    await createCategory({ name })
+    const productType = readProductType(formData)
+    if (!productType) return { error: 'Selecciona un tipo de producto' }
+
+    await createCategory({ name, product_type: productType })
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
@@ -42,12 +53,19 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
 
     const updates: {
       name?: string
+      product_type?: ProductType
     } = {}
 
     if (formData.has('name')) {
       const name = (formData.get('name') as string).trim()
       if (!name) return { error: 'El nombre es requerido' }
       updates.name = name
+    }
+
+    if (formData.has('product_type')) {
+      const productType = readProductType(formData)
+      if (!productType) return { error: 'Selecciona un tipo de producto' }
+      updates.product_type = productType
     }
 
     if (Object.keys(updates).length === 0) {

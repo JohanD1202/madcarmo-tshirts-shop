@@ -1,9 +1,9 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Upload, X } from 'lucide-react'
-import type { Cap, Gender } from '@/types/database'
+import type { Cap, Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ImageLightbox from '@/components/ui/ImageLightbox'
 import { createCapAction, updateCapAction } from '@/lib/actions/admin_caps_actions'
@@ -11,17 +11,29 @@ import { createClient } from '@/lib/supabase/client'
 import { uploadCapImage } from '@/lib/storage/cap_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
+import { getVisibleTags } from '@/lib/utils/category_tag_filter'
+import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import FormAlert from './FormAlert'
 
 type CapFormProps =
   | {
       mode: 'create'
       genders: Gender[]
+      categories: Category[]
+      tags: Tag[]
+      // tag_id -> category_id[] (ver getAllCategoryTagIds) — mismo criterio
+      // que TshirtForm, reutilizado tal cual: category_tags es agnóstica de
+      // tipo de producto.
+      tagCategoryIds: Record<string, string[]>
       returnTo?: string
     }
   | {
       mode: 'edit'
       genders: Gender[]
+      categories: Category[]
+      tags: Tag[]
+      tagCategoryIds: Record<string, string[]>
       cap: Cap
       returnTo?: string
       // CapImagesManager (ver app/admin/gorras/[id]/page.tsx): va antes de la
@@ -29,14 +41,20 @@ type CapFormProps =
       images?: React.ReactNode
     }
 
-// Mismo formulario que TshirtForm (ver ese componente), reducido a los
-// campos que Gorras realmente tiene: sin categorías/etiquetas/variantes de
-// color+talla (la única variante, talla 'U', la crea createCap
-// automáticamente — ver lib/services/caps_service.ts — nunca se gestiona
-// desde acá) y género como selección única (ChipMultiSelect singleSelect),
-// no múltiple como camisetas.
+// Solo etiquetas que (a) pertenecen a alguna de las colecciones elegidas
+// (getVisibleTags, agnóstico de tipo de producto — ver
+// lib/utils/category_tag_filter.ts) Y (b) declaran product_type 'cap' o
+// 'both' (ver 20260828000001_tags_product_type_and_active.sql): una
+// colección 'both' puede tener etiquetas de camisetas asociadas por
+// category_tags sin que eso las haga válidas para una gorra.
+function visibleCapTags(tags: Tag[], tagCategoryIds: Record<string, string[]>, categoryIds: string[]): Tag[] {
+  return getVisibleTags(tags, tagCategoryIds, categoryIds).filter(
+    (tag) => tag.product_type === 'cap' || tag.product_type === 'both'
+  )
+}
+
 export default function CapForm(props: CapFormProps) {
-  const { mode, genders, returnTo } = props
+  const { mode, genders, categories, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.cap : null
   const images = props.mode === 'edit' ? props.images : null
   const router = useRouter()
@@ -46,6 +64,10 @@ export default function CapForm(props: CapFormProps) {
   const [description, setDescription] = useState(initial?.description ?? '')
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [genderIds, setGenderIds] = useState<string[]>(initial ? [initial.gender_id] : [])
+  const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
+  const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
+  const [colorHex, setColorHex] = useState<string | null>(initial?.color_hex ?? null)
+  const [colorName, setColorName] = useState(initial?.color ?? '')
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -58,6 +80,25 @@ export default function CapForm(props: CapFormProps) {
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
+
+  const visibleTags = useMemo(
+    () => visibleCapTags(tags, tagCategoryIds, categoryIds),
+    [tags, tagCategoryIds, categoryIds]
+  )
+
+  function handleCategoryChange(ids: string[]) {
+    setCategoryIds(ids)
+    const stillValid = new Set(visibleCapTags(tags, tagCategoryIds, ids).map((tag) => tag.id))
+    setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
+  }
+
+  function handlePickColor(swatch: { name: string; hex: string }) {
+    setColorHex(swatch.hex)
+    // Solo resincroniza el nombre cuando cambia el swatch elegido — igual
+    // criterio que ColorPickerModal (no pisa un nombre ya editado a mano si
+    // se reclickea el mismo color).
+    if (swatch.hex !== colorHex) setColorName(swatch.name)
+  }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
@@ -95,6 +136,11 @@ export default function CapForm(props: CapFormProps) {
     if (genderIds.length === 0) return setState({ error: 'Selecciona un género' })
     const genderId = genderIds[0]
 
+    const trimmedColorName = colorName.trim()
+    if (!colorHex || !trimmedColorName) return setState({ error: 'Selecciona un color' })
+
+    if (categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
@@ -104,6 +150,10 @@ export default function CapForm(props: CapFormProps) {
       formData.set('description', description.trim())
       formData.set('price', price)
       formData.set('gender_id', genderId)
+      formData.set('color', trimmedColorName)
+      formData.set('color_hex', colorHex)
+      categoryIds.forEach((id) => formData.append('category_ids', id))
+      tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('cap_id', capId)
       formData.set('image_url', imageUrl)
       if (returnTo) formData.set('from', returnTo)
@@ -121,6 +171,17 @@ export default function CapForm(props: CapFormProps) {
     if (description.trim() !== (initial!.description ?? '')) formData.set('description', description.trim())
     if (priceNumber !== initial!.price) formData.set('price', price)
     if (genderId !== initial!.gender_id) formData.set('gender_id', genderId)
+    if (trimmedColorName !== initial!.color || colorHex !== initial!.color_hex) {
+      formData.set('color', trimmedColorName)
+      formData.set('color_hex', colorHex)
+    }
+    if (!sameIds(categoryIds, initial!.categories.map((c) => c.id))) {
+      categoryIds.forEach((id) => formData.append('category_ids', id))
+    }
+    if (!sameIds(tagIds, initial!.tags.map((t) => t.id))) {
+      formData.set('tag_ids_touched', '1')
+      tagIds.forEach((id) => formData.append('tag_ids', id))
+    }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
 
     startTransition(async () => {
@@ -236,6 +297,61 @@ export default function CapForm(props: CapFormProps) {
       </div>
 
       <div>
+        <label className="block text-sm font-medium mb-2">
+          Color <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <div className="grid grid-cols-8 sm:grid-cols-11 gap-2 mb-3">
+          {APPAREL_COLOR_PALETTE.map((swatch) => (
+            <button
+              key={swatch.hex}
+              type="button"
+              title={swatch.name}
+              onClick={() => handlePickColor(swatch)}
+              className={`w-8 h-8 rounded-full border-2 transition ${
+                colorHex === swatch.hex ? 'border-black dark:border-gray-100 scale-110' : 'border-gray-200 dark:border-gray-700'
+              }`}
+              style={{ backgroundColor: swatch.hex }}
+            />
+          ))}
+        </div>
+        <input
+          type="text"
+          value={colorName}
+          onChange={(e) => setColorName(e.target.value)}
+          onBlur={() => setColorName((current) => (current.trim() ? formatColorName(current) : current))}
+          placeholder="Nombre comercial, ej: Verde militar"
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Colección <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        {categories.length === 0 ? (
+          <p className="text-sm text-gray-400 dark:text-gray-500">No existen colecciones creadas aún.</p>
+        ) : (
+          <ChipMultiSelect
+            options={categories.map((category) => ({ id: category.id, label: category.name }))}
+            selectedIds={categoryIds}
+            onChange={handleCategoryChange}
+            singleSelect
+          />
+        )}
+      </div>
+
+      {visibleTags.length > 0 && (
+        <div>
+          <label className="block text-sm font-medium mb-2">Etiquetas</label>
+          <ChipMultiSelect
+            options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
+            selectedIds={tagIds}
+            onChange={setTagIds}
+          />
+        </div>
+      )}
+
+      <div>
         <label className="block text-sm font-medium mb-2">Precio (COP)</label>
         <input
           type="number"
@@ -257,4 +373,12 @@ export default function CapForm(props: CapFormProps) {
     </div>
     </form>
   )
+}
+
+// true si ambos arrays contienen exactamente los mismos ids (sin importar
+// el orden) — mismo criterio que sameIds en TshirtForm.tsx.
+function sameIds(a: string[], b: string[]): boolean {
+  if (a.length !== b.length) return false
+  const setB = new Set(b)
+  return a.every((id) => setB.has(id))
 }

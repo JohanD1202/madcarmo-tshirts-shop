@@ -2,15 +2,19 @@ import { Cap, CapImage, CapInsert, CapUpdate, CapVariant, CapVariantInsert } fro
 
 export type CapVisibilityFilter = 'all' | 'visible' | 'hidden'
 
-// Mismo contrato que TshirtsPageFilters (ver tshirts_datasource.ts), sin
-// categoryIds/tagIds: Gorras no tiene categorías ni etiquetas todavía. `gender`
-// es singular (un único id, no un array) porque cap.gender_id es una FK
-// obligatoria de uno-a-uno, a diferencia de tshirt (many-to-many vía
-// tshirt_genders) — el filtro admin sigue aceptando varios ids a la vez (OR),
-// por eso `genderIds` sigue siendo un array acá.
+// Mismo contrato que TshirtsPageFilters (ver tshirts_datasource.ts).
+// categoryIds/tagIds filtran vía cap_categories/cap_tags (ver
+// 20260828000003_cap_categories_and_tags.sql), mismo criterio OR dentro de
+// cada dimensión que su equivalente de camisetas. `gender` es singular (un
+// único id, no un array) porque cap.gender_id es una FK obligatoria de
+// uno-a-uno, a diferencia de tshirt (many-to-many vía tshirt_genders) — el
+// filtro admin sigue aceptando varios ids a la vez (OR), por eso
+// `genderIds` sigue siendo un array acá.
 export type CapsPageFilters = {
   search?: string
   genderIds?: string[]
+  categoryIds?: string[]
+  tagIds?: string[]
   visibility?: CapVisibilityFilter
   // Restringe a is_visible = true (uso storefront).
   onlyPublic?: boolean

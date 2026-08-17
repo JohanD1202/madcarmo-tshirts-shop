@@ -20,8 +20,8 @@ type CartContextValue = {
   totals: CartTotals
   isHydrated: boolean
   addItem: (item: CartItem) => void
-  setQuantity: (tshirtId: string, variantId: string, quantity: number) => void
-  removeItem: (tshirtId: string, variantId: string) => void
+  setQuantity: (productType: CartItem['productType'], productId: string, variantId: string, quantity: number) => void
+  removeItem: (productType: CartItem['productType'], productId: string, variantId: string) => void
   clear: () => void
 }
 

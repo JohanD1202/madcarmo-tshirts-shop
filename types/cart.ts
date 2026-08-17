@@ -1,15 +1,24 @@
-import type { Size } from './database'
+import type { CapSize, Size } from './database'
 
 export type CartItem = {
-  tshirtId: string
+  // Qué tabla de producto originó esta línea (tshirt o cap) — determina
+  // contra qué se resuelve el precio real en prepare_wompi_payment (ver
+  // 20260828000005_checkout_support_cap_product_type.sql). Junto con
+  // productId + variantId identifica la línea de forma única (dos productos
+  // distintos podrían compartir un id casual entre tablas si algún día se
+  // reciclaran UUIDs, aunque en la práctica uuid_generate_v4() lo hace
+  // irrelevante — se incluye igual por claridad, no por necesidad real).
+  productType: 'tshirt' | 'cap'
+  productId: string
   variantId: string
   name: string
-  // Referencia MDC-xxxx del producto (ver tshirt.reference) — opcional
-  // porque carritos guardados en localStorage antes de este campo no la
-  // tienen; donde se muestra siempre se guarda tras comprobar que existe.
+  // Referencia MDC-xxxx/MDCG-xxxx del producto (ver tshirt.reference /
+  // cap.reference) — opcional porque carritos guardados en localStorage
+  // antes de este campo no la tienen; donde se muestra siempre se guarda
+  // tras comprobar que existe.
   reference?: string
   color: string
-  size: Size
+  size: Size | CapSize
   // Precio final ya con descuento aplicado (el que efectivamente se cobra).
   price: number
   // Precio antes de descuento, capturado al agregar al carrito (misma

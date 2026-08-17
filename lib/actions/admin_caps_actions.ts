@@ -27,12 +27,13 @@ function revalidateCapsStorefront(): void {
   revalidatePath('/gorras')
 }
 
-// Creación mínima: nombre/descripción/precio/género + imagen principal — el
-// mismo patrón que createTshirtAction (ver admin_tshirts_actions.ts), sin
-// categorías/géneros múltiples/etiquetas ni matriz de variantes (Gorras solo
-// tiene la talla universal 'U', creada automáticamente por createCap, ver
-// caps_service.ts). Imágenes adicionales se gestionan después, en
-// /admin/gorras/{id} (mismo componente CapImagesManager que crea/edita).
+// Creación mínima: nombre/descripción/precio/género/color/colección(+
+// etiquetas opcionales) + imagen principal — el mismo patrón que
+// createTshirtAction (ver admin_tshirts_actions.ts), sin matriz de
+// variantes (Gorras solo tiene la talla universal 'U', creada
+// automáticamente por createCap, ver caps_service.ts). Imágenes
+// adicionales se gestionan después, en /admin/gorras/{id} (mismo
+// componente CapImagesManager que crea/edita).
 export async function createCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let capId: string
   let from = '/admin/gorras'
@@ -44,6 +45,10 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const description = (formData.get('description') as string | null)?.trim() ?? ''
     const priceRaw = formData.get('price') as string | null
     const genderId = (formData.get('gender_id') as string | null) || ''
+    const color = (formData.get('color') as string | null)?.trim() ?? ''
+    const colorHex = (formData.get('color_hex') as string | null) || ''
+    const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+    const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('cap_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
     from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/gorras')
@@ -56,10 +61,22 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     }
 
     if (!genderId) return { error: 'Selecciona un género' }
+    if (!color || !colorHex) return { error: 'Selecciona un color' }
+    if (categoryIds.length === 0) return { error: 'Selecciona una colección' }
     if (!id) return { error: 'Falta el identificador de la gorra' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
 
-    const cap = await createCap({ id, name, description, price, gender_id: genderId })
+    const cap = await createCap({
+      id,
+      name,
+      description,
+      price,
+      gender_id: genderId,
+      color,
+      color_hex: colorHex,
+      category_ids: categoryIds,
+      tag_ids: tagIds,
+    })
     capId = cap.id
 
     await addCapImage(cap.id, imageUrl, 0)
@@ -85,6 +102,10 @@ export async function updateCapAction(_prevState: ActionState, formData: FormDat
       description?: string
       price?: number
       gender_id?: string
+      color?: string
+      color_hex?: string
+      category_ids?: string[]
+      tag_ids?: string[]
       is_visible?: boolean
     } = {}
 
@@ -108,6 +129,29 @@ export async function updateCapAction(_prevState: ActionState, formData: FormDat
       const genderId = formData.get('gender_id') as string
       if (!genderId) return { error: 'Selecciona un género' }
       updates.gender_id = genderId
+    }
+
+    if (formData.has('color') || formData.has('color_hex')) {
+      const color = (formData.get('color') as string | null)?.trim() ?? ''
+      const colorHex = (formData.get('color_hex') as string | null) || ''
+      if (!color || !colorHex) return { error: 'Selecciona un color' }
+      updates.color = color
+      updates.color_hex = colorHex
+    }
+
+    if (formData.has('category_ids')) {
+      const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
+      if (categoryIds.length === 0) return { error: 'Selecciona una colección' }
+      updates.category_ids = categoryIds
+    }
+
+    // Mismo criterio que admin_tshirts_actions.ts: tag_ids puede vaciarse por
+    // completo, y en ese caso no se appendea ningún id — el sentinel
+    // 'tag_ids_touched' es lo único que distingue "se quitaron todas las
+    // etiquetas" de "sin cambios" (formData.has('tag_ids') sería false en
+    // ambos casos).
+    if (formData.has('tag_ids_touched')) {
+      updates.tag_ids = formData.getAll('tag_ids').map(String).filter(Boolean)
     }
 
     if (formData.has('is_visible')) {

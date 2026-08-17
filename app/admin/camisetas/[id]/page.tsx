@@ -7,6 +7,7 @@ import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
+import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import TshirtForm from '@/components/admin/TshirtForm'
 import TshirtImagesManager from '@/components/admin/TshirtImagesManager'
 import TshirtPromotionsPanel from '@/components/admin/TshirtPromotionsPanel'
@@ -94,9 +95,9 @@ export default async function EditarCamisetaPage({
 
       <TshirtForm
         mode="edit"
-        categories={categories}
+        categories={filterCategoriesByProductType(categories, 'tshirt')}
         genders={genders}
-        tags={tags}
+        tags={filterTagsByProductType(tags, 'tshirt')}
         tagCategoryIds={tagCategoryIds}
         tshirt={tshirt}
         returnTo={returnTo}

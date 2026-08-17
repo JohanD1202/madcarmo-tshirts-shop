@@ -3,16 +3,30 @@
 // mismo motivo que admin_tshirts_bulk_edit_types.ts.
 
 // Cada campo es opcional: AUSENTE significa "no tocar este campo para esta
-// gorra" — mismo contrato que BulkEditItemInput. A diferencia de camisetas,
-// sin indirección "override individual > global activado > no tocar": el
-// cliente (BulkEditCapForm) ya resuelve cada campo directamente en el draft
-// de cada tarjeta antes de armar este input (ver comentario ahí).
+// gorra" — mismo contrato que BulkEditItemInput (camisetas). El cliente
+// (BulkEditCapForm) resuelve cada campo combinando el override individual de
+// su tarjeta (ver DraftCapOverrides/CapFieldOverridesPanel, el mismo panel
+// que usa Carga Masiva) con "Configuración global" cuando el campo está
+// activado, antes de armar este input — la Server Function ya no distingue
+// "global" de "individual", solo recibe, por gorra, los campos que sí
+// cambian. Como este input es un objeto TS (no FormData), la propia
+// ausencia de la clave (nunca asignada a `undefined` a mano) ya distingue
+// "no tocar" de "vaciar a []" para `tagIds` — sin necesitar un sentinel
+// aparte tipo `tag_ids_touched` (ese sentinel solo hace falta cuando el
+// transporte es FormData, ver admin_caps_actions.ts/updateCapAction).
+// genderId/color/colorHex/categoryIds/tagIds se fijan siempre juntos (ver
+// BulkCapCategoryModal) porque dependen entre sí, igual que en el CRUD
+// individual (CapForm).
 export type BulkEditCapItemInput = {
   capId: string
   name?: string
   description?: string
   price?: number
   genderId?: string
+  color?: string
+  colorHex?: string
+  categoryIds?: string[]
+  tagIds?: string[]
 }
 
 export type BulkEditCapInput = {

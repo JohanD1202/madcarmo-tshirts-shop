@@ -5,13 +5,15 @@
 // Mismo tope que Carga Masiva de camisetas (MAX_BULK_TSHIRTS).
 export const MAX_BULK_CAPS = 30
 
-// A diferencia de BulkTshirtItemInput, sin categoryIds/tagIds/variants/
-// promotionId: Gorras no tiene esos campos. `genderId` es singular (no
-// genderIds) porque cap.gender_id es una FK obligatoria de uno-a-uno — cada
-// tarjeta del lote ya trae su propio precio/género directamente (sin
-// indirección de "configuración global + override", ver BulkCapForm): con
-// solo 2 campos variables no amerita esa complejidad, a diferencia de
-// camisetas (precio/colección/género/etiquetas/variantes/promoción).
+// A diferencia de BulkTshirtItemInput, sin variants/promotionId: Gorras no
+// tiene esos campos. `genderId` es singular (no genderIds) porque
+// cap.gender_id es una FK obligatoria de uno-a-uno. `color`/`colorHex` son
+// obligatorios (una gorra siempre tiene un único color, ver Cap.color en
+// types/database.ts) y `categoryIds` también (colección obligatoria, igual
+// que camisetas); `tagIds` es el único campo opcional. Cada item ya llega
+// con estos campos resueltos en el cliente (override de su tarjeta si lo
+// tiene, si no la "Configuración para todas las gorras" — ver
+// CapFieldOverridesPanel/BulkCapGlobalConfigForm/BulkCapForm).
 export type BulkCapItemInput = {
   // Generado en el cliente (crypto.randomUUID()) al subir la imagen
   // principal — misma técnica que BulkTshirtItemInput.tshirtId.
@@ -21,6 +23,10 @@ export type BulkCapItemInput = {
   images: string[]
   price: number
   genderId: string
+  color: string
+  colorHex: string
+  categoryIds: string[]
+  tagIds?: string[]
 }
 
 export type BulkCapCreateInput = {

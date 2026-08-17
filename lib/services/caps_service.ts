@@ -54,6 +54,23 @@ export async function getPublicCapsPage(
   )
 }
 
+// Listado público ordenado: a diferencia de
+// getSortedPublicTshirtsPage/getSaleTshirtsPage, Gorras no participa del
+// sistema de promociones en este alcance (promotion_products no tiene
+// columna cap_id — ver 20260828000005_checkout_support_cap_product_type.sql),
+// así que no hace falta ninguna fase de "ranking" por promoción vigente: el
+// propio getPublicCapsPage con orderBy: 'display_order' ya refleja el orden
+// manual del admin. Se mantiene como función propia (en vez de que
+// app/gorras/page.tsx llame a getPublicCapsPage directo) para que la
+// intención "listado ordenado para la tienda" quede explícita, igual nombre
+// que su equivalente de camisetas.
+export async function getSortedPublicCapsPage(
+  filters: Omit<CapsPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<CapsPageParams> = {}
+): Promise<CapsPageResult> {
+  return getPublicCapsPage({ ...filters, orderBy: 'display_order' }, params)
+}
+
 // Ficha pública de gorra: mismo criterio que getTshirtBySlug (visibilidad
 // pública + notFound() en vez de null, cacheado por request).
 export const getCapBySlug = cache(async (slug: string) => {
@@ -122,11 +139,12 @@ export async function generateUniqueCapSlug(base: string, excludeId?: string): P
   return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
 }
 
-// Creación mínima: nombre/descripción/precio/género + imagen principal + la
-// única variante de talla ('U'). Mismo contrato/flujo que createTshirt: SEO
-// siempre automático al crear (seo_auto = true), display_order asignado al
-// final y luego reubicado en la posición 1 (mismo criterio "recién creada
-// aparece primero" que camisetas).
+// Creación mínima: nombre/descripción/precio/género/color/colección(+etiquetas
+// opcionales) + imagen principal + la única variante de talla ('U'). Mismo
+// contrato/flujo que createTshirt: SEO siempre automático al crear
+// (seo_auto = true), display_order asignado al final y luego reubicado en
+// la posición 1 (mismo criterio "recién creada aparece primero" que
+// camisetas).
 export async function createCap(
   cap: Omit<CapInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
 ) {

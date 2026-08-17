@@ -1,8 +1,8 @@
 import type { CartItem, CartTotals } from '@/types/cart'
 import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/cart_constants'
 
-function isSameLine(item: CartItem, tshirtId: string, variantId: string): boolean {
-  return item.tshirtId === tshirtId && item.variantId === variantId
+function isSameLine(item: CartItem, productType: CartItem['productType'], productId: string, variantId: string): boolean {
+  return item.productType === productType && item.productId === productId && item.variantId === variantId
 }
 
 function clampQuantity(quantity: number, stock: number): number {
@@ -10,7 +10,7 @@ function clampQuantity(quantity: number, stock: number): number {
 }
 
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
-  const index = items.findIndex((item) => isSameLine(item, newItem.tshirtId, newItem.variantId))
+  const index = items.findIndex((item) => isSameLine(item, newItem.productType, newItem.productId, newItem.variantId))
 
   // Un producto/variante realmente nuevo va PRIMERO (no al final) — el
   // último agregado debe verse de inmediato sin scrollear, tanto en el
@@ -29,20 +29,26 @@ export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[]
 
 export function updateItemQuantity(
   items: CartItem[],
-  tshirtId: string,
+  productType: CartItem['productType'],
+  productId: string,
   variantId: string,
   quantity: number
 ): CartItem[] {
   return items
     .map((item) => {
-      if (!isSameLine(item, tshirtId, variantId)) return item
+      if (!isSameLine(item, productType, productId, variantId)) return item
       return { ...item, quantity: clampQuantity(quantity, item.stock) }
     })
     .filter((item) => item.quantity > 0)
 }
 
-export function removeCartItem(items: CartItem[], tshirtId: string, variantId: string): CartItem[] {
-  return items.filter((item) => !isSameLine(item, tshirtId, variantId))
+export function removeCartItem(
+  items: CartItem[],
+  productType: CartItem['productType'],
+  productId: string,
+  variantId: string
+): CartItem[] {
+  return items.filter((item) => !isSameLine(item, productType, productId, variantId))
 }
 
 export function computeCartTotals(items: CartItem[]): CartTotals {

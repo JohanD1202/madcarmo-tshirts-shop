@@ -6,7 +6,7 @@ import { generateCategorySeoText } from '@/lib/seo/seo_generator'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
 import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
 
-const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
+const COLUMNS = 'id, name, slug, active, product_type, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
 
 // Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
 export type CategorySeoInput = {
@@ -56,20 +56,40 @@ async function countTshirtsInCategory(categoryId: string): Promise<number> {
   return count ?? 0
 }
 
-// Trae cada categoría junto a su cantidad de camisetas asociadas, para la
-// tabla de administración (habilita/bloquea el botón de eliminar). Se
-// resuelve con una query de conteo por categoría en vez de un embed
+// Mismo patrón que countTshirtsInCategory, sobre cap_categories (ver
+// 20260828000003_cap_categories_and_tags.sql) — una colección puede tener
+// camisetas Y gorras asociadas a la vez si su product_type es 'both'.
+async function countCapsInCategory(categoryId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('cap_categories')
+    .select('cap_id', { count: 'exact', head: true })
+    .eq('category_id', categoryId)
+
+  handleError(error)
+
+  return count ?? 0
+}
+
+// Trae cada categoría junto a su cantidad de camisetas y gorras asociadas,
+// para la tabla de administración (habilita/bloquea el botón de eliminar).
+// Se resuelve con una query de conteo por categoría en vez de un embed
 // PostgREST: el catálogo de categorías es pequeño (decenas, no cientos) y
 // esto no depende de que exista una FK declarada tshirt.category_id ->
 // categories.id en el esquema vivo (drift, nunca versionado).
 export async function getCategoriesWithCounts(): Promise<Category[]> {
   const categories = await getCategories()
 
-  const counts = await Promise.all(
-    categories.map((category) => countTshirtsInCategory(category.id))
-  )
+  const [tshirtCounts, capCounts] = await Promise.all([
+    Promise.all(categories.map((category) => countTshirtsInCategory(category.id))),
+    Promise.all(categories.map((category) => countCapsInCategory(category.id))),
+  ])
 
-  return categories.map((category, index) => ({ ...category, tshirt_count: counts[index] }))
+  return categories.map((category, index) => ({
+    ...category,
+    tshirt_count: tshirtCounts[index],
+    cap_count: capCounts[index],
+  }))
 }
 
 // Ids de categorías con al menos una camiseta visible de género `genderId`
@@ -146,6 +166,7 @@ export async function createCategory(input: CategoryInsert): Promise<Category> {
     .from('categories')
     .insert({
       name: input.name,
+      product_type: input.product_type,
       slug,
       meta_title: seo.metaTitle,
       meta_description: seo.metaDescription,
@@ -232,17 +253,21 @@ export async function updateCategorySeo(id: string, input: CategorySeoInput): Pr
 }
 
 // No se permite un borrado físico si la categoría todavía tiene camisetas
-// asociadas: se bloquea y se explica el motivo en vez de huerfanar
-// productos o dejar category_id apuntando a una fila inexistente.
+// o gorras asociadas: se bloquea y se explica el motivo en vez de
+// huerfanar productos o dejar category_id apuntando a una fila
+// inexistente.
 export async function deleteCategory(id: string): Promise<void> {
   const category = await getCategory(id)
   if (!category) return
 
-  const count = await countTshirtsInCategory(id)
-  if (count > 0) {
+  const [tshirtCount, capCount] = await Promise.all([countTshirtsInCategory(id), countCapsInCategory(id)])
+  if (tshirtCount > 0 || capCount > 0) {
+    const parts: string[] = []
+    if (tshirtCount > 0) parts.push(`${tshirtCount} camiseta${tshirtCount === 1 ? '' : 's'}`)
+    if (capCount > 0) parts.push(`${capCount} gorra${capCount === 1 ? '' : 's'}`)
     throw new AppError(
-      `No se puede eliminar "${category.name}": tiene ${count} camiseta${count === 1 ? '' : 's'} asociada${count === 1 ? '' : 's'}. Reasigna o elimina esas camisetas primero.`,
-      'CATEGORY_HAS_TSHIRTS'
+      `No se puede eliminar "${category.name}": tiene ${parts.join(' y ')} asociada(s). Reasigna o elimina esos productos primero.`,
+      'CATEGORY_HAS_PRODUCTS'
     )
   }
 

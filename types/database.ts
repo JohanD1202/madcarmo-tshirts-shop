@@ -5,22 +5,34 @@ export type Gender = {
   display_order: number
 }
 
+// Tipo de producto al que aplica una Colección o Etiqueta (ver
+// 20260828000000_categories_product_type.sql /
+// 20260828000001_tags_product_type_and_active.sql). Selección única y
+// obligatoria en sus formularios de Admin.
+export type ProductType = 'tshirt' | 'cap' | 'both'
+
 export type Tag = {
   id: string
   name: string
   slug: string
+  product_type: ProductType
+  // Estado Activa/Inactiva (mismo contrato que Category.active): toggle
+  // inmediato desde /admin/etiquetas, sin borrar la fila. Respetado también
+  // en los filtros públicos de la tienda.
+  active: boolean
   // Controla el orden de aparición en el dropdown del header y en los
   // filtros de tienda (ver tags_service.ts). UNIQUE en base de datos.
   display_order: number
   created_at: string
   // Solo poblado por getTagsWithCounts(); no existe como columna.
   tshirt_count?: number
+  // Solo poblado por getTagsWithCounts(); no existe como columna.
+  cap_count?: number
 }
 
 export type TagInsert = {
   name: string
-  // Siempre generado por el servicio al crear (ver tags_service.ts).
-  slug?: string
+  product_type: ProductType
   // Obligatorio (a diferencia de category_ids en TshirtInsert): una
   // etiqueta debe pertenecer a >= 1 categoría, para evitar combinaciones
   // sin sentido (ej. categoría "Weed Urbano" + tag "Rock") al asignarla a
@@ -29,12 +41,16 @@ export type TagInsert = {
   category_ids: string[]
   // Nota: display_order NO es parte del input — se asigna automáticamente
   // al final del listado (ver getNextDisplayOrder) y solo se modifica desde
-  // el drag & drop de /admin/etiquetas (reorderTags), nunca a mano.
+  // el drag & drop de /admin/etiquetas (reorderTags), nunca a mano. slug
+  // tampoco es parte del input: se genera siempre server-side desde `name`
+  // (ver tags_service.ts) — el panel de Admin ya no expone ningún campo de
+  // slug editable.
 }
 
 export type TagUpdate = Partial<{
   name: string
-  slug: string
+  product_type: ProductType
+  active: boolean
   category_ids: string[]
 }>
 
@@ -130,13 +146,15 @@ export type TshirtVariantInsert = {
   available: boolean
 }
 
-// Segundo tipo de producto (ver 20260827000000_caps_product_type.sql),
-// deliberadamente más chico que Tshirt: sin categories/tags (fuera del
-// alcance pedido). A diferencia de Tshirt, el género es una FK directa
-// obligatoria (gender_id NOT NULL) — no una relación many-to-many como
-// tshirt_genders — así que `genders` embebe un único objeto, no un array.
-// Solo existe una talla ('U', ver CapSize) — cap_variants no tiene color a
-// propósito, no reutiliza la forma de TshirtVariant.
+// Segundo tipo de producto (ver 20260827000000_caps_product_type.sql). A
+// diferencia de Tshirt, el género es una FK directa obligatoria (gender_id
+// NOT NULL) — no una relación many-to-many como tshirt_genders — así que
+// `genders` embebe un único objeto, no un array. Mismo criterio para color
+// (ver 20260828000002_cap_color.sql): un único color obligatorio por gorra,
+// columna directa en `cap`, no en cap_variants (que solo representa talla —
+// hoy siempre 'U', ver CapSize). categories/tags sí son many-to-many
+// (cap_categories/cap_tags, ver 20260828000003), igual forma que en Tshirt:
+// colección obligatoria (>= 1), etiquetas opcionales.
 export type CapSize = 'U'
 
 export type Cap = {
@@ -154,6 +172,10 @@ export type Cap = {
   display_order: number
   gender_id: string
   genders: Gender
+  color: string
+  color_hex: string
+  categories: Category[]
+  tags: Tag[]
   cap_images: CapImage[]
   cap_variants: CapVariant[]
 }
@@ -191,6 +213,12 @@ export type CapInsert = {
   price: number
   description: string
   gender_id: string
+  color: string
+  color_hex: string
+  category_ids: string[]
+  // Opcional (a diferencia de category_ids): una gorra puede crearse sin
+  // etiquetas, igual que Tshirt.tag_ids.
+  tag_ids?: string[]
   display_order?: number
 }
 
@@ -203,6 +231,10 @@ export type CapUpdate = Partial<{
   price: number
   description: string
   gender_id: string
+  color: string
+  color_hex: string
+  category_ids: string[]
+  tag_ids: string[]
   is_visible: boolean
 }>
 
@@ -211,6 +243,7 @@ export type Category = {
   name: string
   slug: string
   active: boolean
+  product_type: ProductType
   meta_title: string | null
   meta_description: string | null
   // Mismo contrato que Tshirt.seo_auto (ver categories_service.ts).
@@ -220,10 +253,13 @@ export type Category = {
   updated_at: string
   // Solo poblado por getCategoriesWithCounts(); no existe como columna.
   tshirt_count?: number
+  // Solo poblado por getCategoriesWithCounts(); no existe como columna.
+  cap_count?: number
 }
 
 export type CategoryInsert = {
   name: string
+  product_type: ProductType
   // Siempre generados por el servicio al crear (ver categories_service.ts).
   slug?: string
   meta_title?: string | null
@@ -241,6 +277,7 @@ export type CategoryUpdate = Partial<{
   meta_description: string | null
   seo_auto: boolean
   active: boolean
+  product_type: ProductType
 }>
 
 export type PromotionDiscountType = 'percentage' | 'fixed_amount' | 'free_shipping'
@@ -550,19 +587,22 @@ export type Order = OrderInsert & {
 // Snapshot del producto comprado al momento de la compra (ver
 // 20260726150000_checkout_database_refactor.sql /
 // 20260802000000_orders_payment_structure_improvement.sql). variant_id
-// identifica la variante real comprada (color + talla); product_id es el
-// vínculo vivo al producto (tshirt), nulo si se elimina después — el
-// historial de la compra sigue viviendo en las columnas congeladas
-// (product_name/color/size/image_url/unit_price), no en estos vínculos.
+// identifica la variante real comprada (color + talla, o talla única para
+// gorras); product_id es el vínculo "blando" al producto (tshirt o cap
+// según product_type, ver 20260828000004_order_items_product_type.sql),
+// nulo si se elimina después — el historial de la compra sigue viviendo en
+// las columnas congeladas (product_name/color/size/image_url/unit_price),
+// no en estos vínculos.
 export type OrderItemInsert = {
   order_id: string
   variant_id: string
   product_id: string
+  product_type: 'tshirt' | 'cap'
   quantity: number
   unit_price: number
   product_name: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string
 }
 
@@ -645,11 +685,12 @@ export type CreateCheckoutOrderResult = {
 export type WompiCheckoutPayloadItem = {
   variant_id: string
   product_id: string
+  product_type: 'tshirt' | 'cap'
   quantity: number
   unit_price: number
   product_name: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string
   product_reference: string | null
 }
@@ -757,7 +798,7 @@ export type MyOrderItem = {
   id: string
   product_name: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string
   quantity: number
   unit_price: number

@@ -98,7 +98,8 @@ export default function ProductCard({
     }
 
     addItem({
-      tshirtId: id,
+      productType: 'tshirt',
+      productId: id,
       variantId: variant.id,
       name,
       reference,

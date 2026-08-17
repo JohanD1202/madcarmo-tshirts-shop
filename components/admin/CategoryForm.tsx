@@ -2,9 +2,16 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Category } from '@/types/database'
+import type { Category, ProductType } from '@/types/database'
 import { createCategoryAction, updateCategoryAction } from '@/lib/actions/admin_categories_actions'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import FormAlert from './FormAlert'
+
+const PRODUCT_TYPE_OPTIONS: { id: ProductType; label: string }[] = [
+  { id: 'tshirt', label: 'Camisetas' },
+  { id: 'cap', label: 'Gorras' },
+  { id: 'both', label: 'Ambas' },
+]
 
 type CategoryFormProps =
   | { mode: 'create'; onDone: () => void }
@@ -16,6 +23,7 @@ export default function CategoryForm(props: CategoryFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
+  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial ? [initial.product_type] : [])
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -27,8 +35,11 @@ export default function CategoryForm(props: CategoryFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
+    if (productTypeIds.length === 0) return setState({ error: 'Selecciona un tipo de producto' })
+
     const formData = new FormData()
     formData.set('name', trimmedName)
+    formData.set('product_type', productTypeIds[0])
 
     if (mode === 'create') {
       startTransition(async () => {
@@ -66,6 +77,18 @@ export default function CategoryForm(props: CategoryFormProps) {
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Rock"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Tipo de producto <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <ChipMultiSelect
+          options={PRODUCT_TYPE_OPTIONS}
+          selectedIds={productTypeIds}
+          onChange={setProductTypeIds}
+          singleSelect
         />
       </div>
 

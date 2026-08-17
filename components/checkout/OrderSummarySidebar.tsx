@@ -15,7 +15,7 @@ export default function OrderSummarySidebar({ items, summary }: OrderSummarySide
 
       <div className="max-h-80 overflow-y-auto pr-1">
         {items.map((item) => (
-          <CheckoutSummaryItem key={`${item.tshirtId}-${item.variantId}`} item={item} />
+          <CheckoutSummaryItem key={`${item.productType}-${item.productId}-${item.variantId}`} item={item} />
         ))}
       </div>
 

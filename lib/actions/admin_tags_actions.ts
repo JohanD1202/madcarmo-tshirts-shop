@@ -4,12 +4,21 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
-import { createTag, updateTag, deleteTag, reorderTags } from '@/lib/services/tags_service'
+import { createTag, updateTag, deleteTag, reorderTags, setTagActive } from '@/lib/services/tags_service'
+import type { ProductType } from '@/types/database'
+
+const VALID_PRODUCT_TYPES: ProductType[] = ['tshirt', 'cap', 'both']
+
+function readProductType(formData: FormData): ProductType | null {
+  const value = formData.get('product_type') as string | null
+  return VALID_PRODUCT_TYPES.includes(value as ProductType) ? (value as ProductType) : null
+}
 
 function revalidateTags(): void {
   revalidatePath('/admin/etiquetas')
-  // El listado de tags se usa también en el form de camiseta (crear/editar).
+  // El listado de tags se usa también en el form de camiseta/gorra (crear/editar).
   revalidatePath('/admin/camisetas')
+  revalidatePath('/admin/gorras')
   revalidateStorefront()
 }
 
@@ -18,13 +27,16 @@ export async function createTagAction(_prevState: ActionState, formData: FormDat
     await requireAdmin()
 
     const name = (formData.get('name') as string | null)?.trim() ?? ''
-    const slug = (formData.get('slug') as string | null)?.trim() || undefined
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
 
     if (!name) return { error: 'El nombre es requerido' }
+
+    const productType = readProductType(formData)
+    if (!productType) return { error: 'Selecciona un tipo de producto' }
+
     if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
 
-    await createTag({ name, slug, category_ids: categoryIds })
+    await createTag({ name, product_type: productType, category_ids: categoryIds })
 
     revalidateTags()
 
@@ -43,7 +55,7 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
 
     const updates: {
       name?: string
-      slug?: string
+      product_type?: ProductType
       category_ids?: string[]
     } = {}
 
@@ -53,10 +65,10 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
       updates.name = name
     }
 
-    if (formData.has('slug')) {
-      const slug = (formData.get('slug') as string).trim()
-      if (!slug) return { error: 'El slug es requerido' }
-      updates.slug = slug
+    if (formData.has('product_type')) {
+      const productType = readProductType(formData)
+      if (!productType) return { error: 'Selecciona un tipo de producto' }
+      updates.product_type = productType
     }
 
     if (formData.has('category_ids')) {
@@ -76,6 +88,22 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
     return { success: 'Cambios guardados' }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al guardar los cambios') }
+  }
+}
+
+// Mismo contrato que toggleCategoryActiveAction: click inmediato, sin
+// confirmación, no borra la etiqueta.
+export async function toggleTagActiveAction(id: string, active: boolean): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await setTagActive(id, active)
+
+    revalidateTags()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la etiqueta') }
   }
 }
 

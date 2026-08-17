@@ -1,21 +1,24 @@
 import type { DraftCapCard } from '@/components/admin/BulkCapCard'
+import type { BulkCapGlobalConfig } from '@/components/admin/BulkCapGlobalConfigForm'
 
 export const BULK_CAP_DRAFT_STORAGE_KEY = 'madcarmo:admin:bulk_cap_draft'
 
 export type BulkCapDraft = {
   cards: DraftCapCard[]
+  config: BulkCapGlobalConfig
 }
 
 function isValidDraft(value: unknown): value is BulkCapDraft {
   if (typeof value !== 'object' || value === null) return false
   const draft = value as Record<string, unknown>
-  return Array.isArray(draft.cards)
+  return Array.isArray(draft.cards) && typeof draft.config === 'object' && draft.config !== null
 }
 
 // Borrador de "Carga Masiva de Gorras" (BulkCapForm) — mismo patrón
-// load/save que bulk_tshirt_draft_storage.ts. Sin `config` global (a
-// diferencia del borrador de camisetas): cada tarjeta ya guarda su propio
-// precio/género directamente (ver comentario en BulkCapForm.tsx).
+// load/save que bulk_tshirt_draft_storage.ts, incluyendo el `config` global
+// (BulkCapGlobalConfig): cada tarjeta ya no guarda su propio precio/género
+// directamente, sino que sobrescribe (o no) esta configuración compartida —
+// ver CapFieldOverridesPanel.
 export function loadBulkCapDraft(): BulkCapDraft | null {
   if (typeof window === 'undefined') return null
 

@@ -3,28 +3,48 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { ChevronDown, ChevronUp } from 'lucide-react'
-import type { Cap, Gender } from '@/types/database'
-import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
+import type { Category, Cap, Gender, Tag } from '@/types/database'
 import CapImagesManager from './CapImagesManager'
+import CapFieldOverridesPanel, { type DraftCapOverrides } from './CapFieldOverridesPanel'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
-export type BulkEditCapDraft = { name: string; description: string; price: string; genderId: string }
+export type BulkEditCapDraft = { name: string; description: string }
 
 type BulkEditCapCardProps = {
   cap: Cap
   draft: BulkEditCapDraft
   onDraftChange: (next: BulkEditCapDraft) => void
+  categories: Category[]
   genders: Gender[]
+  tags: Tag[]
+  tagCategoryIds: Record<string, string[]>
+  overrides: DraftCapOverrides
+  onOverridesChange: (next: DraftCapOverrides) => void
 }
 
 // Fila expandible de una gorra dentro de "Configuración individual" (Edición
-// Masiva) — mismo rol que BulkEditCard, sin TshirtFieldOverridesPanel: cada
-// campo (nombre, descripción, precio, género) se edita directamente acá, sin
-// indirección de "configuración global + override" (ver comentario en
-// BulkEditCapForm.tsx). Reutiliza CapImagesManager TAL CUAL — la gorra ya
+// Masiva) — mismo rol que BulkEditCard (camisetas): colapsada muestra lo
+// esencial (miniatura, nombre, precio); expandida permite editar
+// nombre/descripción, reutiliza CapImagesManager TAL CUAL — la gorra ya
 // existe, así que las imágenes persisten de inmediato, igual que en la
-// edición individual.
-export default function BulkEditCapCard({ cap, draft, onDraftChange, genders }: BulkEditCapCardProps) {
+// edición individual — y debajo de Descripción los mismos botones "Asignar
+// ... individual" y modales que Carga Masiva (CapFieldOverridesPanel,
+// compartido, no una segunda implementación). Cada modal de override abre
+// mostrando el valor ACTUALMENTE guardado de esta gorra (precio, género,
+// color, colección, etiquetas) como fallback cuando todavía no tiene un
+// override propio — ver los `fallback*` que arma esta tarjeta a partir de
+// `cap`.
+export default function BulkEditCapCard({
+  cap,
+  draft,
+  onDraftChange,
+  categories,
+  genders,
+  tags,
+  tagCategoryIds,
+  overrides,
+  onOverridesChange,
+}: BulkEditCapCardProps) {
   const [expanded, setExpanded] = useState(false)
   const mainImage = cap.cap_images[0] ?? null
 
@@ -74,32 +94,6 @@ export default function BulkEditCapCard({ cap, draft, onDraftChange, genders }: 
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                Precio (COP) <span className="text-red-600 dark:text-red-400">*</span>
-              </label>
-              <input
-                type="number"
-                value={draft.price}
-                onChange={(e) => onDraftChange({ ...draft, price: e.target.value })}
-                onWheel={(e) => e.currentTarget.blur()}
-                className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium mb-1">
-                Género <span className="text-red-600 dark:text-red-400">*</span>
-              </label>
-              <ChipMultiSelect
-                options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-                selectedIds={draft.genderId ? [draft.genderId] : []}
-                onChange={(ids) => onDraftChange({ ...draft, genderId: ids[0] ?? '' })}
-                singleSelect
-              />
-            </div>
-          </div>
-
           <div>
             <label className="block text-xs font-medium mb-1">Descripción</label>
             <textarea
@@ -109,6 +103,21 @@ export default function BulkEditCapCard({ cap, draft, onDraftChange, genders }: 
               className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
             />
           </div>
+
+          <CapFieldOverridesPanel
+            overrides={overrides}
+            onOverridesChange={onOverridesChange}
+            categories={categories}
+            genders={genders}
+            tags={tags}
+            tagCategoryIds={tagCategoryIds}
+            fallbackPrice={String(cap.price)}
+            fallbackGenderIds={[cap.gender_id]}
+            fallbackColor={cap.color}
+            fallbackColorHex={cap.color_hex}
+            fallbackCategoryIds={cap.categories.map((category) => category.id)}
+            fallbackTagIds={cap.tags.map((tag) => tag.id)}
+          />
         </div>
       )}
     </div>

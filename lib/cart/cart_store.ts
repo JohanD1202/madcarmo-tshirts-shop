@@ -53,14 +53,19 @@ export function addCartItem(item: CartItem): void {
   emit()
 }
 
-export function setCartItemQuantity(tshirtId: string, variantId: string, quantity: number): void {
-  items = updateItemQuantity(items, tshirtId, variantId, quantity)
+export function setCartItemQuantity(
+  productType: CartItem['productType'],
+  productId: string,
+  variantId: string,
+  quantity: number
+): void {
+  items = updateItemQuantity(items, productType, productId, variantId, quantity)
   saveCart(items)
   emit()
 }
 
-export function removeCartItemFromStore(tshirtId: string, variantId: string): void {
-  items = removeCartItem(items, tshirtId, variantId)
+export function removeCartItemFromStore(productType: CartItem['productType'], productId: string, variantId: string): void {
+  items = removeCartItem(items, productType, productId, variantId)
   saveCart(items)
   emit()
 }

@@ -1,0 +1,44 @@
+import CapCard from '@/components/ui/CapCard'
+import type { Cap } from '@/types/database'
+
+type CapGridProps = {
+  caps: Cap[]
+  emptyMessage: string
+  preloadCount?: number
+  // Ver comentario equivalente en ProductGrid.tsx (mismo motivo: encoger la
+  // grilla dentro de un contenedor más angosto que max-w-7xl).
+  preserveCardSize?: boolean
+}
+
+// Reducido de ProductGrid.tsx (ver ese archivo) para Cap[] en vez de
+// Tshirt[]: mismo layout de grilla, pero sin promotionsByProduct (Gorras no
+// participa del sistema de promociones en este alcance) y renderizando
+// CapCard en vez de ProductCard. Usado por /gorras.
+export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserveCardSize = false }: CapGridProps) {
+  if (caps.length === 0) {
+    return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
+  }
+
+  const gridClassName = preserveCardSize
+    ? 'grid gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
+    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5'
+
+  return (
+    <div className={gridClassName}>
+      {caps.map((cap, index) => (
+        <CapCard
+          key={cap.id}
+          id={cap.id}
+          slug={cap.slug}
+          name={cap.name}
+          reference={cap.reference}
+          image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
+          price={cap.price}
+          color={cap.color}
+          variant={cap.cap_variants[0]}
+          preload={index < preloadCount}
+        />
+      ))}
+    </div>
+  )
+}
