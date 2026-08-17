@@ -18,6 +18,7 @@ import QuantitySelector from './QuantitySelector'
 
 type ProductPurchasePanelProps = {
   tshirtId: string
+  slug: string
   name: string
   reference: string
   price: number
@@ -29,6 +30,7 @@ type ProductPurchasePanelProps = {
 
 export default function ProductPurchasePanel({
   tshirtId,
+  slug,
   name,
   reference,
   price,
@@ -125,6 +127,7 @@ export default function ProductPurchasePanel({
       productId: tshirtId,
       variantId: variant.id,
       name,
+      slug,
       reference,
       color: variant.color,
       size: variant.size,

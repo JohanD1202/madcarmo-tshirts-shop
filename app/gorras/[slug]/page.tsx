@@ -53,7 +53,6 @@ export default async function GorraPage({ params }: GorraPageProps) {
           <p className="mt-1">
             <TshirtReferenceBadge reference={cap.reference} />
           </p>
-          <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">{cap.color}</p>
           <div className="mt-3">
             {/* Sin PriceDisplay/computeDiscountedPrice: Gorras no participa
                 del sistema de promociones en este alcance, el precio a
@@ -66,6 +65,7 @@ export default async function GorraPage({ params }: GorraPageProps) {
 
         <CapPurchasePanel
           capId={cap.id}
+          slug={cap.slug}
           name={cap.name}
           reference={cap.reference}
           price={cap.price}

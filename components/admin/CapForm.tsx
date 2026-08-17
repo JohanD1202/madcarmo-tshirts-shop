@@ -12,8 +12,7 @@ import { uploadCapImage } from '@/lib/storage/cap_images_client'
 import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags } from '@/lib/utils/category_tag_filter'
-import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
-import { formatColorName } from '@/lib/utils/format_color_name'
+import CapColorSwatchPicker from './CapColorSwatchPicker'
 import FormAlert from './FormAlert'
 
 type CapFormProps =
@@ -90,14 +89,6 @@ export default function CapForm(props: CapFormProps) {
     setCategoryIds(ids)
     const stillValid = new Set(visibleCapTags(tags, tagCategoryIds, ids).map((tag) => tag.id))
     setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
-  }
-
-  function handlePickColor(swatch: { name: string; hex: string }) {
-    setColorHex(swatch.hex)
-    // Solo resincroniza el nombre cuando cambia el swatch elegido — igual
-    // criterio que ColorPickerModal (no pisa un nombre ya editado a mano si
-    // se reclickea el mismo color).
-    if (swatch.hex !== colorHex) setColorName(swatch.name)
   }
 
   async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
@@ -300,27 +291,13 @@ export default function CapForm(props: CapFormProps) {
         <label className="block text-sm font-medium mb-2">
           Color <span className="text-red-600 dark:text-red-400">*</span>
         </label>
-        <div className="grid grid-cols-8 sm:grid-cols-11 gap-2 mb-3">
-          {APPAREL_COLOR_PALETTE.map((swatch) => (
-            <button
-              key={swatch.hex}
-              type="button"
-              title={swatch.name}
-              onClick={() => handlePickColor(swatch)}
-              className={`w-8 h-8 rounded-full border-2 transition ${
-                colorHex === swatch.hex ? 'border-black dark:border-gray-100 scale-110' : 'border-gray-200 dark:border-gray-700'
-              }`}
-              style={{ backgroundColor: swatch.hex }}
-            />
-          ))}
-        </div>
-        <input
-          type="text"
-          value={colorName}
-          onChange={(e) => setColorName(e.target.value)}
-          onBlur={() => setColorName((current) => (current.trim() ? formatColorName(current) : current))}
-          placeholder="Nombre comercial, ej: Verde militar"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        <CapColorSwatchPicker
+          color={colorName}
+          colorHex={colorHex ?? ''}
+          onChange={({ color, colorHex }) => {
+            setColorName(color)
+            setColorHex(colorHex)
+          }}
         />
       </div>
 

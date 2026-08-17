@@ -17,6 +17,12 @@ export type CartItem = {
   // antes de este campo no la tienen; donde se muestra siempre se guarda
   // tras comprobar que existe.
   reference?: string
+  // Slug del producto (tshirt.slug / cap.slug) — arma el link al detalle
+  // desde el drawer del carrito (/producto/{slug} o /gorras/{slug} según
+  // productType, ver CartItemRow.tsx). Opcional por el mismo motivo que
+  // `reference`: carritos guardados en localStorage antes de este campo no
+  // lo tienen, y sin slug esa fila simplemente no se vuelve clickeable.
+  slug?: string
   color: string
   size: Size | CapSize
   // Precio final ya con descuento aplicado (el que efectivamente se cobra).

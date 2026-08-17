@@ -147,6 +147,7 @@ export default function CartDrawer() {
                       item={item}
                       onChangeQuantity={(quantity) => setQuantity(item.productType, item.productId, item.variantId, quantity)}
                       onRemove={() => handleRemove(item.productType, item.productId, item.variantId)}
+                      onNavigate={close}
                     />
                   </div>
                 )

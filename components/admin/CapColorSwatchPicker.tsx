@@ -1,7 +1,8 @@
 'use client'
 
-import { APPAREL_COLOR_PALETTE } from '@/lib/constants/color_palette'
+import { KNOWN_COLORS, getColorValue } from '@/lib/constants/color_map'
 import { formatColorName } from '@/lib/utils/format_color_name'
+import ColorSelector from '@/components/ui/ColorSelector'
 
 type CapColorSwatchPickerProps = {
   color: string
@@ -9,46 +10,36 @@ type CapColorSwatchPickerProps = {
   onChange: (value: { color: string; colorHex: string }) => void
 }
 
-// Selector de color de gorra: grid de swatches + nombre comercial editable —
-// mismo patrón que la sección "Color" de CapForm.tsx (CRUD individual, sin
-// tocar), extraído acá para reutilizarlo sin duplicar en los 3 lugares de
-// Carga/Edición Masiva que también necesitan elegir un color
-// (BulkCapCategoryModal, BulkCapGlobalConfigForm, BulkCapEditGlobalConfigForm).
-// A diferencia de CapForm (colorHex: string | null), acá se usa '' como
-// "todavía sin color elegido" para no cargar null por toda la cadena de
-// overrides/config de Carga y Edición Masiva.
-export default function CapColorSwatchPicker({ color, colorHex, onChange }: CapColorSwatchPickerProps) {
-  function handlePick(swatch: { name: string; hex: string }) {
-    // Solo resincroniza el nombre cuando cambia el swatch elegido — igual
-    // criterio que CapForm (no pisa un nombre ya editado a mano si se
-    // reclickea el mismo color).
-    onChange({ color: swatch.hex !== colorHex ? swatch.name : color, colorHex: swatch.hex })
+// Mismo catálogo — literalmente el mismo import, KNOWN_COLORS de
+// lib/constants/color_map.ts — que "Nueva Camiseta" ofrece por defecto (ver
+// BulkVariantsPicker.tsx: `KNOWN_COLORS.map(formatColorName)`, la lista que
+// se ve al crear una camiseta nueva antes de agregar cualquier variante
+// personalizada). Nunca una lista propia de Gorras: si mañana se agrega o
+// renombra un color en KNOWN_COLORS, esta lista lo refleja automáticamente
+// sin tocar este archivo.
+const CATALOG_COLOR_NAMES = KNOWN_COLORS.map(formatColorName)
+
+// Selector de color de gorra — envoltorio delgado sobre ColorSelector, el
+// MISMO componente (mismo diseño/borde negro/forma/colores mostrados
+// debajo/estados/interacciones) que ya usan las variantes de Camisetas
+// (ver ProductPurchasePanel/BulkVariantsPicker), acá en modo de selección
+// única contra el catálogo compartido en vez de selección múltiple contra
+// los colores ya agregados como variante — una gorra tiene exactamente 1
+// color (ver 20260828000002_cap_color.sql), no una lista. El hex tampoco se
+// resuelve con una paleta propia: getColorValue (color_map.ts) es la misma
+// función que ColorSelector/VariantDisplay usan en toda la app para
+// resolver nombre → hex. Usado por CapForm (CRUD individual) y por los 3
+// puntos de Carga/Edición Masiva (BulkCapGlobalConfigForm,
+// BulkCapEditGlobalConfigForm, BulkCapCategoryModal) — cero lógica de
+// selección duplicada entre ellos.
+export default function CapColorSwatchPicker({ color, onChange }: CapColorSwatchPickerProps) {
+  function handleSelect(name: string) {
+    onChange({ color: name, colorHex: getColorValue(name) })
   }
 
-  return (
-    <div>
-      <div className="grid grid-cols-8 sm:grid-cols-11 gap-2 mb-3">
-        {APPAREL_COLOR_PALETTE.map((swatch) => (
-          <button
-            key={swatch.hex}
-            type="button"
-            title={swatch.name}
-            onClick={() => handlePick(swatch)}
-            className={`w-8 h-8 rounded-full border-2 transition ${
-              colorHex === swatch.hex ? 'border-black dark:border-gray-100 scale-110' : 'border-gray-200 dark:border-gray-700'
-            }`}
-            style={{ backgroundColor: swatch.hex }}
-          />
-        ))}
-      </div>
-      <input
-        type="text"
-        value={color}
-        onChange={(e) => onChange({ color: e.target.value, colorHex })}
-        onBlur={() => onChange({ color: color.trim() ? formatColorName(color) : color, colorHex })}
-        placeholder="Nombre comercial, ej: Verde militar"
-        className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm"
-      />
-    </div>
-  )
+  function isSelected(name: string): boolean {
+    return color.trim().toLowerCase() === name.toLowerCase()
+  }
+
+  return <ColorSelector colors={CATALOG_COLOR_NAMES} isSelected={isSelected} onSelect={handleSelect} />
 }

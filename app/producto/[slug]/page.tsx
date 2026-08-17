@@ -54,6 +54,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
 
         <ProductPurchasePanel
           tshirtId={product.id}
+          slug={product.slug}
           name={product.name}
           reference={product.reference}
           price={pricing.finalPrice}
