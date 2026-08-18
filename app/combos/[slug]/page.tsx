@@ -22,11 +22,12 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
 
 // Ruta propia (NO /producto/[slug] ni /gorras/[slug]): mismo criterio que
 // app/gorras/[slug]/page.tsx (slugs únicos por tabla, sin UNIQUE compartido
-// entre las tres). Server Component, sin panel de compra: Combos todavía no
-// participa del carrito/checkout en este alcance (ver contexto en
-// lib/actions/admin_combos_actions.ts) — la ficha es informativa, muestra
-// qué productos incluye el Combo (nombre + cantidad, resueltos desde
-// combo_tshirt_items/combo_cap_items) y sus tallas disponibles.
+// entre las tres). Server Component, igual estructura que GorraPage: sin
+// bloque propio de "qué incluye" — ese contenido (qué productos trae el
+// Combo, autogenerado por generateComboDescription en ComboForm.tsx) vive
+// únicamente en combo.description, mostrado más abajo dentro de "Detalles
+// del producto" (ver Accordion), nunca duplicado en otra parte de la
+// ficha.
 export default async function ComboPage({ params }: ComboPageProps) {
   const { slug } = await params
   const combo = await getComboBySlug(slug)
@@ -57,40 +58,6 @@ export default async function ComboPage({ params }: ComboPageProps) {
               ${combo.price.toLocaleString('es-CO')}
             </span>
           </div>
-        </div>
-
-        <div className="bg-gray-50 dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6 flex flex-col gap-4">
-          <h2 className="font-semibold">Este combo incluye</h2>
-
-          {combo.combo_tshirt_items.length > 0 && (
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">Camisetas</p>
-              <ul className="flex flex-col gap-1">
-                {combo.combo_tshirt_items.map((item) => (
-                  <li key={item.id} className="text-sm">
-                    {item.quantity > 1 && <span className="font-semibold">{item.quantity}× </span>}
-                    {item.tshirt.name}
-                    <span className="text-gray-400 dark:text-gray-500"> ({item.tshirt.reference})</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {combo.combo_cap_items.length > 0 && (
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">Gorras</p>
-              <ul className="flex flex-col gap-1">
-                {combo.combo_cap_items.map((item) => (
-                  <li key={item.id} className="text-sm">
-                    {item.quantity > 1 && <span className="font-semibold">{item.quantity}× </span>}
-                    {item.cap.name}
-                    <span className="text-gray-400 dark:text-gray-500"> ({item.cap.reference})</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
         </div>
 
         <ComboPurchasePanel

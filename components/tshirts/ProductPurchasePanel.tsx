@@ -71,7 +71,7 @@ export default function ProductPurchasePanel({
     if (!isAuthenticated || favoriteParamProcessed.current) return
 
     favoriteParamProcessed.current = true
-    addFavorite(tshirtId)
+    addFavorite('tshirt', tshirtId)
 
     const params = new URLSearchParams(searchParams.toString())
     params.delete('favorite')
@@ -192,7 +192,8 @@ export default function ProductPurchasePanel({
         </button>
 
         <FavoriteButton
-          tshirtId={tshirtId}
+          productType="tshirt"
+          productId={tshirtId}
           size={18}
           authRedirectPath={pathname}
           className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"

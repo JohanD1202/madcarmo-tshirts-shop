@@ -9,6 +9,7 @@ import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import type { Size } from '@/types/database'
+import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
 
@@ -37,12 +38,14 @@ type ComboCardProps = {
 
 // Calcado de ProductCard.tsx (ver ese archivo para el razonamiento
 // detallado de cada pieza): mismo ProductCardImage/ProductCardQuantityControl/
-// panel inferior con tallas + botón "AGREGAR AL CARRITO". Difiere en que un
-// Combo no tiene color (no hay ColorSelector ni selección de color en
-// addItem) y sus tallas no tienen `available` individual — todas se
-// consideran disponibles. Sin FavoriteButton: favoritos es exclusivo de
-// Camisetas (favorites.tshirt_id no tiene equivalente para combo), mismo
-// criterio que CapCard.
+// panel inferior con tallas + botón "AGREGAR AL CARRITO", mismo
+// FavoriteButton junto al precio (ver FavoriteButton.tsx/
+// FavoritesContext.tsx: Favoritos soporta los tres tipos de producto).
+// Difiere en que un Combo no tiene color (no hay ColorSelector ni selección
+// de color en addItem) y sus tallas no tienen `available` individual —
+// todas se consideran disponibles. Sin referencia en la Info (ver
+// requisito "quitar completamente la referencia") — a diferencia de
+// ProductCard, que no la mostraba de todos modos.
 export default function ComboCard({ id, slug, image, secondaryImage, name, reference, price, sizes, preload = false }: ComboCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
 
@@ -185,11 +188,11 @@ export default function ComboCard({ id, slug, image, secondaryImage, name, refer
       {/* Info */}
       <div className="py-4 pl-[3px]">
         <h3 className="text-lg font-medium">{name}</h3>
-        <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">{reference}</p>
-        <div className="mt-1">
+        <div className="mt-1 flex items-center justify-between gap-2">
           <span className="text-lg font-bold text-gray-800 dark:text-gray-200">
             ${price.toLocaleString('es-CO')}
           </span>
+          <FavoriteButton productType="combo" productId={id} size={18} />
         </div>
       </div>
 

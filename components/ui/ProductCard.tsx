@@ -215,7 +215,7 @@ export default function ProductCard({
         <h3 className="text-lg font-medium">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
           <PriceDisplay pricing={pricing} />
-          <FavoriteButton tshirtId={id} size={18} />
+          <FavoriteButton productType="tshirt" productId={id} size={18} />
         </div>
       </div>
 

@@ -1,14 +1,17 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { ShoppingCart } from 'lucide-react'
 import type { Size } from '@/types/database'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
+import { useFavorites } from '@/contexts/FavoritesContext'
 import FormAlert from '@/components/admin/FormAlert'
 import SizeSelector from '@/components/ui/SizeSelector'
+import FavoriteButton from '@/components/ui/FavoriteButton'
 import QuantitySelector from '@/components/tshirts/QuantitySelector'
 
 // Mismo sentinel que ComboCard.tsx (ver ese archivo) para un combo sin
@@ -29,12 +32,15 @@ type ComboPurchasePanelProps = {
 
 // Reducido de components/caps/CapPurchasePanel.tsx (ver ese archivo): sin
 // ColorSelector (un Combo no tiene color, igual motivo que Gorras no tiene
-// selector de color propio — acá directamente no hay ninguno) y sin
-// FavoriteButton (favoritos es exclusivo de Camisetas). A diferencia de
-// Gorras, la talla SÍ es elegible cuando el combo trae más de una (mismo
+// selector de color propio — acá directamente no hay ninguno). A diferencia
+// de Gorras, la talla SÍ es elegible cuando el combo trae más de una (mismo
 // SizeSelector que ProductPurchasePanel, selección única) — cuando
 // `sizes` viene vacío (combo sin camisetas) se usa el mismo sentinel 'U'
 // que ComboCard, sin selector visible, igual criterio que CapPurchasePanel.
+// FavoriteButton SÍ se reutiliza tal cual (mismo componente/posición/flujo
+// de "recordar" tras login que ProductPurchasePanel/CapPurchasePanel, ver
+// requisito "mismo diseño, estados, autenticación, persistencia y
+// funcionamiento que Camisetas").
 export default function ComboPurchasePanel({ comboId, slug, name, reference, price, image, sizes }: ComboPurchasePanelProps) {
   const hasSizeChoice = sizes.length > 0
 
@@ -45,6 +51,30 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
   const { showToast } = useToast()
+  const { isAuthenticated, addFavorite } = useFavorites()
+  const router = useRouter()
+  const pathname = usePathname()
+  const searchParams = useSearchParams()
+  const favoriteParamProcessed = useRef(false)
+
+  // Mismo flujo "usuario no autenticado → se autentica" que
+  // ProductPurchasePanel.tsx/CapPurchasePanel.tsx (ver esos archivos para el
+  // razonamiento detallado): al volver de /login o /registro con
+  // ?favorite=<comboId>, se guarda el favorito automáticamente una sola vez
+  // y se limpia el query param.
+  useEffect(() => {
+    const favoriteParam = searchParams.get('favorite')
+    if (!favoriteParam || favoriteParam !== comboId) return
+    if (!isAuthenticated || favoriteParamProcessed.current) return
+
+    favoriteParamProcessed.current = true
+    addFavorite('combo', comboId)
+
+    const params = new URLSearchParams(searchParams.toString())
+    params.delete('favorite')
+    const query = params.toString()
+    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
+  }, [searchParams, comboId, isAuthenticated, addFavorite, pathname, router])
 
   function handleAddToCart() {
     if (hasSizeChoice && !selectedSize) {
@@ -109,14 +139,24 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
 
       <FormAlert error={error ?? undefined} />
 
-      <button
-        type="button"
-        onClick={handleAddToCart}
-        className="w-full bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
-      >
-        <ShoppingCart size={18} />
-        AGREGAR AL CARRITO
-      </button>
+      <div className="flex gap-3">
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
+        >
+          <ShoppingCart size={18} />
+          AGREGAR AL CARRITO
+        </button>
+
+        <FavoriteButton
+          productType="combo"
+          productId={comboId}
+          size={18}
+          authRedirectPath={pathname}
+          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+        />
+      </div>
 
     </div>
   )
