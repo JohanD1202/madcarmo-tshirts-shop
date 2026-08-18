@@ -106,40 +106,56 @@ export default function BulkCapImagesManager({ capId, images, onChange }: BulkCa
             </span>
             <button
               type="button"
+              disabled={images.length <= 2}
+              title={images.length <= 2 ? 'Se requieren al menos 2 imágenes (principal y secundaria)' : undefined}
               onClick={() => setConfirmDeleteId(main.tempId)}
-              className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1"
+              className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
             >
               <Trash2 size={10} />
             </button>
           </div>
         )}
 
-        {rest.map((image) => (
-          <div key={image.tempId} className="relative w-20 h-20 shrink-0">
-            <Image
-              src={image.url}
-              alt=""
-              fill
-              className="object-cover rounded-xl cursor-pointer"
-              onClick={() => setLightboxSrc(image.url)}
-            />
-            <button
-              type="button"
-              onClick={() => handleSetMain(image.tempId)}
-              title="Usar como principal"
-              className="absolute bottom-1 left-1 bg-white/90 dark:bg-gray-900/90 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-gray-100 rounded-full p-1 transition"
-            >
-              <Star size={10} />
-            </button>
-            <button
-              type="button"
-              onClick={() => setConfirmDeleteId(image.tempId)}
-              className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1"
-            >
-              <Trash2 size={10} />
-            </button>
-          </div>
-        ))}
+        {rest.map((image, index) => {
+          // La primera "adicional" (índice 0 del array de adicionales) es
+          // la imagen secundaria obligatoria — mismo criterio que
+          // CapImagesManager: nunca se puede borrar hasta dejar menos de 2
+          // imágenes en total.
+          const isSecondary = index === 0
+          return (
+            <div key={image.tempId} className="relative w-20 h-20 shrink-0">
+              <Image
+                src={image.url}
+                alt=""
+                fill
+                className="object-cover rounded-xl cursor-pointer"
+                onClick={() => setLightboxSrc(image.url)}
+              />
+              {isSecondary && (
+                <span className="absolute top-1 left-1 bg-black text-white text-[9px] px-1.5 py-0.5 rounded-full">
+                  Secundaria
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSetMain(image.tempId)}
+                title="Usar como principal"
+                className="absolute bottom-1 left-1 bg-white/90 dark:bg-gray-900/90 text-gray-600 dark:text-gray-300 hover:text-black dark:hover:text-gray-100 rounded-full p-1 transition"
+              >
+                <Star size={10} />
+              </button>
+              <button
+                type="button"
+                disabled={isSecondary && images.length <= 2}
+                title={isSecondary && images.length <= 2 ? 'Se requieren al menos 2 imágenes (principal y secundaria)' : undefined}
+                onClick={() => setConfirmDeleteId(image.tempId)}
+                className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
+              >
+                <Trash2 size={10} />
+              </button>
+            </div>
+          )
+        })}
 
         {optimistic.map((preview) => (
           <div key={preview.tempId} className="relative w-20 h-20 shrink-0">

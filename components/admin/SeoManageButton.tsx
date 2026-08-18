@@ -5,11 +5,12 @@ import { Search } from 'lucide-react'
 import { updateTshirtSeoAction } from '@/lib/actions/admin_tshirts_actions'
 import { updateCategorySeoAction } from '@/lib/actions/admin_categories_actions'
 import { updateCapSeoAction } from '@/lib/actions/admin_caps_actions'
-import { generateTshirtSeoText, generateCategorySeoText, generateCapSeoText } from '@/lib/seo/seo_generator'
+import { updateComboSeoAction } from '@/lib/actions/admin_combos_actions'
+import { generateTshirtSeoText, generateCategorySeoText, generateCapSeoText, generateComboSeoText } from '@/lib/seo/seo_generator'
 import SeoEditor, { type SeoSavePayload } from './SeoEditor'
 
 type SeoManageButtonProps = {
-  entityType: 'tshirt' | 'category' | 'cap'
+  entityType: 'tshirt' | 'category' | 'cap' | 'combo'
   entityId: string
   name: string
   slug: string
@@ -22,18 +23,21 @@ const ENTITY_LABELS: Record<SeoManageButtonProps['entityType'], string> = {
   tshirt: 'camiseta',
   category: 'colección',
   cap: 'gorra',
+  combo: 'combo',
 }
 
 const GENERATORS: Record<SeoManageButtonProps['entityType'], (name: string) => ReturnType<typeof generateTshirtSeoText>> = {
   tshirt: generateTshirtSeoText,
   category: generateCategorySeoText,
   cap: generateCapSeoText,
+  combo: generateComboSeoText,
 }
 
 const SAVE_ACTIONS: Record<SeoManageButtonProps['entityType'], (id: string, payload: SeoSavePayload) => Promise<{ error?: string; success?: string }>> = {
   tshirt: updateTshirtSeoAction,
   category: updateCategorySeoAction,
   cap: updateCapSeoAction,
+  combo: updateComboSeoAction,
 }
 
 // Botón "Modificar SEO" reutilizado por el CRUD de camisetas, categorías y

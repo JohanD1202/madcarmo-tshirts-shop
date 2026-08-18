@@ -7,6 +7,7 @@ import type { Category, Tag, Gender } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import {
   applyPromotionToTshirtAction,
+  applyPromotionToComboAction,
   applyPromotionToCategoriesAction,
   applyPromotionToTagsAction,
   applyPromotionToGendersAction,
@@ -16,7 +17,7 @@ import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
 
-type PickerType = 'category' | 'tag' | 'tshirt' | 'gender'
+type PickerType = 'category' | 'tag' | 'tshirt' | 'gender' | 'combo'
 
 type PromotionTargetPickerBaseProps = {
   targets: PromotionTargetView[]
@@ -24,6 +25,11 @@ type PromotionTargetPickerBaseProps = {
   tags: Tag[]
   tshirts: { id: string; name: string }[]
   genders: Gender[]
+  // Combos recibe únicamente targeting directo (sin herencia por
+  // colección/etiqueta/género, ver
+  // 20260830010000_combo_promotion_targets.sql) — mismo picker de "un solo
+  // producto a la vez" que ya usa 'tshirt'.
+  combos: { id: string; name: string }[]
 }
 
 // Modo 'live': promoción ya existe (usado en el listado de promociones,
@@ -45,7 +51,7 @@ type PromotionTargetPickerProps =
     })
 
 export default function PromotionTargetPicker(props: PromotionTargetPickerProps) {
-  const { targets, categories, tags, tshirts, genders } = props
+  const { targets, categories, tags, tshirts, genders, combos } = props
   const router = useRouter()
   const [picker, setPicker] = useState<PickerType | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -69,13 +75,16 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
         ? tags.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
         : picker === 'gender'
           ? genders.filter((g) => selectedIds.includes(g.id)).map((g) => g.name)
-          : tshirts.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
+          : picker === 'combo'
+            ? combos.filter((c) => selectedIds.includes(c.id)).map((c) => c.name)
+            : tshirts.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
 
   function handleApply() {
     if (!picker || selectedIds.length === 0) return
 
     if (props.mode === 'staged') {
-      const source = picker === 'category' ? categories : picker === 'tag' ? tags : picker === 'gender' ? genders : tshirts
+      const source =
+        picker === 'category' ? categories : picker === 'tag' ? tags : picker === 'gender' ? genders : picker === 'combo' ? combos : tshirts
       const entries = selectedIds.map((id) => {
         const match = source.find((item) => item.id === id)
         return { type: picker, refId: id, name: match?.name ?? '' }
@@ -97,7 +106,9 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
             ? await applyPromotionToTagsAction(promotionId, selectedIds)
             : picker === 'gender'
               ? await applyPromotionToGendersAction(promotionId, selectedIds)
-              : await applyPromotionToTshirtAction(promotionId, selectedIds[0])
+              : picker === 'combo'
+                ? await applyPromotionToComboAction(promotionId, selectedIds[0])
+                : await applyPromotionToTshirtAction(promotionId, selectedIds[0])
 
       setConfirmApply(false)
 
@@ -144,14 +155,22 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
       <p className="text-sm font-semibold mb-3">Aplicado a:</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, colección, etiqueta ni género</p>
+        <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">Todavía no se ha aplicado a ninguna camiseta, combo, colección, etiqueta ni género</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (
             <li key={target.id} className="flex items-center justify-between text-sm bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2">
               <span>
                 <span className="text-gray-400 dark:text-gray-500 mr-2">
-                  {target.type === 'category' ? 'Colección' : target.type === 'tag' ? 'Etiqueta' : target.type === 'gender' ? 'Género' : 'Camiseta'}
+                  {target.type === 'category'
+                    ? 'Colección'
+                    : target.type === 'tag'
+                      ? 'Etiqueta'
+                      : target.type === 'gender'
+                        ? 'Género'
+                        : target.type === 'combo'
+                          ? 'Combo'
+                          : 'Camiseta'}
                 </span>
                 {target.name}
               </span>
@@ -170,14 +189,14 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
 
       {picker ? (
         <div className="flex flex-col gap-3">
-          {picker === 'tshirt' ? (
+          {picker === 'tshirt' || picker === 'combo' ? (
             <select
               value={selectedIds[0] ?? ''}
               onChange={(e) => setSelectedIds(e.target.value ? [e.target.value] : [])}
               className="flex-1 border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
             >
-              <option value="">Selecciona una camiseta...</option>
-              {tshirts.map((item) => (
+              <option value="">{picker === 'combo' ? 'Selecciona un combo...' : 'Selecciona una camiseta...'}</option>
+              {(picker === 'combo' ? combos : tshirts).map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
             </select>
@@ -248,6 +267,13 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
             className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a producto
+          </button>
+          <button
+            type="button"
+            onClick={() => setPicker('combo')}
+            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
+          >
+            Aplicar a combo
           </button>
         </div>
       )}

@@ -10,7 +10,7 @@ import FormAlert from './FormAlert'
 const PRODUCT_TYPE_OPTIONS: { id: ProductType; label: string }[] = [
   { id: 'tshirt', label: 'Camisetas' },
   { id: 'cap', label: 'Gorras' },
-  { id: 'both', label: 'Ambas' },
+  { id: 'combo', label: 'Combos' },
 ]
 
 type CategoryFormProps =
@@ -23,7 +23,9 @@ export default function CategoryForm(props: CategoryFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial ? [initial.product_type] : [])
+  // Selección múltiple real (ver 20260831010000_category_tag_product_types_multi.sql):
+  // ya no hay "Ambas" — "camisetas y gorras" se elige marcando ambos chips.
+  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial?.product_types ?? [])
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -35,11 +37,11 @@ export default function CategoryForm(props: CategoryFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (productTypeIds.length === 0) return setState({ error: 'Selecciona un tipo de producto' })
+    if (productTypeIds.length === 0) return setState({ error: 'Selecciona al menos un tipo de producto' })
 
     const formData = new FormData()
     formData.set('name', trimmedName)
-    formData.set('product_type', productTypeIds[0])
+    productTypeIds.forEach((id) => formData.append('product_types', id))
 
     if (mode === 'create') {
       startTransition(async () => {
@@ -88,7 +90,6 @@ export default function CategoryForm(props: CategoryFormProps) {
           options={PRODUCT_TYPE_OPTIONS}
           selectedIds={productTypeIds}
           onChange={setProductTypeIds}
-          singleSelect
         />
       </div>
 

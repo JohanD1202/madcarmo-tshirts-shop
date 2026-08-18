@@ -59,6 +59,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
+    const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
     from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -72,6 +73,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     if (genderIds.length === 0) return { error: 'Selecciona al menos un género' }
     if (!id) return { error: 'Falta el identificador de la camiseta' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
+    if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
 
     const tshirt = await createTshirt({
       id, name, description, price,
@@ -80,6 +82,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
+    await addTshirtImage(tshirt.id, secondaryImageUrl, 1)
 
     const allVariants = KNOWN_COLORS.flatMap((color) =>
       SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))

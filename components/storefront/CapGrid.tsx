@@ -33,6 +33,7 @@ export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserve
           name={cap.name}
           reference={cap.reference}
           image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
+          secondaryImage={cap.cap_images[1]?.url ?? cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
           price={cap.price}
           color={cap.color}
           variant={cap.cap_variants[0]}

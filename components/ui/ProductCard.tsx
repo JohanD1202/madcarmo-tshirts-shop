@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { compareSizes, pickDefaultSize } from '@/lib/constants/size_order'
@@ -14,11 +13,13 @@ import type { Promotion, TshirtVariant } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
+import ProductCardImage from './ProductCardImage'
 
 type ProductCardProps = {
   id: string
   slug: string
   image: string
+  secondaryImage: string
   name: string
   reference: string
   price: number
@@ -34,6 +35,7 @@ export default function ProductCard({
   id,
   slug,
   image,
+  secondaryImage,
   name,
   reference,
   price,
@@ -128,20 +130,7 @@ export default function ProductCard({
         onMouseLeave={handleMouseLeave}
       >
 
-        <Image
-          src={image}
-          alt={name}
-          fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-          quality={90}
-          preload={preload}
-          className={`
-            object-cover
-            transition-transform
-            duration-500
-            ${showOverlay ? 'scale-110' : 'scale-100'}
-          `}
-        />
+        <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
 
         {/* Selector de cantidad — esquina superior derecha, solo durante el
             hover de la tarjeta. Mismo timing (duration-200) que el propio

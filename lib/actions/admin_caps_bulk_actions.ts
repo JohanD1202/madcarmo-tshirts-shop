@@ -51,6 +51,7 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
       seenIds.add(item.capId)
       if (!item.name?.trim()) return { error: `${label}: el nombre es requerido` }
       if (!item.images?.[0]) return { error: `${label}: la imagen principal es requerida` }
+      if (!item.images?.[1]) return { error: `${label}: la imagen secundaria es requerida` }
       if (!Number.isFinite(item.price) || item.price <= 0) {
         return { error: `${label}: el precio debe ser un número mayor a 0` }
       }

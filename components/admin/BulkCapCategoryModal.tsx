@@ -3,7 +3,8 @@
 import { useState } from 'react'
 import type { Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
 import Modal from './Modal'
 
@@ -25,16 +26,6 @@ type BulkCapCategoryModalProps = {
   onCancel: () => void
   onSave: (value: CapDetailsOverrideValue) => void
   onClear: () => void
-}
-
-// Solo etiquetas que (a) pertenecen a alguna de las colecciones elegidas y
-// (b) declaran product_type 'cap' o 'both' — mismo criterio que
-// visibleCapTags en CapForm.tsx (no se toca ese archivo, esto es una copia
-// local para no depender de un helper no exportado).
-function visibleCapTags(tags: Tag[], tagCategoryIds: Record<string, string[]>, categoryIds: string[]): Tag[] {
-  return getVisibleTags(tags, tagCategoryIds, categoryIds).filter(
-    (tag) => tag.product_type === 'cap' || tag.product_type === 'both'
-  )
 }
 
 // Modal de override individual de género/color/colección/etiquetas para una
@@ -67,7 +58,7 @@ export default function BulkCapCategoryModal({
   const [tagIds, setTagIds] = useState<string[]>(initialValue.tagIds)
   const [error, setError] = useState('')
 
-  const visibleTags = visibleCapTags(tags, tagCategoryIds, categoryIds)
+  const visibleTags = visibleTagsForProductType(tags, tagCategoryIds, categoryIds, 'cap')
 
   function handleCategoryIdsChange(next: string[]) {
     setCategoryIds(next)

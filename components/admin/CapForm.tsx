@@ -2,17 +2,14 @@
 
 import { useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, X } from 'lucide-react'
 import type { Cap, Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import ImageLightbox from '@/components/ui/ImageLightbox'
 import { createCapAction, updateCapAction } from '@/lib/actions/admin_caps_actions'
-import { createClient } from '@/lib/supabase/client'
 import { uploadCapImage } from '@/lib/storage/cap_images_client'
-import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
-import { getVisibleTags } from '@/lib/utils/category_tag_filter'
+import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
+import ProductImageUploadField from './ProductImageUploadField'
 import FormAlert from './FormAlert'
 
 type CapFormProps =
@@ -40,18 +37,6 @@ type CapFormProps =
       images?: React.ReactNode
     }
 
-// Solo etiquetas que (a) pertenecen a alguna de las colecciones elegidas
-// (getVisibleTags, agnóstico de tipo de producto — ver
-// lib/utils/category_tag_filter.ts) Y (b) declaran product_type 'cap' o
-// 'both' (ver 20260828000001_tags_product_type_and_active.sql): una
-// colección 'both' puede tener etiquetas de camisetas asociadas por
-// category_tags sin que eso las haga válidas para una gorra.
-function visibleCapTags(tags: Tag[], tagCategoryIds: Record<string, string[]>, categoryIds: string[]): Tag[] {
-  return getVisibleTags(tags, tagCategoryIds, categoryIds).filter(
-    (tag) => tag.product_type === 'cap' || tag.product_type === 'both'
-  )
-}
-
 export default function CapForm(props: CapFormProps) {
   const { mode, genders, categories, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.cap : null
@@ -68,10 +53,11 @@ export default function CapForm(props: CapFormProps) {
   const [colorHex, setColorHex] = useState<string | null>(initial?.color_hex ?? null)
   const [colorName, setColorName] = useState(initial?.color ?? '')
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [uploadingImage, setUploadingImage] = useState(false)
-  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [uploadingMainImage, setUploadingMainImage] = useState(false)
+  const [secondaryImageUrl, setSecondaryImageUrl] = useState<string | null>(null)
+  const [uploadingSecondaryImage, setUploadingSecondaryImage] = useState(false)
+  const uploadingImage = uploadingMainImage || uploadingSecondaryImage
 
   // Generado una sola vez: se usa como ruta en Storage (caps/{id}/...) y
   // luego como id definitivo de la fila al crear la gorra.
@@ -81,35 +67,14 @@ export default function CapForm(props: CapFormProps) {
   const [isPending, startTransition] = useTransition()
 
   const visibleTags = useMemo(
-    () => visibleCapTags(tags, tagCategoryIds, categoryIds),
+    () => visibleTagsForProductType(tags, tagCategoryIds, categoryIds, 'cap'),
     [tags, tagCategoryIds, categoryIds]
   )
 
   function handleCategoryChange(ids: string[]) {
     setCategoryIds(ids)
-    const stillValid = new Set(visibleCapTags(tags, tagCategoryIds, ids).map((tag) => tag.id))
+    const stillValid = new Set(visibleTagsForProductType(tags, tagCategoryIds, ids, 'cap').map((tag) => tag.id))
     setTagIds((prev) => prev.filter((id) => stillValid.has(id)))
-  }
-
-  async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setState({})
-    setImageUrl(null)
-    setImagePreview(URL.createObjectURL(file))
-    setUploadingImage(true)
-
-    try {
-      const supabase = createClient()
-      const { url } = await uploadCapImage(supabase, capId, file)
-      setImageUrl(url)
-    } catch (err) {
-      setImagePreview(null)
-      setState({ error: err instanceof AppError ? err.message : 'No se pudo subir la imagen' })
-    } finally {
-      setUploadingImage(false)
-    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -135,6 +100,7 @@ export default function CapForm(props: CapFormProps) {
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
+      if (!secondaryImageUrl) return setState({ error: 'La imagen secundaria es requerida' })
 
       const formData = new FormData()
       formData.set('name', trimmedName)
@@ -147,6 +113,7 @@ export default function CapForm(props: CapFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('cap_id', capId)
       formData.set('image_url', imageUrl)
+      formData.set('secondary_image_url', secondaryImageUrl)
       if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
@@ -196,46 +163,28 @@ export default function CapForm(props: CapFormProps) {
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          {imagePreview ? (
-            <div className="relative w-40 h-40">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imagePreview}
-                onClick={() => setLightboxSrc(imagePreview)}
-                className="w-40 h-40 object-cover rounded-xl cursor-pointer"
-                alt="Vista previa"
-              />
-              {uploadingImage && (
-                <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-xs text-black dark:text-gray-100 rounded-xl">
-                  Subiendo...
-                </div>
-              )}
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => { setImagePreview(null); setImageUrl(null) }}
-                className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ) : (
-            <label className="cursor-pointer">
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition">
-                <Upload size={24} />
-                <span className="text-xs">Subir imagen</span>
-              </div>
-              <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
-            </label>
-          )}
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-            Podrás agregar más imágenes justo después de crearla.
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-6">
+            <ProductImageUploadField
+              label="Imagen principal"
+              productId={capId}
+              uploadFn={uploadCapImage}
+              onUploaded={setImageUrl}
+              onUploadingChange={setUploadingMainImage}
+              onError={(message) => setState({ error: message })}
+            />
+            <ProductImageUploadField
+              label="Imagen secundaria"
+              productId={capId}
+              uploadFn={uploadCapImage}
+              onUploaded={setSecondaryImageUrl}
+              onUploadingChange={setUploadingSecondaryImage}
+              onError={(message) => setState({ error: message })}
+            />
+          </div>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            La imagen secundaria se muestra al pasar el cursor sobre la tarjeta del producto en la tienda. Podrás agregar más imágenes justo después de crearla.
           </p>
-          <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
         </div>
       )}
 

@@ -2,18 +2,15 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, X } from 'lucide-react'
 import type { Category, Gender, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import ImageLightbox from '@/components/ui/ImageLightbox'
 import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
-import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
-import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
 import TshirtVariantsManager from './TshirtVariantsManager'
 import type { DraftVariant } from './BulkVariantsPicker'
+import ProductImageUploadField from './ProductImageUploadField'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -108,10 +105,11 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [variantsDraft, setVariantsDraft] = useState<DraftVariant[]>(
     initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : []
   )
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
   const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [uploadingImage, setUploadingImage] = useState(false)
-  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [uploadingMainImage, setUploadingMainImage] = useState(false)
+  const [secondaryImageUrl, setSecondaryImageUrl] = useState<string | null>(null)
+  const [uploadingSecondaryImage, setUploadingSecondaryImage] = useState(false)
+  const uploadingImage = uploadingMainImage || uploadingSecondaryImage
 
   // Generado una sola vez: se usa como ruta en Storage (tshirts/{id}/...) y
   // luego como id definitivo de la fila al crear la camiseta.
@@ -128,27 +126,6 @@ export default function TshirtForm(props: TshirtFormProps) {
   function handleCategoryIdsChange(newCategoryIds: string[]) {
     setCategoryIds(newCategoryIds)
     setTagIds((prev) => pruneTagIdsForCategories(tags, tagCategoryIds, newCategoryIds, prev))
-  }
-
-  async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setState({})
-    setImageUrl(null)
-    setImagePreview(URL.createObjectURL(file))
-    setUploadingImage(true)
-
-    try {
-      const supabase = createClient()
-      const { url } = await uploadTshirtImage(supabase, tshirtId, file)
-      setImageUrl(url)
-    } catch (err) {
-      setImagePreview(null)
-      setState({ error: err instanceof AppError ? err.message : 'No se pudo subir la imagen' })
-    } finally {
-      setUploadingImage(false)
-    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -169,6 +146,7 @@ export default function TshirtForm(props: TshirtFormProps) {
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
+      if (!secondaryImageUrl) return setState({ error: 'La imagen secundaria es requerida' })
 
       const formData = new FormData()
       formData.set('name', trimmedName)
@@ -179,6 +157,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
+      formData.set('secondary_image_url', secondaryImageUrl)
       if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
@@ -257,46 +236,28 @@ export default function TshirtForm(props: TshirtFormProps) {
       <FormAlert error={state.error} success={state.success} />
 
       {mode === 'create' && (
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          {imagePreview ? (
-            <div className="relative w-40 h-40">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imagePreview}
-                onClick={() => setLightboxSrc(imagePreview)}
-                className="w-40 h-40 object-cover rounded-xl cursor-pointer"
-                alt="Vista previa"
-              />
-              {uploadingImage && (
-                <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-xs text-black dark:text-gray-100 rounded-xl">
-                  Subiendo...
-                </div>
-              )}
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => { setImagePreview(null); setImageUrl(null) }}
-                className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ) : (
-            <label className="cursor-pointer">
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition">
-                <Upload size={24} />
-                <span className="text-xs">Subir imagen</span>
-              </div>
-              <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
-            </label>
-          )}
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-            Podrás agregar más imágenes, ajustar variantes y aplicar promociones justo después de crearla.
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-wrap gap-6">
+            <ProductImageUploadField
+              label="Imagen principal"
+              productId={tshirtId}
+              uploadFn={uploadTshirtImage}
+              onUploaded={setImageUrl}
+              onUploadingChange={setUploadingMainImage}
+              onError={(message) => setState({ error: message })}
+            />
+            <ProductImageUploadField
+              label="Imagen secundaria"
+              productId={tshirtId}
+              uploadFn={uploadTshirtImage}
+              onUploaded={setSecondaryImageUrl}
+              onUploadingChange={setUploadingSecondaryImage}
+              onError={(message) => setState({ error: message })}
+            />
+          </div>
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            La imagen secundaria se muestra al pasar el cursor sobre la tarjeta del producto en la tienda. Podrás agregar más imágenes, ajustar variantes y aplicar promociones justo después de crearla.
           </p>
-          <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
         </div>
       )}
 

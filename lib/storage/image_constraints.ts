@@ -28,3 +28,9 @@ export function buildTshirtImagePath(tshirtId: string): string {
 export function buildCapImagePath(capId: string): string {
   return `caps/${capId}/${Date.now()}-${crypto.randomUUID()}.webp`
 }
+
+// Mismo bucket/reglas, prefijo propio para Combos (ver contexto en
+// 20260829000000_combos.sql: el bucket "images" se reutiliza tal cual).
+export function buildComboImagePath(comboId: string): string {
+  return `combos/${comboId}/${Date.now()}-${crypto.randomUUID()}.webp`
+}

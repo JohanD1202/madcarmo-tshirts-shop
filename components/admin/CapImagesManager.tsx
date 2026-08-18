@@ -150,7 +150,8 @@ export default function CapImagesManager({ capId, images }: CapImagesManagerProp
                 </span>
                 <button
                   type="button"
-                  disabled={pendingId === main.id || uploading}
+                  disabled={pendingId === main.id || uploading || images.length <= 2}
+                  title={images.length <= 2 ? 'Se requieren al menos 2 imágenes (principal y secundaria)' : undefined}
                   onClick={() => setConfirmDeleteId(main.id)}
                   className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
                 >
@@ -163,8 +164,13 @@ export default function CapImagesManager({ capId, images }: CapImagesManagerProp
           <div className="flex-1 min-w-0">
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Adicionales</p>
             <div className="flex gap-3 overflow-x-auto pb-1">
-              {rest.map((image) => {
+              {rest.map((image, index) => {
                 const busy = pendingId === image.id
+                // La primera "adicional" (sequence 1) es la imagen
+                // secundaria obligatoria — mismo criterio que main/rest[0]
+                // en el resto de la tarjeta: nunca se puede borrar hasta
+                // dejar menos de 2 imágenes en total.
+                const isSecondary = index === 0
                 return (
                   <div key={image.id} className="relative w-24 h-24 shrink-0">
                     <Image
@@ -174,6 +180,11 @@ export default function CapImagesManager({ capId, images }: CapImagesManagerProp
                       className="object-cover rounded-xl cursor-pointer"
                       onClick={() => setLightboxSrc(image.url)}
                     />
+                    {isSecondary && (
+                      <span className="absolute top-1 left-1 bg-black text-white text-[9px] px-1.5 py-0.5 rounded-full">
+                        Secundaria
+                      </span>
+                    )}
                     {busy && (
                       <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 text-black dark:text-gray-100 flex items-center justify-center text-[10px] rounded-xl">
                         Procesando...
@@ -190,7 +201,8 @@ export default function CapImagesManager({ capId, images }: CapImagesManagerProp
                     </button>
                     <button
                       type="button"
-                      disabled={busy || uploading}
+                      disabled={busy || uploading || (isSecondary && images.length <= 2)}
+                      title={isSecondary && images.length <= 2 ? 'Se requieren al menos 2 imágenes (principal y secundaria)' : undefined}
                       onClick={() => setConfirmDeleteId(image.id)}
                       className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
                     >

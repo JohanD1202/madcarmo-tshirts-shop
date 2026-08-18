@@ -5,17 +5,21 @@ export type Gender = {
   display_order: number
 }
 
-// Tipo de producto al que aplica una Colección o Etiqueta (ver
+// Tipo(s) de producto al que aplica una Colección o Etiqueta (ver
 // 20260828000000_categories_product_type.sql /
-// 20260828000001_tags_product_type_and_active.sql). Selección única y
-// obligatoria en sus formularios de Admin.
-export type ProductType = 'tshirt' | 'cap' | 'both'
+// 20260828000001_tags_product_type_and_active.sql /
+// 20260831010000_category_tag_product_types_multi.sql). Selección MÚLTIPLE
+// (Category.product_types/Tag.product_types: ProductType[], mínimo 1) y
+// obligatoria en sus formularios de Admin — ya no existe 'both': "camisetas
+// y gorras" se expresa como dos valores en el array (['tshirt', 'cap']),
+// nunca como un tercer valor especial.
+export type ProductType = 'tshirt' | 'cap' | 'combo'
 
 export type Tag = {
   id: string
   name: string
   slug: string
-  product_type: ProductType
+  product_types: ProductType[]
   // Estado Activa/Inactiva (mismo contrato que Category.active): toggle
   // inmediato desde /admin/etiquetas, sin borrar la fila. Respetado también
   // en los filtros públicos de la tienda.
@@ -32,7 +36,8 @@ export type Tag = {
 
 export type TagInsert = {
   name: string
-  product_type: ProductType
+  // Mínimo 1 (obligatorio) — ver createTag en tags_service.ts.
+  product_types: ProductType[]
   // Obligatorio (a diferencia de category_ids en TshirtInsert): una
   // etiqueta debe pertenecer a >= 1 categoría, para evitar combinaciones
   // sin sentido (ej. categoría "Weed Urbano" + tag "Rock") al asignarla a
@@ -49,7 +54,7 @@ export type TagInsert = {
 
 export type TagUpdate = Partial<{
   name: string
-  product_type: ProductType
+  product_types: ProductType[]
   active: boolean
   category_ids: string[]
 }>
@@ -238,12 +243,119 @@ export type CapUpdate = Partial<{
   is_visible: boolean
 }>
 
+// Tercer tipo de producto (ver 20260829000000_combos.sql /
+// 20260830000000_combo_gender_categories_tags.sql): agrupa una o varias
+// camisetas y/o gorras bajo un precio, referencia e imágenes propias.
+// Mismo criterio que Cap para género (gender_id NOT NULL, un único
+// género — no many-to-many) y para colección (categories/tags many-to-many
+// vía combo_categories/combo_tags, obligatoriedad de colección exigida en
+// la capa de aplicación, no en el esquema). `sizes` (ver
+// 20260831000000_combo_multiple_sizes.sql) son las 1..N tallas
+// disponibles que aplican a TODAS las camisetas incluidas (ver
+// combo_tshirt_items, que a propósito no repite esta columna por fila) —
+// array vacío si el Combo no incluye ninguna camiseta.
+export type Combo = {
+  id: string
+  name: string
+  slug: string
+  reference: string
+  price: number
+  description: string
+  created_at: string
+  is_visible: boolean
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  display_order: number
+  sizes: Size[]
+  gender_id: string
+  genders: Gender
+  categories: Category[]
+  tags: Tag[]
+  combo_images: ComboImage[]
+  combo_tshirt_items: ComboTshirtItem[]
+  combo_cap_items: ComboCapItem[]
+}
+
+export type ComboImage = {
+  id: string
+  combo_id: string
+  url: string
+  sequence: number
+}
+
+// `tshirt` embebido (solo reference/name) para que ComboForm pueda
+// prellenar el input de referencia de un item ya existente sin tener que
+// traer/filtrar el catálogo completo de camisetas (ver
+// resolveProductReferenceAction en admin_combos_actions.ts, que resuelve
+// por referencia a demanda mientras el admin escribe).
+export type ComboTshirtItem = {
+  id: string
+  combo_id: string
+  tshirt_id: string
+  quantity: number
+  tshirt: { reference: string; name: string }
+}
+
+export type ComboCapItem = {
+  id: string
+  combo_id: string
+  cap_id: string
+  quantity: number
+  cap: { reference: string; name: string }
+}
+
+export type ComboTshirtItemInput = {
+  tshirt_id: string
+  quantity: number
+}
+
+export type ComboCapItemInput = {
+  cap_id: string
+  quantity: number
+}
+
+export type ComboInsert = {
+  id?: string
+  name: string
+  slug?: string
+  meta_title?: string | null
+  meta_description?: string | null
+  seo_auto?: boolean
+  price: number
+  description: string
+  gender_id: string
+  sizes: Size[]
+  category_ids: string[]
+  tag_ids?: string[]
+  tshirt_items: ComboTshirtItemInput[]
+  cap_items: ComboCapItemInput[]
+  display_order?: number
+}
+
+export type ComboUpdate = Partial<{
+  name: string
+  slug: string
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  price: number
+  description: string
+  gender_id: string
+  sizes: Size[]
+  category_ids: string[]
+  tag_ids: string[]
+  tshirt_items: ComboTshirtItemInput[]
+  cap_items: ComboCapItemInput[]
+  is_visible: boolean
+}>
+
 export type Category = {
   id: string
   name: string
   slug: string
   active: boolean
-  product_type: ProductType
+  product_types: ProductType[]
   meta_title: string | null
   meta_description: string | null
   // Mismo contrato que Tshirt.seo_auto (ver categories_service.ts).
@@ -259,7 +371,8 @@ export type Category = {
 
 export type CategoryInsert = {
   name: string
-  product_type: ProductType
+  // Mínimo 1 (obligatorio) — ver createCategory en categories_service.ts.
+  product_types: ProductType[]
   // Siempre generados por el servicio al crear (ver categories_service.ts).
   slug?: string
   meta_title?: string | null
@@ -277,7 +390,7 @@ export type CategoryUpdate = Partial<{
   meta_description: string | null
   seo_auto: boolean
   active: boolean
-  product_type: ProductType
+  product_types: ProductType[]
 }>
 
 export type PromotionDiscountType = 'percentage' | 'fixed_amount' | 'free_shipping'
@@ -440,7 +553,7 @@ export type CampaignHeroMedia = {
 }
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
-// cuatro presente (garantizado por el CHECK en la base de datos).
+// cinco presente (garantizado por el CHECK en la base de datos).
 export type PromotionTarget = {
   id: string
   promotion_id: string
@@ -448,6 +561,7 @@ export type PromotionTarget = {
   category_id: string | null
   tag_id: string | null
   gender_id: string | null
+  combo_id: string | null
 }
 
 export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'

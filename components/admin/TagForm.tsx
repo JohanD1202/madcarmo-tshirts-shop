@@ -10,21 +10,21 @@ import FormAlert from './FormAlert'
 const PRODUCT_TYPE_OPTIONS: { id: ProductType; label: string }[] = [
   { id: 'tshirt', label: 'Camisetas' },
   { id: 'cap', label: 'Gorras' },
-  { id: 'both', label: 'Ambas' },
+  { id: 'combo', label: 'Combos' },
 ]
 
 type TagFormProps =
   | { mode: 'create'; categories: Category[] }
   | { mode: 'edit'; tag: Tag; categories: Category[]; initialCategoryIds: string[] }
 
-// Colecciones cuyo product_type es compatible con el product_type elegido
-// para la etiqueta: 'tshirt'/'cap' solo aceptan colecciones del mismo tipo
-// o 'both'; 'both' acepta cualquier colección. Mismo criterio que se usa
-// en el admin de Gorras/Camisetas para decidir qué colecciones ofrecer.
-function categoriesForProductType(categories: Category[], productType: ProductType | null): Category[] {
-  if (!productType) return []
-  if (productType === 'both') return categories
-  return categories.filter((category) => category.product_type === productType || category.product_type === 'both')
+// Colecciones compatibles con el conjunto de tipos de producto elegido para
+// la etiqueta: unión, no intersección — una colección aparece si aplica a
+// AL MENOS UNO de los tipos seleccionados (ej. Camisetas + Gorras muestra
+// las colecciones de camisetas y las de gorras juntas, ver
+// 20260831010000_category_tag_product_types_multi.sql).
+function categoriesForProductTypes(categories: Category[], productTypes: ProductType[]): Category[] {
+  if (productTypes.length === 0) return []
+  return categories.filter((category) => category.product_types.some((pt) => productTypes.includes(pt)))
 }
 
 export default function TagForm(props: TagFormProps) {
@@ -33,7 +33,8 @@ export default function TagForm(props: TagFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial ? [initial.product_type] : [])
+  // Selección múltiple real (ya no hay "Ambas") — ver PRODUCT_TYPE_OPTIONS.
+  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial?.product_types ?? [])
   const [categoryIds, setCategoryIds] = useState<string[]>(
     mode === 'edit' ? props.initialCategoryIds : []
   )
@@ -41,19 +42,20 @@ export default function TagForm(props: TagFormProps) {
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
 
-  const selectedProductType = (productTypeIds[0] as ProductType | undefined) ?? null
+  const selectedProductTypes = productTypeIds as ProductType[]
   const visibleCategories = useMemo(
-    () => categoriesForProductType(categories, selectedProductType),
-    [categories, selectedProductType]
+    () => categoriesForProductTypes(categories, selectedProductTypes),
+    [categories, selectedProductTypes]
   )
 
   function handleProductTypeChange(ids: string[]) {
     setProductTypeIds(ids)
-    // Cambiar el tipo de producto puede dejar seleccionada una colección que
-    // ya no aplica (ej. una colección solo de Gorras tras pasar a
-    // Camisetas) — se descarta para no enviar una asociación sin sentido.
-    const nextProductType = (ids[0] as ProductType | undefined) ?? null
-    const stillVisible = new Set(categoriesForProductType(categories, nextProductType).map((c) => c.id))
+    // Cambiar los tipos de producto puede dejar seleccionada una colección
+    // que ya no aplica a ninguno de ellos (ej. una colección solo de Gorras
+    // tras pasar a solo Camisetas) — se descarta para no enviar una
+    // asociación sin sentido.
+    const nextProductTypes = ids as ProductType[]
+    const stillVisible = new Set(categoriesForProductTypes(categories, nextProductTypes).map((c) => c.id))
     setCategoryIds((prev) => prev.filter((id) => stillVisible.has(id)))
   }
 
@@ -64,14 +66,14 @@ export default function TagForm(props: TagFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (!selectedProductType) return setState({ error: 'Selecciona un tipo de producto' })
+    if (selectedProductTypes.length === 0) return setState({ error: 'Selecciona al menos un tipo de producto' })
 
     if (categoryIds.length === 0) return setState({ error: 'Selecciona al menos una colección' })
 
     if (mode === 'create') {
       const formData = new FormData()
       formData.set('name', trimmedName)
-      formData.set('product_type', selectedProductType)
+      selectedProductTypes.forEach((pt) => formData.append('product_types', pt))
       categoryIds.forEach((id) => formData.append('category_ids', id))
 
       startTransition(async () => {
@@ -85,7 +87,7 @@ export default function TagForm(props: TagFormProps) {
     const formData = new FormData()
     formData.set('id', initial!.id)
     formData.set('name', trimmedName)
-    formData.set('product_type', selectedProductType)
+    selectedProductTypes.forEach((pt) => formData.append('product_types', pt))
     categoryIds.forEach((id) => formData.append('category_ids', id))
 
     startTransition(async () => {
@@ -121,15 +123,14 @@ export default function TagForm(props: TagFormProps) {
           options={PRODUCT_TYPE_OPTIONS}
           selectedIds={productTypeIds}
           onChange={handleProductTypeChange}
-          singleSelect
         />
       </div>
 
       <div>
         <label className="block text-sm font-medium mb-2">Colecciones</label>
-        {!selectedProductType ? (
+        {selectedProductTypes.length === 0 ? (
           <p className="text-sm text-gray-400 dark:text-gray-500">
-            Elige primero un tipo de producto para ver sus colecciones.
+            Elige primero al menos un tipo de producto para ver sus colecciones.
           </p>
         ) : visibleCategories.length === 0 ? (
           <p className="text-sm text-gray-400 dark:text-gray-500">No existen colecciones creadas aún.</p>

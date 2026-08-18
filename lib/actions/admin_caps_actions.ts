@@ -51,6 +51,7 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
     const id = (formData.get('cap_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
+    const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
     from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/gorras')
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -65,6 +66,7 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     if (categoryIds.length === 0) return { error: 'Selecciona una colección' }
     if (!id) return { error: 'Falta el identificador de la gorra' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
+    if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
 
     const cap = await createCap({
       id,
@@ -80,6 +82,7 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     capId = cap.id
 
     await addCapImage(cap.id, imageUrl, 0)
+    await addCapImage(cap.id, secondaryImageUrl, 1)
 
     revalidatePath('/admin/gorras')
     revalidateCapsStorefront()

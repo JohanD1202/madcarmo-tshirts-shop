@@ -1,7 +1,6 @@
 'use client'
 
 import { useState } from 'react'
-import Image from 'next/image'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { useCart } from '@/contexts/CartContext'
@@ -10,11 +9,13 @@ import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import type { CapVariant } from '@/types/database'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
+import ProductCardImage from './ProductCardImage'
 
 type CapCardProps = {
   id: string
   slug: string
   image: string
+  secondaryImage: string
   name: string
   reference: string
   price: number
@@ -33,7 +34,7 @@ type CapCardProps = {
 // ver caps_service.ts) y sin FavoriteButton (favoritos es exclusivo de
 // camisetas). Vive en components/ui/ igual que ProductCard, mismo criterio
 // de ubicación (tarjeta de grilla de tienda).
-export default function CapCard({ id, slug, image, name, reference, price, color, variant, preload = false }: CapCardProps) {
+export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, preload = false }: CapCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
   const [quantity, setQuantity] = useState(1)
 
@@ -91,20 +92,7 @@ export default function CapCard({ id, slug, image, name, reference, price, color
         onMouseLeave={handleMouseLeave}
       >
 
-        <Image
-          src={image}
-          alt={name}
-          fill
-          sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-          quality={90}
-          preload={preload}
-          className={`
-            object-cover
-            transition-transform
-            duration-500
-            ${showOverlay ? 'scale-110' : 'scale-100'}
-          `}
-        />
+        <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
 
         {/* Selector de cantidad — esquina superior derecha, solo durante el
             hover de la tarjeta (mismo control que ProductCard). Oculto si la

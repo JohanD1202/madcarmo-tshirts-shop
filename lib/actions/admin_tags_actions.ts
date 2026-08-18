@@ -7,11 +7,15 @@ import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { createTag, updateTag, deleteTag, reorderTags, setTagActive } from '@/lib/services/tags_service'
 import type { ProductType } from '@/types/database'
 
-const VALID_PRODUCT_TYPES: ProductType[] = ['tshirt', 'cap', 'both']
+const VALID_PRODUCT_TYPES: ProductType[] = ['tshirt', 'cap', 'combo']
 
-function readProductType(formData: FormData): ProductType | null {
-  const value = formData.get('product_type') as string | null
-  return VALID_PRODUCT_TYPES.includes(value as ProductType) ? (value as ProductType) : null
+// Selección múltiple (ver 20260831010000_category_tag_product_types_multi.sql,
+// que elimina "both"): cualquier subconjunto no vacío de VALID_PRODUCT_TYPES.
+function readProductTypes(formData: FormData): ProductType[] {
+  return formData
+    .getAll('product_types')
+    .map(String)
+    .filter((value): value is ProductType => VALID_PRODUCT_TYPES.includes(value as ProductType))
 }
 
 function revalidateTags(): void {
@@ -31,12 +35,12 @@ export async function createTagAction(_prevState: ActionState, formData: FormDat
 
     if (!name) return { error: 'El nombre es requerido' }
 
-    const productType = readProductType(formData)
-    if (!productType) return { error: 'Selecciona un tipo de producto' }
+    const productTypes = readProductTypes(formData)
+    if (productTypes.length === 0) return { error: 'Selecciona al menos un tipo de producto' }
 
     if (categoryIds.length === 0) return { error: 'Selecciona al menos una colección' }
 
-    await createTag({ name, product_type: productType, category_ids: categoryIds })
+    await createTag({ name, product_types: productTypes, category_ids: categoryIds })
 
     revalidateTags()
 
@@ -55,7 +59,7 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
 
     const updates: {
       name?: string
-      product_type?: ProductType
+      product_types?: ProductType[]
       category_ids?: string[]
     } = {}
 
@@ -65,10 +69,13 @@ export async function updateTagAction(_prevState: ActionState, formData: FormDat
       updates.name = name
     }
 
-    if (formData.has('product_type')) {
-      const productType = readProductType(formData)
-      if (!productType) return { error: 'Selecciona un tipo de producto' }
-      updates.product_type = productType
+    // product_types nunca puede quedar en cero, así que un formData.has()
+    // simple alcanza para distinguir "se tocó" de "sin cambios" — mismo
+    // criterio que category_ids.
+    if (formData.has('product_types')) {
+      const productTypes = readProductTypes(formData)
+      if (productTypes.length === 0) return { error: 'Selecciona al menos un tipo de producto' }
+      updates.product_types = productTypes
     }
 
     if (formData.has('category_ids')) {

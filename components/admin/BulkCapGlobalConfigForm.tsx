@@ -2,7 +2,8 @@
 
 import type { Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
 
 export type BulkCapGlobalConfig = {
@@ -23,15 +24,6 @@ type BulkCapGlobalConfigFormProps = {
   onChange: (value: BulkCapGlobalConfig) => void
 }
 
-// Solo etiquetas que (a) pertenecen a alguna de las colecciones elegidas y
-// (b) declaran product_type 'cap' o 'both' — mismo criterio que
-// visibleCapTags en CapForm.tsx (copia local, ver BulkCapCategoryModal).
-function visibleCapTags(tags: Tag[], tagCategoryIds: Record<string, string[]>, categoryIds: string[]): Tag[] {
-  return getVisibleTags(tags, tagCategoryIds, categoryIds).filter(
-    (tag) => tag.product_type === 'cap' || tag.product_type === 'both'
-  )
-}
-
 // "Configuración para todas las gorras" de Carga Masiva — equivalente
 // reducido de BulkGlobalConfigForm (camisetas): precio, género, color y
 // colección son obligatorios (toda gorra nueva necesita estos 4 campos,
@@ -47,7 +39,7 @@ export default function BulkCapGlobalConfigForm({
   value,
   onChange,
 }: BulkCapGlobalConfigFormProps) {
-  const visibleTags = visibleCapTags(tags, tagCategoryIds, value.categoryIds)
+  const visibleTags = visibleTagsForProductType(tags, tagCategoryIds, value.categoryIds, 'cap')
 
   function handleCategoryIdsChange(next: string[]) {
     onChange({

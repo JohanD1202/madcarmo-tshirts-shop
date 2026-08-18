@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Pencil, Plus, Trash2, GripVertical } from 'lucide-react'
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import type { Category } from '@/types/database'
+import type { Category, ProductType } from '@/types/database'
 import { toggleCategoryActiveAction, deleteCategoryAction, reorderCategoriesAction } from '@/lib/actions/admin_categories_actions'
 import { useDragReorder } from '@/lib/hooks/useDragReorder'
 import CategoryForm from './CategoryForm'
@@ -32,10 +32,10 @@ export default function CategoryList({ categories }: CategoryListProps) {
 
   const categoryToDelete = items.find((c) => c.id === confirmDeleteId) ?? null
 
-  const PRODUCT_TYPE_LABEL: Record<Category['product_type'], string> = {
+  const PRODUCT_TYPE_LABEL: Record<ProductType, string> = {
     tshirt: 'Camisetas',
     cap: 'Gorras',
-    both: 'Ambas',
+    combo: 'Combos',
   }
 
   function handleToggleActive(category: Category) {
@@ -117,7 +117,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
                           <div className="flex items-center gap-2">
                             {category.name}
                             <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
-                              {PRODUCT_TYPE_LABEL[category.product_type]}
+                              {category.product_types.map((pt) => PRODUCT_TYPE_LABEL[pt]).join(' + ')}
                             </span>
                           </div>
                         </td>

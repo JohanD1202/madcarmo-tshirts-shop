@@ -3,9 +3,41 @@ import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
-import type { Tag, TagInsert, TagUpdate } from '@/types/database'
+import type { Tag, TagInsert, TagUpdate, ProductType } from '@/types/database'
 
-const COLUMNS = 'id, name, slug, product_type, active, display_order, created_at'
+// product_types ya no es una columna propia: viene de tag_product_types
+// (ver 20260831010000_category_tag_product_types_multi.sql, que reemplaza a
+// la antigua columna tags.product_type y elimina "both") — se aplana en
+// mapTagRow, mismo patrón que category_product_types en
+// categories_service.ts.
+const COLUMNS = 'id, name, slug, active, display_order, created_at, tag_product_types (product_type)'
+
+type RawTagRow = Omit<Tag, 'product_types'> & {
+  tag_product_types?: { product_type: ProductType }[] | null
+}
+
+function mapTagRow(row: RawTagRow): Tag {
+  const { tag_product_types, ...rest } = row
+  return { ...rest, product_types: (tag_product_types ?? []).map((entry) => entry.product_type) } as Tag
+}
+
+// Reemplaza por completo los tipos de producto de una etiqueta
+// (delete-then-insert), mismo patrón que syncCategoryProductTypes en
+// categories_service.ts.
+async function syncTagProductTypes(tagId: string, productTypes: ProductType[]): Promise<void> {
+  const supabase = await createClient()
+
+  const { error: deleteError } = await supabase.from('tag_product_types').delete().eq('tag_id', tagId)
+  handleError(deleteError)
+
+  if (productTypes.length === 0) return
+
+  const { error: insertError } = await supabase
+    .from('tag_product_types')
+    .insert(productTypes.map((productType) => ({ tag_id: tagId, product_type: productType })))
+
+  handleError(insertError)
+}
 
 // Todas las etiquetas disponibles, ordenadas por display_order (controla el
 // orden de aparición en el dropdown del header y en el selector de tags del
@@ -19,7 +51,7 @@ export async function getTags(): Promise<Tag[]> {
 
   handleError(error)
 
-  return data ?? []
+  return ((data ?? []) as unknown as RawTagRow[]).map(mapTagRow)
 }
 
 export async function getTag(id: string): Promise<Tag | null> {
@@ -32,7 +64,7 @@ export async function getTag(id: string): Promise<Tag | null> {
 
   handleError(error)
 
-  return data
+  return data ? mapTagRow(data as unknown as RawTagRow) : null
 }
 
 export async function countTshirtsForTag(tagId: string): Promise<number> {
@@ -148,9 +180,14 @@ async function syncTagCategories(tagId: string, categoryIds: string[]): Promise<
 // genera acá desde `name` (nunca desde un input del cliente, ver
 // TagInsert en types/database.ts): el panel de Admin ya no expone ningún
 // campo de slug editable.
+// product_types validado también acá (no solo en el formulario), mismo
+// criterio que category_ids: al menos 1 tipo de producto, nunca cero.
 export async function createTag(input: TagInsert): Promise<Tag> {
   if (input.category_ids.length === 0) {
     throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
+  }
+  if (input.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'TAG_REQUIRES_PRODUCT_TYPE')
   }
 
   const supabase = await createClient()
@@ -159,16 +196,18 @@ export async function createTag(input: TagInsert): Promise<Tag> {
 
   const { data, error } = await supabase
     .from('tags')
-    .insert({ name: input.name, product_type: input.product_type, slug, display_order: displayOrder })
-    .select(COLUMNS)
+    .insert({ name: input.name, slug, display_order: displayOrder })
+    .select('id')
     .single()
 
   handleError(error)
 
-  const tag = data as Tag
-  await syncTagCategories(tag.id, input.category_ids)
+  const newId = (data as { id: string }).id
+  await syncTagCategories(newId, input.category_ids)
+  await syncTagProductTypes(newId, input.product_types)
 
-  return tag
+  const created = await getTag(newId)
+  return created as Tag
 }
 
 // El slug se regenera automáticamente cada vez que `name` cambia (nunca
@@ -178,32 +217,36 @@ export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
   if (updates.category_ids !== undefined && updates.category_ids.length === 0) {
     throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
   }
+  if (updates.product_types !== undefined && updates.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'TAG_REQUIRES_PRODUCT_TYPE')
+  }
 
-  const payload: Omit<TagUpdate, 'category_ids'> & { slug?: string } = {}
+  const payload: { name?: string; slug?: string; active?: boolean } = {}
 
   if (updates.name !== undefined) {
     payload.name = updates.name
     payload.slug = await generateUniqueTagSlug(updates.name, id)
   }
 
-  if (updates.product_type !== undefined) payload.product_type = updates.product_type
   if (updates.active !== undefined) payload.active = updates.active
 
   const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('tags')
-    .update(payload)
-    .eq('id', id)
-    .select(COLUMNS)
-    .single()
 
-  handleError(error)
+  if (Object.keys(payload).length > 0) {
+    const { error } = await supabase.from('tags').update(payload).eq('id', id)
+    handleError(error)
+  }
 
   if (updates.category_ids !== undefined) {
     await syncTagCategories(id, updates.category_ids)
   }
 
-  return data as Tag
+  if (updates.product_types !== undefined) {
+    await syncTagProductTypes(id, updates.product_types)
+  }
+
+  const updated = await getTag(id)
+  return updated as Tag
 }
 
 export async function setTagActive(id: string, active: boolean): Promise<Tag> {

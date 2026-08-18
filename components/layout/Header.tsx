@@ -158,6 +158,9 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           <Link href="/gorras" className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Gorras
           </Link>
+          <Link href="/combos" className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
+            Combos
+          </Link>
           <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>

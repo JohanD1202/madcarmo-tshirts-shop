@@ -162,6 +162,7 @@ export default function BulkTshirtForm({
     for (const [index, card] of cards.entries()) {
       if (!card.name.trim()) return setState({ error: `Camiseta ${index + 1}: el nombre es requerido` })
       if (!card.images[0]) return setState({ error: `Camiseta ${index + 1}: la imagen principal es requerida` })
+      if (!card.images[1]) return setState({ error: `Camiseta ${index + 1}: la imagen secundaria es requerida` })
       if (card.overrides.price !== undefined) {
         const overridePrice = Number(card.overrides.price)
         if (!card.overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {

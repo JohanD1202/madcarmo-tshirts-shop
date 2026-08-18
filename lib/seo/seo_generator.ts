@@ -28,3 +28,11 @@ export function generateCapSeoText(name: string): GeneratedSeoText {
     metaDescription: `${name}: gorra original de Madcarmo, diseño único y envío a toda Colombia.`,
   }
 }
+
+// Mismo contrato que generateTshirtSeoText/generateCapSeoText, para Combos.
+export function generateComboSeoText(name: string): GeneratedSeoText {
+  return {
+    metaTitle: `Combo ${name}`,
+    metaDescription: `${name}: combo original de Madcarmo, diseño único y envío a toda Colombia.`,
+  }
+}

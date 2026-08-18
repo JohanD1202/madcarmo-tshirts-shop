@@ -2,7 +2,8 @@
 
 import type { Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
 
 export type BulkCapEditGlobalConfig = {
@@ -17,12 +18,6 @@ type BulkCapEditGlobalConfigFormProps = {
   tagCategoryIds: Record<string, string[]>
   value: BulkCapEditGlobalConfig
   onChange: (value: BulkCapEditGlobalConfig) => void
-}
-
-function visibleCapTags(tags: Tag[], tagCategoryIds: Record<string, string[]>, categoryIds: string[]): Tag[] {
-  return getVisibleTags(tags, tagCategoryIds, categoryIds).filter(
-    (tag) => tag.product_type === 'cap' || tag.product_type === 'both'
-  )
 }
 
 function ToggleSection({
@@ -62,7 +57,7 @@ export default function BulkCapEditGlobalConfigForm({
   value,
   onChange,
 }: BulkCapEditGlobalConfigFormProps) {
-  const visibleTags = visibleCapTags(tags, tagCategoryIds, value.details.categoryIds)
+  const visibleTags = visibleTagsForProductType(tags, tagCategoryIds, value.details.categoryIds, 'cap')
 
   function handleCategoryIdsChange(next: string[]) {
     onChange({
