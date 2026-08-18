@@ -51,7 +51,13 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
   // tienen (mismo criterio que item.reference, ver types/cart.ts) — sin
   // slug no hay a dónde enlazar, así que la fila se degrada a la
   // presentación de solo lectura de siempre (sin overlay).
-  const productHref = item.slug ? (item.productType === 'cap' ? `/gorras/${item.slug}` : `/producto/${item.slug}`) : null
+  const productHref = item.slug
+    ? item.productType === 'cap'
+      ? `/gorras/${item.slug}`
+      : item.productType === 'combo'
+        ? `/combos/${item.slug}`
+        : `/producto/${item.slug}`
+    : null
   const clickable = Boolean(onNavigate && productHref)
 
   return (

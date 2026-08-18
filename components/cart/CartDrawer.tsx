@@ -14,8 +14,8 @@ const FOCUSABLE_SELECTOR =
 
 const REMOVE_ANIMATION_MS = 200
 
-function lineKey(productType: CartItem['productType'], productId: string, variantId: string): string {
-  return `${productType}-${productId}-${variantId}`
+function lineKey(productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']): string {
+  return `${productType}-${productId}-${variantId}-${size}`
 }
 
 export default function CartDrawer() {
@@ -70,11 +70,11 @@ export default function CartDrawer() {
     }
   }, [isOpen])
 
-  function handleRemove(productType: CartItem['productType'], productId: string, variantId: string) {
-    const key = lineKey(productType, productId, variantId)
+  function handleRemove(productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']) {
+    const key = lineKey(productType, productId, variantId, size)
     setLeavingKeys((prev) => new Set(prev).add(key))
     window.setTimeout(() => {
-      removeItem(productType, productId, variantId)
+      removeItem(productType, productId, variantId, size)
       setLeavingKeys((prev) => {
         const next = new Set(prev)
         next.delete(key)
@@ -133,7 +133,7 @@ export default function CartDrawer() {
           <>
             <div className="flex-1 overflow-y-auto px-6">
               {items.map((item) => {
-                const key = lineKey(item.productType, item.productId, item.variantId)
+                const key = lineKey(item.productType, item.productId, item.variantId, item.size)
                 const isLeaving = leavingKeys.has(key)
 
                 return (
@@ -145,8 +145,8 @@ export default function CartDrawer() {
                   >
                     <CartItemRow
                       item={item}
-                      onChangeQuantity={(quantity) => setQuantity(item.productType, item.productId, item.variantId, quantity)}
-                      onRemove={() => handleRemove(item.productType, item.productId, item.variantId)}
+                      onChangeQuantity={(quantity) => setQuantity(item.productType, item.productId, item.variantId, item.size, quantity)}
+                      onRemove={() => handleRemove(item.productType, item.productId, item.variantId, item.size)}
                       onNavigate={close}
                     />
                   </div>

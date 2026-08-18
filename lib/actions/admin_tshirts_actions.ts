@@ -5,7 +5,6 @@ import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
-import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
@@ -33,13 +32,22 @@ function isDuplicateVariant(existing: { color: string; size: string }[], color: 
   return existing.some((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size)
 }
 
+// Colores preseleccionados al crear una camiseta nueva — no es el catálogo
+// completo (ver KNOWN_COLORS en lib/constants/color_map.ts, que sigue
+// intacto y es lo que ofrece el selector de variantes para agregar más
+// colores después). Vive acá porque es un detalle de esta acción, no un
+// valor de catálogo reutilizable en otro lugar.
+const DEFAULT_TSHIRT_CREATE_COLORS = ['negro', 'blanco', 'crema']
+
 // Creación mínima: nombre/descripción/precio/categorías/géneros/etiquetas +
-// imagen principal + la matriz de variantes por defecto (KNOWN_COLORS ×
-// SIZE_ORDER). Imágenes adicionales, ajustes de variantes y promociones se
-// gestionan después, en /admin/camisetas/{id} — que ahora usa exactamente
-// los mismos componentes (TshirtImagesManager, TshirtVariantsManager,
-// TshirtPromotionsPanel) que antes solo existían en edición, así que no hace
-// falta duplicar esa lógica aquí ni pedirla en el mismo formulario.
+// imagen principal + la matriz de variantes por defecto
+// (DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER). Imágenes adicionales, ajustes
+// de variantes y promociones se gestionan después, en /admin/camisetas/{id}
+// — que ahora usa exactamente los mismos componentes (TshirtImagesManager,
+// TshirtVariantsManager, TshirtPromotionsPanel) que antes solo existían en
+// edición, así que no hace falta duplicar esa lógica aquí ni pedirla en el
+// mismo formulario. El admin puede agregar/quitar colores y tallas
+// libremente ahí, sin ninguna restricción nueva.
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let tshirtId: string
   // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
@@ -84,7 +92,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     await addTshirtImage(tshirt.id, imageUrl, 0)
     await addTshirtImage(tshirt.id, secondaryImageUrl, 1)
 
-    const allVariants = KNOWN_COLORS.flatMap((color) =>
+    const allVariants = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
       SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
     )
     await addTshirtVariants(allVariants)

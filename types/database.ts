@@ -711,7 +711,7 @@ export type OrderItemInsert = {
   order_id: string
   variant_id: string
   product_id: string
-  product_type: 'tshirt' | 'cap'
+  product_type: 'tshirt' | 'cap' | 'combo'
   quantity: number
   unit_price: number
   product_name: string
@@ -799,7 +799,7 @@ export type CreateCheckoutOrderResult = {
 export type WompiCheckoutPayloadItem = {
   variant_id: string
   product_id: string
-  product_type: 'tshirt' | 'cap'
+  product_type: 'tshirt' | 'cap' | 'combo'
   quantity: number
   unit_price: number
   product_name: string

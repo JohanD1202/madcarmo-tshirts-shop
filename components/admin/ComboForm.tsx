@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useRef, useState, useTransition } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Combo, Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
@@ -8,7 +8,8 @@ import { createComboAction, updateComboAction } from '@/lib/actions/admin_combos
 import { uploadComboImage } from '@/lib/storage/combo_images_client'
 import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
-import ComboProductsPicker, { type ComboProductsPickerHandle } from './ComboProductsPicker'
+import { generateComboDescription, type ComboDescriptionItem } from '@/lib/utils/combo_description'
+import ComboProductsPicker, { type ComboProductsPickerHandle, type ComboProductsPickerResolvedItem } from './ComboProductsPicker'
 import ProductImageUploadField from './ProductImageUploadField'
 import FormAlert from './FormAlert'
 
@@ -76,6 +77,55 @@ export default function ComboForm(props: ComboFormProps) {
     () => (initial ? initial.combo_cap_items.map((item) => ({ id: item.cap_id, reference: item.cap.reference, name: item.cap.name })) : []),
     [initial]
   )
+
+  // Autogeneración de Descripción a partir de los productos incluidos (ver
+  // lib/utils/combo_description.ts) — productDescItems lo mantiene
+  // actualizado ComboProductsPicker vía onItemsChange (ver más abajo) cada
+  // vez que cambia qué camisetas/gorras tienen referencia válida.
+  const [productDescItems, setProductDescItems] = useState<{ tshirts: ComboDescriptionItem[]; caps: ComboDescriptionItem[] }>(() => ({
+    tshirts: initialTshirtItems.map((item) => ({ name: item.name, reference: item.reference })),
+    caps: initialCapItems.map((item) => ({ name: item.name, reference: item.reference })),
+  }))
+  // Identidad estable entre renders (deps []): así el useEffect de
+  // ComboProductsPicker que dispara onItemsChange no se reactiva solo
+  // porque ComboForm volvió a renderizar (evita un loop de efectos).
+  const handleItemsChange = useCallback((tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => {
+    setProductDescItems({ tshirts, caps })
+  }, [])
+  const autoDescription = useMemo(
+    () => generateComboDescription(productDescItems.tshirts, productDescItems.caps),
+    [productDescItems]
+  )
+  // Arranca en el texto que generarían los productos YA guardados (o '' al
+  // crear) — así el primer render de este efecto solo autocompleta si
+  // `description` sigue siendo exactamente ese texto (nunca tocado a mano).
+  // Ver el useEffect de abajo para la lógica completa de "autogenerar hasta
+  // que el admin diverja manualmente".
+  const lastAutoDescriptionRef = useRef(
+    generateComboDescription(
+      initialTshirtItems.map((item) => ({ name: item.name, reference: item.reference })),
+      initialCapItems.map((item) => ({ name: item.name, reference: item.reference }))
+    )
+  )
+
+  // Si `description` sigue siendo igual al último texto autogenerado (el
+  // admin no lo tocó a mano desde entonces), lo actualiza al nuevo texto.
+  // Si el admin ya lo había editado manualmente, NO lo pisa — pero igual
+  // actualiza la referencia de "último autogenerado" para que un cambio de
+  // productos posterior se siga comparando contra el valor más reciente, no
+  // contra uno viejo.
+  useEffect(() => {
+    // Se captura el valor VIEJO del ref en una constante antes de pisarlo:
+    // el updater de setDescription lo lee React más tarde (no en el mismo
+    // tick), así que si comparara contra `lastAutoDescriptionRef.current`
+    // directamente ya vería el valor NUEVO (mutado más abajo) en vez del
+    // viejo, y la comparación "¿seguía siendo el autogenerado anterior?"
+    // daría siempre falso.
+    const previousAutoDescription = lastAutoDescriptionRef.current
+    lastAutoDescriptionRef.current = autoDescription
+    setDescription((current) => (current === previousAutoDescription ? autoDescription : current))
+  }, [autoDescription])
+
   const [imageUrl, setImageUrl] = useState<string | null>(null)
   const [uploadingMainImage, setUploadingMainImage] = useState(false)
   const [secondaryImageUrl, setSecondaryImageUrl] = useState<string | null>(null)
@@ -236,17 +286,6 @@ export default function ComboForm(props: ComboFormProps) {
         />
       </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Descripción</label>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Descripción del combo..."
-          rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-        />
-      </div>
-
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
           <label className="block text-sm font-medium mb-2">
@@ -322,6 +361,18 @@ export default function ComboForm(props: ComboFormProps) {
           initialCapItems={initialCapItems}
           initialSizes={initial?.sizes ?? []}
           comboId={initial?.id}
+          onItemsChange={handleItemsChange}
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">Descripción</label>
+        <textarea
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Se genera automáticamente a partir de los productos incluidos — también puedes escribirla a mano."
+          rows={5}
+          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
         />
       </div>
 

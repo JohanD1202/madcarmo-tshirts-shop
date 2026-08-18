@@ -57,15 +57,21 @@ export function setCartItemQuantity(
   productType: CartItem['productType'],
   productId: string,
   variantId: string,
+  size: CartItem['size'],
   quantity: number
 ): void {
-  items = updateItemQuantity(items, productType, productId, variantId, quantity)
+  items = updateItemQuantity(items, productType, productId, variantId, size, quantity)
   saveCart(items)
   emit()
 }
 
-export function removeCartItemFromStore(productType: CartItem['productType'], productId: string, variantId: string): void {
-  items = removeCartItem(items, productType, productId, variantId)
+export function removeCartItemFromStore(
+  productType: CartItem['productType'],
+  productId: string,
+  variantId: string,
+  size: CartItem['size']
+): void {
+  items = removeCartItem(items, productType, productId, variantId, size)
   saveCart(items)
   emit()
 }

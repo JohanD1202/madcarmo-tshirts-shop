@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { getComboBySlug } from '@/lib/services/combos_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
+import ComboPurchasePanel from '@/components/combos/ComboPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import type { TshirtImage } from '@/types/database'
@@ -90,14 +91,17 @@ export default async function ComboPage({ params }: ComboPageProps) {
               </ul>
             </div>
           )}
-
-          {combo.sizes.length > 0 && (
-            <div>
-              <p className="text-sm font-medium text-gray-500 dark:text-gray-400 mb-2">Tallas disponibles</p>
-              <p className="text-sm">{combo.sizes.join(', ')}</p>
-            </div>
-          )}
         </div>
+
+        <ComboPurchasePanel
+          comboId={combo.id}
+          slug={combo.slug}
+          name={combo.name}
+          reference={combo.reference}
+          price={combo.price}
+          image={combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
+          sizes={combo.sizes}
+        />
 
         {combo.description && (
           <Accordion title="Detalles del producto">

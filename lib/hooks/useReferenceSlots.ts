@@ -11,6 +11,13 @@ export type ReferenceSlot = {
   status: ReferenceSlotStatus
   resolvedId: string | null
   resolvedName: string | null
+  // Referencia OFICIAL del producto resuelto (mayúsculas, ver
+  // resolveProductReferenceAction) — distinta de `input` porque la
+  // resolución es case-insensitive: el admin puede escribir "mdc-0001" y
+  // esto guarda "MDC-0001". Usada por ComboForm.tsx para autogenerar la
+  // Descripción del combo (ver lib/utils/combo_description.ts) con el
+  // formato oficial "Nombre (REFERENCIA)".
+  resolvedReference: string | null
   // Combos (distintos del que se está editando) que ya incluyen este
   // producto — puramente informativo, nunca bloquea el guardado (ver
   // resolveProductReferenceAction en admin_combos_actions.ts: una misma
@@ -21,7 +28,7 @@ export type ReferenceSlot = {
 const DEBOUNCE_MS = 400
 
 function emptySlot(input = ''): ReferenceSlot {
-  return { key: crypto.randomUUID(), input, status: 'empty', resolvedId: null, resolvedName: null, crossComboInfo: null }
+  return { key: crypto.randomUUID(), input, status: 'empty', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
 }
 
 function formatCrossComboInfo(belongsToCombos: { name: string; reference: string }[]): string | null {
@@ -55,6 +62,7 @@ export function useReferenceSlots(
           status: 'valid' as const,
           resolvedId: item.id,
           resolvedName: item.name,
+          resolvedReference: item.reference,
           crossComboInfo: null,
         }))
       : [emptySlot()]
@@ -76,7 +84,9 @@ export function useReferenceSlots(
         timers.current.delete(key)
         setRawSlots((prev) =>
           prev.map((slot) =>
-            slot.key === key ? { key, input: rawValue, status: 'empty', resolvedId: null, resolvedName: null, crossComboInfo: null } : slot
+            slot.key === key
+              ? { key, input: rawValue, status: 'empty', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+              : slot
           )
         )
         return
@@ -84,7 +94,9 @@ export function useReferenceSlots(
 
       setRawSlots((prev) =>
         prev.map((slot) =>
-          slot.key === key ? { key, input: rawValue, status: 'pending', resolvedId: null, resolvedName: null, crossComboInfo: null } : slot
+          slot.key === key
+            ? { key, input: rawValue, status: 'pending', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+            : slot
         )
       )
 
@@ -106,9 +118,10 @@ export function useReferenceSlots(
                       status: 'valid',
                       resolvedId: result.id,
                       resolvedName: result.name,
+                      resolvedReference: result.reference,
                       crossComboInfo: formatCrossComboInfo(result.belongsToCombos),
                     }
-                  : { key, input: slot.input, status: 'invalid', resolvedId: null, resolvedName: null, crossComboInfo: null }
+                  : { key, input: slot.input, status: 'invalid', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
                 : slot
             )
           })

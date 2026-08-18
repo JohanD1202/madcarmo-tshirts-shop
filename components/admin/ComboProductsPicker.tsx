@@ -1,6 +1,6 @@
 'use client'
 
-import { forwardRef, useImperativeHandle, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { Check, Info, Loader2, Plus, X } from 'lucide-react'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import SizeSelector from '@/components/ui/SizeSelector'
@@ -20,6 +20,8 @@ export type ComboProductsPickerHandle = {
   getData: () => ComboProductsPickerData
 }
 
+export type ComboProductsPickerResolvedItem = { name: string; reference: string }
+
 type ComboProductsPickerProps = {
   initialTshirtItems: ComboProductsPickerInitialItem[]
   initialCapItems: ComboProductsPickerInitialItem[]
@@ -28,6 +30,12 @@ type ComboProductsPickerProps = {
   // "esta referencia ya pertenece a otro combo" (ver useReferenceSlots.ts):
   // ese mensaje informativo no debe dispararse contra el propio combo.
   comboId?: string
+  // Notifica en vivo qué camisetas/gorras quedaron con referencia válida
+  // (nombre + referencia, en el orden de los slots) — usado por
+  // ComboForm.tsx para autogenerar la Descripción (ver
+  // lib/utils/combo_description.ts) sin tener que reconstruir acá la
+  // lógica de resolución de useReferenceSlots.
+  onItemsChange?: (tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => void
 }
 
 const MAX_SLOTS = 5
@@ -106,7 +114,7 @@ function ReferenceSlotRow({
 // patrón que BulkVariantsPicker) para las 1..N tallas del combo, que solo
 // tienen sentido si hay al menos una camiseta incluida.
 const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsPickerProps>(function ComboProductsPicker(
-  { initialTshirtItems, initialCapItems, initialSizes, comboId },
+  { initialTshirtItems, initialCapItems, initialSizes, comboId, onItemsChange },
   ref
 ) {
   const tshirtSlots = useReferenceSlots('tshirt', initialTshirtItems, MAX_SLOTS, comboId)
@@ -116,6 +124,24 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
   function toggleSize(s: string) {
     setSizes((prev) => (prev.includes(s) ? prev.filter((existing) => existing !== s) : [...prev, s]))
   }
+
+  // Avisa a ComboForm (autogeneración de Descripción, ver
+  // lib/utils/combo_description.ts) cada vez que cambia qué productos
+  // quedaron con referencia válida — solo `status === 'valid'` (los
+  // pendientes/inválidos/duplicados no forman parte del combo todavía).
+  useEffect(() => {
+    if (!onItemsChange) return
+
+    const validTshirts = tshirtSlots.slots
+      .filter((slot) => slot.status === 'valid' && slot.resolvedName && slot.resolvedReference)
+      .map((slot) => ({ name: slot.resolvedName as string, reference: slot.resolvedReference as string }))
+
+    const validCaps = capSlots.slots
+      .filter((slot) => slot.status === 'valid' && slot.resolvedName && slot.resolvedReference)
+      .map((slot) => ({ name: slot.resolvedName as string, reference: slot.resolvedReference as string }))
+
+    onItemsChange(validTshirts, validCaps)
+  }, [tshirtSlots.slots, capSlots.slots, onItemsChange])
 
   useImperativeHandle(ref, () => ({
     getData(): ComboProductsPickerData {

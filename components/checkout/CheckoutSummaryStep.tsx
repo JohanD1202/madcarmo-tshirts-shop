@@ -8,8 +8,14 @@ import CheckoutTotals from './CheckoutTotals'
 type CheckoutSummaryStepProps = {
   items: CartItem[]
   summary: CheckoutSummary
-  onChangeQuantity: (productType: CartItem['productType'], productId: string, variantId: string, quantity: number) => void
-  onRemove: (productType: CartItem['productType'], productId: string, variantId: string) => void
+  onChangeQuantity: (
+    productType: CartItem['productType'],
+    productId: string,
+    variantId: string,
+    size: CartItem['size'],
+    quantity: number
+  ) => void
+  onRemove: (productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']) => void
   onContinue: () => void
 }
 
@@ -22,10 +28,10 @@ export default function CheckoutSummaryStep({ items, summary, onChangeQuantity, 
     <div>
       {items.map((item) => (
         <CartItemRow
-          key={`${item.productType}-${item.productId}-${item.variantId}`}
+          key={`${item.productType}-${item.productId}-${item.variantId}-${item.size}`}
           item={item}
-          onChangeQuantity={(quantity) => onChangeQuantity(item.productType, item.productId, item.variantId, quantity)}
-          onRemove={() => onRemove(item.productType, item.productId, item.variantId)}
+          onChangeQuantity={(quantity) => onChangeQuantity(item.productType, item.productId, item.variantId, item.size, quantity)}
+          onRemove={() => onRemove(item.productType, item.productId, item.variantId, item.size)}
         />
       ))}
 

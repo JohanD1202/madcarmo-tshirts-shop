@@ -65,25 +65,59 @@ describe('addOrMergeItem — talla XS y combinación con cantidad', () => {
 
 describe('updateItemQuantity', () => {
   it('aumenta y disminuye la cantidad de la línea correcta', () => {
-    const items = [makeItem({ variantId: 'variant-xs', quantity: 2 })]
-    const increased = updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 5)
+    const items = [makeItem({ variantId: 'variant-xs', size: 'XS', quantity: 2 })]
+    const increased = updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 'XS', 5)
     expect(increased[0].quantity).toBe(5)
 
-    const decreased = updateItemQuantity(increased, 'tshirt', 'tshirt-1', 'variant-xs', 1)
+    const decreased = updateItemQuantity(increased, 'tshirt', 'tshirt-1', 'variant-xs', 'XS', 1)
     expect(decreased[0].quantity).toBe(1)
   })
 
   it('quita la línea si la cantidad baja a 0', () => {
-    const items = [makeItem({ variantId: 'variant-xs', quantity: 1 })]
-    expect(updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 0)).toHaveLength(0)
+    const items = [makeItem({ variantId: 'variant-xs', size: 'XS', quantity: 1 })]
+    expect(updateItemQuantity(items, 'tshirt', 'tshirt-1', 'variant-xs', 'XS', 0)).toHaveLength(0)
   })
 })
 
 describe('removeCartItem', () => {
   it('elimina únicamente la variante indicada', () => {
     const items = [makeItem({ variantId: 'variant-xs', size: 'XS' }), makeItem({ variantId: 'variant-m', size: 'M' })]
-    const result = removeCartItem(items, 'tshirt', 'tshirt-1', 'variant-xs')
+    const result = removeCartItem(items, 'tshirt', 'tshirt-1', 'variant-xs', 'XS')
     expect(result).toHaveLength(1)
     expect(result[0].size).toBe('M')
+  })
+})
+
+describe('Combo: mismo variantId, distinta talla (sin tabla de variantes propia)', () => {
+  it('addOrMergeItem trata dos tallas del mismo combo como líneas independientes', () => {
+    let items = addOrMergeItem(
+      [],
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 1 })
+    )
+    items = addOrMergeItem(
+      items,
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'L', quantity: 1 })
+    )
+
+    expect(items).toHaveLength(2)
+  })
+
+  it('actualizar/eliminar una talla del combo no afecta a la otra', () => {
+    let items = addOrMergeItem(
+      [],
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 1 })
+    )
+    items = addOrMergeItem(
+      items,
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'L', quantity: 1 })
+    )
+
+    const updated = updateItemQuantity(items, 'combo', 'combo-1', 'combo-1', 'M', 3)
+    expect(updated.find((i) => i.size === 'M')?.quantity).toBe(3)
+    expect(updated.find((i) => i.size === 'L')?.quantity).toBe(1)
+
+    const removed = removeCartItem(updated, 'combo', 'combo-1', 'combo-1', 'M')
+    expect(removed).toHaveLength(1)
+    expect(removed[0].size).toBe('L')
   })
 })

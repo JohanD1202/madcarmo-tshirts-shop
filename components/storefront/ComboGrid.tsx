@@ -20,12 +20,14 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4 }: Co
       {combos.map((combo, index) => (
         <ComboCard
           key={combo.id}
+          id={combo.id}
           slug={combo.slug}
           name={combo.name}
           reference={combo.reference}
           image={combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           secondaryImage={combo.combo_images[1]?.url ?? combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           price={combo.price}
+          sizes={combo.sizes}
           preload={index < preloadCount}
         />
       ))}
