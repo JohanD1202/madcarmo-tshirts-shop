@@ -1,11 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { type ActionState, errorMessage } from './action_state'
-import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import {
   getCombo,
   createCombo,
@@ -138,12 +136,10 @@ export async function resolveProductReferenceAction(
 // createTshirtAction/createCapAction (ver admin_tshirts_actions.ts/
 // admin_caps_actions.ts). combo_id se genera en el cliente (ver
 // ComboForm.tsx) para poder subir las imágenes a Storage antes de crear la
-// fila, igual que tshirtId/capId. Ya no queda ningún paso pendiente en
-// /admin/combos/{id} tras crear.
+// fila, igual que tshirtId/capId. A diferencia de una versión anterior, ya
+// NO redirige a /admin/combos/{id} (Editar) al terminar — vuelve al listado
+// (ver ComboForm.tsx, que hace router.push(returnTo) al recibir éxito acá).
 export async function createComboAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
-  let comboId: string
-  let from = '/admin/combos'
-
   try {
     await requireAdmin()
 
@@ -163,7 +159,6 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
     const promotionId = (formData.get('promotion_id') as string | null) || ''
-    from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/combos')
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -221,7 +216,6 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
       tshirt_items: tshirtItems,
       cap_items: capItems,
     })
-    comboId = combo.id
 
     await addComboImage(combo.id, imageUrl, 0)
     await addComboImage(combo.id, secondaryImageUrl, 1)
@@ -249,11 +243,11 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     }
 
     revalidateCombosAdmin()
+
+    return { success: `Combo creado correctamente (${combo.reference})` }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear el combo') }
   }
-
-  redirect(`/admin/combos/${comboId}?from=${encodeURIComponent(from)}&created=1`)
 }
 
 export async function updateComboAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

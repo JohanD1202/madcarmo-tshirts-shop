@@ -8,6 +8,7 @@ import type { CombosPageFilters, CombosPageParams, CombosPageResult } from '@/li
 import type { ComboInsert, ComboUpdate } from '@/types/database'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 
 // Input del panel "Modificar SEO" — mismo contrato que CapSeoInput en
@@ -160,6 +161,7 @@ export async function createCombo(
 
   const created = await repo.createCombo({
     ...combo,
+    description: sanitizeDescriptionHtml(combo.description),
     slug,
     meta_title: seo.metaTitle,
     meta_description: seo.metaDescription,
@@ -176,6 +178,10 @@ export async function createCombo(
 // seo_auto, regenera slug/meta_title/meta_description junto con el nombre.
 export async function updateCombo(id: string, updates: ComboUpdate) {
   const payload: ComboUpdate = { ...updates }
+
+  if (updates.description !== undefined) {
+    payload.description = sanitizeDescriptionHtml(updates.description)
+  }
 
   if (updates.slug) {
     payload.slug = await generateUniqueComboSlug(updates.slug, id)

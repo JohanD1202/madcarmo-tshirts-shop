@@ -1,14 +1,12 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
-import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
 import {
   getTshirt,
@@ -62,22 +60,14 @@ function isDuplicateVariant(existing: { color: string; size: string }[], color: 
 // Creación de una sola pantalla: nombre/descripción/precio/categorías/
 // géneros/etiquetas/visibilidad + imágenes (principal, secundaria y
 // adicionales) + variantes + promoción + SEO, todo en un único submit (ver
-// TshirtForm.tsx, mode="create") — ya no hay paso intermedio de "crear
+// TshirtForm.tsx, mode="create") — no hay paso intermedio de "crear
 // parcialmente → editar": al terminar esta acción la camiseta queda
-// completamente configurada. La redirección a /admin/camisetas/{id} que
-// sigue existiendo abajo es solo la pantalla de confirmación (banner
-// "Camiseta creada correctamente", ver justCreated en
-// app/admin/camisetas/[id]/page.tsx), no un paso pendiente: ahí se puede
-// seguir editando como cualquier camiseta ya existente, pero no hace falta
-// para que quede operativa.
+// completamente configurada. A diferencia de una versión anterior, ya NO
+// redirige a /admin/camisetas/{id} (Editar) al terminar — el flujo pedido es
+// Crear → Guardar → volver al listado (ver TshirtForm.tsx, que hace
+// router.push(returnTo) al recibir éxito acá), sin abrir Editar
+// automáticamente.
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
-  let tshirtId: string
-  // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
-  // para poder volver ahí después de terminar de editar la recién creada.
-  // Declarado fuera del try: redirect() debe llamarse después de que el
-  // catch cierra (lanza internamente y no debe ser atrapado por él).
-  let from = '/admin/camisetas'
-
   try {
     await requireAdmin()
 
@@ -94,7 +84,6 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
     const promotionId = (formData.get('promotion_id') as string | null) || ''
-    from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -122,7 +111,6 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       id, name, description, price,
       category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
     })
-    tshirtId = tshirt.id
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
     await addTshirtImage(tshirt.id, secondaryImageUrl, 1)
@@ -157,16 +145,11 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
 
     revalidatePath('/admin/camisetas')
     revalidateStorefront()
+
+    return { success: `Camiseta creada correctamente (${tshirt.reference})` }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la camiseta') }
   }
-
-  // `created=1`: le indica a la página de edición que muestre el banner de
-  // confirmación con la referencia recién generada por la base de datos
-  // (ver EditarCamisetaPage) — la Server Function nunca la genera ni la
-  // conoce de antemano, solo la lee de vuelta en `tshirt.reference` tras el
-  // INSERT (ver createTshirt en tshirts_service.ts).
-  redirect(`/admin/camisetas/${tshirtId}?from=${encodeURIComponent(from)}&created=1`)
 }
 
 export async function updateTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

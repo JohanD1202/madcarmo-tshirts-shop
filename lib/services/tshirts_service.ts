@@ -8,6 +8,7 @@ import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt, Promotion
 import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 
@@ -275,6 +276,7 @@ export async function createTshirt(
 
   const created = await repo.createTshirt({
     ...tshirt,
+    description: sanitizeDescriptionHtml(tshirt.description),
     slug,
     meta_title: seo.metaTitle,
     meta_description: seo.metaDescription,
@@ -292,6 +294,10 @@ export async function createTshirt(
 // queda desactualizado mientras el admin no lo haya personalizado a mano.
 export async function updateTshirt(id: string, updates: TshirtUpdate) {
   const payload: TshirtUpdate = { ...updates }
+
+  if (updates.description !== undefined) {
+    payload.description = sanitizeDescriptionHtml(updates.description)
+  }
 
   if (updates.slug) {
     payload.slug = await generateUniqueTshirtSlug(updates.slug, id)

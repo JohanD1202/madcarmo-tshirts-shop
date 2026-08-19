@@ -10,11 +10,13 @@ import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import { generateComboDescription, type ComboDescriptionItem } from '@/lib/utils/combo_description'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
+import { escapePlainTextToHtml, sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import ComboProductsPicker, { type ComboProductsPickerHandle, type ComboProductsPickerResolvedItem } from './ComboProductsPicker'
 import NewProductImagesManager from './NewProductImagesManager'
 import NewPromotionPicker from './NewPromotionPicker'
-import SeoInlineEditor from './SeoInlineEditor'
+import SeoManageDraftButton from './SeoManageDraftButton'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import FormAlert from './FormAlert'
 
 type ComboFormProps =
@@ -75,7 +77,9 @@ export default function ComboForm(props: ComboFormProps) {
   const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [description, setDescription] = useState(initial?.description ?? '')
+  // sanitizeDescriptionHtml también cubre combos creados antes de este
+  // formato enriquecido — mismo criterio que TshirtForm.tsx/CapForm.tsx.
+  const [description, setDescription] = useState(sanitizeDescriptionHtml(initial?.description ?? ''))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [genderIds, setGenderIds] = useState<string[]>(initial ? [initial.gender_id] : [])
   const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
@@ -105,19 +109,26 @@ export default function ComboForm(props: ComboFormProps) {
   const handleItemsChange = useCallback((tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => {
     setProductDescItems({ tshirts, caps })
   }, [])
+  // generateComboDescription sigue devolviendo texto plano (con \n) — se
+  // convierte a HTML (escapado + \n → <br>) para viajar por el mismo canal
+  // que persiste `description` (ver RichTextDescriptionEditor.tsx y
+  // sanitizeDescriptionHtml en lib/utils/rich_description.ts), en vez de
+  // mezclar dos formatos distintos en el mismo estado.
   const autoDescription = useMemo(
-    () => generateComboDescription(productDescItems.tshirts, productDescItems.caps),
+    () => escapePlainTextToHtml(generateComboDescription(productDescItems.tshirts, productDescItems.caps)),
     [productDescItems]
   )
-  // Arranca en el texto que generarían los productos YA guardados (o '' al
+  // Arranca en el HTML que generarían los productos YA guardados (o '' al
   // crear) — así el primer render de este efecto solo autocompleta si
   // `description` sigue siendo exactamente ese texto (nunca tocado a mano).
   // Ver el useEffect de abajo para la lógica completa de "autogenerar hasta
   // que el admin diverja manualmente".
   const lastAutoDescriptionRef = useRef(
-    generateComboDescription(
-      initialTshirtItems.map((item) => ({ name: item.name, reference: item.reference })),
-      initialCapItems.map((item) => ({ name: item.name, reference: item.reference }))
+    escapePlainTextToHtml(
+      generateComboDescription(
+        initialTshirtItems.map((item) => ({ name: item.name, reference: item.reference })),
+        initialCapItems.map((item) => ({ name: item.name, reference: item.reference }))
+      )
     )
   )
 
@@ -142,8 +153,9 @@ export default function ComboForm(props: ComboFormProps) {
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
   const [selectedPromotionId, setSelectedPromotionId] = useState<string | null>(null)
-  // Solo se usa en creación (ver SeoInlineEditor más abajo), pero el hook se
-  // llama incondicionalmente en ambos modos — reglas de hooks de React.
+  // Solo se usa en creación (ver SeoManageDraftButton más abajo), pero el
+  // hook se llama incondicionalmente en ambos modos — reglas de hooks de
+  // React.
   const [seoDraft, setSeoDraft] = useSeoDraft(name, generateComboSeoText)
 
   // Generado una sola vez: se usa como ruta en Storage (combos/{id}/...) y
@@ -220,11 +232,16 @@ export default function ComboForm(props: ComboFormProps) {
         formData.set('meta_description', seoDraft.metaDescription.trim())
       }
       if (selectedPromotionId) formData.set('promotion_id', selectedPromotionId)
-      if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
         const result = await createComboAction({}, formData)
-        if (result?.error) setState(result)
+        if (result.error) {
+          setState(result)
+          return
+        }
+
+        showToast(result.success ?? 'Combo creado correctamente')
+        router.push(returnTo || '/admin/combos')
       })
       return
     }
@@ -381,12 +398,11 @@ export default function ComboForm(props: ComboFormProps) {
 
         <div>
           <label className="block text-sm font-medium mb-2">Descripción</label>
-          <textarea
+          <RichTextDescriptionEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
             placeholder="Se genera automáticamente a partir de los productos incluidos — también puedes escribirla a mano."
             rows={5}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           />
         </div>
       </div>
@@ -404,8 +420,21 @@ export default function ComboForm(props: ComboFormProps) {
 
       {mode === 'create' && (
         <div className={cardClass}>
-          <h2 className="font-semibold -mb-2">SEO</h2>
-          <SeoInlineEditor value={seoDraft} onChange={setSeoDraft} />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">SEO</h2>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                Se genera automáticamente a partir del nombre. Puedes personalizarlo desde &quot;Modificar SEO&quot;.
+              </p>
+            </div>
+            <SeoManageDraftButton
+              entityLabel="combo"
+              name={name}
+              value={seoDraft}
+              onChange={setSeoDraft}
+              generateAuto={generateComboSeoText}
+            />
+          </div>
         </div>
       )}
 

@@ -8,6 +8,7 @@ import type { CapsPageFilters, CapsPageParams, CapsPageResult } from '@/lib/infr
 import type { CapInsert, CapUpdate } from '@/types/database'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateCapSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 
 // Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx) —
@@ -176,6 +177,7 @@ export async function createCap(
 
   const created = await repo.createCap({
     ...cap,
+    description: sanitizeDescriptionHtml(cap.description),
     slug,
     meta_title: seo.metaTitle,
     meta_description: seo.metaDescription,
@@ -193,6 +195,10 @@ export async function createCap(
 // seo_auto, regenera slug/meta_title/meta_description junto con el nombre.
 export async function updateCap(id: string, updates: CapUpdate) {
   const payload: CapUpdate = { ...updates }
+
+  if (updates.description !== undefined) {
+    payload.description = sanitizeDescriptionHtml(updates.description)
+  }
 
   if (updates.slug) {
     payload.slug = await generateUniqueCapSlug(updates.slug, id)

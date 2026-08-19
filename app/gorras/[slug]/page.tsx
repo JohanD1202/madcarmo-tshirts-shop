@@ -5,6 +5,7 @@ import CapPurchasePanel from '@/components/caps/CapPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import type { TshirtImage } from '@/types/database'
+import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
 type GorraPageProps = {
   params: Promise<{ slug: string }>
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: GorraPageProps): Promise<Meta
 
   return {
     title: cap.meta_title || cap.name,
-    description: cap.meta_description || cap.description || `${cap.name} — Madcarmo`,
+    description: cap.meta_description || descriptionHtmlToPlainText(cap.description) || `${cap.name} — Madcarmo`,
   }
 }
 
@@ -76,7 +77,7 @@ export default async function GorraPage({ params }: GorraPageProps) {
 
         {cap.description && (
           <Accordion title="Detalles del producto">
-            {cap.description}
+            <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(cap.description) }} />
           </Accordion>
         )}
       </div>

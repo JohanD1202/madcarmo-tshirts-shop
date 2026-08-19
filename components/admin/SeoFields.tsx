@@ -23,12 +23,11 @@ function CharCounter({ length, recommendedMax }: { length: number; recommendedMa
 }
 
 // Bloque de campos "SEO Automático" + slug + meta title + meta description,
-// extraído de SeoEditor.tsx (el modal "Modificar SEO" de edición) para que
-// el formulario de creación (ver SeoInlineEditor.tsx) pueda mostrar
-// exactamente los mismos campos, sin diálogo, en la misma pantalla — cero
-// lógica propia acá, solo presentación; el estado y el toggle "¿quedó en
-// automático o se volvió manual?" viven en cada consumidor (SeoEditor o
-// useSeoDraft).
+// reutilizado tanto por SeoEditor.tsx (el modal "Modificar SEO" de edición)
+// como por creación, donde el mismo diálogo se abre en modo borrador (ver
+// SeoManageDraftButton.tsx) — cero lógica propia acá, solo presentación; el
+// estado y el toggle "¿quedó en automático o se volvió manual?" viven en
+// cada consumidor.
 export default function SeoFields({
   seoAuto,
   slug,

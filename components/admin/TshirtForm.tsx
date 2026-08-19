@@ -11,12 +11,14 @@ import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_t
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
 import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import TshirtVariantsManager from './TshirtVariantsManager'
 import type { DraftVariant } from './BulkVariantsPicker'
 import NewProductImagesManager from './NewProductImagesManager'
 import NewPromotionPicker from './NewPromotionPicker'
-import SeoInlineEditor from './SeoInlineEditor'
+import SeoManageDraftButton from './SeoManageDraftButton'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -95,12 +97,14 @@ const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.fla
 // creación y edición (ver AGENTS.md de la tarea "unificar creación") —
 // `mode` decide únicamente qué Server Action dispara el submit y qué
 // variante de cada sección se monta (NewProductImagesManager/
-// NewPromotionPicker/SeoInlineEditor en creación, con estado propio que
+// NewPromotionPicker/SeoManageDraftButton en creación, con estado propio que
 // viaja recién al crear; TshirtImagesManager/TshirtPromotionsPanel/
 // SeoManageButton en edición, que persisten de inmediato porque la fila ya
 // existe). Ya no hay paso intermedio de "crear básico → completar en
 // edición": todo lo que ofrece Editar está disponible en la misma pantalla
-// de creación.
+// de creación (los campos de SEO quedan ocultos hasta abrir "Modificar SEO",
+// ver SeoManageDraftButton.tsx). Al guardar, "Crear camiseta" vuelve al
+// listado (returnTo) en vez de abrir Editar — ver handleSubmit.
 export default function TshirtForm(props: TshirtFormProps) {
   const { mode, categories, genders, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
@@ -111,7 +115,11 @@ export default function TshirtForm(props: TshirtFormProps) {
   const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [description, setDescription] = useState(initial?.description ?? '')
+  // sanitizeDescriptionHtml también cubre camisetas creadas antes de este
+  // formato enriquecido (texto plano, posiblemente con `<`/`&` sueltos) —
+  // así RichTextDescriptionEditor siempre recibe HTML válido, nunca texto
+  // crudo sin escapar.
+  const [description, setDescription] = useState(sanitizeDescriptionHtml(initial?.description ?? ''))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
@@ -128,9 +136,9 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
   const [selectedPromotionId, setSelectedPromotionId] = useState<string | null>(null)
-  // Solo se usa en creación (ver SeoInlineEditor más abajo), pero el hook se
-  // llama incondicionalmente en ambos modos — reglas de hooks de React —
-  // sin costo real en edición, donde su resultado simplemente no se
+  // Solo se usa en creación (ver SeoManageDraftButton más abajo), pero el
+  // hook se llama incondicionalmente en ambos modos — reglas de hooks de
+  // React — sin costo real en edición, donde su resultado simplemente no se
   // renderiza.
   const [seoDraft, setSeoDraft] = useSeoDraft(name, generateTshirtSeoText)
 
@@ -197,11 +205,16 @@ export default function TshirtForm(props: TshirtFormProps) {
         formData.set('meta_description', seoDraft.metaDescription.trim())
       }
       if (selectedPromotionId) formData.set('promotion_id', selectedPromotionId)
-      if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
         const result = await createTshirtAction({}, formData)
-        if (result?.error) setState(result)
+        if (result.error) {
+          setState(result)
+          return
+        }
+
+        showToast(result.success ?? 'Camiseta creada correctamente')
+        router.push(returnTo || '/admin/camisetas')
       })
       return
     }
@@ -300,12 +313,11 @@ export default function TshirtForm(props: TshirtFormProps) {
 
         <div>
           <label className="block text-sm font-medium mb-2">Descripción</label>
-          <textarea
+          <RichTextDescriptionEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
             placeholder="Descripción de la camiseta..."
             rows={3}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           />
         </div>
 
@@ -386,8 +398,21 @@ export default function TshirtForm(props: TshirtFormProps) {
 
       {mode === 'create' && (
         <div className={cardClass}>
-          <h2 className="font-semibold -mb-2">SEO</h2>
-          <SeoInlineEditor value={seoDraft} onChange={setSeoDraft} />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">SEO</h2>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                Se genera automáticamente a partir del nombre. Puedes personalizarlo desde &quot;Modificar SEO&quot;.
+              </p>
+            </div>
+            <SeoManageDraftButton
+              entityLabel="camiseta"
+              name={name}
+              value={seoDraft}
+              onChange={setSeoDraft}
+              generateAuto={generateTshirtSeoText}
+            />
+          </div>
         </div>
       )}
 

@@ -9,13 +9,14 @@ export type SeoDraft = {
   metaDescription: string
 }
 
-// Borrador de SEO para el formulario de creación (ver SeoInlineEditor.tsx) —
-// mientras `seoAuto` sigue activo, se recalcula en vivo a partir de `name`
-// cada vez que cambia (a diferencia de SeoEditor.tsx, el modal de edición,
-// donde `name` ya está fijo y solo se recalcula al reactivar el toggle).
-// Tocar slug/meta title/meta description a mano (ver markManual en
-// SeoInlineEditor) apaga `seoAuto`, con lo que este efecto deja de pisar lo
-// que el admin ya escribió.
+// Borrador de SEO para el formulario de creación (ver SeoManageDraftButton.tsx,
+// que expone estos campos recién al abrir "Modificar SEO") — mientras
+// `seoAuto` sigue activo, se recalcula en vivo a partir de `name` cada vez
+// que cambia (a diferencia de SeoEditor.tsx, el modal de edición, donde
+// `name` ya está fijo y solo se recalcula al reactivar el toggle). Tocar
+// slug/meta title/meta description a mano dentro del diálogo apaga
+// `seoAuto`, con lo que este efecto deja de pisar lo que el admin ya
+// escribió.
 export function useSeoDraft(name: string, generateAuto: (name: string) => GeneratedSeoText): [SeoDraft, (next: SeoDraft) => void] {
   const [draft, setDraft] = useState<SeoDraft>({ seoAuto: true, slug: '', metaTitle: '', metaDescription: '' })
 

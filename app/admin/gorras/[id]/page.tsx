@@ -19,12 +19,11 @@ export default async function EditarGorraPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>
-  searchParams: Promise<{ from?: string; created?: string }>
+  searchParams: Promise<{ from?: string }>
 }) {
   const { id } = await params
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp.from, '/admin/gorras')
-  const justCreated = sp.created === '1'
 
   const [cap, genders, categories, tags, tagCategoryIds] = await Promise.all([
     getCap(id),
@@ -46,15 +45,6 @@ export default async function EditarGorraPage({
           <ArrowLeft size={14} />
           Volver a la lista
         </Link>
-
-        {justCreated && (
-          <div className="bg-green-50 dark:bg-green-950/40 text-green-700 dark:text-green-400 rounded-lg p-4 text-sm mb-4">
-            <p className="font-medium">Gorra creada correctamente.</p>
-            <p className="mt-1">
-              <TshirtReferenceBadge reference={cap.reference} />
-            </p>
-          </div>
-        )}
 
         <div className="flex items-center justify-between">
           <div>

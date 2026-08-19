@@ -9,10 +9,12 @@ import { uploadCapImage } from '@/lib/storage/cap_images_client'
 import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import { generateCapSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
 import NewProductImagesManager from './NewProductImagesManager'
-import SeoInlineEditor from './SeoInlineEditor'
+import SeoManageDraftButton from './SeoManageDraftButton'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import FormAlert from './FormAlert'
 
 type CapFormProps =
@@ -56,7 +58,9 @@ export default function CapForm(props: CapFormProps) {
   const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [description, setDescription] = useState(initial?.description ?? '')
+  // sanitizeDescriptionHtml también cubre gorras creadas antes de este
+  // formato enriquecido — mismo criterio que TshirtForm.tsx.
+  const [description, setDescription] = useState(sanitizeDescriptionHtml(initial?.description ?? ''))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [genderIds, setGenderIds] = useState<string[]>(initial ? [initial.gender_id] : [])
   const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
@@ -66,8 +70,9 @@ export default function CapForm(props: CapFormProps) {
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
-  // Solo se usa en creación (ver SeoInlineEditor más abajo), pero el hook se
-  // llama incondicionalmente en ambos modos — reglas de hooks de React.
+  // Solo se usa en creación (ver SeoManageDraftButton más abajo), pero el
+  // hook se llama incondicionalmente en ambos modos — reglas de hooks de
+  // React.
   const [seoDraft, setSeoDraft] = useSeoDraft(name, generateCapSeoText)
 
   // Generado una sola vez: se usa como ruta en Storage (caps/{id}/...) y
@@ -139,11 +144,15 @@ export default function CapForm(props: CapFormProps) {
         formData.set('meta_title', seoDraft.metaTitle.trim())
         formData.set('meta_description', seoDraft.metaDescription.trim())
       }
-      if (returnTo) formData.set('from', returnTo)
-
       startTransition(async () => {
         const result = await createCapAction({}, formData)
-        if (result?.error) setState(result)
+        if (result.error) {
+          setState(result)
+          return
+        }
+
+        showToast(result.success ?? 'Gorra creada correctamente')
+        router.push(returnTo || '/admin/gorras')
       })
       return
     }
@@ -213,12 +222,11 @@ export default function CapForm(props: CapFormProps) {
 
         <div>
           <label className="block text-sm font-medium mb-2">Descripción</label>
-          <textarea
+          <RichTextDescriptionEditor
             value={description}
-            onChange={(e) => setDescription(e.target.value)}
+            onChange={setDescription}
             placeholder="Descripción de la gorra..."
             rows={3}
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           />
         </div>
 
@@ -302,8 +310,21 @@ export default function CapForm(props: CapFormProps) {
 
       {mode === 'create' && (
         <div className={cardClass}>
-          <h2 className="font-semibold -mb-2">SEO</h2>
-          <SeoInlineEditor value={seoDraft} onChange={setSeoDraft} />
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">SEO</h2>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                Se genera automáticamente a partir del nombre. Puedes personalizarlo desde &quot;Modificar SEO&quot;.
+              </p>
+            </div>
+            <SeoManageDraftButton
+              entityLabel="gorra"
+              name={name}
+              value={seoDraft}
+              onChange={setSeoDraft}
+              generateAuto={generateCapSeoText}
+            />
+          </div>
         </div>
       )}
 

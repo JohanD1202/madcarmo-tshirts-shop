@@ -1,11 +1,9 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { type ActionState, errorMessage } from './action_state'
-import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import {
   getCap,
   createCap,
@@ -34,12 +32,10 @@ function revalidateCapsStorefront(): void {
 // admin_tshirts_actions.ts), sin matriz de variantes (Gorras solo tiene la
 // talla universal 'U', creada automáticamente por createCap, ver
 // caps_service.ts) ni promociones (Gorras no participa del sistema de
-// promociones en este alcance). Ya no queda ningún paso pendiente en
-// /admin/gorras/{id} tras crear.
+// promociones en este alcance). A diferencia de una versión anterior, ya NO
+// redirige a /admin/gorras/{id} (Editar) al terminar — vuelve al listado
+// (ver CapForm.tsx, que hace router.push(returnTo) al recibir éxito acá).
 export async function createCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
-  let capId: string
-  let from = '/admin/gorras'
-
   try {
     await requireAdmin()
 
@@ -57,7 +53,6 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
-    from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/gorras')
 
     if (!name) return { error: 'El nombre es requerido' }
 
@@ -93,7 +88,6 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
       category_ids: categoryIds,
       tag_ids: tagIds,
     })
-    capId = cap.id
 
     await addCapImage(cap.id, imageUrl, 0)
     await addCapImage(cap.id, secondaryImageUrl, 1)
@@ -118,11 +112,11 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
 
     revalidatePath('/admin/gorras')
     revalidateCapsStorefront()
+
+    return { success: `Gorra creada correctamente (${cap.reference})` }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al crear la gorra') }
   }
-
-  redirect(`/admin/gorras/${capId}?from=${encodeURIComponent(from)}&created=1`)
 }
 
 export async function updateCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {

@@ -5,6 +5,7 @@ import ComboPurchasePanel from '@/components/combos/ComboPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import type { TshirtImage } from '@/types/database'
+import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
 type ComboPageProps = {
   params: Promise<{ slug: string }>
@@ -16,7 +17,7 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
 
   return {
     title: combo.meta_title || combo.name,
-    description: combo.meta_description || combo.description || `${combo.name} — Madcarmo`,
+    description: combo.meta_description || descriptionHtmlToPlainText(combo.description) || `${combo.name} — Madcarmo`,
   }
 }
 
@@ -72,7 +73,7 @@ export default async function ComboPage({ params }: ComboPageProps) {
 
         {combo.description && (
           <Accordion title="Detalles del producto">
-            {combo.description}
+            <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(combo.description) }} />
           </Accordion>
         )}
       </div>

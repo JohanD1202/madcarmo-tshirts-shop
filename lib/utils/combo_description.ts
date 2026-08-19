@@ -11,12 +11,12 @@ export type ComboDescriptionItem = { name: string; reference: string }
 //
 //   Camisetas
 //
-//   Nombre (REFERENCIA)
+//   Nombre (Referencia: REFERENCIA)
 //   ...
 //
 //   Gorras
 //
-//   Nombre (REFERENCIA)
+//   Nombre (Referencia: REFERENCIA)
 //   ...
 //
 // Una sección (encabezado + lista) se omite por completo si no tiene
@@ -32,12 +32,12 @@ export function generateComboDescription(tshirts: ComboDescriptionItem[], caps: 
 
   if (tshirts.length > 0) {
     blocks.push('Camisetas')
-    blocks.push(tshirts.map((item) => `${item.name} (${item.reference})`).join('\n'))
+    blocks.push(tshirts.map((item) => `${item.name} (Referencia: ${item.reference})`).join('\n'))
   }
 
   if (caps.length > 0) {
     blocks.push('Gorras')
-    blocks.push(caps.map((item) => `${item.name} (${item.reference})`).join('\n'))
+    blocks.push(caps.map((item) => `${item.name} (Referencia: ${item.reference})`).join('\n'))
   }
 
   return blocks.join('\n\n')

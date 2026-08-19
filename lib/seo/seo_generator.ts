@@ -9,7 +9,7 @@ export type GeneratedSeoText = {
 export function generateTshirtSeoText(name: string): GeneratedSeoText {
   return {
     metaTitle: `Camiseta ${name}`,
-    metaDescription: `${name}: camiseta oversized original de Madcarmo, diseño único y envío a toda Colombia.`,
+    metaDescription: `${name}: camiseta original de Madcarmo, diseño único y envíos a Colombia.`,
   }
 }
 
@@ -25,7 +25,7 @@ export function generateCategorySeoText(name: string): GeneratedSeoText {
 export function generateCapSeoText(name: string): GeneratedSeoText {
   return {
     metaTitle: `Gorra ${name}`,
-    metaDescription: `${name}: gorra original de Madcarmo, diseño único y envío a toda Colombia.`,
+    metaDescription: `${name}: gorra original de Madcarmo, diseño único y envíos a Colombia.`,
   }
 }
 
@@ -33,6 +33,6 @@ export function generateCapSeoText(name: string): GeneratedSeoText {
 export function generateComboSeoText(name: string): GeneratedSeoText {
   return {
     metaTitle: `Combo ${name}`,
-    metaDescription: `${name}: combo original de Madcarmo, diseño único y envío a toda Colombia.`,
+    metaDescription: `${name}: combo original de Madcarmo, diseño único y envíos a Colombia.`,
   }
 }
