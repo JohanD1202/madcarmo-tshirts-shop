@@ -20,6 +20,7 @@ import {
   getCombosContainingTshirt,
   getCombosContainingCap,
 } from '@/lib/services/combos_service'
+import { applyPromotionToCombo } from '@/lib/services/promotions_service'
 import { getTshirtByReference } from '@/lib/services/tshirts_service'
 import { getCapByReference } from '@/lib/services/caps_service'
 import type { ComboTshirtItemInput, ComboCapItemInput, Size } from '@/types/database'
@@ -130,11 +131,15 @@ export async function resolveProductReferenceAction(
   return { ...product, belongsToCombos }
 }
 
-// Creación: nombre/descripción/precio/género/colección(+etiquetas
-// opcionales)/talla/productos incluidos + imagen principal — mismo patrón
-// que createCapAction (ver admin_caps_actions.ts). combo_id se genera en el
-// cliente (ver ComboForm.tsx) para poder subir la imagen a Storage antes de
-// crear la fila, igual que tshirtId/capId.
+// Creación de una sola pantalla: nombre/descripción/precio/género/
+// colección(+etiquetas opcionales)/talla/productos incluidos/visibilidad +
+// imágenes (principal, secundaria y adicionales) + promoción + SEO, todo en
+// un único submit (ver ComboForm.tsx, mode="create") — mismo patrón que
+// createTshirtAction/createCapAction (ver admin_tshirts_actions.ts/
+// admin_caps_actions.ts). combo_id se genera en el cliente (ver
+// ComboForm.tsx) para poder subir las imágenes a Storage antes de crear la
+// fila, igual que tshirtId/capId. Ya no queda ningún paso pendiente en
+// /admin/combos/{id} tras crear.
 export async function createComboAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let comboId: string
   let from = '/admin/combos'
@@ -154,6 +159,10 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     const id = (formData.get('combo_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
     const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
+    const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
+    const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
+    const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
+    const promotionId = (formData.get('promotion_id') as string | null) || ''
     from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/combos')
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -191,6 +200,15 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
     if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
 
+    if (!seoAuto) {
+      const slug = (formData.get('slug') as string | null)?.trim() ?? ''
+      const metaTitle = (formData.get('meta_title') as string | null)?.trim() ?? ''
+      const metaDescription = (formData.get('meta_description') as string | null)?.trim() ?? ''
+      if (!slug) return { error: 'El slug es requerido' }
+      if (!metaTitle) return { error: 'El meta title es requerido' }
+      if (!metaDescription) return { error: 'El meta description es requerido' }
+    }
+
     const combo = await createCombo({
       id,
       name,
@@ -207,6 +225,28 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
 
     await addComboImage(combo.id, imageUrl, 0)
     await addComboImage(combo.id, secondaryImageUrl, 1)
+    let sequence = 2
+    for (const url of extraImageUrls) {
+      await addComboImage(combo.id, url, sequence)
+      sequence += 1
+    }
+
+    if (!isVisible) {
+      await updateCombo(combo.id, { is_visible: false })
+    }
+
+    if (!seoAuto) {
+      await updateComboSeo(combo.id, {
+        slug: (formData.get('slug') as string).trim(),
+        metaTitle: (formData.get('meta_title') as string).trim(),
+        metaDescription: (formData.get('meta_description') as string).trim(),
+        seoAuto: false,
+      })
+    }
+
+    if (promotionId) {
+      await applyPromotionToCombo(promotionId, combo.id)
+    }
 
     revalidateCombosAdmin()
   } catch (err) {

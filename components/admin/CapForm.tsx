@@ -8,8 +8,11 @@ import { createCapAction, updateCapAction } from '@/lib/actions/admin_caps_actio
 import { uploadCapImage } from '@/lib/storage/cap_images_client'
 import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
+import { generateCapSeoText } from '@/lib/seo/seo_generator'
+import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
-import ProductImageUploadField from './ProductImageUploadField'
+import NewProductImagesManager from './NewProductImagesManager'
+import SeoInlineEditor from './SeoInlineEditor'
 import FormAlert from './FormAlert'
 
 type CapFormProps =
@@ -32,11 +35,19 @@ type CapFormProps =
       tagCategoryIds: Record<string, string[]>
       cap: Cap
       returnTo?: string
-      // CapImagesManager (ver app/admin/gorras/[id]/page.tsx): va antes de la
-      // info básica, en la misma posición que la imagen principal en create.
+      // CapImagesManager (ver app/admin/gorras/[id]/page.tsx): mismo slot
+      // que ocupa NewProductImagesManager en creación.
       images?: React.ReactNode
     }
 
+// Formulario único de Gorras: mismos componentes/validaciones/campos en
+// creación y edición (ver TshirtForm.tsx para el razonamiento completo de
+// esta unificación) — `mode` decide únicamente qué Server Action dispara el
+// submit y qué variante de la sección de imágenes/SEO se monta. Gorras no
+// tiene selector de Variantes (talla única 'U', ver createCap en
+// caps_service.ts) ni Promociones (no participa de ese sistema en este
+// alcance), así que esas dos secciones de TshirtForm/ComboForm no aplican
+// acá.
 export default function CapForm(props: CapFormProps) {
   const { mode, genders, categories, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.cap : null
@@ -53,11 +64,11 @@ export default function CapForm(props: CapFormProps) {
   const [colorHex, setColorHex] = useState<string | null>(initial?.color_hex ?? null)
   const [colorName, setColorName] = useState(initial?.color ?? '')
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
-  const [uploadingMainImage, setUploadingMainImage] = useState(false)
-  const [secondaryImageUrl, setSecondaryImageUrl] = useState<string | null>(null)
-  const [uploadingSecondaryImage, setUploadingSecondaryImage] = useState(false)
-  const uploadingImage = uploadingMainImage || uploadingSecondaryImage
+  const [imageUrls, setImageUrls] = useState<string[]>([])
+  const [uploadingImage, setUploadingImage] = useState(false)
+  // Solo se usa en creación (ver SeoInlineEditor más abajo), pero el hook se
+  // llama incondicionalmente en ambos modos — reglas de hooks de React.
+  const [seoDraft, setSeoDraft] = useSeoDraft(name, generateCapSeoText)
 
   // Generado una sola vez: se usa como ruta en Storage (caps/{id}/...) y
   // luego como id definitivo de la fila al crear la gorra.
@@ -99,8 +110,14 @@ export default function CapForm(props: CapFormProps) {
 
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
+      const [imageUrl, secondaryImageUrl, ...extraImageUrls] = imageUrls
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
       if (!secondaryImageUrl) return setState({ error: 'La imagen secundaria es requerida' })
+      if (!seoDraft.seoAuto) {
+        if (!seoDraft.slug.trim()) return setState({ error: 'El slug es requerido' })
+        if (!seoDraft.metaTitle.trim()) return setState({ error: 'El meta title es requerido' })
+        if (!seoDraft.metaDescription.trim()) return setState({ error: 'El meta description es requerido' })
+      }
 
       const formData = new FormData()
       formData.set('name', trimmedName)
@@ -114,6 +131,14 @@ export default function CapForm(props: CapFormProps) {
       formData.set('cap_id', capId)
       formData.set('image_url', imageUrl)
       formData.set('secondary_image_url', secondaryImageUrl)
+      extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
+      formData.set('is_visible', String(isVisible))
+      formData.set('seo_auto', String(seoDraft.seoAuto))
+      if (!seoDraft.seoAuto) {
+        formData.set('slug', seoDraft.slug.trim())
+        formData.set('meta_title', seoDraft.metaTitle.trim())
+        formData.set('meta_description', seoDraft.metaDescription.trim())
+      }
       if (returnTo) formData.set('from', returnTo)
 
       startTransition(async () => {
@@ -155,75 +180,61 @@ export default function CapForm(props: CapFormProps) {
     })
   }
 
+  const cardClass = 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'
+
   return (
-    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'}>
-    {images}
-
-    <div className={mode === 'edit' ? 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
-      <FormAlert error={state.error} success={state.success} />
-
-      {mode === 'create' && (
-        <div className="flex flex-col gap-4">
-          <div className="flex flex-wrap gap-6">
-            <ProductImageUploadField
-              label="Imagen principal"
-              productId={capId}
-              uploadFn={uploadCapImage}
-              onUploaded={setImageUrl}
-              onUploadingChange={setUploadingMainImage}
-              onError={(message) => setState({ error: message })}
-            />
-            <ProductImageUploadField
-              label="Imagen secundaria"
-              productId={capId}
-              uploadFn={uploadCapImage}
-              onUploaded={setSecondaryImageUrl}
-              onUploadingChange={setUploadingSecondaryImage}
-              onError={(message) => setState({ error: message })}
-            />
-          </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            La imagen secundaria se muestra al pasar el cursor sobre la tarjeta del producto en la tienda. Podrás agregar más imágenes justo después de crearla.
-          </p>
+    <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+      {mode === 'edit' ? images : (
+        <div className={cardClass}>
+          <h2 className="font-semibold -mb-2">Imágenes</h2>
+          <NewProductImagesManager
+            productId={capId}
+            uploadFn={uploadCapImage}
+            onImagesChange={setImageUrls}
+            onUploadingChange={setUploadingImage}
+            onError={(message) => setState({ error: message })}
+          />
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Nombre</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Gorra Bad Bunny - Un verano sin ti"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-        />
-      </div>
+      <div className={cardClass}>
+        <FormAlert error={state.error} success={state.success} />
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Descripción</label>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Descripción de la gorra..."
-          rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
-          <label className="block text-sm font-medium mb-2">
-            Género <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          <ChipMultiSelect
-            options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-            selectedIds={genderIds}
-            onChange={setGenderIds}
-            singleSelect
+          <label className="block text-sm font-medium mb-2">Nombre</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ej: Gorra Bad Bunny - Un verano sin ti"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           />
         </div>
 
-        {mode === 'edit' && (
+        <div>
+          <label className="block text-sm font-medium mb-2">Descripción</label>
+          <textarea
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Descripción de la gorra..."
+            rows={3}
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Género <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <ChipMultiSelect
+              options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+              selectedIds={genderIds}
+              onChange={setGenderIds}
+              singleSelect
+            />
+          </div>
+
           <label className="flex items-center gap-2 text-sm pb-3">
             <input
               type="checkbox"
@@ -233,61 +244,68 @@ export default function CapForm(props: CapFormProps) {
             />
             Visible en la tienda
           </label>
-        )}
-      </div>
+        </div>
 
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Color <span className="text-red-600 dark:text-red-400">*</span>
-        </label>
-        <CapColorSwatchPicker
-          color={colorName}
-          colorHex={colorHex ?? ''}
-          onChange={({ color, colorHex }) => {
-            setColorName(color)
-            setColorHex(colorHex)
-          }}
-        />
-      </div>
-
-      <div>
-        <label className="block text-sm font-medium mb-2">
-          Colección <span className="text-red-600 dark:text-red-400">*</span>
-        </label>
-        {categories.length === 0 ? (
-          <p className="text-sm text-gray-400 dark:text-gray-500">No existen colecciones creadas aún.</p>
-        ) : (
-          <ChipMultiSelect
-            options={categories.map((category) => ({ id: category.id, label: category.name }))}
-            selectedIds={categoryIds}
-            onChange={handleCategoryChange}
-            singleSelect
-          />
-        )}
-      </div>
-
-      {visibleTags.length > 0 && (
         <div>
-          <label className="block text-sm font-medium mb-2">Etiquetas</label>
-          <ChipMultiSelect
-            options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
-            selectedIds={tagIds}
-            onChange={setTagIds}
+          <label className="block text-sm font-medium mb-2">
+            Color <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          <CapColorSwatchPicker
+            color={colorName}
+            colorHex={colorHex ?? ''}
+            onChange={({ color, colorHex }) => {
+              setColorName(color)
+              setColorHex(colorHex)
+            }}
           />
         </div>
-      )}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Precio (COP)</label>
-        <input
-          type="number"
-          value={price}
-          onChange={(e) => setPrice(e.target.value)}
-          onWheel={(e) => e.currentTarget.blur()}
-          placeholder="Ej: 79900"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-        />
+        <div>
+          <label className="block text-sm font-medium mb-2">
+            Colección <span className="text-red-600 dark:text-red-400">*</span>
+          </label>
+          {categories.length === 0 ? (
+            <p className="text-sm text-gray-400 dark:text-gray-500">No existen colecciones creadas aún.</p>
+          ) : (
+            <ChipMultiSelect
+              options={categories.map((category) => ({ id: category.id, label: category.name }))}
+              selectedIds={categoryIds}
+              onChange={handleCategoryChange}
+              singleSelect
+            />
+          )}
+        </div>
+
+        {visibleTags.length > 0 && (
+          <div>
+            <label className="block text-sm font-medium mb-2">Etiquetas</label>
+            <ChipMultiSelect
+              options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
+              selectedIds={tagIds}
+              onChange={setTagIds}
+            />
+          </div>
+        )}
+
+        <div>
+          <label className="block text-sm font-medium mb-2">Precio (COP)</label>
+          <input
+            type="number"
+            value={price}
+            onChange={(e) => setPrice(e.target.value)}
+            onWheel={(e) => e.currentTarget.blur()}
+            placeholder="Ej: 79900"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+          />
+        </div>
       </div>
+
+      {mode === 'create' && (
+        <div className={cardClass}>
+          <h2 className="font-semibold -mb-2">SEO</h2>
+          <SeoInlineEditor value={seoDraft} onChange={setSeoDraft} />
+        </div>
+      )}
 
       <button
         type="submit"
@@ -296,7 +314,6 @@ export default function CapForm(props: CapFormProps) {
       >
         {uploadingImage ? 'Subiendo imagen...' : isPending ? 'Guardando...' : mode === 'create' ? 'Crear gorra' : 'Guardar cambios'}
       </button>
-    </div>
     </form>
   )
 }

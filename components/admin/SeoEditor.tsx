@@ -6,9 +6,7 @@ import { X } from 'lucide-react'
 import { slugify } from '@/lib/utils/slugify'
 import type { GeneratedSeoText } from '@/lib/seo/seo_generator'
 import FormAlert from './FormAlert'
-
-const META_TITLE_RECOMMENDED_MAX = 60
-const META_DESCRIPTION_RECOMMENDED_MAX = 155
+import SeoFields from './SeoFields'
 
 export type SeoSavePayload = {
   slug: string
@@ -28,14 +26,6 @@ type SeoEditorProps = {
   generateAuto: (name: string) => GeneratedSeoText
   onSave: (payload: SeoSavePayload) => Promise<{ error?: string; success?: string }>
   onClose: () => void
-}
-
-function CharCounter({ length, recommendedMax }: { length: number; recommendedMax: number }) {
-  return (
-    <span className={`text-xs ${length > recommendedMax ? 'text-amber-600 dark:text-amber-500' : 'text-gray-400 dark:text-gray-500'}`}>
-      {length}/{recommendedMax} recomendado
-    </span>
-  )
 }
 
 // Panel "Modificar SEO", reutilizado por camisetas y categorías (ver
@@ -116,56 +106,16 @@ export default function SeoEditor({
         <form onSubmit={handleSubmit} className="flex flex-col gap-5">
           <FormAlert error={state.error} success={state.success} />
 
-          <label className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-800 rounded-lg px-4 py-3 cursor-pointer">
-            <span className="text-sm">
-              <span className="font-medium">SEO Automático</span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Genera slug, meta title y meta description desde el nombre.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={seoAuto}
-              onChange={(e) => handleToggleAuto(e.target.checked)}
-              className="w-5 h-5 rounded shrink-0"
-            />
-          </label>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">Slug (URL)</label>
-            <input
-              type="text"
-              value={slug}
-              onChange={(e) => { markManual(); setSlug(e.target.value) }}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium">Meta title</label>
-              <CharCounter length={metaTitle.length} recommendedMax={META_TITLE_RECOMMENDED_MAX} />
-            </div>
-            <input
-              type="text"
-              value={metaTitle}
-              onChange={(e) => { markManual(); setMetaTitle(e.target.value) }}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium">Meta description</label>
-              <CharCounter length={metaDescription.length} recommendedMax={META_DESCRIPTION_RECOMMENDED_MAX} />
-            </div>
-            <textarea
-              value={metaDescription}
-              onChange={(e) => { markManual(); setMetaDescription(e.target.value) }}
-              rows={3}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
+          <SeoFields
+            seoAuto={seoAuto}
+            slug={slug}
+            metaTitle={metaTitle}
+            metaDescription={metaDescription}
+            onToggleAuto={handleToggleAuto}
+            onSlugChange={(v) => { markManual(); setSlug(v) }}
+            onMetaTitleChange={(v) => { markManual(); setMetaTitle(v) }}
+            onMetaDescriptionChange={(v) => { markManual(); setMetaDescription(v) }}
+          />
 
           <div className="flex gap-3">
             <button

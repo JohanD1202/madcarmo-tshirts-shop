@@ -5,9 +5,11 @@ import { redirect } from 'next/navigation'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
+import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
 import {
   getTshirt,
   createTshirt,
@@ -25,6 +27,31 @@ import {
   moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
 
+// Borrador de variantes que llega desde el selector de Variantes ya visible
+// en el formulario de creación (ver TshirtForm.tsx, mismo BulkVariantsPicker
+// que edición) — reemplaza la matriz fija que antes se generaba siempre acá
+// server-side. Si no llega nada válido (formulario viejo, o el admin vació
+// el selector), se cae de vuelta a DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER
+// para no dejar la camiseta sin ninguna variante comprable.
+function parseVariantsJson(raw: string | null): { color: string; size: string }[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed.filter(
+      (v): v is { color: string; size: string } =>
+        typeof v === 'object' &&
+        v !== null &&
+        typeof (v as { color?: unknown }).color === 'string' &&
+        ((v as { color: string }).color.trim().length > 0) &&
+        typeof (v as { size?: unknown }).size === 'string' &&
+        SIZE_ORDER.includes((v as { size: string }).size as (typeof SIZE_ORDER)[number])
+    )
+  } catch {
+    return []
+  }
+}
+
 // Compartido por addVariantAction (usado tanto por el flujo de creación
 // básica como por TshirtVariantsManager en edición) para no duplicar el
 // criterio de "mismo color y talla" en dos sitios.
@@ -32,22 +59,17 @@ function isDuplicateVariant(existing: { color: string; size: string }[], color: 
   return existing.some((variant) => variant.color.trim().toLowerCase() === color.toLowerCase() && variant.size === size)
 }
 
-// Colores preseleccionados al crear una camiseta nueva — no es el catálogo
-// completo (ver KNOWN_COLORS en lib/constants/color_map.ts, que sigue
-// intacto y es lo que ofrece el selector de variantes para agregar más
-// colores después). Vive acá porque es un detalle de esta acción, no un
-// valor de catálogo reutilizable en otro lugar.
-const DEFAULT_TSHIRT_CREATE_COLORS = ['negro', 'blanco', 'crema']
-
-// Creación mínima: nombre/descripción/precio/categorías/géneros/etiquetas +
-// imagen principal + la matriz de variantes por defecto
-// (DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER). Imágenes adicionales, ajustes
-// de variantes y promociones se gestionan después, en /admin/camisetas/{id}
-// — que ahora usa exactamente los mismos componentes (TshirtImagesManager,
-// TshirtVariantsManager, TshirtPromotionsPanel) que antes solo existían en
-// edición, así que no hace falta duplicar esa lógica aquí ni pedirla en el
-// mismo formulario. El admin puede agregar/quitar colores y tallas
-// libremente ahí, sin ninguna restricción nueva.
+// Creación de una sola pantalla: nombre/descripción/precio/categorías/
+// géneros/etiquetas/visibilidad + imágenes (principal, secundaria y
+// adicionales) + variantes + promoción + SEO, todo en un único submit (ver
+// TshirtForm.tsx, mode="create") — ya no hay paso intermedio de "crear
+// parcialmente → editar": al terminar esta acción la camiseta queda
+// completamente configurada. La redirección a /admin/camisetas/{id} que
+// sigue existiendo abajo es solo la pantalla de confirmación (banner
+// "Camiseta creada correctamente", ver justCreated en
+// app/admin/camisetas/[id]/page.tsx), no un paso pendiente: ahí se puede
+// seguir editando como cualquier camiseta ya existente, pero no hace falta
+// para que quede operativa.
 export async function createTshirtAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let tshirtId: string
   // Preserva el listado (filtros + página) de donde vino "Nueva camiseta",
@@ -68,6 +90,10 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const id = (formData.get('tshirt_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
     const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
+    const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
+    const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
+    const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
+    const promotionId = (formData.get('promotion_id') as string | null) || ''
     from = sanitizeReturnTo(formData.get('from') as string | null)
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -83,6 +109,15 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
     if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
 
+    if (!seoAuto) {
+      const slug = (formData.get('slug') as string | null)?.trim() ?? ''
+      const metaTitle = (formData.get('meta_title') as string | null)?.trim() ?? ''
+      const metaDescription = (formData.get('meta_description') as string | null)?.trim() ?? ''
+      if (!slug) return { error: 'El slug es requerido' }
+      if (!metaTitle) return { error: 'El meta title es requerido' }
+      if (!metaDescription) return { error: 'El meta description es requerido' }
+    }
+
     const tshirt = await createTshirt({
       id, name, description, price,
       category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
@@ -91,11 +126,34 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
     await addTshirtImage(tshirt.id, secondaryImageUrl, 1)
+    let sequence = 2
+    for (const url of extraImageUrls) {
+      await addTshirtImage(tshirt.id, url, sequence)
+      sequence += 1
+    }
 
-    const allVariants = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
-      SIZE_ORDER.map((size) => ({ tshirt_id: tshirt.id, color, size, available: true }))
-    )
-    await addTshirtVariants(allVariants)
+    const draftVariants = parseVariantsJson(formData.get('variants') as string | null)
+    const variantsToCreate = draftVariants.length > 0
+      ? draftVariants
+      : DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size })))
+    await addTshirtVariants(variantsToCreate.map((v) => ({ tshirt_id: tshirt.id, color: v.color, size: v.size as (typeof SIZE_ORDER)[number], available: true })))
+
+    if (!isVisible) {
+      await updateTshirt(tshirt.id, { is_visible: false })
+    }
+
+    if (!seoAuto) {
+      await updateTshirtSeo(tshirt.id, {
+        slug: (formData.get('slug') as string).trim(),
+        metaTitle: (formData.get('meta_title') as string).trim(),
+        metaDescription: (formData.get('meta_description') as string).trim(),
+        seoAuto: false,
+      })
+    }
+
+    if (promotionId) {
+      await applyPromotionToTshirt(promotionId, tshirt.id)
+    }
 
     revalidatePath('/admin/camisetas')
     revalidateStorefront()

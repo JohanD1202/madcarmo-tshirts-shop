@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
+import { getPromotions } from '@/lib/services/promotions_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import TshirtForm from '@/components/admin/TshirtForm'
@@ -15,11 +16,12 @@ export default async function NuevaCamisetaPage({
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp.from)
 
-  const [categories, genders, tags, tagCategoryIds] = await Promise.all([
+  const [categories, genders, tags, tagCategoryIds, promotions] = await Promise.all([
     getCategories(),
     getGenders(),
     getTags(),
     getAllCategoryTagIds(),
+    getPromotions(),
   ])
 
   return (
@@ -38,6 +40,7 @@ export default async function NuevaCamisetaPage({
         genders={genders}
         tags={filterTagsByProductType(tags, 'tshirt')}
         tagCategoryIds={tagCategoryIds}
+        availablePromotions={promotions.filter((p) => p.active)}
         returnTo={returnTo}
       />
     </div>

@@ -3,6 +3,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getGenders } from '@/lib/services/genders_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
+import { getPromotions } from '@/lib/services/promotions_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import ComboForm from '@/components/admin/ComboForm'
@@ -15,11 +16,12 @@ export default async function NuevoComboPage({
   const sp = await searchParams
   const returnTo = sanitizeReturnTo(sp.from, '/admin/combos')
 
-  const [genders, categories, tags, tagCategoryIds] = await Promise.all([
+  const [genders, categories, tags, tagCategoryIds, promotions] = await Promise.all([
     getGenders(),
     getCategories(),
     getTags(),
     getAllCategoryTagIds(),
+    getPromotions(),
   ])
 
   return (
@@ -38,6 +40,7 @@ export default async function NuevoComboPage({
         categories={filterCategoriesByProductType(categories, 'combo')}
         tags={filterTagsByProductType(tags, 'combo')}
         tagCategoryIds={tagCategoryIds}
+        availablePromotions={promotions.filter((p) => p.active)}
         returnTo={returnTo}
       />
     </div>

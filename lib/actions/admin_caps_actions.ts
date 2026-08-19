@@ -27,13 +27,15 @@ function revalidateCapsStorefront(): void {
   revalidatePath('/gorras')
 }
 
-// Creación mínima: nombre/descripción/precio/género/color/colección(+
-// etiquetas opcionales) + imagen principal — el mismo patrón que
-// createTshirtAction (ver admin_tshirts_actions.ts), sin matriz de
-// variantes (Gorras solo tiene la talla universal 'U', creada
-// automáticamente por createCap, ver caps_service.ts). Imágenes
-// adicionales se gestionan después, en /admin/gorras/{id} (mismo
-// componente CapImagesManager que crea/edita).
+// Creación de una sola pantalla: nombre/descripción/precio/género/color/
+// colección(+etiquetas opcionales)/visibilidad + imágenes (principal,
+// secundaria y adicionales) + SEO, todo en un único submit (ver
+// CapForm.tsx, mode="create") — mismo criterio que createTshirtAction (ver
+// admin_tshirts_actions.ts), sin matriz de variantes (Gorras solo tiene la
+// talla universal 'U', creada automáticamente por createCap, ver
+// caps_service.ts) ni promociones (Gorras no participa del sistema de
+// promociones en este alcance). Ya no queda ningún paso pendiente en
+// /admin/gorras/{id} tras crear.
 export async function createCapAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   let capId: string
   let from = '/admin/gorras'
@@ -52,6 +54,9 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const id = (formData.get('cap_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
     const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
+    const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
+    const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
+    const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
     from = sanitizeReturnTo(formData.get('from') as string | null, '/admin/gorras')
 
     if (!name) return { error: 'El nombre es requerido' }
@@ -68,6 +73,15 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
     if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
 
+    if (!seoAuto) {
+      const slug = (formData.get('slug') as string | null)?.trim() ?? ''
+      const metaTitle = (formData.get('meta_title') as string | null)?.trim() ?? ''
+      const metaDescription = (formData.get('meta_description') as string | null)?.trim() ?? ''
+      if (!slug) return { error: 'El slug es requerido' }
+      if (!metaTitle) return { error: 'El meta title es requerido' }
+      if (!metaDescription) return { error: 'El meta description es requerido' }
+    }
+
     const cap = await createCap({
       id,
       name,
@@ -83,6 +97,24 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
 
     await addCapImage(cap.id, imageUrl, 0)
     await addCapImage(cap.id, secondaryImageUrl, 1)
+    let sequence = 2
+    for (const url of extraImageUrls) {
+      await addCapImage(cap.id, url, sequence)
+      sequence += 1
+    }
+
+    if (!isVisible) {
+      await updateCap(cap.id, { is_visible: false })
+    }
+
+    if (!seoAuto) {
+      await updateCapSeo(cap.id, {
+        slug: (formData.get('slug') as string).trim(),
+        metaTitle: (formData.get('meta_title') as string).trim(),
+        metaDescription: (formData.get('meta_description') as string).trim(),
+        seoAuto: false,
+      })
+    }
 
     revalidatePath('/admin/gorras')
     revalidateCapsStorefront()
