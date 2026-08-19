@@ -7,6 +7,7 @@ import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
 import PriceDisplay from '@/components/ui/PriceDisplay'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
 type ProductoPageProps = {
   params: Promise<{ slug: string }>
@@ -18,7 +19,7 @@ export async function generateMetadata({ params }: ProductoPageProps): Promise<M
 
   return {
     title: product.meta_title || product.name,
-    description: product.meta_description || product.description || `${product.name} — Madcarmo`,
+    description: product.meta_description || descriptionHtmlToPlainText(product.description) || `${product.name} — Madcarmo`,
   }
 }
 
@@ -54,6 +55,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
 
         <ProductPurchasePanel
           tshirtId={product.id}
+          slug={product.slug}
           name={product.name}
           reference={product.reference}
           price={pricing.finalPrice}
@@ -64,8 +66,8 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
         />
 
         {product.description && (
-          <Accordion title="Información del producto">
-            {product.description}
+          <Accordion title="Detalles del producto">
+            <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(product.description) }} />
           </Accordion>
         )}
       </div>

@@ -1,5 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
-import { getFavoriteTshirts } from '@/lib/services/favorites_service'
+import { getFavoriteTshirts, getFavoriteCaps, getFavoriteCombos } from '@/lib/services/favorites_service'
 import FavoritesSection from '@/components/account/FavoritesSection'
 
 export default async function FavoritosPage() {
@@ -7,7 +7,11 @@ export default async function FavoritosPage() {
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return null
 
-  const items = await getFavoriteTshirts(user.id)
+  const [tshirts, caps, combos] = await Promise.all([
+    getFavoriteTshirts(user.id),
+    getFavoriteCaps(user.id),
+    getFavoriteCombos(user.id),
+  ])
 
-  return <FavoritesSection items={items} />
+  return <FavoritesSection tshirts={tshirts} caps={caps} combos={combos} />
 }

@@ -1,6 +1,7 @@
 'use client'
 
 import Image from 'next/image'
+import Link from 'next/link'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
 import VariantDisplay from '@/components/ui/VariantDisplay'
@@ -10,13 +11,63 @@ type CartItemRowProps = {
   item: CartItem
   onChangeQuantity: (quantity: number) => void
   onRemove: () => void
+  // Si se pasa, TODA la fila (imagen, nombre, referencia, color/talla,
+  // precio — cualquier zona que no sea un control) se vuelve un único link
+  // al detalle del producto (mismo slug/ruta que ProductCard/CapCard:
+  // /producto/{slug} para camisetas, /gorras/{slug} para gorras), y este
+  // callback se dispara al hacer click — CartDrawer pasa `close` acá para
+  // cerrarse a sí mismo al navegar. Sin este prop (ver CheckoutSummaryStep,
+  // que reutiliza esta misma fila para el resumen del checkout) la fila
+  // queda exactamente igual que antes: sin link, sin tocar su
+  // comportamiento actual.
+  onNavigate?: () => void
 }
 
-export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartItemRowProps) {
+// "Stretched card": un único <Link> absolutamente posicionado que cubre
+// TODA la fila (`inset-0` sobre el contenedor `relative`), en vez de links
+// separados alrededor de la imagen y el nombre — un intento anterior con
+// links separados dejaba huecos sin cubrir (el padding, la línea de
+// precio/talla, el espacio entre imagen y texto) que seguían sin responder
+// al click, que es exactamente el bug reportado ("visualmente sigue sin
+// ser clickeable").
+//
+// z-index explícito en TRES niveles (no basta con dejar que el orden del
+// DOM decida el apilado): el wrapper de la imagen ya necesita
+// `position: relative` por el `fill` de next/image, así que sin un z-index
+// explícito quedaría en el mismo nivel de apilado que el overlay y —al
+// venir después en el DOM— lo taparía, capturando el click ahí y
+// rompiendo justo el caso "click en la imagen" que este cambio busca
+// arreglar. Por eso: overlay en z-10 (por encima del wrapper de imagen,
+// que se queda en su nivel implícito/auto = 0) y los controles reales
+// (botón eliminar, stepper de cantidad) en z-20 (por encima del overlay) —
+// así sus clicks los reciben ellos y nunca disparan la navegación, sin
+// necesidad de e.stopPropagation() en cada uno. El overlay se coloca
+// PRIMERO en el DOM (no al final) para que el orden de tabulación con
+// teclado siga el orden visual normal: enlace del producto primero, luego
+// eliminar, luego el stepper.
+export default function CartItemRow({ item, onChangeQuantity, onRemove, onNavigate }: CartItemRowProps) {
   const subtotal = item.price * item.quantity
+  // Carritos guardados en localStorage antes de que `slug` existiera no lo
+  // tienen (mismo criterio que item.reference, ver types/cart.ts) — sin
+  // slug no hay a dónde enlazar, así que la fila se degrada a la
+  // presentación de solo lectura de siempre (sin overlay).
+  const productHref = item.slug
+    ? item.productType === 'cap'
+      ? `/gorras/${item.slug}`
+      : item.productType === 'combo'
+        ? `/combos/${item.slug}`
+        : `/producto/${item.slug}`
+    : null
+  const clickable = Boolean(onNavigate && productHref)
 
   return (
-    <div className="flex gap-4 py-6 border-b border-gray-100 dark:border-gray-800">
+    <div className="relative flex gap-4 py-6 border-b border-gray-100 dark:border-gray-800">
+      {clickable && (
+        <Link href={productHref!} onClick={onNavigate} className="absolute inset-0 z-10">
+          <span className="sr-only">Ver detalle de {item.name}</span>
+        </Link>
+      )}
+
       <div className="relative w-24 h-28 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
         <Image src={item.image} alt={item.name} fill className="object-cover" />
       </div>
@@ -42,14 +93,14 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove }: CartIt
             type="button"
             aria-label="Eliminar producto"
             onClick={onRemove}
-            className="text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-500 transition shrink-0"
+            className="relative z-20 text-gray-400 hover:text-red-600 dark:text-gray-500 dark:hover:text-red-500 transition shrink-0"
           >
             <Trash2 size={18} />
           </button>
         </div>
 
         <div className="flex items-center justify-between mt-4">
-          <div className="inline-flex items-center border border-gray-300 dark:border-gray-700 rounded-full overflow-hidden">
+          <div className="relative z-20 inline-flex items-center border border-gray-300 dark:border-gray-700 rounded-full overflow-hidden">
             <button
               type="button"
               onClick={() => onChangeQuantity(item.quantity - 1)}

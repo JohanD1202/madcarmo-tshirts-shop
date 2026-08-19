@@ -10,10 +10,11 @@ type DeleteTagButtonProps = {
   id: string
   name: string
   tshirtCount: number
+  capCount?: number
   redirectTo?: string
 }
 
-export default function DeleteTagButton({ id, name, tshirtCount, redirectTo }: DeleteTagButtonProps) {
+export default function DeleteTagButton({ id, name, tshirtCount, capCount = 0, redirectTo }: DeleteTagButtonProps) {
   const router = useRouter()
   const [open, setOpen] = useState(false)
   const [error, setError] = useState('')
@@ -50,11 +51,14 @@ export default function DeleteTagButton({ id, name, tshirtCount, redirectTo }: D
       <ConfirmDialog
         open={open}
         title={`Eliminar "${name}"`}
-        description={
-          tshirtCount > 0
-            ? `Esta etiqueta está asociada a ${tshirtCount} camiseta${tshirtCount === 1 ? '' : 's'}. Se quitará la etiqueta de esas camisetas (no se eliminarán). Esta acción no se puede deshacer.`
+        description={(() => {
+          const parts: string[] = []
+          if (tshirtCount > 0) parts.push(`${tshirtCount} camiseta${tshirtCount === 1 ? '' : 's'}`)
+          if (capCount > 0) parts.push(`${capCount} gorra${capCount === 1 ? '' : 's'}`)
+          return parts.length > 0
+            ? `Esta etiqueta está asociada a ${parts.join(' y ')}. Se quitará la etiqueta de esos productos (no se eliminarán). Esta acción no se puede deshacer.`
             : 'Esta acción no se puede deshacer.'
-        }
+        })()}
         confirmLabel="Eliminar"
         danger
         pending={isPending}

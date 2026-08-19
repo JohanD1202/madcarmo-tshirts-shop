@@ -90,6 +90,7 @@ export default async function Home() {
                   id={product.id}
                   slug={product.slug}
                   image={product.image[0]?.url || '/images/placeholder-product.png'}
+                  secondaryImage={product.image[1]?.url || product.image[0]?.url || '/images/placeholder-product.png'}
                   name={product.name}
                   reference={product.reference}
                   price={product.price}

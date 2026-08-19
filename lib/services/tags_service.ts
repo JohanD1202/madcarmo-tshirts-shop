@@ -3,9 +3,41 @@ import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
-import type { Tag, TagInsert, TagUpdate } from '@/types/database'
+import type { Tag, TagInsert, TagUpdate, ProductType } from '@/types/database'
 
-const COLUMNS = 'id, name, slug, display_order, created_at'
+// product_types ya no es una columna propia: viene de tag_product_types
+// (ver 20260831010000_category_tag_product_types_multi.sql, que reemplaza a
+// la antigua columna tags.product_type y elimina "both") — se aplana en
+// mapTagRow, mismo patrón que category_product_types en
+// categories_service.ts.
+const COLUMNS = 'id, name, slug, active, display_order, created_at, tag_product_types (product_type)'
+
+type RawTagRow = Omit<Tag, 'product_types'> & {
+  tag_product_types?: { product_type: ProductType }[] | null
+}
+
+function mapTagRow(row: RawTagRow): Tag {
+  const { tag_product_types, ...rest } = row
+  return { ...rest, product_types: (tag_product_types ?? []).map((entry) => entry.product_type) } as Tag
+}
+
+// Reemplaza por completo los tipos de producto de una etiqueta
+// (delete-then-insert), mismo patrón que syncCategoryProductTypes en
+// categories_service.ts.
+async function syncTagProductTypes(tagId: string, productTypes: ProductType[]): Promise<void> {
+  const supabase = await createClient()
+
+  const { error: deleteError } = await supabase.from('tag_product_types').delete().eq('tag_id', tagId)
+  handleError(deleteError)
+
+  if (productTypes.length === 0) return
+
+  const { error: insertError } = await supabase
+    .from('tag_product_types')
+    .insert(productTypes.map((productType) => ({ tag_id: tagId, product_type: productType })))
+
+  handleError(insertError)
+}
 
 // Todas las etiquetas disponibles, ordenadas por display_order (controla el
 // orden de aparición en el dropdown del header y en el selector de tags del
@@ -19,7 +51,7 @@ export async function getTags(): Promise<Tag[]> {
 
   handleError(error)
 
-  return data ?? []
+  return ((data ?? []) as unknown as RawTagRow[]).map(mapTagRow)
 }
 
 export async function getTag(id: string): Promise<Tag | null> {
@@ -32,7 +64,7 @@ export async function getTag(id: string): Promise<Tag | null> {
 
   handleError(error)
 
-  return data
+  return data ? mapTagRow(data as unknown as RawTagRow) : null
 }
 
 export async function countTshirtsForTag(tagId: string): Promise<number> {
@@ -47,14 +79,31 @@ export async function countTshirtsForTag(tagId: string): Promise<number> {
   return count ?? 0
 }
 
-// Trae cada etiqueta junto a su cantidad de camisetas asociadas, para la
-// tabla de administración (mismo patrón que getCategoriesWithCounts).
+// Mismo patrón que countTshirtsForTag, sobre cap_tags (ver
+// 20260828000003_cap_categories_and_tags.sql).
+export async function countCapsForTag(tagId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('cap_tags')
+    .select('cap_id', { count: 'exact', head: true })
+    .eq('tag_id', tagId)
+
+  handleError(error)
+
+  return count ?? 0
+}
+
+// Trae cada etiqueta junto a su cantidad de camisetas y gorras asociadas,
+// para la tabla de administración (mismo patrón que getCategoriesWithCounts).
 export async function getTagsWithCounts(): Promise<Tag[]> {
   const tags = await getTags()
 
-  const counts = await Promise.all(tags.map((tag) => countTshirtsForTag(tag.id)))
+  const [tshirtCounts, capCounts] = await Promise.all([
+    Promise.all(tags.map((tag) => countTshirtsForTag(tag.id))),
+    Promise.all(tags.map((tag) => countCapsForTag(tag.id))),
+  ])
 
-  return tags.map((tag, index) => ({ ...tag, tshirt_count: counts[index] }))
+  return tags.map((tag, index) => ({ ...tag, tshirt_count: tshirtCounts[index], cap_count: capCounts[index] }))
 }
 
 async function tagSlugExists(slug: string, excludeId?: string): Promise<boolean> {
@@ -127,63 +176,81 @@ async function syncTagCategories(tagId: string, categoryIds: string[]): Promise<
 // nivel de formulario pero no se re-validan acá), category_ids en una
 // etiqueta se valida también en el servicio: una etiqueta sin categoría
 // volvería a habilitar las combinaciones sin sentido que motivaron
-// category_tags (ver comentario en la migración).
+// category_tags (ver comentario en la migración). El slug SIEMPRE se
+// genera acá desde `name` (nunca desde un input del cliente, ver
+// TagInsert en types/database.ts): el panel de Admin ya no expone ningún
+// campo de slug editable.
+// product_types validado también acá (no solo en el formulario), mismo
+// criterio que category_ids: al menos 1 tipo de producto, nunca cero.
 export async function createTag(input: TagInsert): Promise<Tag> {
   if (input.category_ids.length === 0) {
     throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
   }
+  if (input.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'TAG_REQUIRES_PRODUCT_TYPE')
+  }
 
   const supabase = await createClient()
-  const slug = await generateUniqueTagSlug(input.slug?.trim() || input.name)
+  const slug = await generateUniqueTagSlug(input.name)
   const displayOrder = await getNextDisplayOrder(supabase, 'tags')
 
   const { data, error } = await supabase
     .from('tags')
     .insert({ name: input.name, slug, display_order: displayOrder })
-    .select(COLUMNS)
+    .select('id')
     .single()
 
   handleError(error)
 
-  const tag = data as Tag
-  await syncTagCategories(tag.id, input.category_ids)
+  const newId = (data as { id: string }).id
+  await syncTagCategories(newId, input.category_ids)
+  await syncTagProductTypes(newId, input.product_types)
 
-  return tag
+  const created = await getTag(newId)
+  return created as Tag
 }
 
-// Nombre y slug se pueden editar de forma independiente: si `slug` viene
-// explícito se usa tal cual (normalizado), y solo si no viene pero `name`
-// cambió se regenera el slug a partir del nuevo nombre.
+// El slug se regenera automáticamente cada vez que `name` cambia (nunca
+// aceptado del cliente, ver createTag) — no hay forma de editarlo a mano
+// desde el panel de Admin.
 export async function updateTag(id: string, updates: TagUpdate): Promise<Tag> {
   if (updates.category_ids !== undefined && updates.category_ids.length === 0) {
     throw new AppError('La etiqueta debe pertenecer al menos a una colección', 'TAG_REQUIRES_CATEGORY')
   }
+  if (updates.product_types !== undefined && updates.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'TAG_REQUIRES_PRODUCT_TYPE')
+  }
 
-  const payload: TagUpdate = {}
+  const payload: { name?: string; slug?: string; active?: boolean } = {}
 
-  if (updates.name !== undefined) payload.name = updates.name
-
-  if (updates.slug !== undefined) {
-    payload.slug = await generateUniqueTagSlug(updates.slug, id)
-  } else if (updates.name !== undefined) {
+  if (updates.name !== undefined) {
+    payload.name = updates.name
     payload.slug = await generateUniqueTagSlug(updates.name, id)
   }
 
-  const supabase = await createClient()
-  const { data, error } = await supabase
-    .from('tags')
-    .update(payload)
-    .eq('id', id)
-    .select(COLUMNS)
-    .single()
+  if (updates.active !== undefined) payload.active = updates.active
 
-  handleError(error)
+  const supabase = await createClient()
+
+  if (Object.keys(payload).length > 0) {
+    const { error } = await supabase.from('tags').update(payload).eq('id', id)
+    handleError(error)
+  }
 
   if (updates.category_ids !== undefined) {
     await syncTagCategories(id, updates.category_ids)
   }
 
-  return data as Tag
+  if (updates.product_types !== undefined) {
+    await syncTagProductTypes(id, updates.product_types)
+  }
+
+  const updated = await getTag(id)
+  return updated as Tag
+}
+
+export async function setTagActive(id: string, active: boolean): Promise<Tag> {
+  return updateTag(id, { active })
 }
 
 // Borrado físico permitido aunque tenga camisetas asociadas: tshirt_tags.tag_id
@@ -250,8 +317,12 @@ export async function getTagsByCategoryForGender(genderSlug: string): Promise<Ma
     allowedTagIdsByCategory.set(row.category_id, set)
   }
 
+  // Solo etiquetas activas se muestran en la tienda pública (ver
+  // 20260828000001_tags_product_type_and_active.sql) — una etiqueta
+  // desactivada desaparece de los filtros sin borrarse ni desasociarse.
   const tagsByTshirt = new Map<string, Tag[]>()
   for (const row of tagRows) {
+    if (!row.tags.active) continue
     tagsByTshirt.set(row.tshirt_id, [...(tagsByTshirt.get(row.tshirt_id) ?? []), row.tags])
   }
 

@@ -2,18 +2,23 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Upload, X } from 'lucide-react'
-import type { Category, Gender, Tag, Tshirt } from '@/types/database'
+import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import ImageLightbox from '@/components/ui/ImageLightbox'
 import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
-import { createClient } from '@/lib/supabase/client'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
-import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
+import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
+import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
+import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import TshirtVariantsManager from './TshirtVariantsManager'
 import type { DraftVariant } from './BulkVariantsPicker'
+import NewProductImagesManager from './NewProductImagesManager'
+import NewPromotionPicker from './NewPromotionPicker'
+import SeoManageDraftButton from './SeoManageDraftButton'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import FormAlert from './FormAlert'
 
 type TshirtFormProps =
@@ -26,6 +31,11 @@ type TshirtFormProps =
       // acota qué etiquetas se pueden mostrar/elegir según las categorías
       // seleccionadas, mismo criterio que CategoryFilterBar en la tienda.
       tagCategoryIds: Record<string, string[]>
+      // Promociones activas disponibles para aplicar de una vez al crear
+      // (ver NewPromotionPicker) — sin sección de "heredadas" (no aplica
+      // todavía: el producto no tiene categoría/etiqueta/género persistidos
+      // contra los cuales calcularla).
+      availablePromotions: Promotion[]
       returnTo?: string
       children?: never
     }
@@ -37,15 +47,14 @@ type TshirtFormProps =
       tagCategoryIds: Record<string, string[]>
       tshirt: Tshirt
       returnTo?: string
-      // TshirtImagesManager (ver app/admin/camisetas/[id]/page.tsx): va antes
-      // de la info básica, en la misma posición que la imagen principal en
-      // create.
+      // TshirtImagesManager (ver app/admin/camisetas/[id]/page.tsx): mismo
+      // slot que ocupa NewProductImagesManager en creación.
       images?: React.ReactNode
-      // TshirtPromotionsPanel: va después de Variantes y antes del botón. La
-      // sección de Variantes ya NO se recibe como children — TshirtForm la
-      // renderiza directamente (ver TshirtVariantsManager más abajo) porque
-      // necesita poseer su estado en borrador para poder persistirlo recién
-      // al enviar "Guardar cambios", junto con el resto del formulario.
+      // TshirtPromotionsPanel: mismo slot que ocupa NewPromotionPicker en
+      // creación. La sección de Variantes NO se recibe como children —
+      // TshirtForm la renderiza directamente en ambos modos (ver
+      // TshirtVariantsManager más abajo) porque necesita poseer su estado en
+      // borrador para poder persistirlo recién al enviar "Guardar".
       children?: React.ReactNode
     }
 
@@ -80,38 +89,58 @@ function diffVariants(
   }
 }
 
-// Solo la info básica de la camiseta + imagen principal — el resto
-// (imágenes adicionales, variantes, promociones) se gestiona en
-// /admin/camisetas/{id} vía TshirtImagesManager/TshirtVariantsManager/
-// TshirtPromotionsPanel, los mismos componentes en creación y edición: una
-// vez creada la fila básica, createTshirtAction redirige ahí (ver
-// lib/actions/admin_tshirts_actions.ts).
+const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
+  SIZE_ORDER.map((size) => ({ color, size }))
+)
+
+// Formulario único de Camisetas: mismos componentes/validaciones/campos en
+// creación y edición (ver AGENTS.md de la tarea "unificar creación") —
+// `mode` decide únicamente qué Server Action dispara el submit y qué
+// variante de cada sección se monta (NewProductImagesManager/
+// NewPromotionPicker/SeoManageDraftButton en creación, con estado propio que
+// viaja recién al crear; TshirtImagesManager/TshirtPromotionsPanel/
+// SeoManageButton en edición, que persisten de inmediato porque la fila ya
+// existe). Ya no hay paso intermedio de "crear básico → completar en
+// edición": todo lo que ofrece Editar está disponible en la misma pantalla
+// de creación (los campos de SEO quedan ocultos hasta abrir "Modificar SEO",
+// ver SeoManageDraftButton.tsx). Al guardar, "Crear camiseta" vuelve al
+// listado (returnTo) en vez de abrir Editar — ver handleSubmit.
 export default function TshirtForm(props: TshirtFormProps) {
   const { mode, categories, genders, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
   const images = props.mode === 'edit' ? props.images : null
   const children = props.mode === 'edit' ? props.children : null
+  const availablePromotions = props.mode === 'create' ? props.availablePromotions : []
   const router = useRouter()
   const { showToast } = useToast()
 
   const [name, setName] = useState(initial?.name ?? '')
-  const [description, setDescription] = useState(initial?.description ?? '')
+  // sanitizeDescriptionHtml también cubre camisetas creadas antes de este
+  // formato enriquecido (texto plano, posiblemente con `<`/`&` sueltos) —
+  // así RichTextDescriptionEditor siempre recibe HTML válido, nunca texto
+  // crudo sin escapar.
+  const [description, setDescription] = useState(sanitizeDescriptionHtml(initial?.description ?? ''))
   const [price, setPrice] = useState(initial ? String(initial.price) : '')
   const [categoryIds, setCategoryIds] = useState<string[]>(initial ? initial.categories.map((c) => c.id) : [])
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
-  // Borrador de variantes (edición individual): vive acá, junto con el
-  // resto del formulario, y solo se persiste en handleSubmit — ver
-  // TshirtVariantsManager más abajo, ahora un componente controlado sin
-  // ninguna llamada a addVariantAction/deleteVariantAction propia.
+  // Borrador de variantes: vive acá, junto con el resto del formulario, y
+  // solo se persiste en handleSubmit — en creación arranca precargado con la
+  // misma matriz por defecto que antes generaba el servidor
+  // (DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER), ahora editable en pantalla
+  // antes de guardar en vez de recién después, ya creada la camiseta.
   const [variantsDraft, setVariantsDraft] = useState<DraftVariant[]>(
-    initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : []
+    initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : DEFAULT_CREATE_VARIANTS
   )
-  const [imagePreview, setImagePreview] = useState<string | null>(null)
-  const [imageUrl, setImageUrl] = useState<string | null>(null)
+  const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
-  const [lightboxSrc, setLightboxSrc] = useState<string | null>(null)
+  const [selectedPromotionId, setSelectedPromotionId] = useState<string | null>(null)
+  // Solo se usa en creación (ver SeoManageDraftButton más abajo), pero el
+  // hook se llama incondicionalmente en ambos modos — reglas de hooks de
+  // React — sin costo real en edición, donde su resultado simplemente no se
+  // renderiza.
+  const [seoDraft, setSeoDraft] = useSeoDraft(name, generateTshirtSeoText)
 
   // Generado una sola vez: se usa como ruta en Storage (tshirts/{id}/...) y
   // luego como id definitivo de la fila al crear la camiseta.
@@ -128,27 +157,6 @@ export default function TshirtForm(props: TshirtFormProps) {
   function handleCategoryIdsChange(newCategoryIds: string[]) {
     setCategoryIds(newCategoryIds)
     setTagIds((prev) => pruneTagIdsForCategories(tags, tagCategoryIds, newCategoryIds, prev))
-  }
-
-  async function handleImage(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0]
-    if (!file) return
-
-    setState({})
-    setImageUrl(null)
-    setImagePreview(URL.createObjectURL(file))
-    setUploadingImage(true)
-
-    try {
-      const supabase = createClient()
-      const { url } = await uploadTshirtImage(supabase, tshirtId, file)
-      setImageUrl(url)
-    } catch (err) {
-      setImagePreview(null)
-      setState({ error: err instanceof AppError ? err.message : 'No se pudo subir la imagen' })
-    } finally {
-      setUploadingImage(false)
-    }
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -168,7 +176,14 @@ export default function TshirtForm(props: TshirtFormProps) {
 
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
+      const [imageUrl, secondaryImageUrl, ...extraImageUrls] = imageUrls
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
+      if (!secondaryImageUrl) return setState({ error: 'La imagen secundaria es requerida' })
+      if (!seoDraft.seoAuto) {
+        if (!seoDraft.slug.trim()) return setState({ error: 'El slug es requerido' })
+        if (!seoDraft.metaTitle.trim()) return setState({ error: 'El meta title es requerido' })
+        if (!seoDraft.metaDescription.trim()) return setState({ error: 'El meta description es requerido' })
+      }
 
       const formData = new FormData()
       formData.set('name', trimmedName)
@@ -179,11 +194,27 @@ export default function TshirtForm(props: TshirtFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
       formData.set('tshirt_id', tshirtId)
       formData.set('image_url', imageUrl)
-      if (returnTo) formData.set('from', returnTo)
+      formData.set('secondary_image_url', secondaryImageUrl)
+      extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
+      formData.set('variants', JSON.stringify(variantsDraft))
+      formData.set('is_visible', String(isVisible))
+      formData.set('seo_auto', String(seoDraft.seoAuto))
+      if (!seoDraft.seoAuto) {
+        formData.set('slug', seoDraft.slug.trim())
+        formData.set('meta_title', seoDraft.metaTitle.trim())
+        formData.set('meta_description', seoDraft.metaDescription.trim())
+      }
+      if (selectedPromotionId) formData.set('promotion_id', selectedPromotionId)
 
       startTransition(async () => {
         const result = await createTshirtAction({}, formData)
-        if (result?.error) setState(result)
+        if (result.error) {
+          setState(result)
+          return
+        }
+
+        showToast(result.success ?? 'Camiseta creada correctamente')
+        router.push(returnTo || '/admin/camisetas')
       })
       return
     }
@@ -249,93 +280,60 @@ export default function TshirtForm(props: TshirtFormProps) {
     })
   }
 
+  const cardClass = 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'
+
   return (
-    <form onSubmit={handleSubmit} className={mode === 'edit' ? 'flex flex-col gap-8' : 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6'}>
-    {images}
-
-    <div className={mode === 'edit' ? 'bg-white dark:bg-gray-900 dark:border-gray-800 rounded-2xl border p-6 flex flex-col gap-6' : 'contents'}>
-      <FormAlert error={state.error} success={state.success} />
-
-      {mode === 'create' && (
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Imagen principal <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          {imagePreview ? (
-            <div className="relative w-40 h-40">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={imagePreview}
-                onClick={() => setLightboxSrc(imagePreview)}
-                className="w-40 h-40 object-cover rounded-xl cursor-pointer"
-                alt="Vista previa"
-              />
-              {uploadingImage && (
-                <div className="absolute inset-0 bg-white/60 dark:bg-gray-900/60 flex items-center justify-center text-xs text-black dark:text-gray-100 rounded-xl">
-                  Subiendo...
-                </div>
-              )}
-              <button
-                type="button"
-                disabled={uploadingImage}
-                onClick={() => { setImagePreview(null); setImageUrl(null) }}
-                className="absolute -top-2 -right-2 bg-black text-white rounded-full p-1 disabled:opacity-50"
-              >
-                <X size={12} />
-              </button>
-            </div>
-          ) : (
-            <label className="cursor-pointer">
-              <div className="w-40 h-40 border-2 border-dashed border-gray-300 dark:border-gray-700 rounded-xl flex flex-col items-center justify-center gap-2 text-gray-400 dark:text-gray-500 hover:border-black dark:hover:border-gray-400 hover:text-black dark:hover:text-gray-200 transition">
-                <Upload size={24} />
-                <span className="text-xs">Subir imagen</span>
-              </div>
-              <input type="file" accept="image/*" onChange={handleImage} className="hidden" />
-            </label>
-          )}
-          <p className="text-xs text-gray-400 dark:text-gray-500 mt-2">
-            Podrás agregar más imágenes, ajustar variantes y aplicar promociones justo después de crearla.
-          </p>
-          <ImageLightbox src={lightboxSrc} onClose={() => setLightboxSrc(null)} />
+    <form onSubmit={handleSubmit} className="flex flex-col gap-8">
+      {mode === 'edit' ? images : (
+        <div className={cardClass}>
+          <h2 className="font-semibold -mb-2">Imágenes</h2>
+          <NewProductImagesManager
+            productId={tshirtId}
+            uploadFn={uploadTshirtImage}
+            onImagesChange={setImageUrls}
+            onUploadingChange={setUploadingImage}
+            onError={(message) => setState({ error: message })}
+          />
         </div>
       )}
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Nombre</label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-        />
-      </div>
+      <div className={cardClass}>
+        <FormAlert error={state.error} success={state.success} />
 
-      <div>
-        <label className="block text-sm font-medium mb-2">Descripción</label>
-        <textarea
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Descripción de la camiseta..."
-          rows={3}
-          className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
         <div>
-          <label className="block text-sm font-medium mb-2">
-            Género <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          <ChipMultiSelect
-            options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
-            selectedIds={genderIds}
-            onChange={setGenderIds}
-            singleSelect
+          <label className="block text-sm font-medium mb-2">Nombre</label>
+          <input
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Ej: Camiseta Bad Bunny - Un verano sin ti"
+            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
           />
         </div>
 
-        {mode === 'edit' && (
+        <div>
+          <label className="block text-sm font-medium mb-2">Descripción</label>
+          <RichTextDescriptionEditor
+            value={description}
+            onChange={setDescription}
+            placeholder="Descripción de la camiseta..."
+            rows={3}
+          />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 items-end">
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Género <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <ChipMultiSelect
+              options={genders.map((gender) => ({ id: gender.id, label: gender.name }))}
+              selectedIds={genderIds}
+              onChange={setGenderIds}
+              singleSelect
+            />
+          </div>
+
           <label className="flex items-center gap-2 text-sm pb-3">
             <input
               type="checkbox"
@@ -345,70 +343,86 @@ export default function TshirtForm(props: TshirtFormProps) {
             />
             Visible en la tienda
           </label>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium mb-2">Precio (COP)</label>
+            <input
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
+              placeholder="Ej: 79900"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Colección <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <ChipMultiSelect
+              options={categories.map((category) => ({ id: category.id, label: category.name }))}
+              selectedIds={categoryIds}
+              onChange={handleCategoryIdsChange}
+              singleSelect
+            />
+          </div>
+        </div>
+
+        {visibleTags.length > 0 && (
+          <div>
+            <label className="block text-sm font-medium mb-2">Etiquetas</label>
+            <ChipMultiSelect
+              options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
+              selectedIds={tagIds}
+              onChange={setTagIds}
+            />
+          </div>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-        <div>
-          <label className="block text-sm font-medium mb-2">Precio (COP)</label>
-          <input
-            type="number"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            onWheel={(e) => e.currentTarget.blur()}
-            placeholder="Ej: 79900"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
-        </div>
+      <TshirtVariantsManager value={variantsDraft} onChange={setVariantsDraft} />
 
-        <div>
-          <label className="block text-sm font-medium mb-2">
-            Colección <span className="text-red-600 dark:text-red-400">*</span>
-          </label>
-          <ChipMultiSelect
-            options={categories.map((category) => ({ id: category.id, label: category.name }))}
-            selectedIds={categoryIds}
-            onChange={handleCategoryIdsChange}
-            singleSelect
-          />
-        </div>
-      </div>
-
-      {visibleTags.length > 0 && (
-        <div>
-          <label className="block text-sm font-medium mb-2">Etiquetas</label>
-          <ChipMultiSelect
-            options={visibleTags.map((tag) => ({ id: tag.id, label: tag.name }))}
-            selectedIds={tagIds}
-            onChange={setTagIds}
+      {mode === 'edit' ? children : (
+        <div className={cardClass}>
+          <h2 className="font-semibold -mb-2">Promociones</h2>
+          <NewPromotionPicker
+            availablePromotions={availablePromotions}
+            selectedId={selectedPromotionId}
+            onChange={setSelectedPromotionId}
           />
         </div>
       )}
 
       {mode === 'create' && (
-        <button
-          type="submit"
-          disabled={isPending || uploadingImage}
-          className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
-        >
-          {uploadingImage ? 'Subiendo imagen...' : isPending ? 'Guardando...' : 'Crear camiseta'}
-        </button>
+        <div className={cardClass}>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <h2 className="font-semibold">SEO</h2>
+              <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">
+                Se genera automáticamente a partir del nombre. Puedes personalizarlo desde &quot;Modificar SEO&quot;.
+              </p>
+            </div>
+            <SeoManageDraftButton
+              entityLabel="camiseta"
+              name={name}
+              value={seoDraft}
+              onChange={setSeoDraft}
+              generateAuto={generateTshirtSeoText}
+            />
+          </div>
+        </div>
       )}
-    </div>
 
-    {mode === 'edit' && <TshirtVariantsManager value={variantsDraft} onChange={setVariantsDraft} />}
-
-    {children}
-
-    {mode === 'edit' && (
       <button
         type="submit"
-        disabled={isPending}
+        disabled={isPending || uploadingImage}
         className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
       >
-        {isPending ? 'Guardando...' : 'Guardar cambios'}
+        {uploadingImage ? 'Subiendo imagen...' : isPending ? 'Guardando...' : mode === 'create' ? 'Crear camiseta' : 'Guardar cambios'}
       </button>
-    )}
     </form>
   )
 }

@@ -12,6 +12,18 @@ import {
   setCategoryActive,
   reorderCategories,
 } from '@/lib/services/categories_service'
+import type { ProductType } from '@/types/database'
+
+const VALID_PRODUCT_TYPES: ProductType[] = ['tshirt', 'cap', 'combo']
+
+// Selección múltiple (ver 20260831010000_category_tag_product_types_multi.sql,
+// que elimina "both"): cualquier subconjunto no vacío de VALID_PRODUCT_TYPES.
+function readProductTypes(formData: FormData): ProductType[] {
+  return formData
+    .getAll('product_types')
+    .map(String)
+    .filter((value): value is ProductType => VALID_PRODUCT_TYPES.includes(value as ProductType))
+}
 
 export async function createCategoryAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
@@ -21,7 +33,10 @@ export async function createCategoryAction(_prevState: ActionState, formData: Fo
 
     if (!name) return { error: 'El nombre es requerido' }
 
-    await createCategory({ name })
+    const productTypes = readProductTypes(formData)
+    if (productTypes.length === 0) return { error: 'Selecciona al menos un tipo de producto' }
+
+    await createCategory({ name, product_types: productTypes })
 
     revalidatePath('/admin/categorias')
     revalidatePath('/admin/camisetas')
@@ -42,12 +57,23 @@ export async function updateCategoryAction(_prevState: ActionState, formData: Fo
 
     const updates: {
       name?: string
+      product_types?: ProductType[]
     } = {}
 
     if (formData.has('name')) {
       const name = (formData.get('name') as string).trim()
       if (!name) return { error: 'El nombre es requerido' }
       updates.name = name
+    }
+
+    // A diferencia de tag_ids (que sí puede vaciarse legítimamente),
+    // product_types nunca puede quedar en cero — un simple formData.has()
+    // alcanza para distinguir "se tocó" de "sin cambios" (mismo criterio
+    // que category_ids), sin necesitar un sentinel aparte.
+    if (formData.has('product_types')) {
+      const productTypes = readProductTypes(formData)
+      if (productTypes.length === 0) return { error: 'Selecciona al menos un tipo de producto' }
+      updates.product_types = productTypes
     }
 
     if (Object.keys(updates).length === 0) {

@@ -8,6 +8,7 @@ import {
   createPromotionAction,
   updatePromotionAction,
   applyPromotionToTshirtAction,
+  applyPromotionToComboAction,
   applyPromotionToCategoriesAction,
   applyPromotionToTagsAction,
   applyPromotionToGendersAction,
@@ -23,7 +24,16 @@ const DISCOUNT_TYPE_OPTIONS: { value: PromotionDiscountType; label: string }[] =
 ]
 
 type PromotionFormProps =
-  | { mode: 'create'; campaigns: Campaign[]; categories: Category[]; tags: Tag[]; tshirts: { id: string; name: string }[]; genders: Gender[]; onDone: () => void }
+  | {
+      mode: 'create'
+      campaigns: Campaign[]
+      categories: Category[]
+      tags: Tag[]
+      tshirts: { id: string; name: string }[]
+      genders: Gender[]
+      combos: { id: string; name: string }[]
+      onDone: () => void
+    }
   | { mode: 'edit'; promotion: Promotion; campaigns: Campaign[]; onDone: () => void }
 
 export default function PromotionForm(props: PromotionFormProps) {
@@ -107,7 +117,7 @@ export default function PromotionForm(props: PromotionFormProps) {
     setUseCampaignSchedule(false)
   }
 
-  function handleStagedAdd(entries: { type: 'category' | 'tag' | 'tshirt' | 'gender'; refId: string; name: string }[]) {
+  function handleStagedAdd(entries: { type: 'category' | 'tag' | 'tshirt' | 'gender' | 'combo'; refId: string; name: string }[]) {
     setStagedTargets((prev) => {
       const existingIds = new Set(prev.map((t) => t.id))
       const additions = entries
@@ -126,12 +136,14 @@ export default function PromotionForm(props: PromotionFormProps) {
     const tagIds = stagedTargets.filter((t) => t.type === 'tag').map((t) => t.refId)
     const genderIds = stagedTargets.filter((t) => t.type === 'gender').map((t) => t.refId)
     const tshirtIds = stagedTargets.filter((t) => t.type === 'tshirt').map((t) => t.refId)
+    const comboIds = stagedTargets.filter((t) => t.type === 'combo').map((t) => t.refId)
 
     const results = await Promise.all([
       categoryIds.length ? applyPromotionToCategoriesAction(promotionId, categoryIds) : Promise.resolve({}),
       tagIds.length ? applyPromotionToTagsAction(promotionId, tagIds) : Promise.resolve({}),
       genderIds.length ? applyPromotionToGendersAction(promotionId, genderIds) : Promise.resolve({}),
       ...tshirtIds.map((tshirtId) => applyPromotionToTshirtAction(promotionId, tshirtId)),
+      ...comboIds.map((comboId) => applyPromotionToComboAction(promotionId, comboId)),
     ])
 
     const failed = results.find((r): r is { error: string } => 'error' in r && Boolean(r.error))
@@ -315,6 +327,7 @@ export default function PromotionForm(props: PromotionFormProps) {
           tags={props.tags}
           tshirts={props.tshirts}
           genders={props.genders}
+          combos={props.combos}
           onAdd={handleStagedAdd}
           onRemove={handleStagedRemove}
         />

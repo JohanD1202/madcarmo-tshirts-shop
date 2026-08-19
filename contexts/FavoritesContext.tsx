@@ -6,6 +6,29 @@ import type { User } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/client'
 import { useToast } from '@/contexts/ToastContext'
 
+// Mismo union que CartItem.productType (ver types/cart.ts) — no se
+// reexporta desde ahí porque ese archivo no define un tipo con nombre
+// propio para esto (es un literal inline), así que se declara acá.
+export type FavoriteProductType = 'tshirt' | 'cap' | 'combo'
+
+// Columna de `favorites` que corresponde a cada tipo de producto (ver
+// 20260818010000_favorites_caps_combos.sql: tshirt_id/cap_id/combo_id,
+// NULLABLE, exactamente una no-nula por fila).
+const COLUMN_BY_TYPE: Record<FavoriteProductType, 'tshirt_id' | 'cap_id' | 'combo_id'> = {
+  tshirt: 'tshirt_id',
+  cap: 'cap_id',
+  combo: 'combo_id',
+}
+
+// Clave compuesta usada en favoriteIds/pendingIds — un Set de solo ids no
+// alcanza desde que favorites cubre tres tablas distintas (aunque
+// uuid_generate_v4() hace una colisión real extremadamente improbable, esta
+// clave lo vuelve imposible por construcción, mismo criterio que ya explica
+// el comentario de CartItem.productType en types/cart.ts).
+function key(productType: FavoriteProductType, productId: string): string {
+  return `${productType}:${productId}`
+}
+
 type FavoritesContextValue = {
   // Sesión ya resuelta (getUser() respondió, sea con o sin usuario) — lo
   // usa ProductPurchasePanel para saber cuándo es seguro procesar el
@@ -27,35 +50,35 @@ type FavoritesContextValue = {
   // "no pude cargar tus favoritos" con "no tienes favoritos".
   hasError: boolean
   favoriteIds: Set<string>
-  isFavorite: (tshirtId: string) => boolean
-  // Camiseta con un add/remove en curso contra Supabase — bloquea nuevos
-  // clics sobre esa misma camiseta mientras dura (ver FavoriteButton).
-  isPending: (tshirtId: string) => boolean
+  isFavorite: (productType: FavoriteProductType, productId: string) => boolean
+  // Producto con un add/remove en curso contra Supabase — bloquea nuevos
+  // clics sobre ese mismo producto mientras dura (ver FavoriteButton).
+  isPending: (productType: FavoriteProductType, productId: string) => boolean
   // authRedirectPath: ruta (usePathname(), sin origin) desde la que se
   // hizo click — si no hay sesión, se agrega a los enlaces de
-  // login/registro como `?favorite=<tshirtId>` para poder guardar el
+  // login/registro como `?favorite=<productId>` para poder guardar el
   // favorito automáticamente al volver ya autenticado (ver
   // ProductPurchasePanel.tsx).
-  toggleFavorite: (tshirtId: string, authRedirectPath?: string) => Promise<void>
+  toggleFavorite: (productType: FavoriteProductType, productId: string, authRedirectPath?: string) => Promise<void>
   // Solo agrega (nunca quita) — usado por el flujo de "recordar" tras
   // login/registro, donde nunca se quiere alternar un favorito que ya
   // existiera.
-  addFavorite: (tshirtId: string) => Promise<void>
+  addFavorite: (productType: FavoriteProductType, productId: string) => Promise<void>
 }
 
 const FavoritesContext = createContext<FavoritesContextValue | null>(null)
 
-function toggleSet(set: Set<string>, id: string, present: boolean): Set<string> {
+function toggleSet(set: Set<string>, entryKey: string, present: boolean): Set<string> {
   const next = new Set(set)
-  if (present) next.add(id)
-  else next.delete(id)
+  if (present) next.add(entryKey)
+  else next.delete(entryKey)
   return next
 }
 
-function buildAuthHref(base: '/login' | '/registro', tshirtId: string, authRedirectPath?: string): string {
+function buildAuthHref(base: '/login' | '/registro', productId: string, authRedirectPath?: string): string {
   if (!authRedirectPath) return base
   const separator = authRedirectPath.includes('?') ? '&' : '?'
-  const next = `${authRedirectPath}${separator}favorite=${tshirtId}`
+  const next = `${authRedirectPath}${separator}favorite=${productId}`
   return `${base}?next=${encodeURIComponent(next)}`
 }
 
@@ -70,15 +93,15 @@ function AddedToFavoritesMessage() {
   )
 }
 
-function UnauthenticatedFavoriteMessage({ tshirtId, authRedirectPath }: { tshirtId: string; authRedirectPath?: string }) {
+function UnauthenticatedFavoriteMessage({ productId, authRedirectPath }: { productId: string; authRedirectPath?: string }) {
   return (
     <span>
       Necesitas{' '}
-      <Link href={buildAuthHref('/registro', tshirtId, authRedirectPath)} className="underline font-medium">
+      <Link href={buildAuthHref('/registro', productId, authRedirectPath)} className="underline font-medium">
         Regístrarte
       </Link>
       {' o '}
-      <Link href={buildAuthHref('/login', tshirtId, authRedirectPath)} className="underline font-medium">
+      <Link href={buildAuthHref('/login', productId, authRedirectPath)} className="underline font-medium">
         Iniciar Sesión
       </Link>
       {' antes de agregar un producto a la lista'}
@@ -88,13 +111,14 @@ function UnauthenticatedFavoriteMessage({ tshirtId, authRedirectPath }: { tshirt
 
 // Única fuente de verdad de Favoritos, montada una vez en app/layout.tsx
 // (mismo lugar/patrón que CartProvider/ThemeProvider) — así el corazón de
-// ProductCard, el de ProductPurchasePanel y la lista de "Mis Favoritos"
-// leen y escriben siempre el mismo estado, sin duplicar la sesión ni la
-// lista de ids favoritos en cada componente. La sesión se resuelve igual
-// que en Header.tsx (getUser() + onAuthStateChange) porque no existe un
-// AuthContext propio en el proyecto; los favoritos en sí SIEMPRE viven en
-// Supabase (tabla `favorites`, ver 20260818000000_favorites.sql) — nunca
-// solo en localStorage, a diferencia del carrito.
+// ProductCard/CapCard/ComboCard, el de ProductPurchasePanel y la lista de
+// "Mis Favoritos" leen y escriben siempre el mismo estado, sin duplicar la
+// sesión ni la lista de ids favoritos en cada componente. La sesión se
+// resuelve igual que en Header.tsx (getUser() + onAuthStateChange) porque
+// no existe un AuthContext propio en el proyecto; los favoritos en sí
+// SIEMPRE viven en Supabase (tabla `favorites`, ver
+// 20260818000000_favorites.sql / 20260818010000_favorites_caps_combos.sql)
+// — nunca solo en localStorage, a diferencia del carrito.
 export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null)
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -156,7 +180,7 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
 
     supabase
       .from('favorites')
-      .select('tshirt_id')
+      .select('tshirt_id, cap_id, combo_id')
       .eq('profile_id', user.id)
       .then(({ data, error }) => {
         if (cancelled) return
@@ -166,7 +190,12 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
           setHasError(true)
           return
         }
-        setFavoriteIds(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+        const ids = (data ?? []).map((row) => {
+          if (row.tshirt_id) return key('tshirt', row.tshirt_id as string)
+          if (row.cap_id) return key('cap', row.cap_id as string)
+          return key('combo', row.combo_id as string)
+        })
+        setFavoriteIds(new Set(ids))
         setIsLoading(false)
       })
 
@@ -175,25 +204,33 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
     }
   }, [user, isAuthenticated, showToast])
 
-  const isFavorite = useCallback((tshirtId: string) => favoriteIds.has(tshirtId), [favoriteIds])
-  const isPending = useCallback((tshirtId: string) => pendingIds.has(tshirtId), [pendingIds])
+  const isFavorite = useCallback(
+    (productType: FavoriteProductType, productId: string) => favoriteIds.has(key(productType, productId)),
+    [favoriteIds]
+  )
+  const isPending = useCallback(
+    (productType: FavoriteProductType, productId: string) => pendingIds.has(key(productType, productId)),
+    [pendingIds]
+  )
 
   const addFavorite = useCallback(
-    async (tshirtId: string) => {
-      if (!user || favoriteIds.has(tshirtId) || pendingIds.has(tshirtId)) return
+    async (productType: FavoriteProductType, productId: string) => {
+      const entryKey = key(productType, productId)
+      if (!user || favoriteIds.has(entryKey) || pendingIds.has(entryKey)) return
 
-      setPendingIds((current) => toggleSet(current, tshirtId, true))
-      setFavoriteIds((current) => toggleSet(current, tshirtId, true))
+      setPendingIds((current) => toggleSet(current, entryKey, true))
+      setFavoriteIds((current) => toggleSet(current, entryKey, true))
 
+      const column = COLUMN_BY_TYPE[productType]
       const supabase = createClient()
       const { error } = await supabase
         .from('favorites')
-        .upsert({ profile_id: user.id, tshirt_id: tshirtId }, { onConflict: 'profile_id,tshirt_id', ignoreDuplicates: true })
+        .upsert({ profile_id: user.id, [column]: productId }, { onConflict: `profile_id,${column}`, ignoreDuplicates: true })
 
-      setPendingIds((current) => toggleSet(current, tshirtId, false))
+      setPendingIds((current) => toggleSet(current, entryKey, false))
 
       if (error) {
-        setFavoriteIds((current) => toggleSet(current, tshirtId, false))
+        setFavoriteIds((current) => toggleSet(current, entryKey, false))
         showToast('No se pudo agregar a Favoritos. Intenta de nuevo.', 'error')
         return
       }
@@ -204,19 +241,21 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   )
 
   const removeFavorite = useCallback(
-    async (tshirtId: string) => {
-      if (!user || pendingIds.has(tshirtId)) return
+    async (productType: FavoriteProductType, productId: string) => {
+      const entryKey = key(productType, productId)
+      if (!user || pendingIds.has(entryKey)) return
 
-      setPendingIds((current) => toggleSet(current, tshirtId, true))
-      setFavoriteIds((current) => toggleSet(current, tshirtId, false))
+      setPendingIds((current) => toggleSet(current, entryKey, true))
+      setFavoriteIds((current) => toggleSet(current, entryKey, false))
 
+      const column = COLUMN_BY_TYPE[productType]
       const supabase = createClient()
-      const { error } = await supabase.from('favorites').delete().eq('profile_id', user.id).eq('tshirt_id', tshirtId)
+      const { error } = await supabase.from('favorites').delete().eq('profile_id', user.id).eq(column, productId)
 
-      setPendingIds((current) => toggleSet(current, tshirtId, false))
+      setPendingIds((current) => toggleSet(current, entryKey, false))
 
       if (error) {
-        setFavoriteIds((current) => toggleSet(current, tshirtId, true))
+        setFavoriteIds((current) => toggleSet(current, entryKey, true))
         showToast('No se pudo quitar de Favoritos. Intenta de nuevo.', 'error')
       }
     },
@@ -224,16 +263,20 @@ export function FavoritesProvider({ children }: { children: React.ReactNode }) {
   )
 
   const toggleFavorite = useCallback(
-    async (tshirtId: string, authRedirectPath?: string) => {
+    async (productType: FavoriteProductType, productId: string, authRedirectPath?: string) => {
       if (!user) {
-        showToast(<UnauthenticatedFavoriteMessage tshirtId={tshirtId} authRedirectPath={authRedirectPath} />, 'info', 'bottom-left')
+        showToast(
+          <UnauthenticatedFavoriteMessage productId={productId} authRedirectPath={authRedirectPath} />,
+          'info',
+          'bottom-left'
+        )
         return
       }
 
-      if (favoriteIds.has(tshirtId)) {
-        await removeFavorite(tshirtId)
+      if (favoriteIds.has(key(productType, productId))) {
+        await removeFavorite(productType, productId)
       } else {
-        await addFavorite(tshirtId)
+        await addFavorite(productType, productId)
       }
     },
     [user, favoriteIds, addFavorite, removeFavorite, showToast]

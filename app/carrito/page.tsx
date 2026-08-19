@@ -18,7 +18,6 @@ import BuyerInfoForm from '@/components/checkout/BuyerInfoForm'
 import DeliveryMethodStep from '@/components/checkout/DeliveryMethodStep'
 import PaymentMethodStep from '@/components/checkout/PaymentMethodStep'
 import OrderSummarySidebar from '@/components/checkout/OrderSummarySidebar'
-import CheckoutSuccess from '@/components/checkout/CheckoutSuccess'
 import CheckoutStepsHeader from '@/components/checkout/CheckoutStepsHeader'
 
 const STEP_TITLES = ['Pedido', 'Información del cliente', 'Método de entrega', 'Pago'] as const
@@ -32,7 +31,6 @@ export default function CarritoPage() {
   // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
   // click extra sobre un radio de una sola opción no aporta nada.
   const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>('standard')
-  const [orderReference, setOrderReference] = useState<string | null>(null)
   const [currentStep, setCurrentStep] = useState(1)
 
   // Restaura el paso en el que estaba el comprador antes de salir a
@@ -86,14 +84,14 @@ export default function CarritoPage() {
     buyerInfo.applySavedAddress(defaultAddress)
   }, [buyerInfo, savedAddresses, savedAddressesLoading])
 
-  function handleOrderCreated(reference: string) {
-    setOrderReference(reference)
+  // Se limpia el carrito justo antes de salir a Wompi — mismo punto en el
+  // que se limpiaba antes de esta integración (entonces coincidía con "el
+  // pedido ya se creó"; ahora coincide con "el intento de pago ya se
+  // preparó y el cliente está por irse a pagar"). El resultado real del
+  // pago se muestra en /carrito/retorno, no acá.
+  function handleRedirecting() {
     clear()
     clearCheckoutStep()
-  }
-
-  if (orderReference) {
-    return <CheckoutSuccess reference={orderReference} />
   }
 
   if (isHydrated && items.length === 0) {
@@ -256,8 +254,7 @@ export default function CarritoPage() {
               <PaymentMethodStep
                 buyerInfo={buyerInfo.data}
                 items={items}
-                summary={summary}
-                onOrderCreated={handleOrderCreated}
+                onRedirecting={handleRedirecting}
               />
             </CheckoutStepCard>
           )}

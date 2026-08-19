@@ -1,8 +1,25 @@
 import type { CartItem, CartTotals } from '@/types/cart'
 import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/cart_constants'
 
-function isSameLine(item: CartItem, tshirtId: string, variantId: string): boolean {
-  return item.tshirtId === tshirtId && item.variantId === variantId
+// `size` desambigua líneas de Combo: como un Combo no tiene tabla de
+// variantes, todas sus tallas comparten el mismo variantId (= combo.id, ver
+// types/cart.ts), así que sin comparar también `size` dos tallas distintas
+// del mismo Combo se tratarían como la misma línea. Para tshirt/cap es un
+// no-op: su variantId ya determina la talla unívocamente, así que agregar
+// esta comparación no cambia ningún comportamiento existente.
+function isSameLine(
+  item: CartItem,
+  productType: CartItem['productType'],
+  productId: string,
+  variantId: string,
+  size: CartItem['size']
+): boolean {
+  return (
+    item.productType === productType &&
+    item.productId === productId &&
+    item.variantId === variantId &&
+    item.size === size
+  )
 }
 
 function clampQuantity(quantity: number, stock: number): number {
@@ -10,7 +27,9 @@ function clampQuantity(quantity: number, stock: number): number {
 }
 
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
-  const index = items.findIndex((item) => isSameLine(item, newItem.tshirtId, newItem.variantId))
+  const index = items.findIndex((item) =>
+    isSameLine(item, newItem.productType, newItem.productId, newItem.variantId, newItem.size)
+  )
 
   // Un producto/variante realmente nuevo va PRIMERO (no al final) — el
   // último agregado debe verse de inmediato sin scrollear, tanto en el
@@ -29,20 +48,28 @@ export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[]
 
 export function updateItemQuantity(
   items: CartItem[],
-  tshirtId: string,
+  productType: CartItem['productType'],
+  productId: string,
   variantId: string,
+  size: CartItem['size'],
   quantity: number
 ): CartItem[] {
   return items
     .map((item) => {
-      if (!isSameLine(item, tshirtId, variantId)) return item
+      if (!isSameLine(item, productType, productId, variantId, size)) return item
       return { ...item, quantity: clampQuantity(quantity, item.stock) }
     })
     .filter((item) => item.quantity > 0)
 }
 
-export function removeCartItem(items: CartItem[], tshirtId: string, variantId: string): CartItem[] {
-  return items.filter((item) => !isSameLine(item, tshirtId, variantId))
+export function removeCartItem(
+  items: CartItem[],
+  productType: CartItem['productType'],
+  productId: string,
+  variantId: string,
+  size: CartItem['size']
+): CartItem[] {
+  return items.filter((item) => !isSameLine(item, productType, productId, variantId, size))
 }
 
 export function computeCartTotals(items: CartItem[]): CartTotals {

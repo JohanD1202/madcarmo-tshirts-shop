@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import Image from 'next/image'
 import { useState, useEffect } from 'react'
-import { User } from 'lucide-react'
+import { Heart, User } from 'lucide-react'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
 import CampaignCountdownBar from './CampaignCountdownBar'
@@ -155,6 +155,12 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           {navData.map((gender) => (
             <GenderNavLink key={gender.slug} gender={gender} />
           ))}
+          <Link href="/gorras" className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
+            Gorras
+          </Link>
+          <Link href="/combos" className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
+            Combos
+          </Link>
           <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Sale
           </Link>
@@ -243,6 +249,22 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
         {/* 🌙 Modo claro/oscuro — mismo gap-1 de esta fila que separa
             buscador/carrito/usuario, así que no necesita margen propio. */}
         <ThemeToggle />
+
+        {/* ❤️ Favoritos — link directo a "Mis Favoritos" (dentro de
+            /mi-cuenta, ver AccountNavigation.tsx), no un FavoriteButton
+            (ese alterna el favorito de UN producto puntual; acá no hay
+            ningún producto en contexto, solo se navega al listado). Mismas
+            validaciones que hoy: proxy.ts ya redirige a /login si no hay
+            sesión antes de llegar a /mi-cuenta/favoritos (ver
+            app/mi-cuenta/layout.tsx), igual que el link "Mi cuenta" de
+            abajo — sin lógica de autenticación paralela acá. */}
+        <Link
+          href="/mi-cuenta/favoritos"
+          aria-label="Ver Mis Favoritos"
+          className="hover:bg-gray-200 dark:hover:bg-gray-700 p-2 rounded inline-flex"
+        >
+          <Heart size={26} />
+        </Link>
 
         {/* 🛒 Carrito */}
         <CartIcon />

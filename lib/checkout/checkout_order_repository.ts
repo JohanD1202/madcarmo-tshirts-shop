@@ -1,29 +1,31 @@
-import { createClient } from '@/lib/supabase/client'
-import type { CreateCheckoutOrderParams, CreateCheckoutOrderResult } from '@/types/database'
+import { createClient } from '@/lib/supabase/server'
+import type { PrepareWompiPaymentParams, PrepareWompiPaymentResult } from '@/types/database'
 
-// Única capa de este flujo que toca Supabase directamente — ni los
-// componentes de checkout ni checkout_order.ts (orquestación) ni
-// checkout_order_payload.ts (armado de payloads) hacen llamadas propias.
-
-// orders + order_items + payment se crean en una sola llamada a la RPC
-// create_checkout_order (ver
-// supabase/migrations/20260803000000_checkout_create_order_rpc.sql):
-// corre como una única transacción de Postgres (atómica de verdad, no una
-// compensación manual desde el cliente) y además es la única forma en que
-// `payment` puede recibir un INSERT — esa tabla no tiene policy de INSERT
-// para el rol customer, solo la función (SECURITY DEFINER) puede escribir
-// ahí.
-export async function callCreateCheckoutOrderRpc(params: CreateCheckoutOrderParams): Promise<CreateCheckoutOrderResult> {
-  const supabase = createClient()
-  const { data, error } = await supabase.rpc('create_checkout_order', params).single()
+// Única capa de este flujo que toca Supabase directamente — ni
+// checkout_order.ts (orquestación) ni checkout_order_payload.ts (armado de
+// payloads) hacen llamadas propias. A diferencia de la versión previa a
+// Wompi, usa el cliente de SERVIDOR con sesión (lib/supabase/server.ts) en
+// vez del cliente de navegador: este flujo corre dentro de un Server
+// Action (lib/actions/wompi_payment_actions.ts), nunca directamente desde
+// el navegador — necesario porque el siguiente paso (firmar la integridad
+// del pago con Wompi) requiere un secreto que jamás puede llegar al
+// cliente (ver lib/payments/wompi_client.ts). auth.uid() se sigue
+// resolviendo desde la misma cookie de sesión, así que invitado/
+// autenticado se comporta exactamente igual que antes.
+//
+// prepare_wompi_payment + order_items + payment se crean en una sola
+// llamada a la RPC (ver
+// supabase/migrations/20260825010000_wompi_payment_rpcs.sql): corre como
+// una única transacción de Postgres. A diferencia de create_checkout_order
+// (que sí insertaba en orders/order_items/payment), esta RPC solo guarda
+// un intento en payment_attempts — el pedido real no existe todavía.
+export async function callPrepareWompiPaymentRpc(params: PrepareWompiPaymentParams): Promise<PrepareWompiPaymentResult> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('prepare_wompi_payment', params).single()
 
   if (error || !data) {
-    throw new Error(error?.message ?? 'No se pudo crear el pedido')
+    throw new Error(error?.message ?? 'No se pudo iniciar el pago')
   }
 
-  // El cliente de Supabase no está tipado contra el esquema generado (ver
-  // createClient en lib/supabase/client.ts, sin genérico Database, mismo
-  // patrón que el resto del proyecto), así que `data` sale como `{}` —
-  // CreateCheckoutOrderResult documenta la forma real que devuelve la RPC.
-  return data as CreateCheckoutOrderResult
+  return data as PrepareWompiPaymentResult
 }

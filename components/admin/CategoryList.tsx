@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Pencil, Plus, Trash2, GripVertical } from 'lucide-react'
 import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
 import { SortableContext, verticalListSortingStrategy } from '@dnd-kit/sortable'
-import type { Category } from '@/types/database'
+import type { Category, ProductType } from '@/types/database'
 import { toggleCategoryActiveAction, deleteCategoryAction, reorderCategoriesAction } from '@/lib/actions/admin_categories_actions'
 import { useDragReorder } from '@/lib/hooks/useDragReorder'
 import CategoryForm from './CategoryForm'
@@ -31,6 +31,12 @@ export default function CategoryList({ categories }: CategoryListProps) {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
 
   const categoryToDelete = items.find((c) => c.id === confirmDeleteId) ?? null
+
+  const PRODUCT_TYPE_LABEL: Record<ProductType, string> = {
+    tshirt: 'Camisetas',
+    cap: 'Gorras',
+    combo: 'Combos',
+  }
 
   function handleToggleActive(category: Category) {
     setError('')
@@ -107,7 +113,14 @@ export default function CategoryList({ categories }: CategoryListProps) {
                           <GripVertical size={16} />
                         </td>
                         <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{index + 1}</td>
-                        <td className="px-6 py-4 font-medium">{category.name}</td>
+                        <td className="px-6 py-4 font-medium">
+                          <div className="flex items-center gap-2">
+                            {category.name}
+                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-gray-100 dark:bg-gray-800 text-gray-500 dark:text-gray-400">
+                              {category.product_types.map((pt) => PRODUCT_TYPE_LABEL[pt]).join(' + ')}
+                            </span>
+                          </div>
+                        </td>
                         <td className="px-6 py-4 text-gray-500 dark:text-gray-400">{category.slug}</td>
                         <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{category.tshirt_count ?? 0}</td>
                         <td className="px-6 py-4">
@@ -137,10 +150,10 @@ export default function CategoryList({ categories }: CategoryListProps) {
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(category.id)}
-                              disabled={(category.tshirt_count ?? 0) > 0}
+                              disabled={(category.tshirt_count ?? 0) > 0 || (category.cap_count ?? 0) > 0}
                               title={
-                                (category.tshirt_count ?? 0) > 0
-                                  ? 'No se puede eliminar: tiene camisetas asociadas'
+                                (category.tshirt_count ?? 0) > 0 || (category.cap_count ?? 0) > 0
+                                  ? 'No se puede eliminar: tiene camisetas y/o gorras asociadas'
                                   : undefined
                               }
                               className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition disabled:opacity-30 disabled:hover:text-gray-500 dark:disabled:hover:text-gray-400 disabled:cursor-not-allowed"

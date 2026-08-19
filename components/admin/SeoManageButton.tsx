@@ -4,11 +4,13 @@ import { useState } from 'react'
 import { Search } from 'lucide-react'
 import { updateTshirtSeoAction } from '@/lib/actions/admin_tshirts_actions'
 import { updateCategorySeoAction } from '@/lib/actions/admin_categories_actions'
-import { generateTshirtSeoText, generateCategorySeoText } from '@/lib/seo/seo_generator'
+import { updateCapSeoAction } from '@/lib/actions/admin_caps_actions'
+import { updateComboSeoAction } from '@/lib/actions/admin_combos_actions'
+import { generateTshirtSeoText, generateCategorySeoText, generateCapSeoText, generateComboSeoText } from '@/lib/seo/seo_generator'
 import SeoEditor, { type SeoSavePayload } from './SeoEditor'
 
 type SeoManageButtonProps = {
-  entityType: 'tshirt' | 'category'
+  entityType: 'tshirt' | 'category' | 'cap' | 'combo'
   entityId: string
   name: string
   slug: string
@@ -17,8 +19,29 @@ type SeoManageButtonProps = {
   seoAuto: boolean
 }
 
-// Botón "Modificar SEO" reutilizado por el CRUD de camisetas y de
-// categorías: solo decide qué server action y qué generador automático usar
+const ENTITY_LABELS: Record<SeoManageButtonProps['entityType'], string> = {
+  tshirt: 'camiseta',
+  category: 'colección',
+  cap: 'gorra',
+  combo: 'combo',
+}
+
+const GENERATORS: Record<SeoManageButtonProps['entityType'], (name: string) => ReturnType<typeof generateTshirtSeoText>> = {
+  tshirt: generateTshirtSeoText,
+  category: generateCategorySeoText,
+  cap: generateCapSeoText,
+  combo: generateComboSeoText,
+}
+
+const SAVE_ACTIONS: Record<SeoManageButtonProps['entityType'], (id: string, payload: SeoSavePayload) => Promise<{ error?: string; success?: string }>> = {
+  tshirt: updateTshirtSeoAction,
+  category: updateCategorySeoAction,
+  cap: updateCapSeoAction,
+  combo: updateComboSeoAction,
+}
+
+// Botón "Modificar SEO" reutilizado por el CRUD de camisetas, categorías y
+// gorras: solo decide qué server action y qué generador automático usar
 // según `entityType`; toda la UI del panel vive en SeoEditor.
 export default function SeoManageButton({
   entityType,
@@ -31,11 +54,8 @@ export default function SeoManageButton({
 }: SeoManageButtonProps) {
   const [open, setOpen] = useState(false)
 
-  const isTshirt = entityType === 'tshirt'
-  const generateAuto = isTshirt ? generateTshirtSeoText : generateCategorySeoText
-
   function handleSave(payload: SeoSavePayload) {
-    return isTshirt ? updateTshirtSeoAction(entityId, payload) : updateCategorySeoAction(entityId, payload)
+    return SAVE_ACTIONS[entityType](entityId, payload)
   }
 
   return (
@@ -51,13 +71,13 @@ export default function SeoManageButton({
 
       <SeoEditor
         open={open}
-        entityLabel={isTshirt ? 'camiseta' : 'colección'}
+        entityLabel={ENTITY_LABELS[entityType]}
         name={name}
         initialSlug={slug}
         initialMetaTitle={metaTitle}
         initialMetaDescription={metaDescription}
         initialSeoAuto={seoAuto}
-        generateAuto={generateAuto}
+        generateAuto={GENERATORS[entityType]}
         onSave={handleSave}
         onClose={() => setOpen(false)}
       />

@@ -4,9 +4,41 @@ import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
 import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
-import type { Category, CategoryInsert, CategoryUpdate } from '@/types/database'
+import type { Category, CategoryInsert, CategoryUpdate, ProductType } from '@/types/database'
 
-const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at'
+// product_types ya no es una columna propia: viene de category_product_types
+// (ver 20260831010000_category_tag_product_types_multi.sql, que reemplaza a
+// la antigua columna categories.product_type y elimina "both") — se aplana
+// en mapCategoryRow, igual patrón que combo_categories en
+// combos_datasource_impl.ts.
+const COLUMNS = 'id, name, slug, active, meta_title, meta_description, seo_auto, display_order, created_at, updated_at, category_product_types (product_type)'
+
+type RawCategoryRow = Omit<Category, 'product_types'> & {
+  category_product_types?: { product_type: ProductType }[] | null
+}
+
+function mapCategoryRow(row: RawCategoryRow): Category {
+  const { category_product_types, ...rest } = row
+  return { ...rest, product_types: (category_product_types ?? []).map((entry) => entry.product_type) } as Category
+}
+
+// Reemplaza por completo los tipos de producto de una colección
+// (delete-then-insert), mismo patrón que syncCategories en
+// combos_datasource_impl.ts.
+async function syncCategoryProductTypes(categoryId: string, productTypes: ProductType[]): Promise<void> {
+  const supabase = await createClient()
+
+  const { error: deleteError } = await supabase.from('category_product_types').delete().eq('category_id', categoryId)
+  handleError(deleteError)
+
+  if (productTypes.length === 0) return
+
+  const { error: insertError } = await supabase
+    .from('category_product_types')
+    .insert(productTypes.map((productType) => ({ category_id: categoryId, product_type: productType })))
+
+  handleError(insertError)
+}
 
 // Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx).
 export type CategorySeoInput = {
@@ -28,7 +60,7 @@ export async function getCategories(): Promise<Category[]> {
 
   handleError(error)
 
-  return data ?? []
+  return ((data ?? []) as unknown as RawCategoryRow[]).map(mapCategoryRow)
 }
 
 export async function getCategory(id: string): Promise<Category | null> {
@@ -41,7 +73,7 @@ export async function getCategory(id: string): Promise<Category | null> {
 
   handleError(error)
 
-  return data
+  return data ? mapCategoryRow(data as unknown as RawCategoryRow) : null
 }
 
 async function countTshirtsInCategory(categoryId: string): Promise<number> {
@@ -56,20 +88,40 @@ async function countTshirtsInCategory(categoryId: string): Promise<number> {
   return count ?? 0
 }
 
-// Trae cada categoría junto a su cantidad de camisetas asociadas, para la
-// tabla de administración (habilita/bloquea el botón de eliminar). Se
-// resuelve con una query de conteo por categoría en vez de un embed
+// Mismo patrón que countTshirtsInCategory, sobre cap_categories (ver
+// 20260828000003_cap_categories_and_tags.sql) — una colección puede tener
+// camisetas Y gorras asociadas a la vez si su product_types incluye ambos.
+async function countCapsInCategory(categoryId: string): Promise<number> {
+  const supabase = await createClient()
+  const { count, error } = await supabase
+    .from('cap_categories')
+    .select('cap_id', { count: 'exact', head: true })
+    .eq('category_id', categoryId)
+
+  handleError(error)
+
+  return count ?? 0
+}
+
+// Trae cada categoría junto a su cantidad de camisetas y gorras asociadas,
+// para la tabla de administración (habilita/bloquea el botón de eliminar).
+// Se resuelve con una query de conteo por categoría en vez de un embed
 // PostgREST: el catálogo de categorías es pequeño (decenas, no cientos) y
 // esto no depende de que exista una FK declarada tshirt.category_id ->
 // categories.id en el esquema vivo (drift, nunca versionado).
 export async function getCategoriesWithCounts(): Promise<Category[]> {
   const categories = await getCategories()
 
-  const counts = await Promise.all(
-    categories.map((category) => countTshirtsInCategory(category.id))
-  )
+  const [tshirtCounts, capCounts] = await Promise.all([
+    Promise.all(categories.map((category) => countTshirtsInCategory(category.id))),
+    Promise.all(categories.map((category) => countCapsInCategory(category.id))),
+  ])
 
-  return categories.map((category, index) => ({ ...category, tshirt_count: counts[index] }))
+  return categories.map((category, index) => ({
+    ...category,
+    tshirt_count: tshirtCounts[index],
+    cap_count: capCounts[index],
+  }))
 }
 
 // Ids de categorías con al menos una camiseta visible de género `genderId`
@@ -136,7 +188,14 @@ export async function generateUniqueCategorySlug(base: string, excludeId?: strin
 // requisitos): slug/meta_title/meta_description siempre se generan desde
 // `name` y quedan con seo_auto = true. Si el admin quiere SEO manual, lo
 // hace después desde el panel "Modificar SEO" (ver updateCategorySeo).
+// product_types validado también acá (no solo en el formulario), mismo
+// criterio que createTag exige category_ids: al menos 1 tipo de producto,
+// nunca cero.
 export async function createCategory(input: CategoryInsert): Promise<Category> {
+  if (input.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'CATEGORY_REQUIRES_PRODUCT_TYPE')
+  }
+
   const supabase = await createClient()
   const slug = await generateUniqueCategorySlug(input.name)
   const seo = generateCategorySeoText(input.name)
@@ -152,21 +211,30 @@ export async function createCategory(input: CategoryInsert): Promise<Category> {
       seo_auto: true,
       display_order: displayOrder,
     })
-    .select(COLUMNS)
+    .select('id')
     .single()
 
   handleError(error)
 
-  return data as Category
+  const newId = (data as { id: string }).id
+  await syncCategoryProductTypes(newId, input.product_types)
+
+  const created = await getCategory(newId)
+  return created as Category
 }
 
-// Actualización "general" (nombre, orden, activo). Si `name` cambia y la
-// categoría sigue en seo_auto, regenera slug/meta_title/meta_description
-// junto con el nombre — así el SEO nunca queda desactualizado mientras el
-// admin no lo haya personalizado a mano.
+// Actualización "general" (nombre, orden, activo, product_types). Si `name`
+// cambia y la categoría sigue en seo_auto, regenera slug/meta_title/
+// meta_description junto con el nombre — así el SEO nunca queda
+// desactualizado mientras el admin no lo haya personalizado a mano.
 export async function updateCategory(id: string, updates: CategoryUpdate): Promise<Category> {
+  if (updates.product_types !== undefined && updates.product_types.length === 0) {
+    throw new AppError('Selecciona al menos un tipo de producto', 'CATEGORY_REQUIRES_PRODUCT_TYPE')
+  }
+
+  const { product_types, ...rest } = updates
   const supabase = await createClient()
-  const payload: CategoryUpdate = { ...updates }
+  const payload: Omit<CategoryUpdate, 'product_types'> = { ...rest }
 
   if (updates.slug) {
     payload.slug = await generateUniqueCategorySlug(updates.slug, id)
@@ -182,16 +250,17 @@ export async function updateCategory(id: string, updates: CategoryUpdate): Promi
     }
   }
 
-  const { data, error } = await supabase
-    .from('categories')
-    .update(payload)
-    .eq('id', id)
-    .select(COLUMNS)
-    .single()
+  if (Object.keys(payload).length > 0) {
+    const { error } = await supabase.from('categories').update(payload).eq('id', id)
+    handleError(error)
+  }
 
-  handleError(error)
+  if (product_types !== undefined) {
+    await syncCategoryProductTypes(id, product_types)
+  }
 
-  return data as Category
+  const updated = await getCategory(id)
+  return updated as Category
 }
 
 export async function setCategoryActive(id: string, active: boolean): Promise<Category> {
@@ -232,17 +301,21 @@ export async function updateCategorySeo(id: string, input: CategorySeoInput): Pr
 }
 
 // No se permite un borrado físico si la categoría todavía tiene camisetas
-// asociadas: se bloquea y se explica el motivo en vez de huerfanar
-// productos o dejar category_id apuntando a una fila inexistente.
+// o gorras asociadas: se bloquea y se explica el motivo en vez de
+// huerfanar productos o dejar category_id apuntando a una fila
+// inexistente.
 export async function deleteCategory(id: string): Promise<void> {
   const category = await getCategory(id)
   if (!category) return
 
-  const count = await countTshirtsInCategory(id)
-  if (count > 0) {
+  const [tshirtCount, capCount] = await Promise.all([countTshirtsInCategory(id), countCapsInCategory(id)])
+  if (tshirtCount > 0 || capCount > 0) {
+    const parts: string[] = []
+    if (tshirtCount > 0) parts.push(`${tshirtCount} camiseta${tshirtCount === 1 ? '' : 's'}`)
+    if (capCount > 0) parts.push(`${capCount} gorra${capCount === 1 ? '' : 's'}`)
     throw new AppError(
-      `No se puede eliminar "${category.name}": tiene ${count} camiseta${count === 1 ? '' : 's'} asociada${count === 1 ? '' : 's'}. Reasigna o elimina esas camisetas primero.`,
-      'CATEGORY_HAS_TSHIRTS'
+      `No se puede eliminar "${category.name}": tiene ${parts.join(' y ')} asociada(s). Reasigna o elimina esos productos primero.`,
+      'CATEGORY_HAS_PRODUCTS'
     )
   }
 

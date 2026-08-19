@@ -1,0 +1,278 @@
+import { cache } from 'react'
+import { notFound } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { handleError, AppError } from '@/lib/errors/app_error'
+import { CombosRepositoryImpl } from '@/lib/infrastructure/repositories/combos_repository_impl'
+import { CombosDatasourceImpl } from '@/lib/infrastructure/datasources/combos_datasource_impl'
+import type { CombosPageFilters, CombosPageParams, CombosPageResult } from '@/lib/infrastructure/datasources/combos_datasource'
+import type { ComboInsert, ComboUpdate } from '@/types/database'
+import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
+import { generateComboSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
+import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
+
+// Input del panel "Modificar SEO" — mismo contrato que CapSeoInput en
+// caps_service.ts.
+export type ComboSeoInput = {
+  slug?: string
+  metaTitle?: string
+  metaDescription?: string
+  seoAuto: boolean
+}
+
+const repo = new CombosRepositoryImpl(new CombosDatasourceImpl())
+
+const DEFAULT_PAGE_SIZE = 20
+
+export type AdminComboFilters = Omit<CombosPageFilters, 'onlyPublic' | 'ids'>
+
+export async function getCombo(id: string) {
+  return repo.getCombo(id)
+}
+
+// Lista liviana {id, name} para selects (ver getTshirtsLite en
+// tshirts_service.ts) — usada por el picker "Aplicar a combo" de
+// Promociones (PromotionTargetPicker).
+export async function getCombosLite(): Promise<{ id: string; name: string }[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('combo').select('id, name').order('name')
+
+  handleError(error)
+
+  return data ?? []
+}
+
+// Listado público: solo Combos visibles — mismo contrato que
+// getPublicCapsPage (caps_service.ts). Usado por /combos.
+export async function getPublicCombosPage(
+  filters: Omit<CombosPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<CombosPageParams> = {}
+): Promise<CombosPageResult> {
+  return repo.getCombosPage(
+    { ...filters, onlyPublic: true },
+    { page: params.page ?? 1, pageSize: params.pageSize ?? DEFAULT_PAGE_SIZE }
+  )
+}
+
+// Listado público ordenado por display_order — mismo contrato que
+// getSortedPublicCapsPage: Combos tampoco participa del ranking por
+// promoción vigente en este alcance (solo puede recibir targeting directo,
+// ver 20260830010000_combo_promotion_targets.sql), así que orderBy:
+// 'display_order' ya refleja el orden manual del admin sin ninguna fase de
+// ranking adicional.
+export async function getSortedPublicCombosPage(
+  filters: Omit<CombosPageFilters, 'onlyPublic' | 'visibility'> = {},
+  params: Partial<CombosPageParams> = {}
+): Promise<CombosPageResult> {
+  return getPublicCombosPage({ ...filters, orderBy: 'display_order' }, params)
+}
+
+// Ficha pública de Combo: mismo criterio que getCapBySlug (visibilidad
+// pública + notFound() en vez de null, cacheado por request).
+export const getComboBySlug = cache(async (slug: string) => {
+  const combo = await repo.getComboBySlug(slug, true)
+  if (!combo) notFound()
+  return combo
+})
+
+// Listado para el admin: sin filtro de visibilidad (el admin debe poder ver
+// y gestionar Combos ocultos). Mismo contrato que getAdminCapsPage.
+export async function getAdminCombosPage(
+  filters: AdminComboFilters,
+  params: Partial<CombosPageParams> = {}
+): Promise<CombosPageResult> {
+  return repo.getCombosPage(
+    { ...filters, orderBy: 'display_order' },
+    { page: params.page ?? 1, pageSize: params.pageSize ?? DEFAULT_PAGE_SIZE }
+  )
+}
+
+// Ids de TODOS los Combos ordenados por display_order — mismo rol que
+// getFullCapOrderIds en caps_service.ts.
+async function getFullComboOrderIds(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string[]> {
+  const { data, error } = await supabase.from('combo').select('id').order('display_order', { ascending: true })
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.id as string)
+}
+
+// Rango (posición 1..N dentro del catálogo completo) de cada Combo según
+// display_order — usado por la columna "Orden" de /admin/combos.
+export async function getComboOrderRanks(): Promise<Map<string, number>> {
+  const supabase = await createClient()
+  const ids = await getFullComboOrderIds(supabase)
+
+  return new Map(ids.map((id, index) => [id, index + 1]))
+}
+
+// Mismo algoritmo que reorderCapsSubset: intercala el subconjunto visible
+// (filtrado/paginado) dentro del orden completo, sin asumir que sea un
+// tramo contiguo.
+export async function reorderCombosSubset(orderedIds: string[]): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullComboOrderIds(supabase)
+
+  const fullIdsSet = new Set(fullIds)
+  const stillVisibleIds = orderedIds.filter((id) => fullIdsSet.has(id))
+
+  const visibleIds = new Set(stillVisibleIds)
+  let cursor = 0
+  const nextFullIds = fullIds.map((id) => (visibleIds.has(id) ? stillVisibleIds[cursor++] : id))
+
+  await persistDisplayOrder(supabase, 'combo', nextFullIds)
+}
+
+// Mismo mecanismo que moveCapToPosition: reubica un Combo a la posición
+// 1..N indicada dentro del catálogo completo.
+export async function moveComboToPosition(comboId: string, targetPosition: number): Promise<void> {
+  const supabase = await createClient()
+  const fullIds = await getFullComboOrderIds(supabase)
+
+  const currentIndex = fullIds.indexOf(comboId)
+  if (currentIndex === -1) throw new AppError('El combo ya no existe', 'COMBO_NOT_FOUND')
+
+  const targetIndex = Math.min(Math.max(Math.trunc(targetPosition), 1), fullIds.length) - 1
+
+  fullIds.splice(currentIndex, 1)
+  fullIds.splice(targetIndex, 0, comboId)
+
+  await persistDisplayOrder(supabase, 'combo', fullIds)
+}
+
+// Genera un slug único a partir de un texto base — mismo contrato que
+// generateUniqueCapSlug.
+export async function generateUniqueComboSlug(base: string, excludeId?: string): Promise<string> {
+  return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
+}
+
+// Creación: nombre/descripción/precio/género/talla/colección(+etiquetas
+// opcionales)/productos incluidos + imagen principal. Mismo contrato/flujo
+// que createCap: SEO siempre automático al crear (seo_auto = true),
+// display_order asignado al final y luego reubicado en la posición 1
+// (mismo criterio "recién creado aparece primero" que camisetas/gorras).
+export async function createCombo(
+  combo: Omit<ComboInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
+) {
+  const supabase = await createClient()
+  const slug = await generateUniqueComboSlug(combo.name)
+  const seo = generateComboSeoText(combo.name)
+  const displayOrder = await getNextDisplayOrder(supabase, 'combo')
+
+  const created = await repo.createCombo({
+    ...combo,
+    description: sanitizeDescriptionHtml(combo.description),
+    slug,
+    meta_title: seo.metaTitle,
+    meta_description: seo.metaDescription,
+    seo_auto: true,
+    display_order: displayOrder,
+  })
+
+  await moveComboToPosition(created.id, 1)
+
+  return { ...created, display_order: 1 }
+}
+
+// Mismo contrato que updateCap: si `name` cambia y el Combo sigue en
+// seo_auto, regenera slug/meta_title/meta_description junto con el nombre.
+export async function updateCombo(id: string, updates: ComboUpdate) {
+  const payload: ComboUpdate = { ...updates }
+
+  if (updates.description !== undefined) {
+    payload.description = sanitizeDescriptionHtml(updates.description)
+  }
+
+  if (updates.slug) {
+    payload.slug = await generateUniqueComboSlug(updates.slug, id)
+  }
+
+  if (updates.name) {
+    const current = await repo.getCombo(id)
+    if (current?.seo_auto) {
+      const seo = generateComboSeoText(updates.name)
+      payload.slug = await generateUniqueComboSlug(updates.name, id)
+      payload.meta_title = seo.metaTitle
+      payload.meta_description = seo.metaDescription
+    }
+  }
+
+  return repo.updateCombo(id, payload)
+}
+
+// Usado exclusivamente por el panel "Modificar SEO" — mismo contrato que
+// updateCapSeo.
+export async function updateComboSeo(id: string, input: ComboSeoInput) {
+  if (input.seoAuto) {
+    const current = await repo.getCombo(id)
+    if (!current) throw new AppError('El combo ya no existe', 'COMBO_NOT_FOUND')
+
+    const seo = generateComboSeoText(current.name)
+    return updateCombo(id, {
+      seo_auto: true,
+      slug: current.name,
+      meta_title: seo.metaTitle,
+      meta_description: seo.metaDescription,
+    })
+  }
+
+  const payload: ComboUpdate = { seo_auto: false }
+  if (input.slug !== undefined) payload.slug = input.slug
+  if (input.metaTitle !== undefined) payload.meta_title = input.metaTitle.trim() || null
+  if (input.metaDescription !== undefined) payload.meta_description = input.metaDescription.trim() || null
+
+  return updateCombo(id, payload)
+}
+
+export async function deleteCombo(id: string) {
+  return repo.deleteCombo(id)
+}
+
+// Combos (distintos de excludeComboId) que ya incluyen esta camiseta/gorra —
+// usado por resolveProductReferenceAction (admin_combos_actions.ts) para el
+// mensaje informativo "Esta referencia ya pertenece al combo: X (REF)" del
+// picker de referencias (ComboProductsPicker). Consulta directa, sin pasar
+// por el repositorio/datasource (mismo criterio pragmático que
+// getCombosLite más arriba): es una lectura puntual de solo dos columnas
+// sobre una tabla puente, no amerita esa capa completa.
+export async function getCombosContainingTshirt(
+  tshirtId: string,
+  excludeComboId?: string
+): Promise<{ name: string; reference: string }[]> {
+  const supabase = await createClient()
+  let query = supabase.from('combo_tshirt_items').select('combo (name, reference)').eq('tshirt_id', tshirtId)
+  if (excludeComboId) query = query.neq('combo_id', excludeComboId)
+
+  const { data, error } = await query
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.combo as unknown as { name: string; reference: string })
+}
+
+export async function getCombosContainingCap(
+  capId: string,
+  excludeComboId?: string
+): Promise<{ name: string; reference: string }[]> {
+  const supabase = await createClient()
+  let query = supabase.from('combo_cap_items').select('combo (name, reference)').eq('cap_id', capId)
+  if (excludeComboId) query = query.neq('combo_id', excludeComboId)
+
+  const { data, error } = await query
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.combo as unknown as { name: string; reference: string })
+}
+
+export async function addComboImage(comboId: string, url: string, sequence: number) {
+  return repo.addImage(comboId, url, sequence)
+}
+
+export async function deleteComboImage(imageId: string) {
+  return repo.deleteImage(imageId)
+}
+
+export async function setMainComboImage(comboId: string, imageId: string) {
+  return repo.setMainImage(comboId, imageId)
+}

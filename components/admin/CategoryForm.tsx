@@ -2,9 +2,16 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import type { Category } from '@/types/database'
+import type { Category, ProductType } from '@/types/database'
 import { createCategoryAction, updateCategoryAction } from '@/lib/actions/admin_categories_actions'
+import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import FormAlert from './FormAlert'
+
+const PRODUCT_TYPE_OPTIONS: { id: ProductType; label: string }[] = [
+  { id: 'tshirt', label: 'Camisetas' },
+  { id: 'cap', label: 'Gorras' },
+  { id: 'combo', label: 'Combos' },
+]
 
 type CategoryFormProps =
   | { mode: 'create'; onDone: () => void }
@@ -16,6 +23,9 @@ export default function CategoryForm(props: CategoryFormProps) {
   const router = useRouter()
 
   const [name, setName] = useState(initial?.name ?? '')
+  // Selección múltiple real (ver 20260831010000_category_tag_product_types_multi.sql):
+  // ya no hay "Ambas" — "camisetas y gorras" se elige marcando ambos chips.
+  const [productTypeIds, setProductTypeIds] = useState<string[]>(initial?.product_types ?? [])
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -27,8 +37,11 @@ export default function CategoryForm(props: CategoryFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
+    if (productTypeIds.length === 0) return setState({ error: 'Selecciona al menos un tipo de producto' })
+
     const formData = new FormData()
     formData.set('name', trimmedName)
+    productTypeIds.forEach((id) => formData.append('product_types', id))
 
     if (mode === 'create') {
       startTransition(async () => {
@@ -66,6 +79,17 @@ export default function CategoryForm(props: CategoryFormProps) {
           onChange={(e) => setName(e.target.value)}
           placeholder="Ej: Rock"
           className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+        />
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Tipo de producto <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <ChipMultiSelect
+          options={PRODUCT_TYPE_OPTIONS}
+          selectedIds={productTypeIds}
+          onChange={setProductTypeIds}
         />
       </div>
 

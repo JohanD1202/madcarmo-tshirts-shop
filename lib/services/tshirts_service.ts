@@ -8,6 +8,7 @@ import type { TshirtInsert, TshirtUpdate, TshirtVariantInsert, Tshirt, Promotion
 import type { TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
+import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { getTshirtIdsOnSale, getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 
@@ -29,16 +30,43 @@ export async function getTshirts() {
   return repo.getTshirts()
 }
 
-// Listado mínimo (id, name) para selects del admin (ej. asignar una
-// promoción a una camiseta puntual) sin traer imágenes/variantes de cada
-// una — evita pagar el costo del join completo solo para poblar un <select>.
-export async function getTshirtsLite(): Promise<{ id: string; name: string }[]> {
+// Listado mínimo (id, name, reference) para selects del admin (ej. asignar
+// una promoción a una camiseta puntual) sin traer imágenes/variantes de
+// cada una — evita pagar el costo del join completo solo para poblar un
+// <select>.
+export async function getTshirtsLite(): Promise<{ id: string; name: string; reference: string }[]> {
   const supabase = await createClient()
-  const { data, error } = await supabase.from('tshirt').select('id, name').order('name')
+  const { data, error } = await supabase.from('tshirt').select('id, name, reference').order('name')
 
   handleError(error)
 
   return data ?? []
+}
+
+// Resuelve una camiseta por su referencia (MDC-0001...) — usada por el
+// picker de "Camisetas incluidas" de ComboForm (ver
+// resolveProductReferenceAction en admin_combos_actions.ts) para validar en
+// vivo lo que el admin escribe, sin tener que traer/filtrar el catálogo
+// completo en el cliente. Case-insensitive: se normaliza a mayúsculas antes
+// de comparar (mismo formato en el que el trigger set_tshirt_reference
+// siempre las genera, ver 20260730000000_tshirt_reference_auto_generation.sql)
+// y se compara con `.eq()` (no `.ilike()`) para poder usar el índice único
+// de reference — el input del admin puede venir en cualquier capitalización,
+// lo que se guarda/devuelve es siempre la referencia oficial ya almacenada.
+export async function getTshirtByReference(reference: string): Promise<{ id: string; name: string; reference: string } | null> {
+  const normalized = reference.trim().toUpperCase()
+  if (!normalized) return null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('tshirt')
+    .select('id, name, reference')
+    .eq('reference', normalized)
+    .maybeSingle()
+
+  handleError(error)
+
+  return data
 }
 
 export async function getTshirt(id: string) {
@@ -248,6 +276,7 @@ export async function createTshirt(
 
   const created = await repo.createTshirt({
     ...tshirt,
+    description: sanitizeDescriptionHtml(tshirt.description),
     slug,
     meta_title: seo.metaTitle,
     meta_description: seo.metaDescription,
@@ -265,6 +294,10 @@ export async function createTshirt(
 // queda desactualizado mientras el admin no lo haya personalizado a mano.
 export async function updateTshirt(id: string, updates: TshirtUpdate) {
   const payload: TshirtUpdate = { ...updates }
+
+  if (updates.description !== undefined) {
+    payload.description = sanitizeDescriptionHtml(updates.description)
+  }
 
   if (updates.slug) {
     payload.slug = await generateUniqueTshirtSlug(updates.slug, id)

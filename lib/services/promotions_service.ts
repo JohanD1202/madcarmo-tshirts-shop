@@ -16,7 +16,7 @@ export function isPromotionInEffect(promotion: Pick<Promotion, 'active' | 'start
 
 export type PromotionTargetView = {
   id: string
-  type: 'tshirt' | 'category' | 'tag' | 'gender'
+  type: 'tshirt' | 'category' | 'tag' | 'gender' | 'combo'
   refId: string
   name: string
 }
@@ -27,6 +27,16 @@ export type PromotionForTshirt = Promotion & {
   // Nombre de la categoría/etiqueta/género de la que se heredó (solo para
   // source !== 'product') — ver getPromotionsForTshirt.
   sourceName?: string
+  inEffect: boolean
+}
+
+// Mismo shape que PromotionForTshirt, pero para Combos: sin herencia por
+// colección/etiqueta/género (ver 20260830010000_combo_promotion_targets.sql
+// — Combos solo recibe targeting directo), así que `source` es siempre
+// 'product'.
+export type PromotionForCombo = Promotion & {
+  targetId: string
+  source: 'product'
   inEffect: boolean
 }
 
@@ -144,7 +154,7 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('id, tshirt_id, category_id, tag_id, gender_id')
+    .select('id, tshirt_id, category_id, tag_id, gender_id, combo_id')
     .eq('promotion_id', promotionId)
 
   handleError(error)
@@ -154,8 +164,9 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
   const tagIds = rows.filter((t) => t.tag_id).map((t) => t.tag_id as string)
   const genderIds = rows.filter((t) => t.gender_id).map((t) => t.gender_id as string)
+  const comboIds = rows.filter((t) => t.combo_id).map((t) => t.combo_id as string)
 
-  const [tshirtsResult, categoriesResult, tagsResult, gendersResult] = await Promise.all([
+  const [tshirtsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
     tshirtIds.length
       ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
       : Promise.resolve({ data: [], error: null }),
@@ -168,17 +179,22 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
     genderIds.length
       ? supabase.from('genders').select('id, name').in('id', genderIds)
       : Promise.resolve({ data: [], error: null }),
+    comboIds.length
+      ? supabase.from('combo').select('id, name').in('id', comboIds)
+      : Promise.resolve({ data: [], error: null }),
   ])
 
   handleError(tshirtsResult.error)
   handleError(categoriesResult.error)
   handleError(tagsResult.error)
   handleError(gendersResult.error)
+  handleError(combosResult.error)
 
   const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
   const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
   const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
   const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
+  const comboNames = new Map((combosResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
 
   return rows.map((row) => {
     if (row.tshirt_id) {
@@ -189,6 +205,9 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
     }
     if (row.tag_id) {
       return { id: row.id, type: 'tag' as const, refId: row.tag_id, name: tagNames.get(row.tag_id) ?? 'Etiqueta eliminada' }
+    }
+    if (row.combo_id) {
+      return { id: row.id, type: 'combo' as const, refId: row.combo_id, name: comboNames.get(row.combo_id) ?? 'Combo eliminado' }
     }
     return { id: row.id, type: 'gender' as const, refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
   })
@@ -209,6 +228,22 @@ export async function applyPromotionToTshirt(promotionId: string, tshirtId: stri
 
   if (error?.code === '23505') {
     throw new AppError('Esta promoción ya está aplicada a esta camiseta', 'PROMOTION_ALREADY_APPLIED')
+  }
+  handleError(error)
+}
+
+// Mismo criterio que applyPromotionToTshirt, pero para un Combo — targeting
+// directo únicamente (ver 20260830010000_combo_promotion_targets.sql).
+export async function applyPromotionToCombo(promotionId: string, comboId: string): Promise<void> {
+  await assertPromotionExists(promotionId)
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotion_products')
+    .insert({ promotion_id: promotionId, combo_id: comboId })
+
+  if (error?.code === '23505') {
+    throw new AppError('Esta promoción ya está aplicada a este combo', 'PROMOTION_ALREADY_APPLIED')
   }
   handleError(error)
 }
@@ -342,6 +377,31 @@ export async function getPromotionsForTshirt(
       targetId: row.id as string,
       source,
       sourceName,
+      inEffect: isPromotionInEffect(promotion),
+    }
+  })
+}
+
+// Promociones que aplican directamente a un Combo — a diferencia de
+// getPromotionsForTshirt, sin herencia por colección/etiqueta/género (ver
+// 20260830010000_combo_promotion_targets.sql: Combos solo recibe targeting
+// directo), así que `source` es siempre 'product'. Usada en
+// ComboPromotionsPanel (ficha de Combo del admin).
+export async function getPromotionsForCombo(comboId: string): Promise<PromotionForCombo[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('promotion_products')
+    .select('id, combo_id, promotions(*)')
+    .eq('combo_id', comboId)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => {
+    const promotion = row.promotions as unknown as Promotion
+    return {
+      ...promotion,
+      targetId: row.id as string,
+      source: 'product' as const,
       inEffect: isPromotionInEffect(promotion),
     }
   })

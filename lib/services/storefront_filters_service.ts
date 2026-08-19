@@ -1,5 +1,5 @@
-import { getCategoriesForGender } from '@/lib/services/categories_service'
-import { getTagsForGender, getTagsByCategoryForGender } from '@/lib/services/tags_service'
+import { getCategoriesForGender, getCategories } from '@/lib/services/categories_service'
+import { getTagsForGender, getTagsByCategoryForGender, getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getGenders } from '@/lib/services/genders_service'
 import type { Category, Gender, Tag } from '@/types/database'
 
@@ -53,4 +53,84 @@ export async function getAllGendersFilterData(): Promise<AllGendersFilterData> {
   })
 
   return { genders, categoriesByGenderSlug, tagsByCategorySlugByGenderSlug }
+}
+
+// Nivel de género para CategoryFilterBar (ver /gorras, /combos): a
+// diferencia de /hombre|/mujer|/ninos|/unisex, ni Gorras ni Combos tienen
+// rutas fijas por género — es una única página, y gender_id es una FK
+// obligatoria real que vale la pena dejar filtrar. A diferencia de
+// camisetas, la colección/etiqueta de una gorra/combo NO depende del
+// género (no hay equivalente a tshirt_genders): las mismas colecciones/
+// etiquetas de `categories`/`tags` se repiten para cada género, así
+// CategoryFilterBar puede combinar género + colección + etiqueta como
+// filtros independientes (AND entre dimensiones) sin que elegir un género
+// oculte colecciones que sí tienen productos de ese tipo.
+export type FlatProductFilterData = {
+  categories: Category[]
+  tags: Tag[]
+  tagsByCategorySlug: Record<string, Tag[]>
+  genders: Gender[]
+  categoriesByGenderSlug: Record<string, Category[]>
+  tagsByCategorySlugByGenderSlug: Record<string, Record<string, Tag[]>>
+}
+
+export type CapFilterData = FlatProductFilterData
+
+// Datos para los chips de colección/etiqueta/género de /gorras o /combos
+// (única página pública de cada uno, sin rutas por género): a diferencia de
+// getGenderFilterData/getAllGendersFilterData (que acotan a colecciones con
+// >= 1 camiseta VISIBLE de ese género), acá no hay una función equivalente
+// "colecciones con gorra/combo visible" todavía, así que se listan
+// directamente las colecciones/etiquetas activas compatibles con ese tipo
+// de producto (product_types incluye 'cap'/'combo' — ver
+// 20260831010000_category_tag_product_types_multi.sql, que reemplaza al
+// antiguo 'both': una colección de "camisetas y gorras" ahora tiene ambos
+// valores en el array, así que .includes(productType) ya la captura sin
+// necesitar ningún caso especial) — mismo criterio de "activa" que ya
+// aplica getCategories/getTags, sin depender del catálogo de ese producto
+// en sí. Compartida entre getCapFilterData/getComboFilterData para no
+// repetir la misma construcción dos veces.
+async function getFlatProductFilterData(productType: 'cap' | 'combo'): Promise<FlatProductFilterData> {
+  const [allCategories, allTags, categoryIdsByTag, genders] = await Promise.all([
+    getCategories(),
+    getTags(),
+    getAllCategoryTagIds(),
+    getGenders(),
+  ])
+
+  const categories = allCategories.filter((category) => category.active && category.product_types.includes(productType))
+  const tags = allTags.filter((tag) => tag.active && tag.product_types.includes(productType))
+
+  const categorySlugById = new Map(categories.map((category) => [category.id, category.slug]))
+
+  const tagsByCategorySlug: Record<string, Tag[]> = {}
+  for (const category of categories) tagsByCategorySlug[category.slug] = []
+
+  for (const tag of tags) {
+    const categoryIds = categoryIdsByTag[tag.id] ?? []
+    for (const categoryId of categoryIds) {
+      const slug = categorySlugById.get(categoryId)
+      if (!slug) continue
+      tagsByCategorySlug[slug] = [...tagsByCategorySlug[slug], tag]
+    }
+  }
+
+  const categoriesByGenderSlug: Record<string, Category[]> = {}
+  const tagsByCategorySlugByGenderSlug: Record<string, Record<string, Tag[]>> = {}
+  for (const gender of genders) {
+    categoriesByGenderSlug[gender.slug] = categories
+    tagsByCategorySlugByGenderSlug[gender.slug] = tagsByCategorySlug
+  }
+
+  return { categories, tags, tagsByCategorySlug, genders, categoriesByGenderSlug, tagsByCategorySlugByGenderSlug }
+}
+
+export async function getCapFilterData(): Promise<CapFilterData> {
+  return getFlatProductFilterData('cap')
+}
+
+export type ComboFilterData = FlatProductFilterData
+
+export async function getComboFilterData(): Promise<ComboFilterData> {
+  return getFlatProductFilterData('combo')
 }

@@ -1,14 +1,13 @@
 'use client'
 
 import { useState, useTransition } from 'react'
+import { createPortal } from 'react-dom'
 import { useRouter } from 'next/navigation'
 import { X } from 'lucide-react'
 import { slugify } from '@/lib/utils/slugify'
 import type { GeneratedSeoText } from '@/lib/seo/seo_generator'
 import FormAlert from './FormAlert'
-
-const META_TITLE_RECOMMENDED_MAX = 60
-const META_DESCRIPTION_RECOMMENDED_MAX = 155
+import SeoFields from './SeoFields'
 
 export type SeoSavePayload = {
   slug: string
@@ -30,18 +29,22 @@ type SeoEditorProps = {
   onClose: () => void
 }
 
-function CharCounter({ length, recommendedMax }: { length: number; recommendedMax: number }) {
-  return (
-    <span className={`text-xs ${length > recommendedMax ? 'text-amber-600 dark:text-amber-500' : 'text-gray-400 dark:text-gray-500'}`}>
-      {length}/{recommendedMax} recomendado
-    </span>
-  )
-}
-
-// Panel "Modificar SEO", reutilizado por camisetas y categorías (ver
-// SeoManageButton). Mientras "SEO Automático" está activo, slug/meta title/
-// meta description se recalculan en vivo a partir de `name` (mismo texto que
+// Panel "Modificar SEO", reutilizado por camisetas/gorras/combos/categorías
+// (ver SeoManageButton, y SeoManageDraftButton para el modo "borrador" de
+// creación). Mientras "SEO Automático" está activo, slug/meta title/meta
+// description se recalculan en vivo a partir de `name` (mismo texto que
 // generará el servidor); editar cualquiera de esos campos a mano lo apaga.
+//
+// Se renderiza vía createPortal a document.body (en vez de quedar en el
+// lugar donde se monta este componente) y SIN su propio <form>: cuando se
+// abre desde SeoManageDraftButton, ese lugar está dentro del <form> de
+// creación (TshirtForm/CapForm/ComboForm) — un <form> anidado ahí sería
+// HTML inválido (error "cannot be a descendant of <form>") y, aunque no
+// hubiera <form> propio, sus inputs seguirían siendo descendientes DOM del
+// <form> exterior: Enter en un campo dispararía el submit de creación en vez
+// de guardar el SEO. El portal saca el diálogo completo del árbol DOM del
+// formulario exterior, así que ninguno de los dos problemas puede ocurrir
+// sin importar desde dónde se abra este diálogo.
 export default function SeoEditor({
   open,
   entityLabel,
@@ -78,8 +81,7 @@ export default function SeoEditor({
     }
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
+  function handleSave() {
     setState({})
 
     if (!seoAuto) {
@@ -103,7 +105,7 @@ export default function SeoEditor({
     })
   }
 
-  return (
+  return createPortal(
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
       <div className="bg-white dark:bg-gray-900 rounded-2xl shadow-lg dark:shadow-black/40 w-full max-w-lg p-6 max-h-[90vh] overflow-y-auto">
         <div className="flex items-center justify-between mb-4">
@@ -113,63 +115,27 @@ export default function SeoEditor({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="flex flex-col gap-5">
+        {/* Sin <form>: ver comentario arriba del componente — este diálogo
+            puede abrirse desde dentro de otro <form> (creación), así que
+            "Guardar SEO" dispara handleSave por click, no por submit. */}
+        <div className="flex flex-col gap-5">
           <FormAlert error={state.error} success={state.success} />
 
-          <label className="flex items-center justify-between gap-3 bg-gray-50 dark:bg-gray-800 rounded-lg px-4 py-3 cursor-pointer">
-            <span className="text-sm">
-              <span className="font-medium">SEO Automático</span>
-              <span className="block text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                Genera slug, meta title y meta description desde el nombre.
-              </span>
-            </span>
-            <input
-              type="checkbox"
-              checked={seoAuto}
-              onChange={(e) => handleToggleAuto(e.target.checked)}
-              className="w-5 h-5 rounded shrink-0"
-            />
-          </label>
-
-          <div>
-            <label className="block text-sm font-medium mb-2">Slug (URL)</label>
-            <input
-              type="text"
-              value={slug}
-              onChange={(e) => { markManual(); setSlug(e.target.value) }}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium">Meta title</label>
-              <CharCounter length={metaTitle.length} recommendedMax={META_TITLE_RECOMMENDED_MAX} />
-            </div>
-            <input
-              type="text"
-              value={metaTitle}
-              onChange={(e) => { markManual(); setMetaTitle(e.target.value) }}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
-
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <label className="block text-sm font-medium">Meta description</label>
-              <CharCounter length={metaDescription.length} recommendedMax={META_DESCRIPTION_RECOMMENDED_MAX} />
-            </div>
-            <textarea
-              value={metaDescription}
-              onChange={(e) => { markManual(); setMetaDescription(e.target.value) }}
-              rows={3}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm resize-none bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
-          </div>
+          <SeoFields
+            seoAuto={seoAuto}
+            slug={slug}
+            metaTitle={metaTitle}
+            metaDescription={metaDescription}
+            onToggleAuto={handleToggleAuto}
+            onSlugChange={(v) => { markManual(); setSlug(v) }}
+            onMetaTitleChange={(v) => { markManual(); setMetaTitle(v) }}
+            onMetaDescriptionChange={(v) => { markManual(); setMetaDescription(v) }}
+          />
 
           <div className="flex gap-3">
             <button
-              type="submit"
+              type="button"
+              onClick={handleSave}
               disabled={isPending}
               className="bg-black text-white px-5 py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50 text-sm font-medium"
             >
@@ -184,8 +150,9 @@ export default function SeoEditor({
               Cancelar
             </button>
           </div>
-        </form>
+        </div>
       </div>
-    </div>
+    </div>,
+    document.body
   )
 }

@@ -12,6 +12,7 @@ import {
   setPromotionActive,
   deletePromotion,
   applyPromotionToTshirt,
+  applyPromotionToCombo,
   applyPromotionToCategories,
   applyPromotionToTags,
   applyPromotionToGenders,
@@ -202,6 +203,22 @@ export async function applyPromotionToTshirtAction(promotionId: string, tshirtId
   }
 }
 
+export async function applyPromotionToComboAction(promotionId: string, comboId: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToCombo(promotionId, comboId)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath(`/admin/combos/${comboId}`)
+    revalidatePath('/admin')
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
 export async function applyPromotionToCategoriesAction(promotionId: string, categoryIds: string[]): Promise<{ error?: string }> {
   try {
     await requireAdmin()
@@ -291,7 +308,7 @@ export async function updateNewsletterDiscountAction(_prevState: ActionState, fo
   }
 }
 
-export async function removePromotionTargetAction(targetId: string, tshirtId?: string): Promise<{ error?: string }> {
+export async function removePromotionTargetAction(targetId: string, tshirtId?: string, comboId?: string): Promise<{ error?: string }> {
   try {
     await requireAdmin()
 
@@ -301,6 +318,7 @@ export async function removePromotionTargetAction(targetId: string, tshirtId?: s
     revalidatePath('/admin')
     revalidateStorefront()
     if (tshirtId) revalidatePath(`/admin/camisetas/${tshirtId}`)
+    if (comboId) revalidatePath(`/admin/combos/${comboId}`)
 
     return {}
   } catch (err) {

@@ -19,6 +19,7 @@ type PromotionListProps = {
   categories: Category[]
   tags: Tag[]
   tshirts: { id: string; name: string }[]
+  combos: { id: string; name: string }[]
   genders: Gender[]
   campaigns: Campaign[]
   // Resuelto server-side en app/admin/promociones/page.tsx
@@ -47,7 +48,7 @@ function formatWindow(promotion: Promotion): string {
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, genders, campaigns, newsletterDiscountPercentage }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, combos, genders, campaigns, newsletterDiscountPercentage }: PromotionListProps) {
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -126,6 +127,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
           categories={categories}
           tags={tags}
           tshirts={tshirts}
+          combos={combos}
           genders={genders}
           onDone={() => setCreating(false)}
         />
@@ -199,6 +201,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                   categories={categories}
                   tags={tags}
                   tshirts={tshirts}
+                  combos={combos}
                   genders={genders}
                 />
               </div>

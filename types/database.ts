@@ -5,22 +5,39 @@ export type Gender = {
   display_order: number
 }
 
+// Tipo(s) de producto al que aplica una Colección o Etiqueta (ver
+// 20260828000000_categories_product_type.sql /
+// 20260828000001_tags_product_type_and_active.sql /
+// 20260831010000_category_tag_product_types_multi.sql). Selección MÚLTIPLE
+// (Category.product_types/Tag.product_types: ProductType[], mínimo 1) y
+// obligatoria en sus formularios de Admin — ya no existe 'both': "camisetas
+// y gorras" se expresa como dos valores en el array (['tshirt', 'cap']),
+// nunca como un tercer valor especial.
+export type ProductType = 'tshirt' | 'cap' | 'combo'
+
 export type Tag = {
   id: string
   name: string
   slug: string
+  product_types: ProductType[]
+  // Estado Activa/Inactiva (mismo contrato que Category.active): toggle
+  // inmediato desde /admin/etiquetas, sin borrar la fila. Respetado también
+  // en los filtros públicos de la tienda.
+  active: boolean
   // Controla el orden de aparición en el dropdown del header y en los
   // filtros de tienda (ver tags_service.ts). UNIQUE en base de datos.
   display_order: number
   created_at: string
   // Solo poblado por getTagsWithCounts(); no existe como columna.
   tshirt_count?: number
+  // Solo poblado por getTagsWithCounts(); no existe como columna.
+  cap_count?: number
 }
 
 export type TagInsert = {
   name: string
-  // Siempre generado por el servicio al crear (ver tags_service.ts).
-  slug?: string
+  // Mínimo 1 (obligatorio) — ver createTag en tags_service.ts.
+  product_types: ProductType[]
   // Obligatorio (a diferencia de category_ids en TshirtInsert): una
   // etiqueta debe pertenecer a >= 1 categoría, para evitar combinaciones
   // sin sentido (ej. categoría "Weed Urbano" + tag "Rock") al asignarla a
@@ -29,12 +46,16 @@ export type TagInsert = {
   category_ids: string[]
   // Nota: display_order NO es parte del input — se asigna automáticamente
   // al final del listado (ver getNextDisplayOrder) y solo se modifica desde
-  // el drag & drop de /admin/etiquetas (reorderTags), nunca a mano.
+  // el drag & drop de /admin/etiquetas (reorderTags), nunca a mano. slug
+  // tampoco es parte del input: se genera siempre server-side desde `name`
+  // (ver tags_service.ts) — el panel de Admin ya no expone ningún campo de
+  // slug editable.
 }
 
 export type TagUpdate = Partial<{
   name: string
-  slug: string
+  product_types: ProductType[]
+  active: boolean
   category_ids: string[]
 }>
 
@@ -130,11 +151,211 @@ export type TshirtVariantInsert = {
   available: boolean
 }
 
+// Segundo tipo de producto (ver 20260827000000_caps_product_type.sql). A
+// diferencia de Tshirt, el género es una FK directa obligatoria (gender_id
+// NOT NULL) — no una relación many-to-many como tshirt_genders — así que
+// `genders` embebe un único objeto, no un array. Mismo criterio para color
+// (ver 20260828000002_cap_color.sql): un único color obligatorio por gorra,
+// columna directa en `cap`, no en cap_variants (que solo representa talla —
+// hoy siempre 'U', ver CapSize). categories/tags sí son many-to-many
+// (cap_categories/cap_tags, ver 20260828000003), igual forma que en Tshirt:
+// colección obligatoria (>= 1), etiquetas opcionales.
+export type CapSize = 'U'
+
+export type Cap = {
+  id: string
+  name: string
+  slug: string
+  reference: string
+  price: number
+  description: string
+  created_at: string
+  is_visible: boolean
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  display_order: number
+  gender_id: string
+  genders: Gender
+  color: string
+  color_hex: string
+  categories: Category[]
+  tags: Tag[]
+  cap_images: CapImage[]
+  cap_variants: CapVariant[]
+}
+
+export type CapImage = {
+  id: string
+  cap_id: string
+  url: string
+  sequence: number
+}
+
+export type CapVariant = {
+  id: string
+  cap_id: string
+  size: CapSize
+  available: boolean
+}
+
+export type CapVariantInsert = {
+  cap_id: string
+  size: CapSize
+  available: boolean
+}
+
+export type CapInsert = {
+  // Generado en el cliente antes de subir la imagen a Storage (mismo patrón
+  // que TshirtInsert.id), para poder usar la ruta definitiva
+  // `caps/{id}/...` sin depender del default de la DB.
+  id?: string
+  name: string
+  slug?: string
+  meta_title?: string | null
+  meta_description?: string | null
+  seo_auto?: boolean
+  price: number
+  description: string
+  gender_id: string
+  color: string
+  color_hex: string
+  category_ids: string[]
+  // Opcional (a diferencia de category_ids): una gorra puede crearse sin
+  // etiquetas, igual que Tshirt.tag_ids.
+  tag_ids?: string[]
+  display_order?: number
+}
+
+export type CapUpdate = Partial<{
+  name: string
+  slug: string
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  price: number
+  description: string
+  gender_id: string
+  color: string
+  color_hex: string
+  category_ids: string[]
+  tag_ids: string[]
+  is_visible: boolean
+}>
+
+// Tercer tipo de producto (ver 20260829000000_combos.sql /
+// 20260830000000_combo_gender_categories_tags.sql): agrupa una o varias
+// camisetas y/o gorras bajo un precio, referencia e imágenes propias.
+// Mismo criterio que Cap para género (gender_id NOT NULL, un único
+// género — no many-to-many) y para colección (categories/tags many-to-many
+// vía combo_categories/combo_tags, obligatoriedad de colección exigida en
+// la capa de aplicación, no en el esquema). `sizes` (ver
+// 20260831000000_combo_multiple_sizes.sql) son las 1..N tallas
+// disponibles que aplican a TODAS las camisetas incluidas (ver
+// combo_tshirt_items, que a propósito no repite esta columna por fila) —
+// array vacío si el Combo no incluye ninguna camiseta.
+export type Combo = {
+  id: string
+  name: string
+  slug: string
+  reference: string
+  price: number
+  description: string
+  created_at: string
+  is_visible: boolean
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  display_order: number
+  sizes: Size[]
+  gender_id: string
+  genders: Gender
+  categories: Category[]
+  tags: Tag[]
+  combo_images: ComboImage[]
+  combo_tshirt_items: ComboTshirtItem[]
+  combo_cap_items: ComboCapItem[]
+}
+
+export type ComboImage = {
+  id: string
+  combo_id: string
+  url: string
+  sequence: number
+}
+
+// `tshirt` embebido (solo reference/name) para que ComboForm pueda
+// prellenar el input de referencia de un item ya existente sin tener que
+// traer/filtrar el catálogo completo de camisetas (ver
+// resolveProductReferenceAction en admin_combos_actions.ts, que resuelve
+// por referencia a demanda mientras el admin escribe).
+export type ComboTshirtItem = {
+  id: string
+  combo_id: string
+  tshirt_id: string
+  quantity: number
+  tshirt: { reference: string; name: string }
+}
+
+export type ComboCapItem = {
+  id: string
+  combo_id: string
+  cap_id: string
+  quantity: number
+  cap: { reference: string; name: string }
+}
+
+export type ComboTshirtItemInput = {
+  tshirt_id: string
+  quantity: number
+}
+
+export type ComboCapItemInput = {
+  cap_id: string
+  quantity: number
+}
+
+export type ComboInsert = {
+  id?: string
+  name: string
+  slug?: string
+  meta_title?: string | null
+  meta_description?: string | null
+  seo_auto?: boolean
+  price: number
+  description: string
+  gender_id: string
+  sizes: Size[]
+  category_ids: string[]
+  tag_ids?: string[]
+  tshirt_items: ComboTshirtItemInput[]
+  cap_items: ComboCapItemInput[]
+  display_order?: number
+}
+
+export type ComboUpdate = Partial<{
+  name: string
+  slug: string
+  meta_title: string | null
+  meta_description: string | null
+  seo_auto: boolean
+  price: number
+  description: string
+  gender_id: string
+  sizes: Size[]
+  category_ids: string[]
+  tag_ids: string[]
+  tshirt_items: ComboTshirtItemInput[]
+  cap_items: ComboCapItemInput[]
+  is_visible: boolean
+}>
+
 export type Category = {
   id: string
   name: string
   slug: string
   active: boolean
+  product_types: ProductType[]
   meta_title: string | null
   meta_description: string | null
   // Mismo contrato que Tshirt.seo_auto (ver categories_service.ts).
@@ -144,10 +365,14 @@ export type Category = {
   updated_at: string
   // Solo poblado por getCategoriesWithCounts(); no existe como columna.
   tshirt_count?: number
+  // Solo poblado por getCategoriesWithCounts(); no existe como columna.
+  cap_count?: number
 }
 
 export type CategoryInsert = {
   name: string
+  // Mínimo 1 (obligatorio) — ver createCategory en categories_service.ts.
+  product_types: ProductType[]
   // Siempre generados por el servicio al crear (ver categories_service.ts).
   slug?: string
   meta_title?: string | null
@@ -165,6 +390,7 @@ export type CategoryUpdate = Partial<{
   meta_description: string | null
   seo_auto: boolean
   active: boolean
+  product_types: ProductType[]
 }>
 
 export type PromotionDiscountType = 'percentage' | 'fixed_amount' | 'free_shipping'
@@ -327,7 +553,7 @@ export type CampaignHeroMedia = {
 }
 
 // Fila de promotion_products: objetivo polimórfico, exactamente uno de los
-// cuatro presente (garantizado por el CHECK en la base de datos).
+// cinco presente (garantizado por el CHECK en la base de datos).
 export type PromotionTarget = {
   id: string
   promotion_id: string
@@ -335,9 +561,10 @@ export type PromotionTarget = {
   category_id: string | null
   tag_id: string | null
   gender_id: string | null
+  combo_id: string | null
 }
 
-export type Size = 'S' | 'M' | 'L' | 'XL' | 'XXL'
+export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'
 
 // Mismos valores que el CHECK de profiles.document_type / orders.recipient_document_type.
 export type DocumentType = 'CC' | 'CE' | 'NIT' | 'PPT' | 'PA'
@@ -474,19 +701,22 @@ export type Order = OrderInsert & {
 // Snapshot del producto comprado al momento de la compra (ver
 // 20260726150000_checkout_database_refactor.sql /
 // 20260802000000_orders_payment_structure_improvement.sql). variant_id
-// identifica la variante real comprada (color + talla); product_id es el
-// vínculo vivo al producto (tshirt), nulo si se elimina después — el
-// historial de la compra sigue viviendo en las columnas congeladas
-// (product_name/color/size/image_url/unit_price), no en estos vínculos.
+// identifica la variante real comprada (color + talla, o talla única para
+// gorras); product_id es el vínculo "blando" al producto (tshirt o cap
+// según product_type, ver 20260828000004_order_items_product_type.sql),
+// nulo si se elimina después — el historial de la compra sigue viviendo en
+// las columnas congeladas (product_name/color/size/image_url/unit_price),
+// no en estos vínculos.
 export type OrderItemInsert = {
   order_id: string
   variant_id: string
   product_id: string
+  product_type: 'tshirt' | 'cap' | 'combo'
   quantity: number
   unit_price: number
   product_name: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string
 }
 
@@ -553,6 +783,116 @@ export type CreateCheckoutOrderResult = {
   reference: string
 }
 
+// ============================================================
+// Wompi — pago antes de que exista un pedido real (ver
+// supabase/migrations/20260825000000_wompi_payment_attempts.sql /
+// 20260825010000_wompi_payment_rpcs.sql). create_checkout_order /
+// CreateCheckoutOrderParams / CreateCheckoutOrderResult de arriba quedan
+// intactos en la base de datos pero ya no los llama el checkout — ver
+// prepare_wompi_payment más abajo, el nuevo punto de entrada.
+
+// Item ya preciado server-side por prepare_wompi_payment (precio real,
+// color/talla resueltos desde la variante, nunca lo que mandó el
+// navegador), congelado dentro de payment_attempts.checkout_payload hasta
+// que el pago se apruebe y finalize_wompi_payment_attempt lo convierta en
+// una fila real de order_items.
+export type WompiCheckoutPayloadItem = {
+  variant_id: string
+  product_id: string
+  product_type: 'tshirt' | 'cap' | 'combo'
+  quantity: number
+  unit_price: number
+  product_name: string
+  color: string
+  size: Size | CapSize
+  image_url: string
+  product_reference: string | null
+}
+
+// Snapshot completo guardado en payment_attempts.checkout_payload —
+// exactamente lo necesario para crear orders + order_items si Wompi
+// aprueba el pago (ver finalize_wompi_payment_attempt). Ya preciado: el
+// total acá es el mismo monto que se le pidió cobrar a Wompi, nunca se
+// vuelve a recalcular al aprobar.
+export type WompiCheckoutPayload = {
+  recipient_name: string
+  recipient_document_type: DocumentType | null
+  recipient_document_number: string | null
+  shipping_department: string
+  shipping_city: string
+  shipping_address: string
+  shipping_neighborhood: string
+  shipping_complement: string | null
+  shipping_notes: string | null
+  shipping_phone: string
+  customer_name: string
+  customer_email: string
+  customer_document: string
+  customer_phone: string
+  subtotal: number
+  discount: number
+  newsletter_discount: number
+  newsletter_discount_percentage: number | null
+  shipping_cost: number
+  total: number
+  items: WompiCheckoutPayloadItem[]
+}
+
+// Parámetros de la RPC prepare_wompi_payment — reemplaza a
+// CreateCheckoutOrderParams como punto de entrada del checkout (ver
+// lib/checkout/checkout_order_payload.ts). Sin p_subtotal/p_discount/
+// p_total ni p_payment_provider: create_checkout_order nunca usaba los
+// primeros tres para el cálculo real (ver
+// 20260821000000_newsletter_first_purchase_discount.sql), y el proveedor
+// es siempre 'wompi' acá, no un parámetro.
+export type PrepareWompiPaymentParams = {
+  p_recipient_name: string
+  p_recipient_document_type: string
+  p_recipient_document_number: string
+  p_shipping_department: string
+  p_shipping_city: string
+  p_shipping_address: string
+  p_shipping_neighborhood: string
+  p_shipping_notes: string
+  p_shipping_complement: string
+  p_shipping_phone: string
+  p_customer_name: string
+  p_customer_email: string
+  p_customer_document: string
+  p_customer_phone: string
+  p_items: CheckoutOrderItemPayload[]
+}
+
+export type PrepareWompiPaymentResult = {
+  attempt_id: string
+  reference: string
+  amount_in_cents: number
+  currency: string
+}
+
+// Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
+// (el de `payment`, más abajo): 'declined'/'voided'/'error' nunca llegan a
+// producir una fila de `payment`, porque el pedido solo se crea si el
+// intento aprueba.
+export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error'
+
+// Resultado de get_wompi_payment_attempt_status — lo único que necesita
+// mostrar /carrito/retorno.
+export type WompiPaymentAttemptStatusResult = {
+  status: WompiPaymentAttemptStatus
+  order_reference: string | null
+}
+
+// Resultado de finalize_wompi_payment_attempt — solo se invoca desde
+// servidor (ver lib/payments/wompi_payment_service.ts), nunca desde el
+// navegador.
+export type FinalizeWompiPaymentAttemptResult = {
+  order_id: string | null
+  order_reference: string | null
+  already_processed: boolean
+  attempt_status: string
+}
+
 // Fila de /mi-cuenta/pedidos: pedidos del usuario autenticado. Deliberadamente
 // más angosto que AdminOrderListItem (sin customer_name/customer_phone/
 // payment_status/payment_provider) — el dueño de la sesión ya sabe quién
@@ -572,7 +912,7 @@ export type MyOrderItem = {
   id: string
   product_name: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string
   quantity: number
   unit_price: number

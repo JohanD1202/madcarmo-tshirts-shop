@@ -1,28 +1,43 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError } from '@/lib/errors/app_error'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
-import type { Promotion, Tshirt } from '@/types/database'
+import { getSortedPublicCapsPage } from '@/lib/services/caps_service'
+import { getSortedPublicCombosPage } from '@/lib/services/combos_service'
+import type { Cap, Combo, Promotion, Tshirt } from '@/types/database'
 
 export type FavoriteTshirt = {
   tshirt: Tshirt
   promotions: Promotion[]
 }
 
-// Ids favoritos del perfil, más reciente primero. RLS ("owner selects own
-// favorites", ver 20260818000000_favorites.sql) ya restringe esto a
-// profile_id = auth.uid(); el filtro .eq es además explícito, mismo
-// criterio que addresses_service.ts.
-async function getFavoriteTshirtIds(profileId: string): Promise<string[]> {
+export type FavoriteCap = {
+  cap: Cap
+}
+
+export type FavoriteCombo = {
+  combo: Combo
+}
+
+// Ids favoritos del perfil para una columna de producto (tshirt_id/cap_id/
+// combo_id, ver 20260818010000_favorites_caps_combos.sql), más reciente
+// primero. RLS ("owner selects own favorites", ver
+// 20260818000000_favorites.sql) ya restringe esto a profile_id = auth.uid();
+// el filtro .eq es además explícito, mismo criterio que
+// addresses_service.ts. `.not(column, 'is', null)` descarta las filas de
+// favorites que son de otro tipo de producto (esa columna viene NULL, ver
+// CHECK favorites_exactly_one_product).
+async function getFavoriteProductIds(profileId: string, column: 'tshirt_id' | 'cap_id' | 'combo_id'): Promise<string[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('favorites')
-    .select('tshirt_id')
+    .select(column)
     .eq('profile_id', profileId)
+    .not(column, 'is', null)
     .order('created_at', { ascending: false })
 
   handleError(error)
 
-  return (data ?? []).map((row) => row.tshirt_id as string)
+  return ((data ?? []) as unknown as Record<string, string>[]).map((row) => row[column])
 }
 
 // Camisetas favoritas del perfil, listas para el mismo ProductGrid/
@@ -33,7 +48,7 @@ async function getFavoriteTshirtIds(profileId: string): Promise<string[]> {
 // los ids: getSortedPublicTshirtsPage pagina por defecto (20), y acá se
 // necesitan todos los favoritos de una sola vez.
 export async function getFavoriteTshirts(profileId: string): Promise<FavoriteTshirt[]> {
-  const ids = await getFavoriteTshirtIds(profileId)
+  const ids = await getFavoriteProductIds(profileId, 'tshirt_id')
   if (ids.length === 0) return []
 
   const { items, promotionsByProduct } = await getSortedPublicTshirtsPage({ ids }, { pageSize: ids.length })
@@ -48,4 +63,39 @@ export async function getFavoriteTshirts(profileId: string): Promise<FavoriteTsh
     .map((id) => itemById.get(id))
     .filter((tshirt): tshirt is Tshirt => Boolean(tshirt))
     .map((tshirt) => ({ tshirt, promotions: promotionsByProduct.get(tshirt.id) ?? [] }))
+}
+
+// Gorras favoritas del perfil, listas para el mismo CapGrid/CapCard del
+// catálogo (ver FavoritesSection.tsx) — mismo criterio que
+// getFavoriteTshirts, reutilizando getSortedPublicCapsPage en vez de
+// duplicar el join de imágenes/variantes. Sin promociones: Gorras no
+// participa del sistema de promociones en este alcance (ver
+// caps_service.ts).
+export async function getFavoriteCaps(profileId: string): Promise<FavoriteCap[]> {
+  const ids = await getFavoriteProductIds(profileId, 'cap_id')
+  if (ids.length === 0) return []
+
+  const { items } = await getSortedPublicCapsPage({ ids }, { pageSize: ids.length })
+
+  const itemById = new Map(items.map((item) => [item.id, item]))
+  return ids
+    .map((id) => itemById.get(id))
+    .filter((cap): cap is Cap => Boolean(cap))
+    .map((cap) => ({ cap }))
+}
+
+// Combos favoritos del perfil, listos para el mismo ComboGrid/ComboCard del
+// catálogo (ver FavoritesSection.tsx) — mismo criterio que
+// getFavoriteTshirts/getFavoriteCaps, reutilizando getSortedPublicCombosPage.
+export async function getFavoriteCombos(profileId: string): Promise<FavoriteCombo[]> {
+  const ids = await getFavoriteProductIds(profileId, 'combo_id')
+  if (ids.length === 0) return []
+
+  const { items } = await getSortedPublicCombosPage({ ids }, { pageSize: ids.length })
+
+  const itemById = new Map(items.map((item) => [item.id, item]))
+  return ids
+    .map((id) => itemById.get(id))
+    .filter((combo): combo is Combo => Boolean(combo))
+    .map((combo) => ({ combo }))
 }

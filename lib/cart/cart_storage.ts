@@ -5,8 +5,15 @@ function isValidCartItem(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false
   const item = value as Record<string, unknown>
 
+  // productId es el campo vigente; tshirtId es el nombre legacy (todo
+  // carrito era de camisetas antes de que Gorras se sumara al checkout —
+  // ver types/cart.ts) que puede seguir en localStorage de una sesión
+  // anterior al despliegue de este cambio. Se acepta cualquiera de los dos
+  // acá; normalizeCartItem es quien resuelve el legacy a la forma vigente.
+  const hasProductId = typeof item.productId === 'string' || typeof item.tshirtId === 'string'
+
   return (
-    typeof item.tshirtId === 'string' &&
+    hasProductId &&
     typeof item.variantId === 'string' &&
     typeof item.name === 'string' &&
     typeof item.color === 'string' &&
@@ -18,14 +25,18 @@ function isValidCartItem(value: unknown): value is Record<string, unknown> {
   )
 }
 
-// originalPrice/freeShipping son posteriores al esquema original del
-// carrito: un carrito guardado en localStorage antes de ese cambio no los
-// trae. Se rellenan con el equivalente "sin descuento" en vez de descartar
-// el item, para no perder el carrito de un usuario que ya tenía productos
-// agregados.
+// originalPrice/freeShipping/productType son posteriores al esquema
+// original del carrito: un carrito guardado en localStorage antes de esos
+// cambios no los trae. Se rellenan con un equivalente seguro (en vez de
+// descartar el item) para no perder el carrito de un usuario que ya tenía
+// productos agregados — todo item legacy sin productType era, por
+// definición, una camiseta (Gorras no existía en el checkout antes de
+// este cambio), y su `tshirtId` legacy pasa a ser `productId`.
 function normalizeCartItem(item: Record<string, unknown>): CartItem {
   return {
     ...item,
+    productType: item.productType === 'cap' ? 'cap' : 'tshirt',
+    productId: typeof item.productId === 'string' ? item.productId : (item.tshirtId as string),
     originalPrice: typeof item.originalPrice === 'number' ? item.originalPrice : (item.price as number),
     freeShipping: typeof item.freeShipping === 'boolean' ? item.freeShipping : false,
   } as CartItem
