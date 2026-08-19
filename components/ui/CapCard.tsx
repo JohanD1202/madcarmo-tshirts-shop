@@ -148,7 +148,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
 
       {/* Info */}
       <div className="py-4 pl-[3px]">
-        <h3 className="text-lg font-medium">{name}</h3>
+        <h3 className="text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
           <span className="text-lg font-bold text-gray-800 dark:text-gray-200">
             ${price.toLocaleString('es-CO')}

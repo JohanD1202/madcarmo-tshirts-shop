@@ -63,28 +63,37 @@ export default function FavoritesSection({ tshirts, caps, combos }: FavoritesSec
       ) : (
         <div className="flex flex-col gap-10">
           {visibleTshirts.length > 0 && (
-            <ProductGrid
-              products={visibleTshirts.map(({ tshirt }) => tshirt)}
-              promotionsByProduct={promotionsByProduct}
-              emptyMessage="No tienes favoritos guardados."
-              preserveCardSize
-            />
+            <div>
+              <h3 className="font-semibold mb-4">Camisetas favoritas</h3>
+              <ProductGrid
+                products={visibleTshirts.map(({ tshirt }) => tshirt)}
+                promotionsByProduct={promotionsByProduct}
+                emptyMessage="No tienes favoritos guardados."
+                preserveCardSize
+              />
+            </div>
           )}
 
           {visibleCaps.length > 0 && (
-            <CapGrid
-              caps={visibleCaps.map(({ cap }) => cap)}
-              emptyMessage="No tienes favoritos guardados."
-              preserveCardSize
-            />
+            <div>
+              <h3 className="font-semibold mb-4">Gorras favoritas</h3>
+              <CapGrid
+                caps={visibleCaps.map(({ cap }) => cap)}
+                emptyMessage="No tienes favoritos guardados."
+                preserveCardSize
+              />
+            </div>
           )}
 
           {visibleCombos.length > 0 && (
-            <ComboGrid
-              combos={visibleCombos.map(({ combo }) => combo)}
-              emptyMessage="No tienes favoritos guardados."
-              preserveCardSize
-            />
+            <div>
+              <h3 className="font-semibold mb-4">Combos favoritos</h3>
+              <ComboGrid
+                combos={visibleCombos.map(({ combo }) => combo)}
+                emptyMessage="No tienes favoritos guardados."
+                preserveCardSize
+              />
+            </div>
           )}
         </div>
       )}

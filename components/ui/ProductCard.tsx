@@ -212,7 +212,7 @@ export default function ProductCard({
 
       {/* Info */}
       <div className="py-4 pl-[3px]">
-        <h3 className="text-lg font-medium">{name}</h3>
+        <h3 className="text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
           <PriceDisplay pricing={pricing} />
           <FavoriteButton productType="tshirt" productId={id} size={18} />
