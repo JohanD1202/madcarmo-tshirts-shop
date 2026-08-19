@@ -1,4 +1,4 @@
-import { createHash } from 'crypto'
+import { createHash, timingSafeEqual } from 'crypto'
 
 // SOLO SERVIDOR: lee WOMPI_INTEGRITY_SECRET/WOMPI_EVENTS_SECRET (privados,
 // nunca deben llegar al navegador — ver requisito "nunca exponer una clave
@@ -117,9 +117,18 @@ export function verifyWompiEventChecksum(payload: WompiEventPayload): boolean {
     .join('')
 
   const raw = `${concatenatedValues}${payload.timestamp}${getEventsSecret()}`
-  const expected = createHash('sha256').update(raw).digest('hex')
+  const expected = createHash('sha256').update(raw).digest('hex').toUpperCase()
+  const received = payload.signature.checksum.toUpperCase()
 
-  return expected.toUpperCase() === payload.signature.checksum.toUpperCase()
+  // Comparación en tiempo constante: un === directo sobre el checksum
+  // filtraría, por temporización, cuántos caracteres iniciales coinciden,
+  // en un endpoint público sin autenticación (cualquiera puede llamarlo,
+  // ver app/api/payments/wompi/events/route.ts). timingSafeEqual exige
+  // igual longitud primero (si no, ni siquiera son el mismo checksum).
+  const expectedBuffer = Buffer.from(expected, 'utf8')
+  const receivedBuffer = Buffer.from(received, 'utf8')
+
+  return expectedBuffer.length === receivedBuffer.length && timingSafeEqual(expectedBuffer, receivedBuffer)
 }
 
 // ---- Consulta activa de una transacción ----
