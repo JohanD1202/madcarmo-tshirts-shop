@@ -880,10 +880,18 @@ export type PrepareWompiPaymentResult = {
 }
 
 // Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
-// (el de `payment`, más abajo): 'declined'/'voided'/'error' nunca llegan a
-// producir una fila de `payment`, porque el pedido solo se crea si el
-// intento aprueba.
-export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error'
+// (el de `payment`, más abajo): 'declined'/'voided'/'error'/'stock_conflict'
+// nunca llegan a producir una fila de `payment`, porque el pedido solo se
+// crea si el intento aprueba. 'stock_conflict' (ver
+// 20260906020000_checkout_stock_reservations_integration.sql): Wompi
+// aprobó el pago pero la stock_reservation asociada ya no estaba active
+// (expiró o se liberó) al momento de confirmar — no se crea pedido ni se
+// descuenta inventario; el cobro queda pendiente de revisión manual.
+// get_wompi_payment_attempt_status sí puede devolver este valor;
+// mapStatus() en app/carrito/retorno/page.tsx no lo distingue todavía de
+// otros estados no contemplados (cae en su rama 'unknown' por defecto) —
+// pendiente de un tratamiento de UI propio en una fase posterior.
+export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error' | 'stock_conflict'
 
 // Resultado de get_wompi_payment_attempt_status — lo único que necesita
 // mostrar /carrito/retorno.
@@ -1121,4 +1129,85 @@ export type OrderStatusChangeEmailData = {
   customer_email: string | null
   tracking_number: string | null
   carrier_info: string | null
+}
+
+// ============================================================
+// Inventario y reservas de stock — Fase 1, solo camisetas (ver
+// supabase/migrations/20260906000000_stock_reservations_schema.sql /
+// 20260906010000_stock_reservations_functions.sql /
+// 20260906020000_checkout_stock_reservations_integration.sql). Sin
+// Insert/Update: en esta fase toda escritura pasa exclusivamente por
+// funciones SQL (reserve_tshirt_variant_stock, transition_stock_reservation,
+// prepare_wompi_payment, finalize_wompi_payment_attempt), nunca por un
+// INSERT/UPDATE tipado desde el cliente — no hay todavía ningún
+// datasource/servicio que lea o escriba estas tablas directamente.
+
+// Inventario físico real de una variante de camiseta (producto+talla+color,
+// ver tshirt_variants). Autoridad final: on_hand/reserved. `available` (el
+// campo de negocio, no columna) siempre se calcula como on_hand - reserved,
+// nunca se guarda. Una variante sin fila acá está "no rastreada todavía" =
+// disponibilidad ilimitada para el checkout.
+export type TshirtVariantStock = {
+  id: string
+  variant_id: string
+  on_hand: number
+  reserved: number
+  created_at: string
+  updated_at: string
+}
+
+// Fila única (id=1) — único origen del TTL de una reserva de stock, mismo
+// patrón singleton que NewsletterSettings.
+export type StockReservationSettings = {
+  id: 1
+  reservation_minutes: number
+  updated_at: string
+}
+
+// Máquina de estados de una stock_reservations: active -> {consumed,
+// released, expired} únicamente (ver trigger
+// enforce_stock_reservation_transition) — nunca vuelve a active.
+export type StockReservationStatus = 'active' | 'consumed' | 'released' | 'expired'
+
+// Reserva de stock, 1:1 con un payment_attempts (payment_attempt_id es
+// UNIQUE). Creada por prepare_wompi_payment; consumida/liberada por
+// finalize_wompi_payment_attempt o expirada por
+// release_expired_stock_reservations, siempre vía transition_stock_reservation.
+export type StockReservation = {
+  id: string
+  payment_attempt_id: string
+  status: StockReservationStatus
+  created_at: string
+  expires_at: string
+  updated_at: string
+}
+
+// Línea de una StockReservation. product_type solo admite 'tshirt' en esta
+// fase (mismo mecanismo de extensión que order_items.product_type).
+export type StockReservationItem = {
+  id: string
+  reservation_id: string
+  product_type: 'tshirt'
+  variant_id: string
+  quantity: number
+  created_at: string
+}
+
+export type InventoryMovementType = 'sale' | 'restock' | 'return' | 'adjustment'
+
+// Historial de movimientos de inventario. En esta fase solo se insertan
+// filas movement_type='sale', generadas automáticamente al consumir una
+// reserva — restock/return/adjustment quedan preparados para cuando exista
+// el panel Admin -> Stock y el flujo de devoluciones.
+export type InventoryMovement = {
+  id: string
+  variant_id: string
+  product_type: 'tshirt'
+  movement_type: InventoryMovementType
+  quantity_delta: number
+  order_id: string | null
+  reservation_id: string | null
+  created_by: string | null
+  note: string | null
+  created_at: string
 }
