@@ -110,8 +110,15 @@ export async function setPromotionActive(id: string, active: boolean): Promise<P
 // campaigns_service.updateCampaign cada vez que cambian las fechas de la
 // campaña. Las promociones de la misma campaña con el checkbox desmarcado
 // (o sin campaña) nunca se tocan aquí — el filtro eq('use_campaign_schedule',
-// true) es justamente lo que las excluye.
-export async function syncPromotionsToCampaignSchedule(campaignId: string, startsAt: string, endsAt: string): Promise<void> {
+// true) es justamente lo que las excluye. startsAt/endsAt llegan NULL para
+// campañas "normal" (sin fechas, ver Campaign en types/database.ts): sus
+// promociones sincronizadas quedan sin caducidad, igual que promotions.
+// starts_at/ends_at NULL ya significa "sin fecha" (ver PromotionForm.tsx).
+export async function syncPromotionsToCampaignSchedule(
+  campaignId: string,
+  startsAt: string | null,
+  endsAt: string | null
+): Promise<void> {
   const supabase = await createClient()
   const { error } = await supabase
     .from('promotions')

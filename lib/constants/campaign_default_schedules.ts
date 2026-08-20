@@ -16,7 +16,7 @@ const d = bogotaWallClockToISOString
 // debería tocar este archivo.
 //
 // Tipos SIN entrada acá (deliberadamente, sin horario predeterminado):
-//   - "otro": nombre y fechas completamente libres.
+//   - "normal": nombre y fechas completamente libres (antes "otro").
 //   - "colombia": puede usarse para partido, independencia, 7 de agosto,
 //     etc. — cada uno con fechas distintas, no hay un default sensato.
 //   - "night_sale": no usa starts_at/ends_at libres en absoluto (el admin

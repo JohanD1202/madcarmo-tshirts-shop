@@ -29,9 +29,13 @@ const STATUS_GROUPS: { status: CampaignStatus; heading: string | null }[] = [
   { status: 'ended', heading: 'Finalizadas' },
 ]
 
+// "normal" (base permanente de la tienda) nunca tiene starts_at/ends_at
+// (ver campaigns_normal_dates_null en BD) — se muestra su duración
+// indefinida en vez de intentar formatear fechas que no existen.
 function formatWindow(campaign: Campaign): string {
-  const starts = formatBogotaDateTime(campaign.starts_at)
-  const ends = formatBogotaDateTime(campaign.ends_at)
+  if (campaign.campaign_type === 'normal') return 'Permanente mientras esté activa'
+  const starts = formatBogotaDateTime(campaign.starts_at as string)
+  const ends = formatBogotaDateTime(campaign.ends_at as string)
   return `${starts} → ${ends}`
 }
 
@@ -132,7 +136,9 @@ export default function CampaignList({ campaigns, promotionNamesByCampaign, hero
                             </div>
                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
                             <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {formatWindow(campaign)}</p>
-                            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
+                            {campaign.campaign_type !== 'normal' && (
+                              <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
+                            )}
                             {promotionCount > 0 && (
                               <p className="text-sm text-gray-700 dark:text-gray-300 mt-1 break-words">
                                 {promotionCount} promoción{promotionCount === 1 ? '' : 'es'} asociada{promotionCount === 1 ? '' : 's'}: {promotionNames.join(', ')}

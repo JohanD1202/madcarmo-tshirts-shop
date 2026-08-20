@@ -131,7 +131,7 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
     left: null,
     right: { src: '/images/summer/beach.png', width: 980, height: 980 },
   },
-  otro: { left: null, right: null },
+  normal: { left: null, right: null },
 }
 
 // Colores por defecto de la barra de contador cuando la campaña no definió

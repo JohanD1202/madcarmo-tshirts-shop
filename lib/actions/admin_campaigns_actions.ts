@@ -85,6 +85,11 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
       return { error: `Una campaña no puede tener más de ${MAX_CAMPAIGN_HERO_MEDIA} Heroes` }
     }
 
+    // "normal" (base permanente de la tienda, ver campaigns_normal_dates_null
+    // en BD): nunca tiene fechas ni contador, sin importar lo que
+    // CampaignForm haya enviado — ver mismo criterio en updateCampaignAction.
+    const isNormal = campaignType === 'normal'
+
     // Night Sale: el admin solo elige días (night_start_date/night_end_date,
     // <input type="date">), nunca horas — las horas 6PM-6AM se resuelven acá
     // en el servidor (buildNightSaleSchedule), nunca a partir de starts_at/
@@ -93,7 +98,10 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
     let startsAt: string | null
     let endsAt: string | null
 
-    if (campaignType === 'night_sale') {
+    if (isNormal) {
+      startsAt = null
+      endsAt = null
+    } else if (campaignType === 'night_sale') {
       const nightStartDate = (formData.get('night_start_date') as string | null) ?? ''
       const nightEndDate = (formData.get('night_end_date') as string | null) ?? ''
       const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
@@ -105,18 +113,20 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
       endsAt = bogotaDatetimeLocalToISOString(endsAtRaw)
     }
 
-    if (!startsAt || !endsAt) return { error: 'La fecha de inicio y finalización son requeridas' }
-    if (new Date(endsAt) <= new Date(startsAt)) {
-      return {
-        error:
-          campaignType === 'night_sale'
-            ? 'La fecha final de Night Sale debe ser posterior a la inicial'
-            : 'La fecha de finalización debe ser posterior a la fecha de inicio',
+    if (!isNormal) {
+      if (!startsAt || !endsAt) return { error: 'La fecha de inicio y finalización son requeridas' }
+      if (new Date(endsAt) <= new Date(startsAt)) {
+        return {
+          error:
+            campaignType === 'night_sale'
+              ? 'La fecha final de Night Sale debe ser posterior a la inicial'
+              : 'La fecha de finalización debe ser posterior a la fecha de inicio',
+        }
       }
-    }
 
-    const colorsError = validateCountdownColors(countdownBgColor, countdownTextColor)
-    if (colorsError) return { error: colorsError }
+      const colorsError = validateCountdownColors(countdownBgColor, countdownTextColor)
+      if (colorsError) return { error: colorsError }
+    }
 
     const campaign = await createCampaign({
       id: campaignId,
@@ -124,9 +134,9 @@ export async function createCampaignAction(_prevState: ActionState, formData: Fo
       campaign_type: campaignType as CampaignType,
       starts_at: startsAt,
       ends_at: endsAt,
-      countdown_text: countdownText || null,
-      countdown_bg_color: countdownBgColor || null,
-      countdown_text_color: countdownTextColor || null,
+      countdown_text: isNormal ? null : (countdownText || null),
+      countdown_bg_color: isNormal ? null : (countdownBgColor || null),
+      countdown_text_color: isNormal ? null : (countdownTextColor || null),
       hero_title: heroTitle,
       hero_subtitle: heroSubtitle,
     })
@@ -169,8 +179,8 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
     const updates: {
       name?: string
       campaign_type?: CampaignType
-      starts_at?: string
-      ends_at?: string
+      starts_at?: string | null
+      ends_at?: string | null
       countdown_text?: string | null
       countdown_bg_color?: string | null
       countdown_text_color?: string | null
@@ -197,8 +207,21 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
     // servidor a partir de night_start_date/night_end_date, nunca confía en
     // un starts_at/ends_at libre que pudiera llegar del formulario.
     const effectiveCampaignType = formData.get('campaign_type') as CampaignType | null
+    const isNormal = effectiveCampaignType === 'normal'
 
-    if (effectiveCampaignType === 'night_sale') {
+    if (isNormal) {
+      // "normal" (base permanente de la tienda, ver
+      // campaigns_normal_dates_null en BD): nunca tiene fechas ni contador.
+      // Se fuerza a NULL sin importar lo que haya llegado en el FormData
+      // (CampaignForm.tsx ya no envía estos campos para este tipo, pero no
+      // hay que confiar en eso) — así una campaña que pasa de un tipo con
+      // fechas a "normal" también limpia cualquier valor viejo.
+      updates.starts_at = null
+      updates.ends_at = null
+      updates.countdown_text = null
+      updates.countdown_bg_color = null
+      updates.countdown_text_color = null
+    } else if (effectiveCampaignType === 'night_sale') {
       const nightStartDate = (formData.get('night_start_date') as string | null) ?? ''
       const nightEndDate = (formData.get('night_end_date') as string | null) ?? ''
       const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
@@ -226,21 +249,23 @@ export async function updateCampaignAction(_prevState: ActionState, formData: Fo
       }
     }
 
-    if (formData.has('countdown_text')) {
-      updates.countdown_text = (formData.get('countdown_text') as string).trim() || null
-    }
+    if (!isNormal) {
+      if (formData.has('countdown_text')) {
+        updates.countdown_text = (formData.get('countdown_text') as string).trim() || null
+      }
 
-    if (formData.has('countdown_bg_color')) {
-      updates.countdown_bg_color = (formData.get('countdown_bg_color') as string).trim() || null
-    }
+      if (formData.has('countdown_bg_color')) {
+        updates.countdown_bg_color = (formData.get('countdown_bg_color') as string).trim() || null
+      }
 
-    if (formData.has('countdown_text_color')) {
-      updates.countdown_text_color = (formData.get('countdown_text_color') as string).trim() || null
-    }
+      if (formData.has('countdown_text_color')) {
+        updates.countdown_text_color = (formData.get('countdown_text_color') as string).trim() || null
+      }
 
-    if (updates.countdown_bg_color !== undefined && updates.countdown_text_color !== undefined) {
-      const colorsError = validateCountdownColors(updates.countdown_bg_color ?? '', updates.countdown_text_color ?? '')
-      if (colorsError) return { error: colorsError }
+      if (updates.countdown_bg_color !== undefined && updates.countdown_text_color !== undefined) {
+        const colorsError = validateCountdownColors(updates.countdown_bg_color ?? '', updates.countdown_text_color ?? '')
+        if (colorsError) return { error: colorsError }
+      }
     }
 
     if (formData.has('hero_title')) {

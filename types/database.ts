@@ -452,8 +452,10 @@ export type NewsletterSettings = {
 // Tipos predefinidos de campaña (ver CAMPAIGN_TYPE_OPTIONS en
 // lib/constants/campaign_types.ts para las etiquetas en español, y
 // CAMPAIGN_DEFAULT_SCHEDULES en lib/constants/campaign_default_schedules.ts
-// para los horarios predeterminados 2026). "otro" permite que el admin le
-// dé cualquier nombre libre a la campaña. "colombia" es el tipo genérico
+// para los horarios predeterminados 2026). "normal" (antes "otro") permite
+// que el admin le dé cualquier nombre libre a la campaña, y representa la
+// apariencia habitual de la tienda cuando no hay campaña especial activa.
+// "colombia" es el tipo genérico
 // para cualquier evento relacionado con Colombia (reemplaza a los antiguos
 // "partido_de_colombia"/"dia_de_la_independencia", consolidados en la
 // migración 20260814000000_campaign_types_schedule_update.sql). "night_sale"
@@ -474,17 +476,21 @@ export type CampaignType =
   | 'cyberlunes'
   | 'night_sale'
   | 'summer'
-  | 'otro'
+  | 'normal'
 
 // Una campaña concreta (ej. "Navidad 2026"). El estado (programada / activa
 // / finalizada) no se guarda: se deriva de starts_at/ends_at contra la
 // fecha actual (ver getCampaignStatus en lib/services/campaigns_service.ts).
+// starts_at/ends_at son NULL únicamente para campaign_type = 'normal' (la
+// base permanente de la tienda, sin fecha de inicio/fin ni contador — ver
+// campaigns_normal_dates_null en BD y getCampaignStatus, que la trata
+// siempre como 'active'). Para el resto de tipos, ambas son obligatorias.
 export type Campaign = {
   id: string
   name: string
   campaign_type: CampaignType
-  starts_at: string
-  ends_at: string
+  starts_at: string | null
+  ends_at: string | null
   // Texto opcional junto al contador en el Header. Si es NULL/vacío, se usa
   // `name` (ver getCampaignCountdownText en lib/utils/campaign_status.ts).
   countdown_text: string | null
@@ -512,8 +518,11 @@ export type CampaignInsert = {
   id?: string
   name: string
   campaign_type: CampaignType
-  starts_at: string
-  ends_at: string
+  // NULL únicamente para campaign_type = 'normal' (ver Campaign más arriba)
+  // — createCampaignAction siempre resuelve un valor explícito, nunca deja
+  // que Postgres use un default.
+  starts_at: string | null
+  ends_at: string | null
   countdown_text?: string | null
   countdown_bg_color?: string | null
   countdown_text_color?: string | null
@@ -524,8 +533,8 @@ export type CampaignInsert = {
 export type CampaignUpdate = Partial<{
   name: string
   campaign_type: CampaignType
-  starts_at: string
-  ends_at: string
+  starts_at: string | null
+  ends_at: string | null
   countdown_text: string | null
   is_active: boolean
   countdown_bg_color: string | null

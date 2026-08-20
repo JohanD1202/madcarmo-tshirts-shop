@@ -34,7 +34,12 @@ export default function CampaignCountdownBar({ campaign }: CampaignCountdownBarP
       const nowIso = new Date().toISOString()
       const targetIso =
         campaign.campaign_type === 'night_sale' ? getCurrentNightSaleWindowEnd(nowIso) : campaign.ends_at
-      setCountdown(getCampaignCountdown(targetIso))
+      // campaign.ends_at es NULL para "normal" (ver Campaign en
+      // types/database.ts) — Header.tsx nunca debería montar este
+      // componente para ese tipo (ver activeCampaign.campaign_type !==
+      // 'normal'), pero se trata como "sin contador" acá también por si
+      // acaso, en vez de romper con una fecha inválida.
+      setCountdown(targetIso ? getCampaignCountdown(targetIso) : { days: 0, hours: 0, minutes: 0, seconds: 0, ended: true })
     }
     tick()
     const intervalId = setInterval(tick, 1000)

@@ -67,6 +67,11 @@ export default function CampaignForm(props: CampaignFormProps) {
   const [isPending, startTransition] = useTransition()
 
   const isNightSale = campaignType === 'night_sale'
+  // "normal": base permanente de la tienda (ver
+  // supabase/migrations/20260905000000_campaign_normal_permanent.sql) — sin
+  // fechas ni contador, nunca los exige ni los envía al backend (ver
+  // handleSubmit más abajo).
+  const isNormal = campaignType === 'normal'
   const defaultSchedule = CAMPAIGN_DEFAULT_SCHEDULES[campaignType]
   const hasDefaultSchedule = Boolean(defaultSchedule) && !isNightSale
   const displayedStartsAt = useDefaultSchedule && defaultSchedule ? isoToBogotaDatetimeLocal(defaultSchedule.startsAt) : customStartsAt
@@ -89,25 +94,27 @@ export default function CampaignForm(props: CampaignFormProps) {
     const trimmedName = name.trim()
     if (!trimmedName) return setState({ error: 'El nombre es requerido' })
 
-    if (isNightSale) {
-      if (!nightStartDate || !nightEndDate) {
-        return setState({ error: 'La fecha inicial y final de Night Sale son requeridas' })
+    if (!isNormal) {
+      if (isNightSale) {
+        if (!nightStartDate || !nightEndDate) {
+          return setState({ error: 'La fecha inicial y final de Night Sale son requeridas' })
+        }
+        const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
+        if (!schedule || new Date(schedule.endsAt) <= new Date(schedule.startsAt)) {
+          return setState({ error: 'La fecha final de Night Sale debe ser posterior a la inicial' })
+        }
+      } else {
+        if (!displayedStartsAt || !displayedEndsAt) {
+          return setState({ error: 'La fecha de inicio y finalización son requeridas' })
+        }
+        if (new Date(displayedEndsAt) <= new Date(displayedStartsAt)) {
+          return setState({ error: 'La fecha de finalización debe ser posterior a la fecha de inicio' })
+        }
       }
-      const schedule = buildNightSaleSchedule(nightStartDate, nightEndDate)
-      if (!schedule || new Date(schedule.endsAt) <= new Date(schedule.startsAt)) {
-        return setState({ error: 'La fecha final de Night Sale debe ser posterior a la inicial' })
-      }
-    } else {
-      if (!displayedStartsAt || !displayedEndsAt) {
-        return setState({ error: 'La fecha de inicio y finalización son requeridas' })
-      }
-      if (new Date(displayedEndsAt) <= new Date(displayedStartsAt)) {
-        return setState({ error: 'La fecha de finalización debe ser posterior a la fecha de inicio' })
-      }
-    }
 
-    if (countdownColorsClash) {
-      return setState({ error: 'El color de fondo y el color de letras deben ser diferentes' })
+      if (countdownColorsClash) {
+        return setState({ error: 'El color de fondo y el color de letras deben ser diferentes' })
+      }
     }
 
     const trimmedHeroTitle = heroTitle.trim()
@@ -138,16 +145,21 @@ export default function CampaignForm(props: CampaignFormProps) {
     const formData = new FormData()
     formData.set('name', trimmedName)
     formData.set('campaign_type', campaignType)
-    if (isNightSale) {
-      formData.set('night_start_date', nightStartDate)
-      formData.set('night_end_date', nightEndDate)
-    } else {
-      formData.set('starts_at', displayedStartsAt)
-      formData.set('ends_at', displayedEndsAt)
+    // "normal" no tiene fechas ni contador (ver isNormal más arriba) — no se
+    // envían estos campos al backend, que además los fuerza a NULL por su
+    // cuenta (ver updateCampaignAction/createCampaignAction) como respaldo.
+    if (!isNormal) {
+      if (isNightSale) {
+        formData.set('night_start_date', nightStartDate)
+        formData.set('night_end_date', nightEndDate)
+      } else {
+        formData.set('starts_at', displayedStartsAt)
+        formData.set('ends_at', displayedEndsAt)
+      }
+      formData.set('countdown_text', countdownText.trim())
+      formData.set('countdown_bg_color', countdownBgColor)
+      formData.set('countdown_text_color', countdownTextColor)
     }
-    formData.set('countdown_text', countdownText.trim())
-    formData.set('countdown_bg_color', countdownBgColor)
-    formData.set('countdown_text_color', countdownTextColor)
     formData.set('hero_title', trimmedHeroTitle)
     formData.set('hero_subtitle', trimmedHeroSubtitle)
 
@@ -219,114 +231,129 @@ export default function CampaignForm(props: CampaignFormProps) {
         </select>
       </div>
 
-      <div>
-        <label className="flex items-center gap-2 text-sm font-medium">
-          <input
-            type="checkbox"
-            checked={useDefaultSchedule}
-            disabled={!hasDefaultSchedule}
-            onChange={(e) => setUseDefaultSchedule(e.target.checked)}
-            className="w-4 h-4 disabled:opacity-40"
-          />
-          Usar horario predeterminado
-        </label>
-        {!hasDefaultSchedule && (
-          <p className="text-xs text-gray-700 dark:text-gray-400 mt-1">No hay horario predeterminado para este tipo de campaña</p>
-        )}
-      </div>
-
-      {isNightSale ? (
-        <div className="flex flex-col gap-3">
-          <p className="text-sm text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border dark:border-gray-700 rounded-lg px-4 py-3">
-            Las campañas Night Sale solo están activas de 6:00 PM a 6:00 AM.
+      {isNormal ? (
+        <div className="bg-gray-50 dark:bg-gray-800 border dark:border-gray-700 rounded-lg px-4 py-3 flex flex-col gap-2">
+          <p className="text-sm font-medium">Campaña Normal</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">
+            Esta campaña representa la apariencia habitual de la tienda. No utiliza contador ni fechas de
+            inicio/finalización y permanece activa de forma indefinida mientras esté seleccionada como campaña
+            Normal. Estas configuraciones no se pueden modificar.
           </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <div>
-              <label className="block text-sm font-medium mb-2">Fecha inicial</label>
-              <input
-                type="date"
-                value={nightStartDate}
-                onChange={(e) => setNightStartDate(e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium mb-2">Fecha final</label>
-              <input
-                type="date"
-                value={nightEndDate}
-                onChange={(e) => setNightEndDate(e.target.value)}
-                className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-              />
-            </div>
-          </div>
+          <p className="text-sm text-gray-600 dark:text-gray-300">Duración: Permanente mientras la campaña Normal esté activa.</p>
+          <p className="text-sm text-gray-600 dark:text-gray-300">Fechas: No aplican a este tipo de campaña.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+        <>
           <div>
-            <label className="block text-sm font-medium mb-2">Fecha y hora de inicio</label>
-            <input
-              type="datetime-local"
-              value={displayedStartsAt}
-              disabled={useDefaultSchedule}
-              onChange={(e) => setCustomStartsAt(e.target.value)}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">Fecha y hora de finalización</label>
-            <input
-              type="datetime-local"
-              value={displayedEndsAt}
-              disabled={useDefaultSchedule}
-              onChange={(e) => setCustomEndsAt(e.target.value)}
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
-            />
-          </div>
-        </div>
-      )}
-
-      <div className="border-t dark:border-gray-800 pt-5">
-
-        <div className="flex flex-col gap-4">
-          <div>
-            <label className="block text-sm font-medium mb-2">Texto que acompaña al Contador (opcional)</label>
-            <input
-              type="text"
-              value={countdownText}
-              onChange={(e) => setCountdownText(e.target.value)}
-              placeholder="Si se deja vacío, se usa el nombre de la campaña"
-              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            />
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                checked={useDefaultSchedule}
+                disabled={!hasDefaultSchedule}
+                onChange={(e) => setUseDefaultSchedule(e.target.checked)}
+                className="w-4 h-4 disabled:opacity-40"
+              />
+              Usar horario predeterminado
+            </label>
+            {!hasDefaultSchedule && (
+              <p className="text-xs text-gray-700 dark:text-gray-400 mt-1">No hay horario predeterminado para este tipo de campaña</p>
+            )}
           </div>
 
-          <div>
-            <h3 className="font-semibold text-sm mb-3">Barra del Contador:</h3>
-            <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">
-              Si no se elige un color, se usa el predeterminado de cada campaña.
-            </p>
-            <p className="text-sm font-medium mb-2">Color de fondo</p>
-            <ColorSelector
-              colors={COUNTDOWN_COLOR_NAMES}
-              isSelected={(color) => color === countdownBgColor}
-              onSelect={(color) => setCountdownBgColor((current) => (current === color ? '' : color))}
-            />
-          </div>
-
-          <div>
-            <p className="text-sm font-medium mb-2">Color de letras</p>
-            <ColorSelector
-              colors={COUNTDOWN_COLOR_NAMES}
-              isSelected={(color) => color === countdownTextColor}
-              onSelect={(color) => setCountdownTextColor((current) => (current === color ? '' : color))}
-            />
-          </div>
-
-          {countdownColorsClash && (
-            <p className="text-sm text-red-600 dark:text-red-400">El color de fondo y el color de letras deben ser diferentes</p>
+          {isNightSale ? (
+            <div className="flex flex-col gap-3">
+              <p className="text-sm text-gray-600 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 border dark:border-gray-700 rounded-lg px-4 py-3">
+                Las campañas Night Sale solo están activas de 6:00 PM a 6:00 AM.
+              </p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div>
+                  <label className="block text-sm font-medium mb-2">Fecha inicial</label>
+                  <input
+                    type="date"
+                    value={nightStartDate}
+                    onChange={(e) => setNightStartDate(e.target.value)}
+                    className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-2">Fecha final</label>
+                  <input
+                    type="date"
+                    value={nightEndDate}
+                    onChange={(e) => setNightEndDate(e.target.value)}
+                    className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+                  />
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <div>
+                <label className="block text-sm font-medium mb-2">Fecha y hora de inicio</label>
+                <input
+                  type="datetime-local"
+                  value={displayedStartsAt}
+                  disabled={useDefaultSchedule}
+                  onChange={(e) => setCustomStartsAt(e.target.value)}
+                  className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium mb-2">Fecha y hora de finalización</label>
+                <input
+                  type="datetime-local"
+                  value={displayedEndsAt}
+                  disabled={useDefaultSchedule}
+                  onChange={(e) => setCustomEndsAt(e.target.value)}
+                  className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 disabled:bg-gray-50 dark:disabled:bg-gray-800 disabled:text-gray-500 dark:disabled:text-gray-400"
+                />
+              </div>
+            </div>
           )}
-        </div>
-      </div>
+
+          <div className="border-t dark:border-gray-800 pt-5">
+
+            <div className="flex flex-col gap-4">
+              <div>
+                <label className="block text-sm font-medium mb-2">Texto que acompaña al Contador (opcional)</label>
+                <input
+                  type="text"
+                  value={countdownText}
+                  onChange={(e) => setCountdownText(e.target.value)}
+                  placeholder="Si se deja vacío, se usa el nombre de la campaña"
+                  className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+                />
+              </div>
+
+              <div>
+                <h3 className="font-semibold text-sm mb-3">Barra del Contador:</h3>
+                <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">
+                  Si no se elige un color, se usa el predeterminado de cada campaña.
+                </p>
+                <p className="text-sm font-medium mb-2">Color de fondo</p>
+                <ColorSelector
+                  colors={COUNTDOWN_COLOR_NAMES}
+                  isSelected={(color) => color === countdownBgColor}
+                  onSelect={(color) => setCountdownBgColor((current) => (current === color ? '' : color))}
+                />
+              </div>
+
+              <div>
+                <p className="text-sm font-medium mb-2">Color de letras</p>
+                <ColorSelector
+                  colors={COUNTDOWN_COLOR_NAMES}
+                  isSelected={(color) => color === countdownTextColor}
+                  onSelect={(color) => setCountdownTextColor((current) => (current === color ? '' : color))}
+                />
+              </div>
+
+              {countdownColorsClash && (
+                <p className="text-sm text-red-600 dark:text-red-400">El color de fondo y el color de letras deben ser diferentes</p>
+              )}
+            </div>
+          </div>
+        </>
+      )}
 
       <div className="border-t dark:border-gray-800 pt-5">
         <h3 className="font-semibold text-sm mb-1">Hero</h3>

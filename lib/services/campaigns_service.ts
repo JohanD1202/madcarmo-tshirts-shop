@@ -39,21 +39,30 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
 
 // La campaña vigente ahora mismo, si existe (ver Home). El constraint
 // campaigns_no_overlap en base de datos garantiza que como mucho una fila
-// puede matchear este rango de fechas en un instante dado; order/limit son
-// solo un respaldo defensivo, no la fuente de la garantía. is_active es un
-// interruptor manual adicional (ver 20260811010000_campaigns_manual_
-// active.sql): una campaña dentro de su rango de fechas pero apagada a mano
-// no cuenta como vigente para el Home, aunque sigue impidiendo (por sus
-// fechas) que se cree otra campaña que se solape con ella.
+// CON fechas (campaign_type <> 'normal') puede matchear este rango en un
+// instante dado; order/limit son solo un respaldo defensivo, no la fuente
+// de la garantía. is_active es un interruptor manual adicional (ver
+// 20260811010000_campaigns_manual_active.sql): una campaña dentro de su
+// rango de fechas pero apagada a mano no cuenta como vigente para el Home,
+// aunque sigue impidiendo (por sus fechas) que se cree otra campaña que se
+// solape con ella.
 //
 // starts_at <= now <= ends_at NO es suficiente para "night_sale": esa fila
 // guarda el rango EXTERIOR completo (ver buildNightSaleSchedule en
 // lib/utils/night_sale.ts), que incluye también las tardes intermedias en
 // las que la campaña no debe mostrarse. Por eso, si la fila que matchea el
 // rango es night_sale, se exige además estar dentro de la ventana nocturna
-// actual (18:00-06:00 Bogotá) — fuera de ella, no hay campaña vigente
-// (nunca hay otra campaña compitiendo por ese instante, campaigns_no_overlap
-// ya lo garantiza).
+// actual (18:00-06:00 Bogotá) — fuera de ella, se cae al fallback "normal"
+// de abajo exactamente igual que si no hubiera ninguna fila con fechas.
+//
+// "normal" (ver 20260905000000_campaign_normal_permanent.sql) es la base
+// permanente de la tienda: nunca tiene starts_at/ends_at, así que no puede
+// competir con el query de arriba. Se resuelve como fallback SOLO cuando
+// ninguna campaña con fechas está vigente ahora mismo — una campaña
+// temática vigente siempre tiene prioridad sobre "normal". El índice único
+// parcial campaigns_normal_single_active garantiza como mucho una fila
+// "normal" con is_active = TRUE; limit(1) es un respaldo defensivo
+// adicional, mismo patrón que el query de arriba.
 export async function getActiveCampaign(): Promise<Campaign | null> {
   const supabase = await createClient()
   const nowIso = new Date().toISOString()
@@ -61,6 +70,7 @@ export async function getActiveCampaign(): Promise<Campaign | null> {
   const { data, error } = await supabase
     .from('campaigns')
     .select('*')
+    .neq('campaign_type', 'normal')
     .lte('starts_at', nowIso)
     .gte('ends_at', nowIso)
     .eq('is_active', true)
@@ -70,10 +80,22 @@ export async function getActiveCampaign(): Promise<Campaign | null> {
 
   handleError(error)
 
-  if (!data) return null
-  if (data.campaign_type === 'night_sale' && !isWithinNightSaleWindow(nowIso)) return null
+  if (data && (data.campaign_type !== 'night_sale' || isWithinNightSaleWindow(nowIso))) {
+    return data
+  }
 
-  return data
+  const { data: normalCampaign, error: normalError } = await supabase
+    .from('campaigns')
+    .select('*')
+    .eq('campaign_type', 'normal')
+    .eq('is_active', true)
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle()
+
+  handleError(normalError)
+
+  return normalCampaign
 }
 
 function handleCampaignError(error: PostgrestError | null): void {
@@ -82,12 +104,15 @@ function handleCampaignError(error: PostgrestError | null): void {
     throw new AppError('Ya existe una campaña programada que se solapa con esas fechas', 'CAMPAIGN_DATE_OVERLAP')
   }
   if (error.code === '23514') {
-    // Distingue entre los dos CHECK de campaigns por nombre de constraint
-    // (ambos son 23514) — createCampaignAction/updateCampaignAction ya
+    // Distingue entre los CHECK de campaigns por nombre de constraint
+    // (todos son 23514) — createCampaignAction/updateCampaignAction ya
     // validan esto antes de llamar al servicio, así que este catch es solo
     // respaldo defensivo, igual filosofía que el trigger de campaign_hero_media.
     if (error.message.includes('campaigns_countdown_colors_distinct')) {
       throw new AppError('El color de fondo y el color de letras deben ser diferentes', 'CAMPAIGN_COUNTDOWN_COLORS_EQUAL')
+    }
+    if (error.message.includes('campaigns_normal_dates_null')) {
+      throw new AppError('La campaña Normal no admite fecha de inicio ni de finalización', 'CAMPAIGN_NORMAL_DATES_NOT_ALLOWED')
     }
     throw new AppError('La fecha de finalización debe ser posterior a la fecha de inicio', 'CAMPAIGN_INVALID_DATES')
   }
@@ -126,9 +151,9 @@ export async function createCampaign(input: CampaignInsert): Promise<Campaign> {
 // que tengan "usar el horario de la campaña" activado (ver
 // syncPromotionsToCampaignSchedule en promotions_service.ts). Se usan las
 // fechas ya devueltas por el UPDATE (`data`), nunca las de `updates`, para
-// que la sincronización siempre parta de lo que quedó realmente guardado
-// en la campaña — starts_at/ends_at son NOT NULL en campaigns, así que
-// `data` siempre trae ambas, aunque solo una de las dos haya cambiado.
+// que la sincronización siempre parta de lo que quedó realmente guardado en
+// la campaña — `data` siempre trae ambas, aunque solo una de las dos haya
+// cambiado (NULL para campañas "normal", ver campaigns_normal_dates_null).
 export async function updateCampaign(id: string, updates: CampaignUpdate): Promise<Campaign> {
   const supabase = await createClient()
   const { data, error } = await supabase

@@ -21,7 +21,7 @@ export const CAMPAIGN_TYPE_OPTIONS: { value: CampaignType; label: string }[] = [
   { value: 'cyberlunes', label: 'Cyber Monday' },
   { value: 'night_sale', label: 'Night Sale' },
   { value: 'summer', label: 'Summer' },
-  { value: 'otro', label: 'Otro' },
+  { value: 'normal', label: 'Normal' },
 ]
 
 export const CAMPAIGN_TYPE_LABELS: Record<CampaignType, string> = Object.fromEntries(

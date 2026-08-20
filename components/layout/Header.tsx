@@ -112,7 +112,7 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
   // Reutiliza la campaña activa ya resuelta server-side (ver activeCampaign
   // en HeaderProps) — sin segunda consulta a Supabase solo para saber qué
   // decoración mostrar. null cuando no hay campaña o el tipo no tiene
-  // decoración configurada (ej. "otro"): el Header se ve exactamente igual
+  // decoración configurada (ej. "normal"): el Header se ve exactamente igual
   // que antes de esta funcionalidad.
   const decoration = activeCampaign ? CAMPAIGN_TYPE_DECORATION[activeCampaign.campaign_type] : null
   // Colombia es la única campaña cuya decoración #1 se queda junto al logo
@@ -136,8 +136,12 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
   return (
     <div className="flex flex-col w-full">
 
-      {/* 🔸 Barra superior: contador de campaña activa, o el banner promocional rotativo por defecto */}
-      {activeCampaign ? (
+      {/* 🔸 Barra superior: contador de campaña activa, o el banner
+          promocional rotativo por defecto. "normal" (base permanente de la
+          tienda) nunca tiene contador — se trata igual que "sin campaña
+          activa" acá, aunque activeCampaign sí exista (para decoración,
+          Hero, etc.), ver getActiveCampaign en campaigns_service.ts. */}
+      {activeCampaign && activeCampaign.campaign_type !== 'normal' ? (
         <CampaignCountdownBar campaign={activeCampaign} />
       ) : (
         <AnnouncementBar newsletterDiscountPercentage={newsletterDiscountPercentage} />

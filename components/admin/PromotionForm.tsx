@@ -83,14 +83,16 @@ export default function PromotionForm(props: PromotionFormProps) {
     if (!useCampaignSchedule) return
 
     const campaign = campaigns.find((c) => c.id === newCampaignId)
-    if (campaign) {
+    if (campaign && campaign.campaign_type !== 'normal') {
       setStartsAt(isoToBogotaDatetimeLocal(campaign.starts_at))
       setEndsAt(isoToBogotaDatetimeLocal(campaign.ends_at))
       return
     }
 
-    // Se quitó la campaña (o ya no existe) mientras el checkbox estaba
-    // marcado: vuelve a un estado seguro, restaurando las fechas previas.
+    // Se quitó la campaña (o ya no existe), o se cambió a "Normal" (sin
+    // fechas propias, ver el checkbox deshabilitado más abajo) mientras el
+    // checkbox estaba marcado: vuelve a un estado seguro, restaurando las
+    // fechas previas.
     setUseCampaignSchedule(false)
     if (originalDates) {
       setStartsAt(originalDates.startsAt)
@@ -101,7 +103,7 @@ export default function PromotionForm(props: PromotionFormProps) {
 
   function handleToggleUseCampaignSchedule(checked: boolean) {
     if (checked) {
-      if (!selectedCampaign) return
+      if (!selectedCampaign || selectedCampaign.campaign_type === 'normal') return
       setOriginalDates({ startsAt, endsAt })
       setStartsAt(isoToBogotaDatetimeLocal(selectedCampaign.starts_at))
       setEndsAt(isoToBogotaDatetimeLocal(selectedCampaign.ends_at))
@@ -283,12 +285,15 @@ export default function PromotionForm(props: PromotionFormProps) {
         <input
           type="checkbox"
           checked={useCampaignSchedule}
-          disabled={!selectedCampaign}
+          disabled={!selectedCampaign || selectedCampaign.campaign_type === 'normal'}
           onChange={(e) => handleToggleUseCampaignSchedule(e.target.checked)}
           className="disabled:cursor-not-allowed"
         />
         Usar el horario de la campaña
       </label>
+      {selectedCampaign?.campaign_type === 'normal' && (
+        <p className="text-xs text-gray-700 dark:text-gray-400 -mt-3">La campaña Normal no tiene fechas propias (es permanente), así que no tiene horario para sincronizar.</p>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
         <div>

@@ -9,10 +9,18 @@ export type CampaignStatus = 'scheduled' | 'active' | 'ended'
 
 // Estado derivado de starts_at/ends_at, nunca almacenado — el admin no
 // "activa" campañas a mano, igual que isPromotionInEffect() para
-// promociones (ver lib/services/promotions_service.ts).
-export function getCampaignStatus(campaign: Pick<Campaign, 'starts_at' | 'ends_at'>, now = new Date()): CampaignStatus {
-  if (now < new Date(campaign.starts_at)) return 'scheduled'
-  if (now > new Date(campaign.ends_at)) return 'ended'
+// promociones (ver lib/services/promotions_service.ts). "normal" es la
+// única excepción: no tiene starts_at/ends_at (ver Campaign en
+// types/database.ts), así que siempre se considera 'active' — es la base
+// permanente de la tienda mientras esté seleccionada (is_active, ver
+// CampaignList.tsx).
+export function getCampaignStatus(
+  campaign: Pick<Campaign, 'campaign_type' | 'starts_at' | 'ends_at'>,
+  now = new Date()
+): CampaignStatus {
+  if (campaign.campaign_type === 'normal') return 'active'
+  if (now < new Date(campaign.starts_at as string)) return 'scheduled'
+  if (now > new Date(campaign.ends_at as string)) return 'ended'
   return 'active'
 }
 
