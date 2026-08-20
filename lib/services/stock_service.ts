@@ -4,17 +4,20 @@ import type {
   AdminStockFilters,
   AdminStockPageParams,
   AdminStockPageResult,
-  AdminTshirtVariantStockRow,
-  AdminSetTshirtVariantStockResult,
+  AdminVariantStockRow,
+  AdminSetVariantStockResult,
   InventoryMovement,
+  StockProductType,
   StockReservationSettings,
 } from '@/types/database'
 
-// Vista de solo lectura (ver 20260907000000_admin_stock_management.sql),
-// no una tabla — una fila por variante de camiseta, ya aplanada para poder
-// buscar/filtrar/paginar con PostgREST normal, mismo patrón que `orders`
-// en orders_service.ts.
-const VIEW = 'admin_tshirt_variant_stock'
+// Vista de solo lectura (ver 20260909040000_admin_variant_stock_unified.sql),
+// no una tabla — una fila por variante de camiseta O gorra (columna
+// product_type distingue cuál), ya aplanada para poder buscar/filtrar/
+// paginar con PostgREST normal, mismo patrón que `orders` en
+// orders_service.ts. Reemplaza a admin_tshirt_variant_stock (Fase 2/3,
+// solo camisetas).
+const VIEW = 'admin_variant_stock'
 const DEFAULT_PAGE_SIZE = 20
 // "Mantenerlo simple" (ver especificación): últimos 50 movimientos por
 // variante, sin paginación propia — suficiente para auditar un ajuste
@@ -28,14 +31,15 @@ const MOVEMENTS_LIMIT = 50
 // inválidas en vez de buscarse literalmente.
 function buildStockSearchFilter(search: string): string {
   const term = search.replace(/,/g, '\\,')
-  return `tshirt_name.ilike.%${term}%,tshirt_reference.ilike.%${term}%`
+  return `product_name.ilike.%${term}%,product_reference.ilike.%${term}%`
 }
 
-// Listado de Admin -> Stock: una fila por variante (producto+color+talla).
-// available=NULL (is_managed=false) = variante sin fila en
-// tshirt_variant_stock todavía ("no gestionada") — partición completa de
-// los 4 filtros posibles, ver AdminStockAvailabilityFilter en
-// types/database.ts.
+// Listado de Admin -> Stock: una fila por variante (producto+color+talla),
+// camiseta o gorra. available=NULL (is_managed=false) = variante sin fila
+// en tshirt_variant_stock/cap_variant_stock todavía ("no gestionada") —
+// partición completa de los 4 filtros posibles de disponibilidad, ver
+// AdminStockAvailabilityFilter en types/database.ts. productType (Fase 4A)
+// es un filtro independiente, combinado con AND.
 export async function getAdminStockPage(
   filters: AdminStockFilters,
   params: Partial<AdminStockPageParams> = {}
@@ -53,27 +57,29 @@ export async function getAdminStockPage(
   if (filters.availability === 'low_stock') query = query.eq('is_low_stock', true)
   if (filters.availability === 'out_of_stock') query = query.eq('is_out_of_stock', true)
   if (filters.availability === 'not_managed') query = query.eq('is_managed', false)
+  if (filters.productType && filters.productType !== 'all') query = query.eq('product_type', filters.productType)
 
   const { data, error, count } = await query
-    .order('tshirt_name', { ascending: true })
+    .order('product_type', { ascending: true })
+    .order('product_name', { ascending: true })
     .order('color', { ascending: true })
     .order('size', { ascending: true })
     .range(from, to)
 
   handleError(error)
 
-  return { items: (data ?? []) as AdminTshirtVariantStockRow[], total: count ?? 0 }
+  return { items: (data ?? []) as AdminVariantStockRow[], total: count ?? 0 }
 }
 
-// Única forma de modificar on_hand: delega TODA la validación/atomicidad
-// (autorización, on_hand >= reserved, registro del movimiento) a
-// admin_set_tshirt_variant_stock — este wrapper no repite ninguna regla de
-// negocio, solo traduce el resultado/error de Postgres.
+// Única forma de modificar on_hand de una camiseta: delega TODA la
+// validación/atomicidad (autorización, on_hand >= reserved, registro del
+// movimiento) a admin_set_tshirt_variant_stock — este wrapper no repite
+// ninguna regla de negocio, solo traduce el resultado/error de Postgres.
 export async function setTshirtVariantStock(
   variantId: string,
   newOnHand: number,
   note?: string
-): Promise<AdminSetTshirtVariantStockResult> {
+): Promise<AdminSetVariantStockResult> {
   const supabase = await createClient()
 
   const { data, error } = await supabase
@@ -86,17 +92,42 @@ export async function setTshirtVariantStock(
 
   handleError(error)
 
-  return data as AdminSetTshirtVariantStockResult
+  return data as AdminSetVariantStockResult
 }
 
-export async function getVariantInventoryMovements(variantId: string): Promise<InventoryMovement[]> {
+// Fase 4A — copia exacta de setTshirtVariantStock, delegando en
+// admin_set_cap_variant_stock. Dos funciones paralelas (no una sola con un
+// parámetro de tipo) porque las RPC de Postgres subyacentes también son
+// dos funciones paralelas (mismo criterio de "una tabla/función por tipo
+// de producto" que ya usa todo este proyecto para tshirt/cap).
+export async function setCapVariantStock(
+  variantId: string,
+  newOnHand: number,
+  note?: string
+): Promise<AdminSetVariantStockResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .rpc('admin_set_cap_variant_stock', {
+      p_variant_id: variantId,
+      p_new_on_hand: newOnHand,
+      p_note: note ?? null,
+    })
+    .single()
+
+  handleError(error)
+
+  return data as AdminSetVariantStockResult
+}
+
+export async function getVariantInventoryMovements(productType: StockProductType, variantId: string): Promise<InventoryMovement[]> {
   const supabase = await createClient()
 
   const { data, error } = await supabase
     .from('inventory_movements')
     .select('*')
     .eq('variant_id', variantId)
-    .eq('product_type', 'tshirt')
+    .eq('product_type', productType)
     .order('created_at', { ascending: false })
     .limit(MOVEMENTS_LIMIT)
 
@@ -105,9 +136,10 @@ export async function getVariantInventoryMovements(variantId: string): Promise<I
   return (data ?? []) as InventoryMovement[]
 }
 
-// Umbral de "últimas unidades" (Fase 3) — lectura directa de
-// stock_reservation_settings, protegida por su policy "admin can view" ya
-// existente (ver Fase 1): sin cambio de RLS, sin función nueva para leerlo.
+// Umbral de "últimas unidades" (Fase 3, compartido por camisetas y gorras
+// desde Fase 4A) — lectura directa de stock_reservation_settings,
+// protegida por su policy "admin can view" ya existente (ver Fase 1): sin
+// cambio de RLS, sin función nueva para leerlo.
 export async function getLowStockThreshold(): Promise<number> {
   const supabase = await createClient()
 

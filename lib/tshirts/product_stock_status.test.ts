@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { isProductFullyOutOfStock } from './product_stock_status'
-import type { TshirtVariant, TshirtVariantAvailability } from '@/types/database'
+import type { TshirtVariant, VariantAvailability } from '@/types/database'
 
 function variant(id: string, color = 'negro', size: TshirtVariant['size'] = 'M'): TshirtVariant {
   return { id, tshirt_id: 'tshirt-1', color, size, available: true }
 }
 
-function availability(variantId: string, available: number): TshirtVariantAvailability {
+function availability(variantId: string, available: number): VariantAvailability {
   return { variant_id: variantId, available, is_out_of_stock: available <= 0, is_low_stock: available > 0 && available < 5 }
 }
 

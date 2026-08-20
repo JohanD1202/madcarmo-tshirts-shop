@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { getCapBySlug } from '@/lib/services/caps_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import CapPurchasePanel from '@/components/caps/CapPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
@@ -43,6 +44,13 @@ export default async function GorraPage({ params }: GorraPageProps) {
     sequence: image.sequence,
   }))
 
+  // Fase 4A: disponibilidad real de la única variante de esta gorra (solo
+  // trae una fila si está gestionada, ver getVariantAvailability) —
+  // resuelta server-side junto con el resto de la página, igual patrón que
+  // app/producto/[slug]/page.tsx.
+  const variant = cap.cap_variants[0]
+  const availabilityByVariantId = variant ? await getVariantAvailability([], [variant.id]) : new Map()
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
 
@@ -72,7 +80,8 @@ export default async function GorraPage({ params }: GorraPageProps) {
           price={cap.price}
           color={cap.color}
           image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
-          variant={cap.cap_variants[0]}
+          variant={variant}
+          availability={variant ? availabilityByVariantId.get(variant.id) : undefined}
         />
 
         {cap.description && (

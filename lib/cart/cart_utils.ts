@@ -32,10 +32,12 @@ function clampQuantity(quantity: number, stock: number): number {
 export type CartItemAvailability = { available: number; isLowStock: boolean }
 
 // Aplica disponibilidad recién consultada a las líneas del carrito: solo
-// toca líneas de camiseta (`productType === 'tshirt'`) cuyo variantId
-// aparece en el mapa — un variantId ausente significa "no gestionada" (Fase
-// 1) o "no es camiseta" (cap/combo usan otro espacio de ids), y en ambos
-// casos la línea se deja intacta con su `stock` actual (DEFAULT_VARIANT_STOCK,
+// toca líneas de camiseta o gorra (`productType === 'tshirt' | 'cap'`,
+// los dos tipos con inventario real — ver Fase 3/4A) cuyo variantId
+// aparece en el mapa — un variantId ausente significa "no gestionada"
+// (Fase 1) o "es un combo" (sin inventario real, ver Fase 1 sección 24;
+// combo usa otro espacio de ids: combo.id), y en todos esos casos la
+// línea se deja intacta con su `stock` actual (DEFAULT_VARIANT_STOCK,
 // mismo comportamiento de siempre). Reutiliza clampQuantity — si el nuevo
 // `available` es menor que la cantidad ya elegida, se recorta
 // automáticamente (nunca hacia arriba); si queda en 0, la línea se retira
@@ -43,7 +45,7 @@ export type CartItemAvailability = { available: number; isLowStock: boolean }
 export function refreshItemsStock(items: CartItem[], availabilityByVariant: Map<string, CartItemAvailability>): CartItem[] {
   return items
     .map((item) => {
-      if (item.productType !== 'tshirt') return item
+      if (item.productType !== 'tshirt' && item.productType !== 'cap') return item
 
       const availability = availabilityByVariant.get(item.variantId)
       if (!availability) return item

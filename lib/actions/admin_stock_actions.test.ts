@@ -1,25 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/lib/errors/app_error'
-import type { AdminSetTshirtVariantStockResult, InventoryMovement } from '@/types/database'
+import type { AdminSetVariantStockResult, InventoryMovement } from '@/types/database'
 
-const { requireAdminMock, setTshirtVariantStockMock, getVariantInventoryMovementsMock, setLowStockThresholdMock, revalidatePathMock } =
-  vi.hoisted(() => ({
-    requireAdminMock: vi.fn(),
-    setTshirtVariantStockMock: vi.fn(),
-    getVariantInventoryMovementsMock: vi.fn(),
-    setLowStockThresholdMock: vi.fn(),
-    revalidatePathMock: vi.fn(),
-  }))
+const {
+  requireAdminMock,
+  setTshirtVariantStockMock,
+  setCapVariantStockMock,
+  getVariantInventoryMovementsMock,
+  setLowStockThresholdMock,
+  revalidatePathMock,
+} = vi.hoisted(() => ({
+  requireAdminMock: vi.fn(),
+  setTshirtVariantStockMock: vi.fn(),
+  setCapVariantStockMock: vi.fn(),
+  getVariantInventoryMovementsMock: vi.fn(),
+  setLowStockThresholdMock: vi.fn(),
+  revalidatePathMock: vi.fn(),
+}))
 
 vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
 vi.mock('@/lib/services/stock_service', () => ({
   setTshirtVariantStock: setTshirtVariantStockMock,
+  setCapVariantStock: setCapVariantStockMock,
   getVariantInventoryMovements: getVariantInventoryMovementsMock,
   setLowStockThreshold: setLowStockThresholdMock,
 }))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
-const { setTshirtVariantStockAction, getVariantInventoryMovementsAction, setLowStockThresholdAction } = await import('./admin_stock_actions')
+const { setTshirtVariantStockAction, setCapVariantStockAction, getVariantInventoryMovementsAction, setLowStockThresholdAction } =
+  await import('./admin_stock_actions')
 
 // Estas Server Actions son la única puerta de escritura/lectura de
 // inventario alcanzable desde el navegador (ver admin_set_tshirt_variant_stock
@@ -61,7 +70,7 @@ describe('setTshirtVariantStockAction', () => {
 
   it('llama al servicio con la variante/cantidad/nota y revalida /admin/stock cuando la operación tiene éxito', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
-    const rpcResult: AdminSetTshirtVariantStockResult = {
+    const rpcResult: AdminSetVariantStockResult = {
       variant_id: 'variant-1',
       on_hand: 10,
       reserved: 2,
@@ -99,6 +108,60 @@ describe('setTshirtVariantStockAction', () => {
   })
 })
 
+// Fase 4A — copia exacta de setTshirtVariantStockAction, para gorras.
+describe('setCapVariantStockAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza la operación si el usuario no es administrador, sin llamar al servicio', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    const result = await setCapVariantStockAction('cap-variant-1', 10)
+
+    expect(result.error).toBe('No autorizado')
+    expect(setCapVariantStockMock).not.toHaveBeenCalled()
+  })
+
+  it('rechaza una cantidad negativa antes de llamar al servicio', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+
+    const result = await setCapVariantStockAction('cap-variant-1', -1)
+
+    expect(result.error).toMatch(/mayor o igual a cero/)
+    expect(setCapVariantStockMock).not.toHaveBeenCalled()
+  })
+
+  it('llama al servicio con la variante/cantidad/nota y revalida /admin/stock cuando la operación tiene éxito', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const rpcResult: AdminSetVariantStockResult = {
+      variant_id: 'cap-variant-1',
+      on_hand: 6,
+      reserved: 1,
+      available: 5,
+      movement_id: 'movement-2',
+    }
+    setCapVariantStockMock.mockResolvedValue(rpcResult)
+
+    const result = await setCapVariantStockAction('cap-variant-1', 6, 'Carga inicial')
+
+    expect(setCapVariantStockMock).toHaveBeenCalledWith('cap-variant-1', 6, 'Carga inicial')
+    expect(revalidatePathMock).toHaveBeenCalledWith('/admin/stock')
+    expect(result).toEqual({ data: rpcResult })
+  })
+
+  it('propaga el mensaje de negocio de la RPC (ej. on_hand < reserved) como error legible', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    setCapVariantStockMock.mockRejectedValue(
+      new AppError('El stock físico no puede ser menor que las unidades actualmente reservadas (reservadas: 1)')
+    )
+
+    const result = await setCapVariantStockAction('cap-variant-1', 0)
+
+    expect(result.error).toBe('El stock físico no puede ser menor que las unidades actualmente reservadas (reservadas: 1)')
+  })
+})
+
 describe('getVariantInventoryMovementsAction', () => {
   afterEach(() => {
     vi.clearAllMocks()
@@ -107,13 +170,13 @@ describe('getVariantInventoryMovementsAction', () => {
   it('rechaza la consulta si el usuario no es administrador', async () => {
     requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
 
-    const result = await getVariantInventoryMovementsAction('variant-1')
+    const result = await getVariantInventoryMovementsAction('tshirt', 'variant-1')
 
     expect(result.error).toBe('No autorizado')
     expect(getVariantInventoryMovementsMock).not.toHaveBeenCalled()
   })
 
-  it('devuelve el historial de movimientos para un administrador', async () => {
+  it('devuelve el historial de movimientos de una camiseta para un administrador', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     const movements: InventoryMovement[] = [
       {
@@ -131,9 +194,33 @@ describe('getVariantInventoryMovementsAction', () => {
     ]
     getVariantInventoryMovementsMock.mockResolvedValue(movements)
 
-    const result = await getVariantInventoryMovementsAction('variant-1')
+    const result = await getVariantInventoryMovementsAction('tshirt', 'variant-1')
 
-    expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('variant-1')
+    expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('tshirt', 'variant-1')
+    expect(result).toEqual({ data: movements })
+  })
+
+  it('devuelve el historial de movimientos de una gorra para un administrador (Fase 4A)', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const movements: InventoryMovement[] = [
+      {
+        id: 'movement-2',
+        variant_id: 'cap-variant-1',
+        product_type: 'cap',
+        movement_type: 'restock',
+        quantity_delta: 6,
+        order_id: null,
+        reservation_id: null,
+        created_by: 'admin-1',
+        note: 'Carga inicial',
+        created_at: '2026-08-20T10:00:00Z',
+      },
+    ]
+    getVariantInventoryMovementsMock.mockResolvedValue(movements)
+
+    const result = await getVariantInventoryMovementsAction('cap', 'cap-variant-1')
+
+    expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('cap', 'cap-variant-1')
     expect(result).toEqual({ data: movements })
   })
 })

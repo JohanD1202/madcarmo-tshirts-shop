@@ -1,4 +1,4 @@
-import type { InventoryMovementType, AdminStockAvailabilityFilter } from '@/types/database'
+import type { InventoryMovementType, AdminStockAvailabilityFilter, AdminStockProductTypeFilter } from '@/types/database'
 
 // Valores reales del CHECK inventory_movements_movement_type_check (ver
 // 20260906000000_stock_reservations_schema.sql). Mismo patrón que
@@ -37,4 +37,15 @@ export const ADMIN_STOCK_AVAILABILITY_LABELS: Record<AdminStockAvailabilityFilte
   low_stock: 'Últimas unidades',
   out_of_stock: 'Agotados',
   not_managed: 'No gestionados',
+}
+
+// Filtro de tipo de producto de Admin -> Stock (Fase 4A, ver
+// AdminStockProductTypeFilter) — independiente del filtro de
+// disponibilidad, se combinan con AND en getAdminStockPage.
+export const ADMIN_STOCK_PRODUCT_TYPE_VALUES: AdminStockProductTypeFilter[] = ['all', 'tshirt', 'cap']
+
+export const ADMIN_STOCK_PRODUCT_TYPE_LABELS: Record<AdminStockProductTypeFilter, string> = {
+  all: 'Todos',
+  tshirt: 'Camisetas',
+  cap: 'Gorras',
 }

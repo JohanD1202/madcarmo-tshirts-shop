@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { CartItem, CartTotals } from '@/types/cart'
 import { computeCartTotals } from '@/lib/cart/cart_utils'
-import { getTshirtVariantAvailabilityAction } from '@/lib/actions/stock_availability_actions'
+import { getVariantAvailabilityAction } from '@/lib/actions/stock_availability_actions'
 import {
   subscribeCartStore,
   getCartItemsSnapshot,
@@ -31,14 +31,15 @@ type CartContextValue = {
   ) => void
   removeItem: (productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']) => void
   clear: () => void
-  // Fase 3: vuelve a consultar disponibilidad real (solo camisetas, ver
-  // stock_availability_service.ts) para las variantes que hay AHORA en el
-  // carrito y recorta/retira líneas cuyo stock cambió desde que se
-  // agregaron — nunca reserva nada (eso sigue ocurriendo exclusivamente en
-  // prepare_wompi_payment, ver PaymentMethodStep.tsx), solo corrige lo que
-  // el cliente ve. Expuesto para que el checkout pueda llamarlo
-  // explícitamente tras un fallo de reserva (sección 5 de la
-  // especificación), además del refresco automático al montar.
+  // Fase 3 (camisetas) / Fase 4A (gorras): vuelve a consultar
+  // disponibilidad real para las variantes que hay AHORA en el carrito
+  // (de ambos tipos a la vez, en una sola llamada) y recorta/retira
+  // líneas cuyo stock cambió desde que se agregaron — nunca reserva nada
+  // (eso sigue ocurriendo exclusivamente en prepare_wompi_payment, ver
+  // PaymentMethodStep.tsx), solo corrige lo que el cliente ve. Expuesto
+  // para que el checkout pueda llamarlo explícitamente tras un fallo de
+  // reserva (sección 5 de la especificación de Fase 3), además del
+  // refresco automático al montar.
   refreshStock: () => Promise<void>
 }
 
@@ -53,13 +54,13 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   )
 
   const refreshStock = useCallback(async () => {
-    const variantIds = getCartItemsSnapshot()
-      .filter((item) => item.productType === 'tshirt')
-      .map((item) => item.variantId)
+    const cartItems = getCartItemsSnapshot()
+    const tshirtVariantIds = cartItems.filter((item) => item.productType === 'tshirt').map((item) => item.variantId)
+    const capVariantIds = cartItems.filter((item) => item.productType === 'cap').map((item) => item.variantId)
 
-    if (variantIds.length === 0) return
+    if (tshirtVariantIds.length === 0 && capVariantIds.length === 0) return
 
-    const rows = await getTshirtVariantAvailabilityAction(variantIds)
+    const rows = await getVariantAvailabilityAction(tshirtVariantIds, capVariantIds)
     const availabilityByVariant = new Map(rows.map((row) => [row.variant_id, { available: row.available, isLowStock: row.is_low_stock }]))
     refreshCartItemsStock(availabilityByVariant)
   }, [])

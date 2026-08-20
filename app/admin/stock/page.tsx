@@ -1,7 +1,7 @@
 import Link from 'next/link'
 import { getAdminStockPage, getLowStockThreshold } from '@/lib/services/stock_service'
-import { ADMIN_STOCK_AVAILABILITY_VALUES } from '@/lib/constants/inventory_movements'
-import type { AdminStockAvailabilityFilter } from '@/types/database'
+import { ADMIN_STOCK_AVAILABILITY_VALUES, ADMIN_STOCK_PRODUCT_TYPE_VALUES } from '@/lib/constants/inventory_movements'
+import type { AdminStockAvailabilityFilter, AdminStockProductTypeFilter } from '@/types/database'
 import AdminStockFilterForm from '@/components/admin/AdminStockFilterForm'
 import LowStockThresholdForm from '@/components/admin/LowStockThresholdForm'
 import StockTable from '@/components/admin/StockTable'
@@ -32,15 +32,26 @@ export default async function AdminStockPage({
   )
     ? (availabilityRaw as AdminStockAvailabilityFilter)
     : 'all'
+  const productTypeRaw = typeof sp.product_type === 'string' ? sp.product_type : ''
+  const productType: AdminStockProductTypeFilter = ADMIN_STOCK_PRODUCT_TYPE_VALUES.includes(
+    productTypeRaw as AdminStockProductTypeFilter
+  )
+    ? (productTypeRaw as AdminStockProductTypeFilter)
+    : 'all'
   const page = Math.max(1, Number(sp.page) || 1)
 
   const [{ items: rows, total }, lowStockThreshold] = await Promise.all([
-    getAdminStockPage({ search: q || undefined, availability }, { page, pageSize: PAGE_SIZE }),
+    getAdminStockPage({ search: q || undefined, availability, productType }, { page, pageSize: PAGE_SIZE }),
     getLowStockThreshold(),
   ])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const currentParams = { q, availability: availability === 'all' ? '' : availability }
+  const currentParams = {
+    q,
+    availability: availability === 'all' ? '' : availability,
+    product_type: productType === 'all' ? '' : productType,
+  }
+  const hasActiveFilters = Boolean(q) || availability !== 'all' || productType !== 'all'
 
   return (
     <div>
@@ -50,11 +61,11 @@ export default async function AdminStockPage({
 
       <LowStockThresholdForm initialThreshold={lowStockThreshold} />
 
-      <AdminStockFilterForm initialQuery={q} initialAvailability={availability} />
+      <AdminStockFilterForm initialQuery={q} initialAvailability={availability} initialProductType={productType} />
 
       {rows.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
-          {q || availability !== 'all' ? 'No hay variantes que coincidan con estos filtros' : 'Todavía no hay camisetas con variantes'}
+          {hasActiveFilters ? 'No hay variantes que coincidan con estos filtros' : 'Todavía no hay camisetas ni gorras con variantes'}
         </div>
       ) : (
         <>

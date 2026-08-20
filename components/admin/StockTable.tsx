@@ -3,19 +3,25 @@
 import { useState } from 'react'
 import Image from 'next/image'
 import { History } from 'lucide-react'
-import type { AdminTshirtVariantStockRow } from '@/types/database'
+import type { AdminVariantStockRow } from '@/types/database'
 import StockAdjustModal from './StockAdjustModal'
 import StockMovementsDrawer from './StockMovementsDrawer'
 
 type StockTableProps = {
-  rows: AdminTshirtVariantStockRow[]
+  rows: AdminVariantStockRow[]
+}
+
+const PRODUCT_TYPE_LABELS: Record<AdminVariantStockRow['product_type'], string> = {
+  tshirt: 'Camiseta',
+  cap: 'Gorra',
 }
 
 // Agotado (is_out_of_stock) / Últimas unidades (is_low_stock, Fase 3) /
 // Disponible / No gestionado (is_managed=false, ver Fase 1 "variante sin
 // fila = disponibilidad ilimitada") — los cuatro estados de la
-// especificación, sección 2/4/7/12.
-function StockStatusBadge({ row }: { row: AdminTshirtVariantStockRow }) {
+// especificación, sección 2/4/7/12. Mismo criterio para camisetas y
+// gorras desde Fase 4A (AdminVariantStockRow ya trae ambas unificadas).
+function StockStatusBadge({ row }: { row: AdminVariantStockRow }) {
   if (!row.is_managed) {
     return (
       <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-gray-100 dark:bg-gray-800 text-gray-400 dark:text-gray-500">
@@ -47,13 +53,25 @@ function StockStatusBadge({ row }: { row: AdminTshirtVariantStockRow }) {
   )
 }
 
-// Listado de solo lectura + dos acciones por fila (Actualizar stock / Ver
-// movimientos), cada una en su propio modal controlado desde acá — mismo
-// patrón que TshirtList/OrdersTable delegan sus piezas interactivas a
-// client components propios en vez de convertir toda la fila en estado.
+function ProductTypeBadge({ productType }: { productType: AdminVariantStockRow['product_type'] }) {
+  return (
+    <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-gray-100 dark:bg-gray-800 text-gray-600 dark:text-gray-300">
+      {PRODUCT_TYPE_LABELS[productType]}
+    </span>
+  )
+}
+
+// Listado unificado de camisetas y gorras (Fase 4A, ver
+// admin_variant_stock) — solo lectura + dos acciones por fila (Actualizar
+// stock / Ver movimientos), cada una en su propio modal controlado desde
+// acá — mismo patrón que TshirtList/OrdersTable delegan sus piezas
+// interactivas a client components propios en vez de convertir toda la
+// fila en estado. StockAdjustModal/StockMovementsDrawer reciben la fila
+// completa (incluido product_type) y despachan a la RPC/consulta
+// correspondiente — este componente no necesita saber cuál.
 export default function StockTable({ rows }: StockTableProps) {
-  const [adjustingRow, setAdjustingRow] = useState<AdminTshirtVariantStockRow | null>(null)
-  const [historyRow, setHistoryRow] = useState<AdminTshirtVariantStockRow | null>(null)
+  const [adjustingRow, setAdjustingRow] = useState<AdminVariantStockRow | null>(null)
+  const [historyRow, setHistoryRow] = useState<AdminVariantStockRow | null>(null)
 
   return (
     <>
@@ -63,6 +81,7 @@ export default function StockTable({ rows }: StockTableProps) {
           <thead className="border-b dark:border-gray-800 bg-gray-50 dark:bg-gray-800">
             <tr>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Producto</th>
+              <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Tipo</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Color / Talla</th>
               <th className="text-right px-4 py-4 font-medium text-gray-500 dark:text-gray-400">Stock físico</th>
               <th className="text-right px-4 py-4 font-medium text-gray-500 dark:text-gray-400">Reservado</th>
@@ -73,13 +92,13 @@ export default function StockTable({ rows }: StockTableProps) {
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.variant_id} className="border-b dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
+              <tr key={`${row.product_type}-${row.variant_id}`} className="border-b dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
                 <td className="px-6 py-4">
                   <div className="flex items-center gap-3">
                     {row.image_url ? (
                       <Image
                         src={row.image_url}
-                        alt={row.tshirt_name}
+                        alt={row.product_name}
                         width={40}
                         height={40}
                         className="rounded-lg object-cover w-10 h-10 shrink-0"
@@ -88,10 +107,13 @@ export default function StockTable({ rows }: StockTableProps) {
                       <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 shrink-0" />
                     )}
                     <div className="min-w-0">
-                      <p className="font-medium truncate max-w-[220px]">{row.tshirt_name}</p>
-                      <p className="text-xs text-gray-400 dark:text-gray-500">{row.tshirt_reference}</p>
+                      <p className="font-medium truncate max-w-[220px]">{row.product_name}</p>
+                      <p className="text-xs text-gray-400 dark:text-gray-500">{row.product_reference}</p>
                     </div>
                   </div>
+                </td>
+                <td className="px-6 py-4">
+                  <ProductTypeBadge productType={row.product_type} />
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap text-gray-600 dark:text-gray-400">
                   {row.color} / {row.size}
@@ -133,17 +155,20 @@ export default function StockTable({ rows }: StockTableProps) {
       {/* Cards — mobile */}
       <div className="md:hidden flex flex-col gap-4">
         {rows.map((row) => (
-          <div key={row.variant_id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex flex-col gap-3">
+          <div key={`${row.product_type}-${row.variant_id}`} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex flex-col gap-3">
             <div className="flex items-center gap-3">
               {row.image_url ? (
-                <Image src={row.image_url} alt={row.tshirt_name} width={40} height={40} className="rounded-lg object-cover w-10 h-10 shrink-0" />
+                <Image src={row.image_url} alt={row.product_name} width={40} height={40} className="rounded-lg object-cover w-10 h-10 shrink-0" />
               ) : (
                 <div className="w-10 h-10 rounded-lg bg-gray-100 dark:bg-gray-800 shrink-0" />
               )}
               <div className="min-w-0 flex-1">
-                <p className="font-medium truncate">{row.tshirt_name}</p>
+                <div className="flex items-center gap-2">
+                  <p className="font-medium truncate">{row.product_name}</p>
+                  <ProductTypeBadge productType={row.product_type} />
+                </div>
                 <p className="text-xs text-gray-400 dark:text-gray-500">
-                  {row.tshirt_reference} · {row.color} / {row.size}
+                  {row.product_reference} · {row.color} / {row.size}
                 </p>
               </div>
               <StockStatusBadge row={row} />

@@ -1,4 +1,4 @@
-import type { TshirtVariant, TshirtVariantAvailability } from '@/types/database'
+import type { TshirtVariant, VariantAvailability } from '@/types/database'
 
 // Producto completamente agotado (Fase 3, ver especificación sección 6):
 // TODAS sus variantes deben estar GESTIONADAS Y sin unidades — una sola
@@ -14,7 +14,7 @@ import type { TshirtVariant, TshirtVariantAvailability } from '@/types/database'
 // consume").
 export function isProductFullyOutOfStock(
   variants: TshirtVariant[],
-  availabilityByVariantId: Map<string, TshirtVariantAvailability>
+  availabilityByVariantId: Map<string, VariantAvailability>
 ): boolean {
   if (variants.length === 0) return false
 

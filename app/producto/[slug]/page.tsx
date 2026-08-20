@@ -1,7 +1,7 @@
 import type { Metadata } from 'next'
 import { getTshirtBySlug } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
-import { getTshirtVariantAvailability } from '@/lib/services/stock_availability_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
@@ -39,10 +39,10 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
   const pricing = computeDiscountedPrice(product.price, promotionsByProduct.get(product.id) ?? [])
 
   // Fase 3: disponibilidad real por variante (solo trae filas para
-  // variantes gestionadas, ver getTshirtVariantAvailability) — se resuelve
+  // variantes gestionadas, ver getVariantAvailability) — se resuelve
   // server-side junto con el resto de la página, así el panel de compra no
   // necesita una petición propia solo para pintar el primer render.
-  const availabilityByVariantId = await getTshirtVariantAvailability(
+  const availabilityByVariantId = await getVariantAvailability(
     (product.tshirt_variants ?? []).map((variant) => variant.id)
   )
 

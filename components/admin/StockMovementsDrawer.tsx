@@ -6,12 +6,12 @@ import { getVariantInventoryMovementsAction } from '@/lib/actions/admin_stock_ac
 import { useToast } from '@/contexts/ToastContext'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { INVENTORY_MOVEMENT_TYPE_LABELS, INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES } from '@/lib/constants/inventory_movements'
-import type { AdminTshirtVariantStockRow, InventoryMovement } from '@/types/database'
+import type { AdminVariantStockRow, InventoryMovement, StockProductType } from '@/types/database'
 import Modal from './Modal'
 
 type StockMovementsDrawerProps = {
   open: boolean
-  row: AdminTshirtVariantStockRow | null
+  row: AdminVariantStockRow | null
   onClose: () => void
 }
 
@@ -21,14 +21,14 @@ type StockMovementsDrawerProps = {
 // setState síncrono dentro del efecto (evita
 // react-hooks/set-state-in-effect) — el efecto solo llama setState dentro
 // del callback async .then(), nunca de forma síncrona en su cuerpo.
-function StockMovementsContent({ variantId }: { variantId: string }) {
+function StockMovementsContent({ productType, variantId }: { productType: StockProductType; variantId: string }) {
   const { showToast } = useToast()
   const [movements, setMovements] = useState<InventoryMovement[] | null>(null)
 
   useEffect(() => {
     let cancelled = false
 
-    getVariantInventoryMovementsAction(variantId).then((result) => {
+    getVariantInventoryMovementsAction(productType, variantId).then((result) => {
       if (cancelled) return
 
       if (result.error) {
@@ -43,8 +43,8 @@ function StockMovementsContent({ variantId }: { variantId: string }) {
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- showToast es estable (useCallback en ToastContext); solo debe recargar si cambia variantId.
-  }, [variantId])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- showToast es estable (useCallback en ToastContext); solo debe recargar si cambia variantId/productType.
+  }, [productType, variantId])
 
   if (movements === null) {
     return (
@@ -94,13 +94,13 @@ export default function StockMovementsDrawer({ open, row, onClose }: StockMoveme
   return (
     <Modal open={open} title="Historial de movimientos" onClose={onClose} size="lg">
       <div className="mb-4">
-        <p className="text-sm font-medium">{row.tshirt_name}</p>
+        <p className="text-sm font-medium">{row.product_name}</p>
         <p className="text-xs text-gray-400 dark:text-gray-500">
-          {row.tshirt_reference} · {row.color} / {row.size}
+          {row.product_reference} · {row.color} / {row.size}
         </p>
       </div>
 
-      <StockMovementsContent key={row.variant_id} variantId={row.variant_id} />
+      <StockMovementsContent key={`${row.product_type}-${row.variant_id}`} productType={row.product_type} variantId={row.variant_id} />
     </Modal>
   )
 }

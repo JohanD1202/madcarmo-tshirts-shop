@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { ShoppingCart } from 'lucide-react'
-import type { CapVariant } from '@/types/database'
+import { ShoppingCart, CheckCircle2 } from 'lucide-react'
+import type { CapVariant, VariantAvailability } from '@/types/database'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
+import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -30,6 +31,13 @@ type CapPurchasePanelProps = {
   // se muestra con el mismo SizeSelector que ProductPurchasePanel, fija y
   // sin poder deseleccionarse (ver comentario más abajo).
   variant: CapVariant
+  // Fase 4A: disponibilidad real de ESA única variante, ya resuelta
+  // server-side (ver app/gorras/[slug]/page.tsx ->
+  // getVariantAvailability). undefined = no gestionada (disponibilidad
+  // ilimitada, comportamiento anterior a Fase 4A) — a diferencia de
+  // ProductPurchasePanel (varias variantes, un arreglo + Map), acá alcanza
+  // un único valor opcional porque una gorra siempre tiene una sola.
+  availability?: VariantAvailability
 }
 
 // Reducido de components/tshirts/ProductPurchasePanel.tsx (ver ese
@@ -41,13 +49,17 @@ type CapPurchasePanelProps = {
 // paralela") con un único valor ya seleccionado — no hay nada que elegir
 // (una gorra tiene un único color y una única talla universal 'U'), pero el
 // círculo/cuadrito se ve y se comporta exactamente igual que en el detalle
-// de una camiseta. `isSelected` siempre `true` y `onSelect` un no-op: no
-// existe otro valor contra el cual alternar, así que un click en "U" nunca
-// la deselecciona ni permite elegir otra talla. FavoriteButton SÍ se
-// reutiliza tal cual (mismo componente/posición/flujo de "recordar" tras
-// login que ProductPurchasePanel, ver requisito "mismo diseño, estados,
-// autenticación, persistencia y funcionamiento que Camisetas").
-export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant }: CapPurchasePanelProps) {
+// de una camiseta. FavoriteButton SÍ se reutiliza tal cual (mismo
+// componente/posición/flujo de "recordar" tras login que
+// ProductPurchasePanel). Indicadores de stock (Fase 4A): mismos criterios
+// exactos que ProductPurchasePanel (checkmark "En Stock", barra +
+// "últimas unidades", bloqueo total si agotada) — sin variantes que
+// cambiar, así que no hace falta recalcular nada al seleccionar (siempre
+// es la única `variant`).
+export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant, availability }: CapPurchasePanelProps) {
+  const isOutOfStock = availability?.is_out_of_stock === true
+  const quantityMax = availability ? Math.max(availability.available, 1) : undefined
+
   const [quantity, setQuantity] = useState(1)
   const [error, setError] = useState<string | null>(null)
 
@@ -80,13 +92,18 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
   }, [searchParams, capId, isAuthenticated, addFavorite, pathname, router])
 
   function handleAddToCart() {
-    if (!variant.available) {
+    if (!variant.available || isOutOfStock) {
       setError('Esta gorra no está disponible')
       return
     }
 
     if (quantity < 1) {
       setError('Selecciona una cantidad válida')
+      return
+    }
+
+    if (availability && quantity > availability.available) {
+      setError(`Solo quedan ${availability.available} unidad(es) disponibles`)
       return
     }
 
@@ -106,7 +123,8 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
       freeShipping: false,
       image,
       quantity,
-      stock: DEFAULT_VARIANT_STOCK,
+      stock: availability?.available ?? DEFAULT_VARIANT_STOCK,
+      lowStock: availability?.is_low_stock,
     })
 
     showToast(`${name} se agregó al carrito`)
@@ -114,8 +132,47 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
     setQuantity(1)
   }
 
+  if (isOutOfStock) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-red-400" />
+          Agotado
+        </div>
+        <div>
+          <p className="text-sm font-medium mb-3">Color</p>
+          <ColorSelector colors={[color]} isSelected={() => true} onSelect={() => {}} />
+        </div>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            disabled
+            className="flex-1 bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide cursor-not-allowed"
+          >
+            <ShoppingCart size={18} />
+            AGOTADO
+          </button>
+          <FavoriteButton
+            productType="cap"
+            productId={capId}
+            size={18}
+            authRedirectPath={pathname}
+            className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-8">
+
+      {availability && (
+        <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
+          <CheckCircle2 size={16} />
+          En Stock
+        </div>
+      )}
 
       <div>
         <p className="text-sm font-medium mb-3">Color</p>
@@ -132,9 +189,26 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
         />
       </div>
 
+      {availability && (
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <p className={`text-xs font-medium ${availability.is_low_stock ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}`}>
+              {availability.is_low_stock && '¡Últimas unidades! '}
+              Solo quedan {availability.available} unidad{availability.available === 1 ? '' : 'es'} en stock
+            </p>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${availability.is_low_stock ? 'bg-red-500' : 'bg-green-500'}`}
+              style={{ width: `${Math.min((availability.available / LOW_STOCK_BAR_MAX) * 100, 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
       <div>
         <p className="text-sm font-medium mb-3">Cantidad</p>
-        <QuantitySelector value={quantity} onChange={setQuantity} />
+        <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
       </div>
 
       <FormAlert error={error ?? undefined} />

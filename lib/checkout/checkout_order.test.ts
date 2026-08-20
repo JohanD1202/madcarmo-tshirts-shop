@@ -109,4 +109,52 @@ describe('prepareWompiPayment — fallo de reserva antes de Wompi', () => {
       currency: 'COP',
     })
   })
+
+  // Fase 4A: prepare_wompi_payment reserva gorras con el mismo mecanismo
+  // (reserve_cap_variant_stock) — este archivo no repite la prueba de
+  // atomicidad real (eso solo Postgres puede demostrarlo, ver
+  // supabase/manual_verification/cap_stock_phase4.sql), solo confirma que
+  // el error de una línea de gorra se propaga igual que el de una camiseta
+  // y sigue sin redirigir a Wompi.
+  it('propaga el mensaje de la RPC cuando la línea sin stock es una gorra', async () => {
+    callPrepareWompiPaymentRpcMock.mockRejectedValue(new Error('No hay suficiente stock disponible para "Gorra Negra" (Negro / U)'))
+
+    const capItem = makeItem({ productType: 'cap', productId: 'cap-1', variantId: 'cap-variant-1', size: 'U' })
+
+    await expect(prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [capItem] })).rejects.toThrow(
+      'No hay suficiente stock disponible para "Gorra Negra" (Negro / U)'
+    )
+  })
+
+  it('carrito mixto camiseta+gorra: si la gorra falla, el error se propaga igual (la reserva de la camiseta se revierte en Postgres, no acá)', async () => {
+    callPrepareWompiPaymentRpcMock.mockRejectedValue(new Error('No hay suficiente stock disponible para "Gorra Negra" (Negro / U)'))
+
+    const tshirtItem = makeItem()
+    const capItem = makeItem({ productType: 'cap', productId: 'cap-1', variantId: 'cap-variant-1', size: 'U' })
+
+    await expect(prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [tshirtItem, capItem] })).rejects.toThrow(
+      'No hay suficiente stock disponible para "Gorra Negra" (Negro / U)'
+    )
+    // Una sola llamada a la RPC con ambos items — la atomicidad "todo o
+    // nada" ocurre DENTRO de esa única llamada (una transacción de
+    // Postgres), nunca por lógica de reintento/composición en el cliente.
+    expect(callPrepareWompiPaymentRpcMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('carrito mixto camiseta+gorra: camino feliz, una sola llamada a la RPC con ambos items', async () => {
+    callPrepareWompiPaymentRpcMock.mockResolvedValue({
+      attempt_id: 'attempt-1',
+      reference: 'PAY-abc123',
+      amount_in_cents: 8000000,
+      currency: 'COP',
+    })
+
+    const tshirtItem = makeItem({ quantity: 2 })
+    const capItem = makeItem({ productType: 'cap', productId: 'cap-1', variantId: 'cap-variant-1', size: 'U', quantity: 1 })
+
+    const result = await prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [tshirtItem, capItem] })
+
+    expect(callPrepareWompiPaymentRpcMock).toHaveBeenCalledTimes(1)
+    expect(result.attemptId).toBe('attempt-1')
+  })
 })

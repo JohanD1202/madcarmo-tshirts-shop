@@ -171,12 +171,49 @@ describe('refreshItemsStock', () => {
     expect(result).toEqual(items)
   })
 
-  it('nunca toca líneas de otro tipo de producto (cap/combo), aunque su variantId coincida por casualidad', () => {
+  it('nunca toca líneas de combo (sin inventario real, ver Fase 1 sección 24), aunque su variantId coincida por casualidad', () => {
     const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', quantity: 4, stock: 10 })]
     const result = refreshItemsStock(items, availabilityMap([['combo-1', { available: 1, isLowStock: true }]]))
 
     expect(result[0].quantity).toBe(4)
     expect(result[0].stock).toBe(10)
     expect(result[0].lowStock).toBeUndefined()
+  })
+
+  // Fase 4A: gorras usan la misma refreshItemsStock que camisetas, sin
+  // ninguna rama de código separada.
+  it('variante de gorra disponible: se actualiza igual que una de camiseta', () => {
+    const items = [makeItem({ productType: 'cap', variantId: 'cap-variant-1', quantity: 2, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['cap-variant-1', { available: 5, isLowStock: false }]]))
+
+    expect(result[0].stock).toBe(5)
+    expect(result[0].quantity).toBe(2)
+  })
+
+  it('variante de gorra agotada: retira la línea igual que una de camiseta', () => {
+    const items = [makeItem({ productType: 'cap', variantId: 'cap-variant-1', quantity: 1, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['cap-variant-1', { available: 0, isLowStock: false }]]))
+
+    expect(result).toHaveLength(0)
+  })
+
+  it('carrito mixto camiseta+gorra: cada línea se actualiza con su propia disponibilidad en una sola llamada', () => {
+    const items = [
+      makeItem({ productType: 'tshirt', variantId: 'tshirt-variant-1', quantity: 3, stock: 10 }),
+      makeItem({ productType: 'cap', variantId: 'cap-variant-1', quantity: 2, stock: 10 }),
+    ]
+    const result = refreshItemsStock(
+      items,
+      availabilityMap([
+        ['tshirt-variant-1', { available: 1, isLowStock: true }],
+        ['cap-variant-1', { available: 0, isLowStock: false }],
+      ])
+    )
+
+    // La camiseta se recorta (quedaba 1), la gorra se retira (agotada).
+    expect(result).toHaveLength(1)
+    expect(result[0].variantId).toBe('tshirt-variant-1')
+    expect(result[0].quantity).toBe(1)
+    expect(result[0].lowStock).toBe(true)
   })
 })

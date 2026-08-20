@@ -1186,12 +1186,15 @@ export type StockReservation = {
   updated_at: string
 }
 
-// Línea de una StockReservation. product_type solo admite 'tshirt' en esta
-// fase (mismo mecanismo de extensión que order_items.product_type).
+// Línea de una StockReservation. product_type admite 'tshirt' | 'cap'
+// desde Fase 4A (antes solo 'tshirt') — mismo mecanismo de extensión que
+// order_items.product_type. variant_id es una referencia blanda (sin FK,
+// ver 20260909010000_stock_reservations_polymorphic_cap_support.sql):
+// apunta a tshirt_variants.id o cap_variants.id según product_type.
 export type StockReservationItem = {
   id: string
   reservation_id: string
-  product_type: 'tshirt'
+  product_type: StockProductType
   variant_id: string
   quantity: number
   created_at: string
@@ -1201,14 +1204,16 @@ export type InventoryMovementType = 'sale' | 'restock' | 'return' | 'adjustment'
 
 // Historial de movimientos de inventario. 'sale' se genera automáticamente
 // al consumir una reserva (Fase 1, ver transition_stock_reservation).
-// 'restock'/'adjustment' se generan desde Admin -> Stock (Fase 2, ver
-// admin_set_tshirt_variant_stock: restock si on_hand sube, adjustment si
+// 'restock'/'adjustment' se generan desde Admin -> Stock (Fase 2 camisetas
+// / Fase 4A gorras, ver admin_set_tshirt_variant_stock/
+// admin_set_cap_variant_stock: restock si on_hand sube, adjustment si
 // baja). 'return' queda preparado para el futuro flujo de devoluciones —
-// ninguna función de este proyecto lo genera todavía.
+// ninguna función de este proyecto lo genera todavía. product_type admite
+// 'tshirt' | 'cap' desde Fase 4A (antes solo 'tshirt').
 export type InventoryMovement = {
   id: string
   variant_id: string
-  product_type: 'tshirt'
+  product_type: StockProductType
   movement_type: InventoryMovementType
   quantity_delta: number
   order_id: string | null
@@ -1223,26 +1228,37 @@ export type InventoryMovement = {
 // supabase/migrations/20260907000000_admin_stock_management.sql)
 // ============================================================
 
-// Fila de la vista admin_tshirt_variant_stock — una por variante de
-// camiseta, ya aplanada para buscar/filtrar/paginar con PostgREST. Cuando
-// is_managed=false, la variante nunca tuvo fila en tshirt_variant_stock
-// ("no gestionada" — disponibilidad ilimitada para el checkout, ver Fase
-// 1) y on_hand/reserved/available/stock_updated_at llegan NULL. Ese mismo
-// NULL es lo que devuelve la vista para cualquier consultante que no sea
-// admin (security_invoker=true respeta la RLS real de
-// tshirt_variant_stock) — en la práctica nunca ocurre, porque esta vista
-// solo se consulta desde código ya protegido por requireAdmin().
-// is_out_of_stock/is_low_stock (Fase 3, ver
-// 20260908020000_admin_stock_low_stock_support.sql): igual que
-// on_hand/reserved/available, NULL para una variante no gestionada — nunca
-// false, para no confundir "sin stock rastreado" con "sin stock físico".
-export type AdminTshirtVariantStockRow = {
+// Qué tabla de producto originó esta fila/movimiento de stock — mismo
+// dominio que CartItem.productType, pero acotado a los dos tipos que
+// participan de inventario real (combos quedan fuera, ver Fase 1
+// sección 24). 'tshirt' | 'cap' aparece en toda la superficie de Admin ->
+// Stock desde Fase 4A (antes solo existían camisetas).
+export type StockProductType = 'tshirt' | 'cap'
+
+// Fila de la vista admin_variant_stock (Fase 4A, ver
+// 20260909040000_admin_variant_stock_unified.sql) — una por variante de
+// CAMISETA O GORRA (product_type distingue cuál), ya aplanada para
+// buscar/filtrar/paginar con PostgREST. Reemplaza a
+// AdminTshirtVariantStockRow (vista admin_tshirt_variant_stock,
+// eliminada) — antes solo cubría camisetas. Para gorras, `color` sale de
+// cap.color (cap_variants no tiene columna color propia, ver auditoría de
+// Fase 4A), no de la variante. Cuando is_managed=false, la variante nunca
+// tuvo fila en tshirt_variant_stock/cap_variant_stock ("no gestionada" —
+// disponibilidad ilimitada para el checkout) y
+// on_hand/reserved/available/stock_updated_at/is_out_of_stock/is_low_stock
+// llegan NULL. Ese mismo NULL es lo que devuelve la vista para cualquier
+// consultante que no sea admin (security_invoker=true respeta la RLS real
+// de tshirt_variant_stock/cap_variant_stock) — en la práctica nunca
+// ocurre, porque esta vista solo se consulta desde código ya protegido
+// por requireAdmin().
+export type AdminVariantStockRow = {
+  product_type: StockProductType
   variant_id: string
-  tshirt_id: string
-  tshirt_name: string
-  tshirt_reference: string
+  product_id: string
+  product_name: string
+  product_reference: string
   color: string
-  size: Size
+  size: Size | CapSize
   image_url: string | null
   on_hand: number | null
   reserved: number | null
@@ -1261,17 +1277,25 @@ export type AdminTshirtVariantStockRow = {
 // en exactamente uno de los cuatro.
 export type AdminStockAvailabilityFilter = 'all' | 'available' | 'low_stock' | 'out_of_stock' | 'not_managed'
 
+// Filtro de tipo de producto (Fase 4A) — independiente del filtro de
+// disponibilidad, ambos se combinan con AND en getAdminStockPage.
+export type AdminStockProductTypeFilter = 'all' | StockProductType
+
 export type AdminStockFilters = {
   search?: string
   availability?: AdminStockAvailabilityFilter
+  productType?: AdminStockProductTypeFilter
 }
 
 export type AdminStockPageParams = { page: number; pageSize: number }
 
-export type AdminStockPageResult = { items: AdminTshirtVariantStockRow[]; total: number }
+export type AdminStockPageResult = { items: AdminVariantStockRow[]; total: number }
 
-// Resultado de la RPC admin_set_tshirt_variant_stock.
-export type AdminSetTshirtVariantStockResult = {
+// Resultado compartido de admin_set_tshirt_variant_stock /
+// admin_set_cap_variant_stock — misma forma exacta en ambas RPCs (ver
+// 20260909040000_admin_variant_stock_unified.sql), así que un único tipo
+// las cubre a las dos.
+export type AdminSetVariantStockResult = {
   variant_id: string
   on_hand: number
   reserved: number
@@ -1282,19 +1306,22 @@ export type AdminSetTshirtVariantStockResult = {
 }
 
 // ============================================================
-// Disponibilidad pública de stock — Fase 3 (ver
-// supabase/migrations/20260908000000_public_stock_availability.sql)
+// Disponibilidad pública de stock — Fase 3 (camisetas) / Fase 4A (gorras)
+// (ver supabase/migrations/20260908000000_public_stock_availability.sql /
+// 20260909030000_public_cap_stock_availability.sql)
 // ============================================================
 
-// Fila de get_tshirt_variant_availability — SOLO variantes gestionadas
-// (con fila en tshirt_variant_stock) aparecen en el resultado; una
+// Fila de get_tshirt_variant_availability / get_cap_variant_availability —
+// misma forma exacta en ambas RPCs. SOLO variantes gestionadas (con fila
+// en tshirt_variant_stock/cap_variant_stock) aparecen en el resultado; una
 // variante ausente del arreglo devuelto es "no gestionada" =
-// disponibilidad ilimitada, mismo contrato que usa internamente
-// reserve_tshirt_variant_stock. Nunca incluye on_hand/reserved crudos —
-// a diferencia de AdminTshirtVariantStockRow, esta es la única forma en
-// que el storefront (detalle de producto, carrito, checkout) puede leer
-// disponibilidad, y solo ve el número ya derivado + dos banderas.
-export type TshirtVariantAvailability = {
+// disponibilidad ilimitada, mismo contrato que usan internamente
+// reserve_tshirt_variant_stock/reserve_cap_variant_stock. Nunca incluye
+// on_hand/reserved crudos — a diferencia de AdminVariantStockRow, esta es
+// la única forma en que el storefront (detalle de producto, carrito,
+// checkout) puede leer disponibilidad, y solo ve el número ya derivado +
+// dos banderas.
+export type VariantAvailability = {
   variant_id: string
   available: number
   is_out_of_stock: boolean

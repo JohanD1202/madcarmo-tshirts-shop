@@ -3,15 +3,15 @@
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
-import { setTshirtVariantStockAction } from '@/lib/actions/admin_stock_actions'
+import { setTshirtVariantStockAction, setCapVariantStockAction } from '@/lib/actions/admin_stock_actions'
 import { useToast } from '@/contexts/ToastContext'
-import type { AdminTshirtVariantStockRow } from '@/types/database'
+import type { AdminVariantStockRow } from '@/types/database'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 
 type StockAdjustModalProps = {
   open: boolean
-  row: AdminTshirtVariantStockRow | null
+  row: AdminVariantStockRow | null
   onClose: () => void
 }
 
@@ -52,7 +52,12 @@ export default function StockAdjustModal({ open, row, onClose }: StockAdjustModa
 
   function submit(newOnHand: number) {
     startTransition(async () => {
-      const result = await setTshirtVariantStockAction(row!.variant_id, newOnHand, note)
+      // Fase 4A: dos RPCs paralelas (una por tipo de producto, mismo
+      // criterio que reserve_tshirt_variant_stock/reserve_cap_variant_stock)
+      // — se despacha acá según product_type, la UI/validación es idéntica
+      // para las dos.
+      const action = row!.product_type === 'cap' ? setCapVariantStockAction : setTshirtVariantStockAction
+      const result = await action(row!.variant_id, newOnHand, note)
 
       if (result.error) {
         showToast(result.error, 'error')
@@ -111,9 +116,9 @@ export default function StockAdjustModal({ open, row, onClose }: StockAdjustModa
       >
         <form id="stock-adjust-form" onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
-            <p className="text-sm font-medium">{row.tshirt_name}</p>
+            <p className="text-sm font-medium">{row.product_name}</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">
-              {row.tshirt_reference} · {row.color} / {row.size}
+              {row.product_reference} · {row.color} / {row.size}
             </p>
           </div>
 
@@ -195,7 +200,7 @@ export default function StockAdjustModal({ open, row, onClose }: StockAdjustModa
         description={
           <>
             <p>
-              {row.tshirt_name} · {row.color} / {row.size}
+              {row.product_name} · {row.color} / {row.size}
             </p>
             <p className="mt-2">
               Stock actual: <span className="font-medium">{currentOnHand}</span> → Nuevo stock:{' '}

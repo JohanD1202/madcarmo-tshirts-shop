@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
 import { ShoppingCart, CheckCircle2 } from 'lucide-react'
-import type { TshirtVariant, TshirtVariantAvailability } from '@/types/database'
+import type { TshirtVariant, VariantAvailability } from '@/types/database'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
@@ -29,12 +29,12 @@ type ProductPurchasePanelProps = {
   image: string
   variants: TshirtVariant[]
   // Fase 3: disponibilidad real por variante, ya resuelta server-side (ver
-  // app/producto/[slug]/page.tsx -> getTshirtVariantAvailability). Solo
+  // app/producto/[slug]/page.tsx -> getVariantAvailability). Solo
   // trae filas para variantes GESTIONADAS (con fila en
   // tshirt_variant_stock) — una variante ausente de este arreglo es "no
   // gestionada" = comportamiento de siempre (disponibilidad ilimitada,
   // sin ningún indicador de stock).
-  availability: TshirtVariantAvailability[]
+  availability: VariantAvailability[]
 }
 
 export default function ProductPurchasePanel({
