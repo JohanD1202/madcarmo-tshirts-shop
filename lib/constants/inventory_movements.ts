@@ -1,0 +1,29 @@
+import type { InventoryMovementType, AdminStockAvailabilityFilter } from '@/types/database'
+
+// Valores reales del CHECK inventory_movements_movement_type_check (ver
+// 20260906000000_stock_reservations_schema.sql). Mismo patrón que
+// ORDER_STATUS_VALUES/ORDER_STATUS_LABELS en order_status.ts.
+export const INVENTORY_MOVEMENT_TYPE_VALUES: InventoryMovementType[] = ['sale', 'restock', 'return', 'adjustment']
+
+export const INVENTORY_MOVEMENT_TYPE_LABELS: Record<InventoryMovementType, string> = {
+  sale: 'Venta',
+  restock: 'Entrada',
+  adjustment: 'Ajuste',
+  return: 'Devolución',
+}
+
+export const INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES: Record<InventoryMovementType, string> = {
+  sale: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400',
+  restock: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-400',
+  adjustment: 'bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400',
+  return: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400',
+}
+
+// Filtro de disponibilidad de Admin -> Stock (ver AdminStockAvailabilityFilter).
+export const ADMIN_STOCK_AVAILABILITY_VALUES: AdminStockAvailabilityFilter[] = ['all', 'available', 'out_of_stock']
+
+export const ADMIN_STOCK_AVAILABILITY_LABELS: Record<AdminStockAvailabilityFilter, string> = {
+  all: 'Todos',
+  available: 'Disponibles',
+  out_of_stock: 'Agotados',
+}

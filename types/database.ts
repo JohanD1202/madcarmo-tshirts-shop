@@ -1195,10 +1195,12 @@ export type StockReservationItem = {
 
 export type InventoryMovementType = 'sale' | 'restock' | 'return' | 'adjustment'
 
-// Historial de movimientos de inventario. En esta fase solo se insertan
-// filas movement_type='sale', generadas automáticamente al consumir una
-// reserva — restock/return/adjustment quedan preparados para cuando exista
-// el panel Admin -> Stock y el flujo de devoluciones.
+// Historial de movimientos de inventario. 'sale' se genera automáticamente
+// al consumir una reserva (Fase 1, ver transition_stock_reservation).
+// 'restock'/'adjustment' se generan desde Admin -> Stock (Fase 2, ver
+// admin_set_tshirt_variant_stock: restock si on_hand sube, adjustment si
+// baja). 'return' queda preparado para el futuro flujo de devoluciones —
+// ninguna función de este proyecto lo genera todavía.
 export type InventoryMovement = {
   id: string
   variant_id: string
@@ -1210,4 +1212,60 @@ export type InventoryMovement = {
   created_by: string | null
   note: string | null
   created_at: string
+}
+
+// ============================================================
+// Admin -> Stock (Fase 2, ver
+// supabase/migrations/20260907000000_admin_stock_management.sql)
+// ============================================================
+
+// Fila de la vista admin_tshirt_variant_stock — una por variante de
+// camiseta, ya aplanada para buscar/filtrar/paginar con PostgREST. Cuando
+// is_managed=false, la variante nunca tuvo fila en tshirt_variant_stock
+// ("no gestionada" — disponibilidad ilimitada para el checkout, ver Fase
+// 1) y on_hand/reserved/available/stock_updated_at llegan NULL. Ese mismo
+// NULL es lo que devuelve la vista para cualquier consultante que no sea
+// admin (security_invoker=true respeta la RLS real de
+// tshirt_variant_stock) — en la práctica nunca ocurre, porque esta vista
+// solo se consulta desde código ya protegido por requireAdmin().
+export type AdminTshirtVariantStockRow = {
+  variant_id: string
+  tshirt_id: string
+  tshirt_name: string
+  tshirt_reference: string
+  color: string
+  size: Size
+  image_url: string | null
+  on_hand: number | null
+  reserved: number | null
+  available: number | null
+  is_managed: boolean
+  stock_updated_at: string | null
+}
+
+// Filtro de disponibilidad del listado de Admin -> Stock. 'available'/
+// 'out_of_stock' solo matchean variantes gestionadas (available no NULL):
+// una variante "no gestionada" no aparece en ninguno de los dos, solo en
+// 'all' — no es ambigua entre "tiene" o "no tiene" stock, simplemente no
+// se le hace seguimiento todavía.
+export type AdminStockAvailabilityFilter = 'all' | 'available' | 'out_of_stock'
+
+export type AdminStockFilters = {
+  search?: string
+  availability?: AdminStockAvailabilityFilter
+}
+
+export type AdminStockPageParams = { page: number; pageSize: number }
+
+export type AdminStockPageResult = { items: AdminTshirtVariantStockRow[]; total: number }
+
+// Resultado de la RPC admin_set_tshirt_variant_stock.
+export type AdminSetTshirtVariantStockResult = {
+  variant_id: string
+  on_hand: number
+  reserved: number
+  available: number
+  // NULL cuando el nuevo valor era igual al anterior (sin cambio real, sin
+  // movimiento registrado).
+  movement_id: string | null
 }

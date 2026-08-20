@@ -1,0 +1,59 @@
+'use server'
+
+import { revalidatePath } from 'next/cache'
+import { requireAdmin } from '@/lib/auth/require_admin'
+import { setTshirtVariantStock, getVariantInventoryMovements } from '@/lib/services/stock_service'
+import type { AdminSetTshirtVariantStockResult, InventoryMovement } from '@/types/database'
+import { errorMessage } from './action_state'
+
+export type SetTshirtVariantStockActionResult = {
+  error?: string
+  data?: AdminSetTshirtVariantStockResult
+}
+
+// requireAdmin() acá es la primera capa (falla rápido, evita el
+// round-trip a Postgres para una sesión que ya sabemos que no es admin) —
+// la capa real e irrenunciable es admin_set_tshirt_variant_stock, que
+// vuelve a validar is_admin() adentro de la transacción (ver comentario de
+// la migración): esta Server Action nunca podría, por sí sola, saltarse
+// esa segunda validación aunque tuviera un bug.
+export async function setTshirtVariantStockAction(
+  variantId: string,
+  newOnHand: number,
+  note?: string
+): Promise<SetTshirtVariantStockActionResult> {
+  try {
+    await requireAdmin()
+
+    if (!Number.isInteger(newOnHand) || newOnHand < 0) {
+      return { error: 'El stock físico debe ser un número entero mayor o igual a cero' }
+    }
+
+    const data = await setTshirtVariantStock(variantId, newOnHand, note)
+
+    revalidatePath('/admin/stock')
+
+    return { data }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el inventario') }
+  }
+}
+
+export type GetVariantInventoryMovementsActionResult = {
+  error?: string
+  data?: InventoryMovement[]
+}
+
+export async function getVariantInventoryMovementsAction(
+  variantId: string
+): Promise<GetVariantInventoryMovementsActionResult> {
+  try {
+    await requireAdmin()
+
+    const data = await getVariantInventoryMovements(variantId)
+
+    return { data }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al consultar el historial de movimientos') }
+  }
+}
