@@ -2,6 +2,7 @@ import type { Metadata } from 'next'
 import ProductCard from '@/components/ui/ProductCard'
 import Pagination from '@/components/storefront/Pagination'
 import { getSaleTshirtsPage } from '@/lib/services/tshirts_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 
 export const revalidate = 60
 
@@ -26,6 +27,14 @@ export default async function SalePage({ searchParams }: PageProps) {
   const page = Math.max(1, Number(sp.page) || 1)
 
   const { items: products, total, promotionsByProduct } = await getSaleTshirtsPage({ page, pageSize: PAGE_SIZE })
+
+  // Corrección "límite de cantidad de camisetas" (mismo patrón que
+  // app/gorras/page.tsx): disponibilidad real para todas las variantes de
+  // todos los productos listados (no solo la variante por defecto, porque
+  // el hover permite cambiar de talla).
+  const availabilityByVariantId = await getVariantAvailability(
+    products.flatMap((product) => product.tshirt_variants?.map((v) => v.id) ?? [])
+  )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
 
@@ -53,6 +62,7 @@ export default async function SalePage({ searchParams }: PageProps) {
               variants={product.tshirt_variants ?? []}
               promotions={promotionsByProduct.get(product.id) ?? []}
               preload={index < 4}
+              availabilityByVariantId={availabilityByVariantId}
             />
           ))}
         </div>

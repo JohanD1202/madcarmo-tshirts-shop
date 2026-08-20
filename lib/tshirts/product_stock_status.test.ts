@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isProductFullyOutOfStock } from './product_stock_status'
+import { isColorOutOfStock, isProductFullyOutOfStock } from './product_stock_status'
 import type { TshirtVariant, VariantAvailability } from '@/types/database'
 
 function variant(id: string, color = 'negro', size: TshirtVariant['size'] = 'M'): TshirtVariant {
@@ -47,5 +47,63 @@ describe('isProductFullyOutOfStock', () => {
     const variants = [variant('v1'), variant('v2', 'blanco')]
 
     expect(isProductFullyOutOfStock(variants, new Map())).toBe(false)
+  })
+})
+
+// Corrección "detalle de camiseta: color sin ninguna talla disponible".
+describe('isColorOutOfStock', () => {
+  it('color agotado: todas sus tallas gestionadas y sin unidades', () => {
+    const variants = [variant('v1', 'negro', 'M'), variant('v2', 'negro', 'L'), variant('v3', 'blanco', 'M')]
+    const map = new Map([
+      ['v1', availability('v1', 0)],
+      ['v2', availability('v2', 0)],
+      ['v3', availability('v3', 5)],
+    ])
+
+    expect(isColorOutOfStock(variants, 'negro', map)).toBe(true)
+    expect(isColorOutOfStock(variants, 'blanco', map)).toBe(false)
+  })
+
+  it('color con al menos una talla gestionada con unidades no se considera agotado', () => {
+    const variants = [variant('v1', 'negro', 'M'), variant('v2', 'negro', 'L')]
+    const map = new Map([
+      ['v1', availability('v1', 0)],
+      ['v2', availability('v2', 3)],
+    ])
+
+    expect(isColorOutOfStock(variants, 'negro', map)).toBe(false)
+  })
+
+  it('una talla NO gestionada (ausente del mapa) evita el estado "agotado" del color', () => {
+    const variants = [variant('v1', 'negro', 'M'), variant('v2', 'negro', 'L')]
+    // v2 nunca aparece en el mapa -> no gestionada -> disponibilidad ilimitada.
+    const map = new Map([['v1', availability('v1', 0)]])
+
+    expect(isColorOutOfStock(variants, 'negro', map)).toBe(false)
+  })
+
+  it('una talla oculta de catálogo (available=false) cuenta como no disponible aunque tenga stock gestionado', () => {
+    const variants: TshirtVariant[] = [
+      { id: 'v1', tshirt_id: 'tshirt-1', color: 'negro', size: 'M', available: false },
+      { id: 'v2', tshirt_id: 'tshirt-1', color: 'negro', size: 'L', available: false },
+    ]
+    const map = new Map([
+      ['v1', availability('v1', 5)],
+      ['v2', availability('v2', 5)],
+    ])
+
+    expect(isColorOutOfStock(variants, 'negro', map)).toBe(true)
+  })
+
+  it('color sin ninguna variante no se considera agotado (nada que mostrar como agotado)', () => {
+    const variants = [variant('v1', 'negro', 'M')]
+
+    expect(isColorOutOfStock(variants, 'azul', new Map())).toBe(false)
+  })
+
+  it('color totalmente no gestionado (ninguna talla en el mapa) no se considera agotado', () => {
+    const variants = [variant('v1', 'negro', 'M'), variant('v2', 'negro', 'L')]
+
+    expect(isColorOutOfStock(variants, 'negro', new Map())).toBe(false)
   })
 })

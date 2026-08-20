@@ -7,7 +7,7 @@ import type { TshirtVariant, VariantAvailability } from '@/types/database'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
-import { isProductFullyOutOfStock } from '@/lib/tshirts/product_stock_status'
+import { isColorOutOfStock, isProductFullyOutOfStock } from '@/lib/tshirts/product_stock_status'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -130,6 +130,16 @@ export default function ProductPurchasePanel({
   const selectedOutOfStock = selectedAvailability?.is_out_of_stock === true
   const quantityMax = selectedAvailability ? Math.max(selectedAvailability.available, 1) : undefined
 
+  // Corrección "color sin ninguna talla disponible": distinto de
+  // selectedOutOfStock (que depende de haber seleccionado una talla
+  // concreta) — esto bloquea la compra apenas se elige un color cuyas
+  // tallas están TODAS agotadas, sin esperar a que el usuario intente
+  // elegir una talla (que además ya aparecerían todas deshabilitadas, ver
+  // isSizeAvailable). Sin color seleccionado (producto sin colores) nunca
+  // aplica.
+  const selectedColorOutOfStock = selectedColor ? isColorOutOfStock(variants, selectedColor, availabilityByVariantId) : false
+  const blockPurchase = selectedOutOfStock || selectedColorOutOfStock
+
   // Recalcula el máximo permitido apenas cambia la variante seleccionada
   // (talla y/o color) — recorta la cantidad ya elegida si supera el nuevo
   // stock, nunca la sube. Ajuste en el cuerpo del render (no en un
@@ -150,6 +160,11 @@ export default function ProductPurchasePanel({
   function handleAddToCart() {
     if (colors.length > 0 && !selectedColor) {
       setError('Selecciona un color')
+      return
+    }
+
+    if (selectedColorOutOfStock) {
+      setError('Existencias agotadas en este color')
       return
     }
 
@@ -258,6 +273,17 @@ export default function ProductPurchasePanel({
         </div>
       )}
 
+      {/* Corrección "color sin ninguna talla disponible": mensaje claro
+          apenas se elige un color totalmente agotado, sin esperar a que el
+          usuario intente elegir una talla (que ya aparecerían todas
+          deshabilitadas). */}
+      {selectedColorOutOfStock && (
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium text-sm">
+          <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-400" />
+          Existencias agotadas en este color
+        </div>
+      )}
+
       {sizes.length > 0 && (
         <div>
           <p className="text-sm font-medium mb-3">Talla</p>
@@ -299,12 +325,12 @@ export default function ProductPurchasePanel({
           <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-400" />
           Esta variante está agotada
         </div>
-      ) : (
+      ) : !selectedColorOutOfStock ? (
         <div>
           <p className="text-sm font-medium mb-3">Cantidad</p>
           <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
         </div>
-      )}
+      ) : null}
 
       <FormAlert error={error ?? undefined} />
 
@@ -312,7 +338,7 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           onClick={handleAddToCart}
-          disabled={selectedOutOfStock}
+          disabled={blockPurchase}
           className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
         >
           <ShoppingCart size={18} />

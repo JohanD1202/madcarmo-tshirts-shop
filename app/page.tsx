@@ -6,6 +6,7 @@ import { getActivePromotionsForProducts } from '@/lib/services/promotions_servic
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getCampaignHeroMedia } from '@/lib/services/campaign_hero_media_service'
 import { getGenderId } from '@/lib/services/genders_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import type { Tshirt } from '@/types/database'
 
 export const revalidate = 60
@@ -58,6 +59,14 @@ export default async function Home() {
     }))
   )
 
+  // Corrección "límite de cantidad de camisetas" (mismo patrón que
+  // app/gorras/page.tsx): disponibilidad real para todas las variantes de
+  // todos los productos listados en todas las secciones, resuelta una sola
+  // vez (mismo criterio que promotionsByProduct arriba).
+  const availabilityByVariantId = await getVariantAvailability(
+    allProducts.flatMap((product) => product.tshirt_variants?.map((v) => v.id) ?? [])
+  )
+
   return (
     <main className="w-full">
       {/* 🔥 HERO */}
@@ -96,6 +105,7 @@ export default async function Home() {
                   price={product.price}
                   variants={product.tshirt_variants ?? []}
                   promotions={promotionsByProduct.get(product.id) ?? []}
+                  availabilityByVariantId={availabilityByVariantId}
                 />
               ))}
             </div>

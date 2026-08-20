@@ -20,3 +20,25 @@ export function isProductFullyOutOfStock(
 
   return variants.every((variant) => availabilityByVariantId.get(variant.id)?.is_out_of_stock === true)
 }
+
+// Mismo criterio que isProductFullyOutOfStock, pero acotado a un color: un
+// color se considera agotado cuando NINGUNA de sus tallas está realmente
+// disponible para comprar (ni visible en catálogo -- variant.available --
+// ni con unidades reales cuando está gestionada, mismo chequeo que
+// isSizeAvailable en ProductPurchasePanel.tsx). Una talla no gestionada
+// (ausente de availabilityByVariantId) SÍ cuenta como disponible para este
+// color, igual que en el resto del sistema de stock ("sin fila = ilimitado").
+// Un color sin ninguna variante (no debería ocurrir, colors siempre viene de
+// variants) tampoco se considera agotado -- nada que mostrar como agotado.
+export function isColorOutOfStock(
+  variants: TshirtVariant[],
+  color: string,
+  availabilityByVariantId: Map<string, VariantAvailability>
+): boolean {
+  const colorVariants = variants.filter((variant) => variant.color === color)
+  if (colorVariants.length === 0) return false
+
+  return colorVariants.every(
+    (variant) => !variant.available || availabilityByVariantId.get(variant.id)?.is_out_of_stock === true
+  )
+}

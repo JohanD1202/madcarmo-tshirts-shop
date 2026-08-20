@@ -1,11 +1,15 @@
 import ProductCard from '@/components/ui/ProductCard'
-import type { Promotion, Tshirt } from '@/types/database'
+import type { Promotion, Tshirt, VariantAvailability } from '@/types/database'
 
 type ProductGridProps = {
   products: Tshirt[]
   promotionsByProduct: Map<string, Promotion[]>
   emptyMessage: string
   preloadCount?: number
+  // Corrección "límite de cantidad de camisetas" (mismo criterio que
+  // CapGrid.tsx): disponibilidad real por variante, resuelta server-side
+  // por el llamador. undefined = no gestionada (comportamiento anterior).
+  availabilityByVariantId?: Map<string, VariantAvailability>
   // Ver FavoritesSection.tsx: dentro de Mi Cuenta el contenedor es más
   // angosto que el del catálogo (max-w-5xl vs max-w-7xl, más el padding
   // propio de esa sección) — con las columnas fraccionarias de abajo
@@ -22,7 +26,7 @@ type ProductGridProps = {
 // Grid de resultados reutilizado por los listados de género (/hombre,
 // /mujer, /ninos, /unisex) y por /buscar — mismo layout y misma tarjeta
 // (ProductCard) en los dos casos, sin duplicar este bloque en cada página.
-export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4, preserveCardSize = false }: ProductGridProps) {
+export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByVariantId }: ProductGridProps) {
   if (products.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -46,6 +50,7 @@ export default function ProductGrid({ products, promotionsByProduct, emptyMessag
           variants={product.tshirt_variants ?? []}
           promotions={promotionsByProduct.get(product.id) ?? []}
           preload={index < preloadCount}
+          availabilityByVariantId={availabilityByVariantId}
         />
       ))}
     </div>
