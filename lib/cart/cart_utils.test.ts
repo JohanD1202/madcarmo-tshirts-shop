@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addOrMergeItem, updateItemQuantity, removeCartItem } from './cart_utils'
+import { addOrMergeItem, updateItemQuantity, removeCartItem, refreshItemsStock, type CartItemAvailability } from './cart_utils'
 import type { CartItem } from '@/types/cart'
 
 function makeItem(overrides: Partial<CartItem> = {}): CartItem {
@@ -119,5 +119,64 @@ describe('Combo: mismo variantId, distinta talla (sin tabla de variantes propia)
     const removed = removeCartItem(updated, 'combo', 'combo-1', 'combo-1', 'M')
     expect(removed).toHaveLength(1)
     expect(removed[0].size).toBe('L')
+  })
+})
+
+// Fase 3 — refreshItemsStock: aplica disponibilidad real recién consultada
+// (ver lib/services/stock_availability_service.ts) a las líneas del
+// carrito. Cubre variante disponible, agotada, últimas unidades, no
+// gestionada, y la reducción automática de cantidad al cambiar el stock.
+describe('refreshItemsStock', () => {
+  function availabilityMap(entries: [string, CartItemAvailability][]): Map<string, CartItemAvailability> {
+    return new Map(entries)
+  }
+
+  it('variante disponible: actualiza stock/lowStock sin tocar la cantidad si sigue cabiendo', () => {
+    const items = [makeItem({ variantId: 'variant-xs', quantity: 3, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['variant-xs', { available: 7, isLowStock: false }]]))
+
+    expect(result).toHaveLength(1)
+    expect(result[0].quantity).toBe(3)
+    expect(result[0].stock).toBe(7)
+    expect(result[0].lowStock).toBe(false)
+  })
+
+  it('variante agotada (available=0): retira la línea del carrito', () => {
+    const items = [makeItem({ variantId: 'variant-xs', quantity: 2, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['variant-xs', { available: 0, isLowStock: false }]]))
+
+    expect(result).toHaveLength(0)
+  })
+
+  it('últimas unidades: marca lowStock=true sin alterar una cantidad que todavía cabe', () => {
+    const items = [makeItem({ variantId: 'variant-xs', quantity: 1, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['variant-xs', { available: 2, isLowStock: true }]]))
+
+    expect(result[0].lowStock).toBe(true)
+    expect(result[0].stock).toBe(2)
+    expect(result[0].quantity).toBe(1)
+  })
+
+  it('reducción automática de cantidad: recorta al nuevo máximo disponible, nunca lo sube', () => {
+    const items = [makeItem({ variantId: 'variant-xs', quantity: 8, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['variant-xs', { available: 3, isLowStock: true }]]))
+
+    expect(result[0].quantity).toBe(3)
+  })
+
+  it('variante NO gestionada (ausente del mapa de disponibilidad): deja la línea intacta', () => {
+    const items = [makeItem({ variantId: 'variant-xs', quantity: 5, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([]))
+
+    expect(result).toEqual(items)
+  })
+
+  it('nunca toca líneas de otro tipo de producto (cap/combo), aunque su variantId coincida por casualidad', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', quantity: 4, stock: 10 })]
+    const result = refreshItemsStock(items, availabilityMap([['combo-1', { available: 1, isLowStock: true }]]))
+
+    expect(result[0].quantity).toBe(4)
+    expect(result[0].stock).toBe(10)
+    expect(result[0].lowStock).toBeUndefined()
   })
 })

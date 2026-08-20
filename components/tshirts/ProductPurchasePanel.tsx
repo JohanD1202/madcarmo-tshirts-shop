@@ -1,11 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { ShoppingCart } from 'lucide-react'
-import type { TshirtVariant } from '@/types/database'
+import { ShoppingCart, CheckCircle2 } from 'lucide-react'
+import type { TshirtVariant, TshirtVariantAvailability } from '@/types/database'
 import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
+import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
+import { isProductFullyOutOfStock } from '@/lib/tshirts/product_stock_status'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -26,6 +28,13 @@ type ProductPurchasePanelProps = {
   freeShipping: boolean
   image: string
   variants: TshirtVariant[]
+  // Fase 3: disponibilidad real por variante, ya resuelta server-side (ver
+  // app/producto/[slug]/page.tsx -> getTshirtVariantAvailability). Solo
+  // trae filas para variantes GESTIONADAS (con fila en
+  // tshirt_variant_stock) — una variante ausente de este arreglo es "no
+  // gestionada" = comportamiento de siempre (disponibilidad ilimitada,
+  // sin ningún indicador de stock).
+  availability: TshirtVariantAvailability[]
 }
 
 export default function ProductPurchasePanel({
@@ -38,9 +47,19 @@ export default function ProductPurchasePanel({
   freeShipping,
   image,
   variants,
+  availability,
 }: ProductPurchasePanelProps) {
   const colors = Array.from(new Set(variants.map((v) => v.color)))
   const sizes = Array.from(new Set(variants.map((v) => v.size))).sort(compareSizes)
+
+  const availabilityByVariantId = useMemo(
+    () => new Map(availability.map((a) => [a.variant_id, a])),
+    [availability]
+  )
+
+  // Ver lib/tshirts/product_stock_status.ts para el criterio completo
+  // (extraído para poder probarse sin renderizar el componente).
+  const productFullyOutOfStock = isProductFullyOutOfStock(variants, availabilityByVariantId)
 
   const [selectedColor, setSelectedColor] = useState<string | null>(colors[0] ?? null)
   const [selectedSize, setSelectedSize] = useState<string | null>(null)
@@ -79,9 +98,17 @@ export default function ProductPurchasePanel({
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
   }, [searchParams, tshirtId, isAuthenticated, addFavorite, pathname, router])
 
+  // Disponible = catálogo (variant.available, visibilidad) Y, si está
+  // gestionada, con unidades reales (Fase 3) — una variante no gestionada
+  // pasa esta segunda condición automáticamente (sin fila en el mapa =
+  // sin restricción real), preservando el comportamiento anterior.
+  function hasRealStock(variant: TshirtVariant): boolean {
+    return availabilityByVariantId.get(variant.id)?.is_out_of_stock !== true
+  }
+
   function isSizeAvailable(size: string) {
     return variants.some((v) =>
-      v.size === size && v.available && (!selectedColor || v.color === selectedColor)
+      v.size === size && v.available && hasRealStock(v) && (!selectedColor || v.color === selectedColor)
     )
   }
 
@@ -90,9 +117,34 @@ export default function ProductPurchasePanel({
     setError(null)
 
     const stillAvailable = variants.some((v) =>
-      v.size === selectedSize && v.color === color && v.available
+      v.size === selectedSize && v.color === color && v.available && hasRealStock(v)
     )
     if (!stillAvailable) setSelectedSize(null)
+  }
+
+  const selectedVariant =
+    variants.find(
+      (v) => v.size === selectedSize && (!selectedColor || v.color === selectedColor) && v.available
+    ) ?? null
+  const selectedAvailability = selectedVariant ? availabilityByVariantId.get(selectedVariant.id) : undefined
+  const selectedOutOfStock = selectedAvailability?.is_out_of_stock === true
+  const quantityMax = selectedAvailability ? Math.max(selectedAvailability.available, 1) : undefined
+
+  // Recalcula el máximo permitido apenas cambia la variante seleccionada
+  // (talla y/o color) — recorta la cantidad ya elegida si supera el nuevo
+  // stock, nunca la sube. Ajuste en el cuerpo del render (no en un
+  // useEffect, ver mismo patrón en app/carrito/page.tsx para
+  // stepHydratedRef): React re-renderiza con la cantidad ya corregida
+  // ANTES de confirmar/pintar, así que nunca se llega a mostrar un
+  // stepper con una cantidad que ya no es válida para la variante actual.
+  // Sin variante seleccionada o sin datos de disponibilidad (no
+  // gestionada) no hay tope real que aplicar.
+  const lastClampedVariantIdRef = useRef<string | null | undefined>(undefined)
+  if (lastClampedVariantIdRef.current !== selectedVariant?.id) {
+    lastClampedVariantIdRef.current = selectedVariant?.id ?? null
+    if (selectedAvailability && quantity > selectedAvailability.available) {
+      setQuantity(Math.max(selectedAvailability.available, 1))
+    }
   }
 
   function handleAddToCart() {
@@ -107,7 +159,7 @@ export default function ProductPurchasePanel({
     }
 
     const variant = variants.find(
-      (v) => v.size === selectedSize && (!selectedColor || v.color === selectedColor) && v.available
+      (v) => v.size === selectedSize && (!selectedColor || v.color === selectedColor) && v.available && hasRealStock(v)
     )
 
     if (!variant) {
@@ -117,6 +169,12 @@ export default function ProductPurchasePanel({
 
     if (quantity < 1) {
       setError('Selecciona una cantidad válida')
+      return
+    }
+
+    const variantAvailability = availabilityByVariantId.get(variant.id)
+    if (variantAvailability && quantity > variantAvailability.available) {
+      setError(`Solo quedan ${variantAvailability.available} unidad(es) disponibles de esta variante`)
       return
     }
 
@@ -136,7 +194,8 @@ export default function ProductPurchasePanel({
       freeShipping,
       image,
       quantity,
-      stock: DEFAULT_VARIANT_STOCK,
+      stock: variantAvailability?.available ?? DEFAULT_VARIANT_STOCK,
+      lowStock: variantAvailability?.is_low_stock,
     })
 
     showToast(`${name} se agregó al carrito`)
@@ -144,8 +203,49 @@ export default function ProductPurchasePanel({
     setQuantity(1)
   }
 
+  if (productFullyOutOfStock) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-red-400" />
+          Agotado
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          Este producto no tiene unidades disponibles en ninguna variante por el momento.
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            disabled
+            className="flex-1 bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide cursor-not-allowed"
+          >
+            <ShoppingCart size={18} />
+            AGOTADO
+          </button>
+          <FavoriteButton
+            productType="tshirt"
+            productId={tshirtId}
+            size={18}
+            authRedirectPath={pathname}
+            className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-8">
+
+      {/* "En Stock" — solo cuando la variante seleccionada está gestionada
+          y tiene unidades; sin selección o variante no gestionada, no se
+          muestra nada acá (mismo comportamiento que antes de Fase 3). */}
+      {selectedAvailability && !selectedOutOfStock && (
+        <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
+          <CheckCircle2 size={16} />
+          En Stock
+        </div>
+      )}
 
       {colors.length > 0 && (
         <div>
@@ -174,10 +274,37 @@ export default function ProductPurchasePanel({
         </div>
       )}
 
-      <div>
-        <p className="text-sm font-medium mb-3">Cantidad</p>
-        <QuantitySelector value={quantity} onChange={setQuantity} />
-      </div>
+      {/* Barra de "últimas unidades" — reacciona a cada cambio de
+          talla/color (selectedVariant cambia), escalada hasta
+          LOW_STOCK_BAR_MAX. Solo para variantes gestionadas con unidades. */}
+      {selectedAvailability && !selectedOutOfStock && (
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <p className={`text-xs font-medium ${selectedAvailability.is_low_stock ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}`}>
+              {selectedAvailability.is_low_stock && '¡Últimas unidades! '}
+              Solo quedan {selectedAvailability.available} unidad{selectedAvailability.available === 1 ? '' : 'es'} en stock
+            </p>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${selectedAvailability.is_low_stock ? 'bg-red-500' : 'bg-green-500'}`}
+              style={{ width: `${Math.min((selectedAvailability.available / LOW_STOCK_BAR_MAX) * 100, 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {selectedOutOfStock ? (
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium text-sm">
+          <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-400" />
+          Esta variante está agotada
+        </div>
+      ) : (
+        <div>
+          <p className="text-sm font-medium mb-3">Cantidad</p>
+          <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
+        </div>
+      )}
 
       <FormAlert error={error ?? undefined} />
 
@@ -185,7 +312,8 @@ export default function ProductPurchasePanel({
         <button
           type="button"
           onClick={handleAddToCart}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
+          disabled={selectedOutOfStock}
+          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
         >
           <ShoppingCart size={18} />
           AGREGAR AL CARRITO

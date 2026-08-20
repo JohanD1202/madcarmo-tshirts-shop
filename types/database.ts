@@ -1157,10 +1157,14 @@ export type TshirtVariantStock = {
 }
 
 // Fila única (id=1) — único origen del TTL de una reserva de stock, mismo
-// patrón singleton que NewsletterSettings.
+// patrón singleton que NewsletterSettings. low_stock_threshold (Fase 3,
+// ver 20260908000000_public_stock_availability.sql): umbral de "últimas
+// unidades" — nunca se expone crudo al storefront, solo vía los booleanos
+// ya evaluados de get_tshirt_variant_availability/admin_tshirt_variant_stock.
 export type StockReservationSettings = {
   id: 1
   reservation_minutes: number
+  low_stock_threshold: number
   updated_at: string
 }
 
@@ -1228,6 +1232,10 @@ export type InventoryMovement = {
 // admin (security_invoker=true respeta la RLS real de
 // tshirt_variant_stock) — en la práctica nunca ocurre, porque esta vista
 // solo se consulta desde código ya protegido por requireAdmin().
+// is_out_of_stock/is_low_stock (Fase 3, ver
+// 20260908020000_admin_stock_low_stock_support.sql): igual que
+// on_hand/reserved/available, NULL para una variante no gestionada — nunca
+// false, para no confundir "sin stock rastreado" con "sin stock físico".
 export type AdminTshirtVariantStockRow = {
   variant_id: string
   tshirt_id: string
@@ -1241,14 +1249,17 @@ export type AdminTshirtVariantStockRow = {
   available: number | null
   is_managed: boolean
   stock_updated_at: string | null
+  is_out_of_stock: boolean | null
+  is_low_stock: boolean | null
 }
 
-// Filtro de disponibilidad del listado de Admin -> Stock. 'available'/
-// 'out_of_stock' solo matchean variantes gestionadas (available no NULL):
-// una variante "no gestionada" no aparece en ninguno de los dos, solo en
-// 'all' — no es ambigua entre "tiene" o "no tiene" stock, simplemente no
-// se le hace seguimiento todavía.
-export type AdminStockAvailabilityFilter = 'all' | 'available' | 'out_of_stock'
+// Filtro de disponibilidad del listado de Admin -> Stock — partición
+// exacta, sin solape: 'available' = gestionada, available > 0 y NO
+// is_low_stock (stock sano); 'low_stock' = gestionada e is_low_stock
+// (implica available > 0); 'out_of_stock' = gestionada e is_out_of_stock
+// (available <= 0); 'not_managed' = is_managed = false. Cada variante cae
+// en exactamente uno de los cuatro.
+export type AdminStockAvailabilityFilter = 'all' | 'available' | 'low_stock' | 'out_of_stock' | 'not_managed'
 
 export type AdminStockFilters = {
   search?: string
@@ -1268,4 +1279,24 @@ export type AdminSetTshirtVariantStockResult = {
   // NULL cuando el nuevo valor era igual al anterior (sin cambio real, sin
   // movimiento registrado).
   movement_id: string | null
+}
+
+// ============================================================
+// Disponibilidad pública de stock — Fase 3 (ver
+// supabase/migrations/20260908000000_public_stock_availability.sql)
+// ============================================================
+
+// Fila de get_tshirt_variant_availability — SOLO variantes gestionadas
+// (con fila en tshirt_variant_stock) aparecen en el resultado; una
+// variante ausente del arreglo devuelto es "no gestionada" =
+// disponibilidad ilimitada, mismo contrato que usa internamente
+// reserve_tshirt_variant_stock. Nunca incluye on_hand/reserved crudos —
+// a diferencia de AdminTshirtVariantStockRow, esta es la única forma en
+// que el storefront (detalle de producto, carrito, checkout) puede leer
+// disponibilidad, y solo ve el número ya derivado + dos banderas.
+export type TshirtVariantAvailability = {
+  variant_id: string
+  available: number
+  is_out_of_stock: boolean
+  is_low_stock: boolean
 }

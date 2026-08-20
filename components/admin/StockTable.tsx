@@ -11,9 +11,10 @@ type StockTableProps = {
   rows: AdminTshirtVariantStockRow[]
 }
 
-// Agotado (available=0) / Disponible (available>0) / No gestionado
-// (is_managed=false, ver Fase 1 "variante sin fila = disponibilidad
-// ilimitada") — los tres estados de la especificación, sección 2/4/12.
+// Agotado (is_out_of_stock) / Últimas unidades (is_low_stock, Fase 3) /
+// Disponible / No gestionado (is_managed=false, ver Fase 1 "variante sin
+// fila = disponibilidad ilimitada") — los cuatro estados de la
+// especificación, sección 2/4/7/12.
 function StockStatusBadge({ row }: { row: AdminTshirtVariantStockRow }) {
   if (!row.is_managed) {
     return (
@@ -23,10 +24,18 @@ function StockStatusBadge({ row }: { row: AdminTshirtVariantStockRow }) {
     )
   }
 
-  if ((row.available ?? 0) <= 0) {
+  if (row.is_out_of_stock) {
     return (
       <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-red-50 text-red-700 dark:bg-red-950/40 dark:text-red-400">
         Agotado
+      </span>
+    )
+  }
+
+  if (row.is_low_stock) {
+    return (
+      <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400">
+        Últimas unidades · {row.available}
       </span>
     )
   }

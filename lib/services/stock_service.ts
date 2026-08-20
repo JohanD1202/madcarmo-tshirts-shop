@@ -7,6 +7,7 @@ import type {
   AdminTshirtVariantStockRow,
   AdminSetTshirtVariantStockResult,
   InventoryMovement,
+  StockReservationSettings,
 } from '@/types/database'
 
 // Vista de solo lectura (ver 20260907000000_admin_stock_management.sql),
@@ -32,10 +33,9 @@ function buildStockSearchFilter(search: string): string {
 
 // Listado de Admin -> Stock: una fila por variante (producto+color+talla).
 // available=NULL (is_managed=false) = variante sin fila en
-// tshirt_variant_stock todavía ("no gestionada"), excluida tanto de
-// availability='available' como de 'out_of_stock' (una comparación con NULL
-// nunca es TRUE en Postgres) — solo aparece bajo 'all', que es exactamente
-// el comportamiento que pide la especificación.
+// tshirt_variant_stock todavía ("no gestionada") — partición completa de
+// los 4 filtros posibles, ver AdminStockAvailabilityFilter en
+// types/database.ts.
 export async function getAdminStockPage(
   filters: AdminStockFilters,
   params: Partial<AdminStockPageParams> = {}
@@ -49,8 +49,10 @@ export async function getAdminStockPage(
   let query = supabase.from(VIEW).select('*', { count: 'exact' })
 
   if (filters.search) query = query.or(buildStockSearchFilter(filters.search))
-  if (filters.availability === 'available') query = query.gt('available', 0)
-  if (filters.availability === 'out_of_stock') query = query.eq('available', 0)
+  if (filters.availability === 'available') query = query.gt('available', 0).eq('is_low_stock', false)
+  if (filters.availability === 'low_stock') query = query.eq('is_low_stock', true)
+  if (filters.availability === 'out_of_stock') query = query.eq('is_out_of_stock', true)
+  if (filters.availability === 'not_managed') query = query.eq('is_managed', false)
 
   const { data, error, count } = await query
     .order('tshirt_name', { ascending: true })
@@ -101,4 +103,33 @@ export async function getVariantInventoryMovements(variantId: string): Promise<I
   handleError(error)
 
   return (data ?? []) as InventoryMovement[]
+}
+
+// Umbral de "últimas unidades" (Fase 3) — lectura directa de
+// stock_reservation_settings, protegida por su policy "admin can view" ya
+// existente (ver Fase 1): sin cambio de RLS, sin función nueva para leerlo.
+export async function getLowStockThreshold(): Promise<number> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('stock_reservation_settings')
+    .select('low_stock_threshold')
+    .eq('id', 1)
+    .single()
+
+  handleError(error)
+
+  return (data as Pick<StockReservationSettings, 'low_stock_threshold'>).low_stock_threshold
+}
+
+// Única forma de cambiar el umbral: delega la validación/autorización a
+// admin_set_low_stock_threshold (mismo patrón que setTshirtVariantStock).
+export async function setLowStockThreshold(threshold: number): Promise<number> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('admin_set_low_stock_threshold', { p_threshold: threshold })
+
+  handleError(error)
+
+  return data as number
 }

@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import { setTshirtVariantStock, getVariantInventoryMovements } from '@/lib/services/stock_service'
+import { setTshirtVariantStock, getVariantInventoryMovements, setLowStockThreshold } from '@/lib/services/stock_service'
 import type { AdminSetTshirtVariantStockResult, InventoryMovement } from '@/types/database'
 import { errorMessage } from './action_state'
 
@@ -55,5 +55,31 @@ export async function getVariantInventoryMovementsAction(
     return { data }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al consultar el historial de movimientos') }
+  }
+}
+
+export type SetLowStockThresholdActionResult = {
+  error?: string
+  data?: number
+}
+
+// Fase 3 — mismo criterio de doble capa que setTshirtVariantStockAction:
+// requireAdmin() acá, is_admin() de nuevo adentro de
+// admin_set_low_stock_threshold.
+export async function setLowStockThresholdAction(threshold: number): Promise<SetLowStockThresholdActionResult> {
+  try {
+    await requireAdmin()
+
+    if (!Number.isInteger(threshold) || threshold < 0) {
+      return { error: 'El umbral de últimas unidades debe ser un número entero mayor o igual a cero' }
+    }
+
+    const data = await setLowStockThreshold(threshold)
+
+    revalidatePath('/admin/stock')
+
+    return { data }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar el umbral de últimas unidades') }
   }
 }

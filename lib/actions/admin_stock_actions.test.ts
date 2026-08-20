@@ -2,21 +2,24 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/lib/errors/app_error'
 import type { AdminSetTshirtVariantStockResult, InventoryMovement } from '@/types/database'
 
-const { requireAdminMock, setTshirtVariantStockMock, getVariantInventoryMovementsMock, revalidatePathMock } = vi.hoisted(() => ({
-  requireAdminMock: vi.fn(),
-  setTshirtVariantStockMock: vi.fn(),
-  getVariantInventoryMovementsMock: vi.fn(),
-  revalidatePathMock: vi.fn(),
-}))
+const { requireAdminMock, setTshirtVariantStockMock, getVariantInventoryMovementsMock, setLowStockThresholdMock, revalidatePathMock } =
+  vi.hoisted(() => ({
+    requireAdminMock: vi.fn(),
+    setTshirtVariantStockMock: vi.fn(),
+    getVariantInventoryMovementsMock: vi.fn(),
+    setLowStockThresholdMock: vi.fn(),
+    revalidatePathMock: vi.fn(),
+  }))
 
 vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
 vi.mock('@/lib/services/stock_service', () => ({
   setTshirtVariantStock: setTshirtVariantStockMock,
   getVariantInventoryMovements: getVariantInventoryMovementsMock,
+  setLowStockThreshold: setLowStockThresholdMock,
 }))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
-const { setTshirtVariantStockAction, getVariantInventoryMovementsAction } = await import('./admin_stock_actions')
+const { setTshirtVariantStockAction, getVariantInventoryMovementsAction, setLowStockThresholdAction } = await import('./admin_stock_actions')
 
 // Estas Server Actions son la única puerta de escritura/lectura de
 // inventario alcanzable desde el navegador (ver admin_set_tshirt_variant_stock
@@ -132,5 +135,53 @@ describe('getVariantInventoryMovementsAction', () => {
 
     expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('variant-1')
     expect(result).toEqual({ data: movements })
+  })
+})
+
+// Fase 3 — umbral de "últimas unidades". Mismo doble filtro que
+// setTshirtVariantStockAction: requireAdmin() acá, is_admin() de nuevo
+// adentro de admin_set_low_stock_threshold (solo verificable con Postgres
+// real, ver supabase/manual_verification).
+describe('setLowStockThresholdAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza la operación si el usuario no es administrador, sin llamar al servicio', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    const result = await setLowStockThresholdAction(5)
+
+    expect(result.error).toBe('No autorizado')
+    expect(setLowStockThresholdMock).not.toHaveBeenCalled()
+  })
+
+  it('rechaza un umbral negativo antes de llamar al servicio', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+
+    const result = await setLowStockThresholdAction(-1)
+
+    expect(result.error).toMatch(/mayor o igual a cero/)
+    expect(setLowStockThresholdMock).not.toHaveBeenCalled()
+  })
+
+  it('rechaza un umbral no entero antes de llamar al servicio', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+
+    const result = await setLowStockThresholdAction(2.5)
+
+    expect(result.error).toMatch(/entero/)
+    expect(setLowStockThresholdMock).not.toHaveBeenCalled()
+  })
+
+  it('guarda el nuevo umbral y revalida /admin/stock cuando la operación tiene éxito', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    setLowStockThresholdMock.mockResolvedValue(8)
+
+    const result = await setLowStockThresholdAction(8)
+
+    expect(setLowStockThresholdMock).toHaveBeenCalledWith(8)
+    expect(revalidatePathMock).toHaveBeenCalledWith('/admin/stock')
+    expect(result).toEqual({ data: 8 })
   })
 })

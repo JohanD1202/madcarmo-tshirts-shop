@@ -26,6 +26,38 @@ function clampQuantity(quantity: number, stock: number): number {
   return Math.min(Math.max(Math.trunc(quantity), 0), stock)
 }
 
+// Disponibilidad real de una variante de camiseta gestionada (Fase 3, ver
+// lib/services/stock_availability_service.ts) — nunca el umbral crudo,
+// solo el número ya derivado y la bandera ya evaluada server-side.
+export type CartItemAvailability = { available: number; isLowStock: boolean }
+
+// Aplica disponibilidad recién consultada a las líneas del carrito: solo
+// toca líneas de camiseta (`productType === 'tshirt'`) cuyo variantId
+// aparece en el mapa — un variantId ausente significa "no gestionada" (Fase
+// 1) o "no es camiseta" (cap/combo usan otro espacio de ids), y en ambos
+// casos la línea se deja intacta con su `stock` actual (DEFAULT_VARIANT_STOCK,
+// mismo comportamiento de siempre). Reutiliza clampQuantity — si el nuevo
+// `available` es menor que la cantidad ya elegida, se recorta
+// automáticamente (nunca hacia arriba); si queda en 0, la línea se retira
+// del carrito, igual criterio que ya usa updateItemQuantity.
+export function refreshItemsStock(items: CartItem[], availabilityByVariant: Map<string, CartItemAvailability>): CartItem[] {
+  return items
+    .map((item) => {
+      if (item.productType !== 'tshirt') return item
+
+      const availability = availabilityByVariant.get(item.variantId)
+      if (!availability) return item
+
+      return {
+        ...item,
+        stock: availability.available,
+        lowStock: availability.isLowStock,
+        quantity: clampQuantity(item.quantity, availability.available),
+      }
+    })
+    .filter((item) => item.quantity > 0)
+}
+
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
   const index = items.findIndex((item) =>
     isSameLine(item, newItem.productType, newItem.productId, newItem.variantId, newItem.size)

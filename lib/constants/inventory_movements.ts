@@ -20,10 +20,21 @@ export const INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES: Record<InventoryMovementType
 }
 
 // Filtro de disponibilidad de Admin -> Stock (ver AdminStockAvailabilityFilter).
-export const ADMIN_STOCK_AVAILABILITY_VALUES: AdminStockAvailabilityFilter[] = ['all', 'available', 'out_of_stock']
+// 'low_stock' (Fase 3) agregado entre 'available' y 'out_of_stock' — sigue
+// el mismo orden en que aparece en el listado real (disponible normal ->
+// disponible bajo -> agotado -> sin gestionar).
+export const ADMIN_STOCK_AVAILABILITY_VALUES: AdminStockAvailabilityFilter[] = [
+  'all',
+  'available',
+  'low_stock',
+  'out_of_stock',
+  'not_managed',
+]
 
 export const ADMIN_STOCK_AVAILABILITY_LABELS: Record<AdminStockAvailabilityFilter, string> = {
   all: 'Todos',
   available: 'Disponibles',
+  low_stock: 'Últimas unidades',
   out_of_stock: 'Agotados',
+  not_managed: 'No gestionados',
 }

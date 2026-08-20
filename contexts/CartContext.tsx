@@ -1,8 +1,9 @@
 'use client'
 
-import { createContext, useContext, useMemo, useSyncExternalStore } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { CartItem, CartTotals } from '@/types/cart'
 import { computeCartTotals } from '@/lib/cart/cart_utils'
+import { getTshirtVariantAvailabilityAction } from '@/lib/actions/stock_availability_actions'
 import {
   subscribeCartStore,
   getCartItemsSnapshot,
@@ -13,6 +14,7 @@ import {
   setCartItemQuantity,
   removeCartItemFromStore,
   clearCartStore,
+  refreshCartItemsStock,
 } from '@/lib/cart/cart_store'
 
 type CartContextValue = {
@@ -29,6 +31,15 @@ type CartContextValue = {
   ) => void
   removeItem: (productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']) => void
   clear: () => void
+  // Fase 3: vuelve a consultar disponibilidad real (solo camisetas, ver
+  // stock_availability_service.ts) para las variantes que hay AHORA en el
+  // carrito y recorta/retira líneas cuyo stock cambió desde que se
+  // agregaron — nunca reserva nada (eso sigue ocurriendo exclusivamente en
+  // prepare_wompi_payment, ver PaymentMethodStep.tsx), solo corrige lo que
+  // el cliente ve. Expuesto para que el checkout pueda llamarlo
+  // explícitamente tras un fallo de reserva (sección 5 de la
+  // especificación), además del refresco automático al montar.
+  refreshStock: () => Promise<void>
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
@@ -41,6 +52,28 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     getServerCartHydratedSnapshot
   )
 
+  const refreshStock = useCallback(async () => {
+    const variantIds = getCartItemsSnapshot()
+      .filter((item) => item.productType === 'tshirt')
+      .map((item) => item.variantId)
+
+    if (variantIds.length === 0) return
+
+    const rows = await getTshirtVariantAvailabilityAction(variantIds)
+    const availabilityByVariant = new Map(rows.map((row) => [row.variant_id, { available: row.available, isLowStock: row.is_low_stock }]))
+    refreshCartItemsStock(availabilityByVariant)
+  }, [])
+
+  // Refresco automático una vez por carga de la app (drawer, /carrito y el
+  // checkout comparten este mismo CartProvider montado en el layout raíz,
+  // así que este único efecto los cubre a los tres) — no se repite en cada
+  // mutación del carrito para no disparar una petición por cada +/-.
+  useEffect(() => {
+    if (!isHydrated) return
+    refreshStock()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr una vez, cuando el carrito termina de hidratarse desde localStorage.
+  }, [isHydrated])
+
   const value = useMemo<CartContextValue>(
     () => ({
       items,
@@ -50,8 +83,9 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setQuantity: setCartItemQuantity,
       removeItem: removeCartItemFromStore,
       clear: clearCartStore,
+      refreshStock,
     }),
-    [items, isHydrated]
+    [items, isHydrated, refreshStock]
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

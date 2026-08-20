@@ -1,0 +1,112 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { CartItem } from '@/types/cart'
+import type { CheckoutBuyerInfo } from '@/types/checkout'
+
+const { callPrepareWompiPaymentRpcMock } = vi.hoisted(() => ({
+  callPrepareWompiPaymentRpcMock: vi.fn(),
+}))
+
+vi.mock('./checkout_order_repository', () => ({
+  callPrepareWompiPaymentRpc: callPrepareWompiPaymentRpcMock,
+}))
+
+const { prepareWompiPayment, CheckoutValidationError } = await import('./checkout_order')
+
+function makeBuyerInfo(): CheckoutBuyerInfo {
+  return {
+    customer: {
+      firstName: 'Ana',
+      secondName: '',
+      lastName: 'Gómez',
+      secondLastName: '',
+      email: 'ana@example.com',
+      phone: '3001234567',
+      documentType: 'CC',
+      documentNumber: '123456789',
+    },
+    shippingAddress: {
+      department: 'Antioquia',
+      city: 'Medellín',
+      address: 'Calle falsa 123',
+      neighborhood: 'El Poblado',
+      complement: '',
+      phone: '3001234567',
+    },
+    recipient: { name: 'Ana Gómez', editedManually: false, documentType: 'CC', documentNumber: '123456789' },
+    notes: '',
+    ageConfirmed: true,
+    habeasDataAccepted: true,
+  }
+}
+
+function makeItem(overrides: Partial<CartItem> = {}): CartItem {
+  return {
+    productType: 'tshirt',
+    productId: 'tshirt-1',
+    variantId: 'variant-m-negro',
+    name: 'Camiseta X',
+    reference: 'MDC-0001',
+    color: 'Negro',
+    size: 'M',
+    price: 50000,
+    originalPrice: 50000,
+    freeShipping: false,
+    image: '/image.png',
+    quantity: 1,
+    stock: 10,
+    ...overrides,
+  }
+}
+
+// prepare_wompi_payment (Postgres, Fase 1) es la ÚNICA autoridad sobre si
+// hay stock — este archivo no reimplementa esa lógica, solo verifica que
+// un rechazo de la RPC (ej. otro cliente se llevó la última unidad) se
+// propaga tal cual hacia arriba, sin nunca dejar avanzar hacia Wompi.
+// startWompiPaymentAction (lib/actions/wompi_payment_actions.ts) ya
+// captura esta excepción y la convierte en { ok: false, error } — cubierto
+// por su propio try/catch, no repetido acá.
+describe('prepareWompiPayment — fallo de reserva antes de Wompi', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('propaga el mensaje de la RPC cuando no hay stock suficiente para una variante', async () => {
+    callPrepareWompiPaymentRpcMock.mockRejectedValue(new Error('No hay suficiente stock disponible para "Camiseta X" (Negro / M)'))
+
+    await expect(prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [makeItem()] })).rejects.toThrow(
+      'No hay suficiente stock disponible para "Camiseta X" (Negro / M)'
+    )
+  })
+
+  it('no llama a la RPC si el formulario de comprador/envío es inválido (nunca llega a intentar reservar)', async () => {
+    const invalidBuyerInfo = { ...makeBuyerInfo(), ageConfirmed: false }
+
+    await expect(prepareWompiPayment({ buyerInfo: invalidBuyerInfo, items: [makeItem()] })).rejects.toBeInstanceOf(
+      CheckoutValidationError
+    )
+    expect(callPrepareWompiPaymentRpcMock).not.toHaveBeenCalled()
+  })
+
+  it('no llama a la RPC si el carrito está vacío', async () => {
+    await expect(prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [] })).rejects.toBeInstanceOf(CheckoutValidationError)
+    expect(callPrepareWompiPaymentRpcMock).not.toHaveBeenCalled()
+  })
+
+  it('camino feliz: sin fallo de stock, devuelve los datos del intento preparado', async () => {
+    callPrepareWompiPaymentRpcMock.mockResolvedValue({
+      attempt_id: 'attempt-1',
+      reference: 'PAY-abc123',
+      amount_in_cents: 5000000,
+      currency: 'COP',
+    })
+
+    const result = await prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [makeItem()] })
+
+    expect(result).toEqual({
+      attemptId: 'attempt-1',
+      reference: 'PAY-abc123',
+      amountInCents: 5000000,
+      currency: 'COP',
+    })
+  })
+})

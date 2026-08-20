@@ -124,6 +124,16 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
 
           <p className="font-bold">${subtotal.toLocaleString('es-CO')}</p>
         </div>
+
+        {/* Fase 3: item.stock ya es la disponibilidad real (Fase 1/3, ver
+            CartProvider.refreshStock) para camisetas gestionadas —
+            item.lowStock es la bandera que ya evaluó Postgres contra el
+            umbral configurado en Admin -> Stock, nunca reimplementada acá. */}
+        {item.lowStock && (
+          <p className="relative z-20 text-xs text-red-600 dark:text-red-400 mt-1.5">
+            ¡Solo quedan {item.stock} unidad{item.stock === 1 ? '' : 'es'} en stock!
+          </p>
+        )}
       </div>
     </div>
   )

@@ -1,8 +1,9 @@
 import Link from 'next/link'
-import { getAdminStockPage } from '@/lib/services/stock_service'
+import { getAdminStockPage, getLowStockThreshold } from '@/lib/services/stock_service'
 import { ADMIN_STOCK_AVAILABILITY_VALUES } from '@/lib/constants/inventory_movements'
 import type { AdminStockAvailabilityFilter } from '@/types/database'
 import AdminStockFilterForm from '@/components/admin/AdminStockFilterForm'
+import LowStockThresholdForm from '@/components/admin/LowStockThresholdForm'
 import StockTable from '@/components/admin/StockTable'
 
 const PAGE_SIZE = 20
@@ -33,10 +34,10 @@ export default async function AdminStockPage({
     : 'all'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const { items: rows, total } = await getAdminStockPage(
-    { search: q || undefined, availability },
-    { page, pageSize: PAGE_SIZE }
-  )
+  const [{ items: rows, total }, lowStockThreshold] = await Promise.all([
+    getAdminStockPage({ search: q || undefined, availability }, { page, pageSize: PAGE_SIZE }),
+    getLowStockThreshold(),
+  ])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const currentParams = { q, availability: availability === 'all' ? '' : availability }
@@ -46,6 +47,8 @@ export default async function AdminStockPage({
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Stock</h1>
       </div>
+
+      <LowStockThresholdForm initialThreshold={lowStockThreshold} />
 
       <AdminStockFilterForm initialQuery={q} initialAvailability={availability} />
 

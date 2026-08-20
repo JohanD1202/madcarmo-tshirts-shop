@@ -1,6 +1,6 @@
 import type { CartItem } from '@/types/cart'
 import { loadCart, saveCart } from './cart_storage'
-import { addOrMergeItem, removeCartItem, updateItemQuantity } from './cart_utils'
+import { addOrMergeItem, removeCartItem, updateItemQuantity, refreshItemsStock, type CartItemAvailability } from './cart_utils'
 import { CART_STORAGE_KEY } from './cart_constants'
 
 type Listener = () => void
@@ -81,6 +81,17 @@ export function removeCartItemFromStore(
 // arreglo en una sola actualización.
 export function clearCartStore(): void {
   items = []
+  saveCart(items)
+  emit()
+}
+
+// Fase 3: aplica disponibilidad real recién consultada (ver
+// refreshItemsStock en cart_utils.ts) — llamado por CartContext al montar
+// y tras un fallo de reserva en el checkout. No-op silencioso si el
+// carrito quedó vacío tras recortar/retirar líneas sin stock (mismo
+// comportamiento que removeCartItemFromStore).
+export function refreshCartItemsStock(availabilityByVariant: Map<string, CartItemAvailability>): void {
+  items = refreshItemsStock(items, availabilityByVariant)
   saveCart(items)
   emit()
 }
