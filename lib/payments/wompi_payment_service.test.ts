@@ -2,13 +2,26 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WompiTransaction } from './wompi_client'
 import type { FinalizeWompiPaymentAttemptResult } from '@/types/database'
 
-const { rpcMock, singleMock, createAdminClientMock, sendOrderCreatedNotificationsMock } = vi.hoisted(() => {
+const { rpcMock, singleMock, maybeSingleMock, fromMock, createAdminClientMock, sendOrderCreatedNotificationsMock } = vi.hoisted(() => {
   const singleMock = vi.fn()
   const rpcMock = vi.fn(() => ({ single: singleMock }))
+  const maybeSingleMock = vi.fn<() => Promise<{ data: unknown; error: unknown }>>(async () => ({ data: null, error: null }))
+  // Cadena mínima de .from('payment_attempts').select(...).eq(...).maybeSingle()
+  // (ver diagnóstico agregado en processWompiTransactionUpdate para
+  // attempt_status='error'|'stock_conflict').
+  const fromMock = vi.fn(() => ({
+    select: vi.fn(() => ({
+      eq: vi.fn(() => ({
+        maybeSingle: maybeSingleMock,
+      })),
+    })),
+  }))
   return {
     rpcMock,
     singleMock,
-    createAdminClientMock: vi.fn(() => ({ rpc: rpcMock })),
+    maybeSingleMock,
+    fromMock,
+    createAdminClientMock: vi.fn(() => ({ rpc: rpcMock, from: fromMock })),
     sendOrderCreatedNotificationsMock: vi.fn(),
   }
 })
@@ -27,7 +40,11 @@ const { processWompiTransactionUpdate } = await import('./wompi_payment_service'
 // correctamente en "¿mando el correo de confirmación o no?", que es lo que
 // evita reenviar notificaciones ante reintentos/eventos duplicados de
 // Wompi, y que un error de Postgres se propague en vez de tragarse en
-// silencio.
+// silencio. También cubren la corrección de diagnóstico ("Wompi aprueba
+// pero el pedido no se crea"): que un attempt_status='error'/'stock_conflict'
+// consulte payment_attempts.last_error/last_error_detail para dejarlo en
+// los logs de la aplicación, sin que eso interfiera con el resultado
+// devuelto ni con el envío de notificaciones.
 describe('processWompiTransactionUpdate', () => {
   const baseTransaction: WompiTransaction = {
     id: 'wompi-tx-1',
@@ -39,6 +56,7 @@ describe('processWompiTransactionUpdate', () => {
 
   afterEach(() => {
     vi.clearAllMocks()
+    maybeSingleMock.mockResolvedValue({ data: null, error: null })
   })
 
   it('usa el cliente admin (service_role) para llamar finalize_wompi_payment_attempt con los datos de la transacción', async () => {
@@ -82,6 +100,17 @@ describe('processWompiTransactionUpdate', () => {
     expect(sendOrderCreatedNotificationsMock).not.toHaveBeenCalled()
   })
 
+  it('camino aprobado NO consulta el diagnóstico de error (sin necesidad, nada falló)', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    await processWompiTransactionUpdate(baseTransaction)
+
+    expect(fromMock).not.toHaveBeenCalled()
+  })
+
   it('NO envía notificación si el pago fue rechazado', async () => {
     singleMock.mockResolvedValue({
       data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'declined' } satisfies FinalizeWompiPaymentAttemptResult,
@@ -112,5 +141,47 @@ describe('processWompiTransactionUpdate', () => {
 
     expect(result.attempt_status).toBe('approved')
     expect(result.order_id).toBe('order-1')
+  })
+
+  // Corrección "Wompi aprueba pero el pedido no se crea" — diagnóstico.
+  it("attempt_status='error': consulta payment_attempts.last_error/last_error_detail para el diagnóstico, sin alterar el resultado devuelto", async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'error' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({
+      data: { last_error: '[23514] new row violates check constraint', last_error_detail: { context: 'PL/pgSQL function...' } },
+      error: null,
+    })
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+
+    expect(fromMock).toHaveBeenCalledWith('payment_attempts')
+    expect(result.attempt_status).toBe('error')
+    expect(sendOrderCreatedNotificationsMock).not.toHaveBeenCalled()
+  })
+
+  it("attempt_status='stock_conflict': también consulta el diagnóstico (reserva expirada/liberada antes de un APPROVED tardío)", async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'stock_conflict' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+
+    expect(fromMock).toHaveBeenCalledWith('payment_attempts')
+    expect(result.attempt_status).toBe('stock_conflict')
+  })
+
+  it('si la consulta de diagnóstico en sí falla, no rompe el resultado ya obtenido de finalize_wompi_payment_attempt', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'error' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({ data: null, error: { message: 'no se pudo leer payment_attempts' } })
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+
+    expect(result.attempt_status).toBe('error')
   })
 })

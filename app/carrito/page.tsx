@@ -23,8 +23,19 @@ import CheckoutStepsHeader from '@/components/checkout/CheckoutStepsHeader'
 const STEP_TITLES = ['Pedido', 'Información del cliente', 'Método de entrega', 'Pago'] as const
 
 export default function CarritoPage() {
-  const { items, isHydrated, setQuantity, removeItem, clear } = useCart()
+  const { items, isHydrated, setQuantity, removeItem, clear, refreshStock } = useCart()
   const { showToast } = useToast()
+
+  // Corrección "límite de cantidad de gorras" (Fase 4A): al entrar al
+  // checkout se vuelve a consultar disponibilidad real — complementa el
+  // refresco de CartProvider (una vez por carga de la app) y el de
+  // CartDrawer (al abrir), cubriendo también a quien llega directo a
+  // /carrito (URL directa, volver atrás, marcador) sin haber abierto el
+  // drawer antes.
+  useEffect(() => {
+    refreshStock()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr una vez, al montar esta página.
+  }, [])
   const buyerInfo = useCheckoutBuyerInfo()
   const { addresses: savedAddresses, isLoading: savedAddressesLoading, isAuthenticated } = useSavedAddresses()
   // 'standard' por defecto: hoy es el único método de entrega que existe

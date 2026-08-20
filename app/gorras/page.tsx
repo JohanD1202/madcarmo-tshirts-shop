@@ -4,6 +4,7 @@ import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicCapsPage } from '@/lib/services/caps_service'
 import { getCapFilterData } from '@/lib/services/storefront_filters_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import { toParamArray, buildQueryPrefix } from '@/lib/utils/search_params'
 
 export const revalidate = 60
@@ -57,6 +58,15 @@ export default async function GorrasPage({ searchParams }: PageProps) {
     { page, pageSize: PAGE_SIZE }
   )
 
+  // Corrección "límite de cantidad de gorras" (Fase 4A): el hover de
+  // catálogo necesita disponibilidad real para topar su selector de
+  // cantidad — mismo patrón que app/producto/[slug]/page.tsx /
+  // app/gorras/[slug]/page.tsx, resuelto una sola vez para toda la página.
+  const availabilityByVariantId = await getVariantAvailability(
+    [],
+    caps.map((cap) => cap.cap_variants[0]?.id).filter((id): id is string => Boolean(id))
+  )
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const queryPrefix = buildQueryPrefix([
     ...generoSlugs.map((slug): [string, string] => ['genero', slug]),
@@ -87,6 +97,7 @@ export default async function GorrasPage({ searchParams }: PageProps) {
       <CapGrid
         caps={caps}
         emptyMessage="Todavía no hay gorras publicadas."
+        availabilityByVariantId={availabilityByVariantId}
       />
 
       <Pagination

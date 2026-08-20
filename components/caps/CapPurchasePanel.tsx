@@ -6,6 +6,7 @@ import { ShoppingCart, CheckCircle2 } from 'lucide-react'
 import type { CapVariant, VariantAvailability } from '@/types/database'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
+import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -57,8 +58,8 @@ type CapPurchasePanelProps = {
 // cambiar, así que no hace falta recalcular nada al seleccionar (siempre
 // es la única `variant`).
 export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant, availability }: CapPurchasePanelProps) {
-  const isOutOfStock = availability?.is_out_of_stock === true
-  const quantityMax = availability ? Math.max(availability.available, 1) : undefined
+  const canPurchase = isVariantPurchasable(variant.available, availability)
+  const quantityMax = computeQuantityMax(availability)
 
   const [quantity, setQuantity] = useState(1)
   const [error, setError] = useState<string | null>(null)
@@ -92,7 +93,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
   }, [searchParams, capId, isAuthenticated, addFavorite, pathname, router])
 
   function handleAddToCart() {
-    if (!variant.available || isOutOfStock) {
+    if (!canPurchase) {
       setError('Esta gorra no está disponible')
       return
     }
@@ -132,7 +133,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
     setQuantity(1)
   }
 
-  if (isOutOfStock) {
+  if (!canPurchase) {
     return (
       <div className="flex flex-col gap-6">
         <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium">

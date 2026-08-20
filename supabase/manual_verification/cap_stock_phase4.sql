@@ -300,6 +300,82 @@ ROLLBACK;
 
 
 -- ============================================================
+-- BLOQUE 4B — Corrección urgente, escenario F: pago de SOLO una gorra
+-- (sin camiseta en el carrito) queda APPROVED. Cubre exactamente el
+-- checklist de la especificación: payment_attempt queda approved,
+-- stock_reservation se consume, cap_variant_stock.on_hand disminuye,
+-- reserved vuelve a 0, se crea el pedido, order_items tiene
+-- product_type='cap', inventory_movements tiene movement_type='sale' con
+-- quantity_delta correcto, y payment_attempts.order_id queda asociado.
+-- (Bloque 4 arriba ya prueba lo mismo pero con carrito MIXTO — este
+-- bloque aísla el caso "solo gorra" pedido explícitamente).
+-- ============================================================
+BEGIN;
+
+DO $$
+DECLARE
+  v_cap_variant_id UUID;
+  v_cap_id         UUID;
+  v_cap_name       TEXT;
+  v_cap_price      NUMERIC;
+  v_attempt_id     UUID;
+  v_reference      TEXT;
+  v_amount         BIGINT;
+  v_order_id       UUID;
+  v_attempt_status TEXT;
+  v_item_count     INT;
+BEGIN
+  SELECT cv.id, cv.cap_id, c.name, c.price
+  INTO v_cap_variant_id, v_cap_id, v_cap_name, v_cap_price
+  FROM public.cap_variants cv JOIN public.cap c ON c.id = cv.cap_id
+  ORDER BY cv.id LIMIT 1;
+
+  DELETE FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id;
+  INSERT INTO public.cap_variant_stock (variant_id, on_hand, reserved) VALUES (v_cap_variant_id, 4, 0);
+
+  SELECT attempt_id, reference, amount_in_cents INTO v_attempt_id, v_reference, v_amount
+  FROM public.prepare_wompi_payment(
+    'Cliente Prueba', 'CC', '123456789', 'Antioquia', 'Medellín', 'Calle falsa 123', 'El Poblado', NULL, NULL, '3001234567',
+    'Cliente Prueba', 'verificacion-fase4a-solo-gorra@example.com', '123456789', '3001234567',
+    jsonb_build_array(
+      jsonb_build_object(
+        'variant_id', v_cap_variant_id, 'product_id', v_cap_id, 'product_type', 'cap',
+        'quantity', 2, 'unit_price', v_cap_price, 'product_name', v_cap_name,
+        'image_url', 'https://example.com/y.webp'
+      )
+    )
+  );
+
+  ASSERT (SELECT reserved FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 2, 'Gorra debía reservar 2';
+
+  SELECT order_id, attempt_status INTO v_order_id, v_attempt_status
+  FROM public.finalize_wompi_payment_attempt(v_reference, 'wompi-tx-fase4a-solo-gorra', 'APPROVED', v_amount, 'COP', '{}'::jsonb);
+
+  ASSERT v_order_id IS NOT NULL, 'APPROVED de un carrito solo-gorra debía crear el pedido (order_id no nulo)';
+  ASSERT v_attempt_status = 'approved', 'attempt_status debía quedar en approved';
+
+  ASSERT (SELECT status FROM public.payment_attempts WHERE id = v_attempt_id) = 'approved', 'payment_attempts.status debía quedar approved';
+  ASSERT (SELECT order_id FROM public.payment_attempts WHERE id = v_attempt_id) = v_order_id, 'payment_attempts.order_id debía quedar asociado al pedido creado';
+
+  SELECT COUNT(*) INTO v_item_count FROM public.order_items WHERE order_id = v_order_id;
+  ASSERT v_item_count = 1, 'El pedido debía tener exactamente 1 order_item (la gorra)';
+  ASSERT EXISTS (SELECT 1 FROM public.order_items WHERE order_id = v_order_id AND product_type = 'cap' AND quantity = 2), 'order_items debía tener product_type=cap y quantity=2';
+
+  ASSERT (SELECT on_hand FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 2, 'Gorra: on_hand 4 -> 2 (vendidas 2)';
+  ASSERT (SELECT reserved FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 0, 'Gorra: reserved vuelve a 0 tras consumir';
+
+  ASSERT EXISTS (
+    SELECT 1 FROM public.inventory_movements
+    WHERE order_id = v_order_id AND product_type = 'cap' AND movement_type = 'sale' AND quantity_delta = -2
+  ), 'Debía existir un movimiento sale de la gorra con quantity_delta=-2';
+
+  RAISE NOTICE 'OK (escenario F): pago de solo gorra APPROVED -> payment_attempt approved+order_id asociado, pedido con order_items product_type=cap, on_hand descontado, reserved=0, movimiento sale con quantity_delta correcto';
+END $$;
+
+ROLLBACK;
+
+
+-- ============================================================
 -- BLOQUE 5 — DECLINED libera ambas reservas (camiseta y gorra) sin tocar
 -- on_hand.
 -- ============================================================
@@ -343,6 +419,55 @@ BEGIN
   ASSERT (SELECT on_hand FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 5, 'DECLINED no debe tocar on_hand de la gorra';
 
   RAISE NOTICE 'OK: DECLINED liberó ambas reservas (camiseta y gorra) sin afectar on_hand';
+END $$;
+
+ROLLBACK;
+
+
+-- ============================================================
+-- BLOQUE 5B — Corrección urgente, escenario H: pago de SOLO una gorra
+-- queda DECLINED. Cubre el checklist exacto de la especificación: la
+-- reserva se libera, on_hand NO cambia, y NO se crea pedido (order_id
+-- nulo tanto en el resultado como en payment_attempts).
+-- ============================================================
+BEGIN;
+
+DO $$
+DECLARE
+  v_cap_variant_id UUID;
+  v_cap_id         UUID;
+  v_attempt_id     UUID;
+  v_reference      TEXT;
+  v_order_id       UUID;
+  v_attempt_status TEXT;
+BEGIN
+  SELECT cv.id, cv.cap_id INTO v_cap_variant_id, v_cap_id FROM public.cap_variants cv ORDER BY cv.id LIMIT 1;
+
+  DELETE FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id;
+  INSERT INTO public.cap_variant_stock (variant_id, on_hand, reserved) VALUES (v_cap_variant_id, 3, 0);
+
+  SELECT attempt_id, reference INTO v_attempt_id, v_reference
+  FROM public.prepare_wompi_payment(
+    'Cliente Prueba', 'CC', '123456789', 'Antioquia', 'Medellín', 'Calle falsa 123', 'El Poblado', NULL, NULL, '3001234567',
+    'Cliente Prueba', 'verificacion-fase4a-solo-gorra-declined@example.com', '123456789', '3001234567',
+    jsonb_build_array(
+      jsonb_build_object('variant_id', v_cap_variant_id, 'product_id', v_cap_id, 'product_type', 'cap', 'quantity', 1, 'unit_price', 30000, 'product_name', 'y', 'image_url', 'https://example.com/y.webp')
+    )
+  );
+
+  ASSERT (SELECT reserved FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 1, 'Gorra reservada';
+
+  SELECT order_id, attempt_status INTO v_order_id, v_attempt_status
+  FROM public.finalize_wompi_payment_attempt(v_reference, 'wompi-tx-fase4a-solo-gorra-declined', 'DECLINED', 0, 'COP', '{}'::jsonb);
+
+  ASSERT v_order_id IS NULL, 'DECLINED no debía crear pedido (order_id nulo en el resultado)';
+  ASSERT v_attempt_status = 'declined', 'attempt_status debía quedar declined';
+  ASSERT (SELECT order_id FROM public.payment_attempts WHERE id = v_attempt_id) IS NULL, 'payment_attempts.order_id debía seguir nulo';
+
+  ASSERT (SELECT reserved FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 0, 'DECLINED debía liberar la reserva de la gorra';
+  ASSERT (SELECT on_hand FROM public.cap_variant_stock WHERE variant_id = v_cap_variant_id) = 3, 'DECLINED no debe tocar on_hand de la gorra';
+
+  RAISE NOTICE 'OK (escenario H): pago de solo gorra DECLINED -> reserva liberada, on_hand intacto, ningún pedido creado';
 END $$;
 
 ROLLBACK;
@@ -477,4 +602,44 @@ ROLLBACK;
 --
 --    UPDATE public.cap_variant_stock SET reserved = 0
 --    WHERE variant_id = '<misma uuid>';
+-- ============================================================
+
+-- ============================================================
+-- BLOQUE 9 — Corrección urgente "Wompi aprueba pero el pedido no se crea":
+-- cómo leer el diagnóstico agregado por la migración
+-- 20260910000000_finalize_wompi_payment_diagnostics.sql si, en un pago
+-- REAL (no en este script, que solo prueba con datos de prueba y hace
+-- ROLLBACK), finalize_wompi_payment_attempt devuelve attempt_status
+-- 'error' o 'stock_conflict'.
+--
+-- 1) Busca el intento por su referencia (la ves en la URL de
+--    redirección de Wompi o en los logs del servidor, ver
+--    processWompiTransactionUpdate en wompi_payment_service.ts):
+--
+--    SELECT id, reference, status, last_error, last_error_detail,
+--           order_id, wompi_transaction_id
+--    FROM public.payment_attempts
+--    WHERE reference = '<referencia real>';
+--
+-- 2) Si status = 'error', last_error trae el SQLSTATE + mensaje exactos
+--    (formato '[XXXXX] mensaje'), y last_error_detail trae el detail y
+--    el context de PL/pgSQL (dónde exactamente dentro de
+--    finalize_wompi_payment_attempt/transition_stock_reservation
+--    ocurrió). Esto es lo que antes de esta corrección solo existía en
+--    los logs de Postgres (no visibles en la app) — ahora queda
+--    persistido en la fila y también en los logs de Postgres vía
+--    RAISE WARNING (Logs > Postgres Logs en el dashboard de Supabase,
+--    filtrando por "finalize_wompi_payment_attempt" o
+--    "transition_stock_reservation").
+--
+-- 3) La reserva correspondiente a un intento en 'error' queda
+--    'released' automáticamente (ver el migration): confírmalo con
+--
+--    SELECT sr.id, sr.status FROM public.stock_reservations sr
+--    WHERE sr.payment_attempt_id = '<id del intento anterior>';
+--
+--    Esto significa que el stock NUNCA queda "atascado" reservado
+--    aunque falle la creación del pedido — es la garantía de
+--    atomicidad que pidió la especificación (nunca stock descontado
+--    sin pedido, nunca pedido sin stock descontado).
 -- ============================================================

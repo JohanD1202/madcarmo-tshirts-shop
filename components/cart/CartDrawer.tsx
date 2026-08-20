@@ -19,10 +19,21 @@ function lineKey(productType: CartItem['productType'], productId: string, varian
 }
 
 export default function CartDrawer() {
-  const { items, totals, setQuantity, removeItem } = useCart()
+  const { items, totals, setQuantity, removeItem, refreshStock } = useCart()
   const { isOpen, close } = useCartDrawer()
   const panelRef = useRef<HTMLDivElement>(null)
   const [leavingKeys, setLeavingKeys] = useState<Set<string>>(new Set())
+
+  // Corrección "límite de cantidad de gorras" (Fase 4A): además del
+  // refresco automático al montar CartProvider (una vez por carga de la
+  // app), se vuelve a consultar disponibilidad real cada vez que se ABRE
+  // el drawer — así una compra de otro cliente mientras el usuario seguía
+  // navegando por la tienda queda reflejada antes de que intente ajustar
+  // cantidades o ir al checkout.
+  useEffect(() => {
+    if (isOpen) refreshStock()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr cuando isOpen cambia a true, refreshStock es estable (useCallback en CartContext).
+  }, [isOpen])
 
   useEffect(() => {
     if (!isOpen) return

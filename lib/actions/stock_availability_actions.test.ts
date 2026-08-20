@@ -50,4 +50,18 @@ describe('getVariantAvailabilityAction', () => {
     expect(getVariantAvailabilityMock).toHaveBeenCalledWith(['tshirt-variant-1'], [])
     expect(result).toEqual(rows)
   })
+
+  // E: "Checkout: refresh de stock funciona para gorras" — mismo camino que
+  // el caso "solo camisetas" de arriba, con el arreglo de tshirt vacío y
+  // solo ids de gorra (ver refreshStock en CartContext.tsx, que este action
+  // respalda tanto al entrar a /carrito como al abrir el checkout).
+  it('funciona con solo gorras (sin camisetas)', async () => {
+    const rows: VariantAvailability[] = [{ variant_id: 'cap-variant-1', available: 1, is_out_of_stock: false, is_low_stock: true }]
+    getVariantAvailabilityMock.mockResolvedValue(new Map(rows.map((r) => [r.variant_id, r])))
+
+    const result = await getVariantAvailabilityAction([], ['cap-variant-1'])
+
+    expect(getVariantAvailabilityMock).toHaveBeenCalledWith([], ['cap-variant-1'])
+    expect(result).toEqual(rows)
+  })
 })

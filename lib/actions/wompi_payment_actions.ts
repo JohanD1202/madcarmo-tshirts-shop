@@ -65,7 +65,17 @@ export async function getWompiReturnStatusAction(
   if (error || !data) return null
 
   const status = data as WompiPaymentAttemptStatusResult
-  if (status.status !== 'pending' || !wompiTransactionId) return status
+  // 'error' también reintenta (no solo 'pending'): es el único estado no
+  // terminal de verdad (ver finalize_wompi_payment_attempt) — significa
+  // "Wompi puede haber aprobado el pago pero algo interno falló creando el
+  // pedido", nunca "Wompi ya dijo que no". Sin este segundo estado acá, un
+  // fallo interno server-side (webhook async ya corrió y quedó en 'error')
+  // nunca se reintentaba: ni el webhook reintenta si ya devolvió 200, ni
+  // esta página lo hacía porque exigía 'pending' exacto — el cliente veía
+  // el error para siempre así Wompi hubiera aprobado realmente el cobro.
+  // declined/voided/stock_conflict siguen sin reintentar: son decisiones
+  // terminales reales (Wompi decidió, o la reserva ya no es válida).
+  if (!['pending', 'error'].includes(status.status) || !wompiTransactionId) return status
 
   const transaction = await fetchWompiTransaction(wompiTransactionId)
   // Si el transaction id no corresponde a esta referencia, se ignora sin
