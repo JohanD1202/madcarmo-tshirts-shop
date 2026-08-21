@@ -32,7 +32,7 @@ export function renderOrderPackedEmail({ order, hasPhoto }: OrderPackedEmailData
     ` : ''}
 
     <p style="margin:24px 0 0; font-size:13px; line-height:1.6; color:#6b7280;">
-      Puedes hacer seguimiento a tu pedido en cualquier momento con tu referencia y documento desde
+      Puedes hacer seguimiento a tu pedido en cualquier momento con tu referencia y documento del comprador desde
       <a href="${process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'}/rastrear-pedido" style="color:#000000;">nuestra página de rastreo</a>.
     </p>
   `

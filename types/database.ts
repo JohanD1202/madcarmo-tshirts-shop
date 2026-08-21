@@ -986,6 +986,22 @@ export type AdminOrderListItem = {
   payment_provider: string | null
 }
 
+// Composición REAL y ACTUAL de un Combo comprado (ver getAdminOrder en
+// orders_service.ts) — order_items no congela la composición del Combo al
+// momento de la compra (solo su nombre/referencia/precio propios, como
+// cualquier otro item), así que esto se resuelve en vivo contra `combo`
+// por product_id (= combo.id para una línea de Combo, ver
+// 20260902000000_checkout_support_combo_product_type.sql). Mismos datos y
+// mismo criterio de color que ya usa la ficha pública del Combo (ver
+// app/combos/[slug]/page.tsx): color de camiseta = combo_tshirt_items.color
+// (null si el Combo nunca lo tuvo fijado, nunca se muestra un color
+// inventado); color de gorra = cap.color/cap.color_hex, siempre presente
+// (columna obligatoria del propio producto, ver
+// 20260828000002_cap_color.sql).
+export type AdminOrderItemComboTshirt = { id: string; name: string; reference: string; quantity: number; color: string | null }
+export type AdminOrderItemComboCap = { id: string; name: string; reference: string; quantity: number; color: string; color_hex: string }
+export type AdminOrderItemCombo = { tshirtItems: AdminOrderItemComboTshirt[]; capItems: AdminOrderItemComboCap[] }
+
 // Producto comprado, tal como quedó congelado en order_items al momento de
 // la compra (ver checkout_database_refactor.sql) — no se joinea `tshirt`.
 export type AdminOrderItem = {
@@ -1001,6 +1017,16 @@ export type AdminOrderItem = {
   // poblada por getAdminOrder (admin) — get_order_tracking (público) no la
   // selecciona, así que en PublicOrderDetail siempre llega undefined.
   product_reference?: string | null
+  // 'tshirt' | 'cap' | 'combo' (ver order_items.product_type,
+  // 20260902000000_checkout_support_combo_product_type.sql). Opcional:
+  // solo poblado por getAdminOrder — get_order_tracking (PublicOrderDetail)
+  // no lo selecciona, así que ahí siempre llega undefined (mismo criterio
+  // que product_reference).
+  product_type?: 'tshirt' | 'cap' | 'combo'
+  // Solo poblado cuando product_type === 'combo' — ver AdminOrderItemCombo.
+  // undefined para tshirt/cap (no aplica); null si el item es un Combo pero
+  // ya no existe en `combo` (fue eliminado después de la compra).
+  combo?: AdminOrderItemCombo | null
 }
 
 export type AdminOrderPayment = {

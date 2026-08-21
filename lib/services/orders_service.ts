@@ -3,7 +3,18 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES, ORDER_STATUS_LABELS } from '@/lib/constants/order_status'
 import { isValidOrderStatusTransition, validateOrderStatusChangeFields } from '@/lib/orders/order_status_rules'
-import type { AdminOrderListItem, AdminOrderDetail, OrderStatus, OrderPaymentStatus, PublicOrderDetail, MyOrderListItem, MyOrderItem, MyOrderWithItems } from '@/types/database'
+import { getCombo } from '@/lib/services/combos_service'
+import type {
+  AdminOrderListItem,
+  AdminOrderDetail,
+  AdminOrderItemCombo,
+  OrderStatus,
+  OrderPaymentStatus,
+  PublicOrderDetail,
+  MyOrderListItem,
+  MyOrderItem,
+  MyOrderWithItems,
+} from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
 
@@ -132,7 +143,7 @@ const DETAIL_COLUMNS = `
 // apuntar también a cap.id). Todo pedido con product_reference NULL es,
 // por construcción, anterior a que Gorras existiera en el checkout — así
 // que el fallback solo necesita mirar `tshirt`, nunca `cap`.
-const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id'
+const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id, product_type'
 
 async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<string, string>> {
   if (productIds.length === 0) return new Map()
@@ -143,6 +154,52 @@ async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<
   handleError(error)
 
   return new Map((data ?? []).map((row) => [row.id as string, row.reference as string]))
+}
+
+// Composición REAL y ACTUAL de cada Combo comprado, resuelta en vivo (ver
+// AdminOrderItemCombo en types/database.ts) — un item de order_items con
+// product_type='combo' congela el nombre/referencia/precio del propio
+// Combo (como cualquier otro item), pero nunca su composición, así que se
+// resuelve acá contra `combo` por product_id (= combo.id para una línea de
+// Combo). Reutiliza getCombo (combos_service.ts) — el mismo dato/shape que
+// ya usa Admin → Combos y la ficha pública, ningún query nuevo. Deduplicado
+// por id (un pedido con varias líneas del mismo Combo, o un Combo repetido
+// entre líneas, solo se resuelve una vez); Promise.all porque cada
+// getCombo es independiente. Combo eliminado tras la compra -> null (nunca
+// lanza, el resto del pedido se sigue mostrando).
+async function resolveOrderComboDetails(comboIds: string[]): Promise<Map<string, AdminOrderItemCombo | null>> {
+  const uniqueIds = Array.from(new Set(comboIds))
+  if (uniqueIds.length === 0) return new Map()
+
+  const combos = await Promise.all(uniqueIds.map((comboId) => getCombo(comboId)))
+
+  return new Map(
+    uniqueIds.map((comboId, index) => {
+      const combo = combos[index]
+      if (!combo) return [comboId, null]
+
+      return [
+        comboId,
+        {
+          tshirtItems: combo.combo_tshirt_items.map((item) => ({
+            id: item.id,
+            name: item.tshirt.name,
+            reference: item.tshirt.reference,
+            quantity: item.quantity,
+            color: item.color,
+          })),
+          capItems: combo.combo_cap_items.map((item) => ({
+            id: item.id,
+            name: item.cap.name,
+            reference: item.cap.reference,
+            quantity: item.quantity,
+            color: item.cap.color,
+            color_hex: item.cap.color_hex,
+          })),
+        },
+      ]
+    })
+  )
 }
 
 const PAYMENT_COLUMNS = `
@@ -180,6 +237,11 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     .map((row) => row.product_id as string)
   const legacyReferences = await resolveLegacyTshirtReferences(legacyProductIds)
 
+  const comboProductIds = rawItems
+    .filter((row) => row.product_type === 'combo' && row.product_id)
+    .map((row) => row.product_id as string)
+  const comboDetailsById = await resolveOrderComboDetails(comboProductIds)
+
   const items: AdminOrderDetail['items'] = rawItems.map((row) => ({
     id: row.id,
     product_name: row.product_name,
@@ -189,6 +251,8 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
     quantity: row.quantity,
     unit_price: row.unit_price,
     product_reference: row.product_reference ?? (row.product_id ? legacyReferences.get(row.product_id) ?? null : null),
+    product_type: row.product_type,
+    combo: row.product_type === 'combo' && row.product_id ? (comboDetailsById.get(row.product_id) ?? null) : undefined,
   }))
 
   return {

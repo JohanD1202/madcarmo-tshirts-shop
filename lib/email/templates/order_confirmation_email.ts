@@ -28,7 +28,7 @@ export function renderOrderConfirmationEmail({ order, items }: OrderConfirmation
   const bodyHtml = `
     <h1 style="margin:0 0 8px; font-size:20px; color:#000000;">¡Gracias por tu compra, ${escapeHtml(firstName)}!</h1>
     <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#374151;">
-      Recibimos tu pedido correctamente y ya comenzará a procesarse. Te contactaremos pronto para coordinar el pago y la entrega.
+      Recibimos tu pedido correctamente y ya comenzará a procesarse. Te contactaremos pronto para coordinar la entrega.
     </p>
 
     <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="background-color:#f9fafb; border-radius:8px; margin-bottom:20px;">
@@ -47,7 +47,7 @@ export function renderOrderConfirmationEmail({ order, items }: OrderConfirmation
     </table>
 
     <p style="margin:24px 0 0; font-size:13px; line-height:1.6; color:#6b7280;">
-      Puedes hacer seguimiento a tu pedido en cualquier momento con tu referencia y documento desde
+      Puedes hacer seguimiento a tu pedido en cualquier momento con tu referencia y documento del comprador desde
       <a href="${process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'}/rastrear-pedido" style="color:#000000;">nuestra página de rastreo</a>.
     </p>
   `
