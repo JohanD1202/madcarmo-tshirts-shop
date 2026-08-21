@@ -4,12 +4,22 @@ import { forwardRef, useEffect, useImperativeHandle, useState } from 'react'
 import { Check, Info, Loader2, Plus, X } from 'lucide-react'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import SizeSelector from '@/components/ui/SizeSelector'
+import ColorSelector from '@/components/ui/ColorSelector'
 import { useReferenceSlots, type ReferenceSlot } from '@/lib/hooks/useReferenceSlots'
 
-export type ComboProductsPickerInitialItem = { id: string; reference: string; name: string }
+// `color` solo tiene sentido para camisetas (ver ComboTshirtItem.color) —
+// se deja opcional acá en vez de crear un tipo aparte para
+// initialCapItems porque ambos comparten el mismo array de props
+// (initialTshirtItems / initialCapItems) con la misma forma.
+export type ComboProductsPickerInitialItem = { id: string; reference: string; name: string; color?: string | null }
 
 export type ComboProductsPickerData = {
-  tshirtItems: { id: string; quantity: number }[]
+  // Un Combo fija un único color real por camiseta (ver punto "MUY
+  // IMPORTANTE: tallas" de la auditoría de Inventario Dinámico de Combos):
+  // color siempre viene poblado cuando isValid=true — null solo puede
+  // aparecer en un resultado inválido (getData ya bloqueó el guardado antes
+  // de llegar acá, ver más abajo).
+  tshirtItems: { id: string; quantity: number; color: string | null }[]
   capItems: { id: string; quantity: number }[]
   sizes: string[]
   isValid: boolean
@@ -100,6 +110,45 @@ function ReferenceSlotRow({
   )
 }
 
+// Selector de color de una camiseta ya resuelta dentro del combo — el color
+// queda fijo por el Admin (nunca lo elige el cliente al comprar, ver
+// ComboPurchasePanel.tsx, que no cambia: sigue sin selector de color). Solo
+// se renderiza para slots 'valid' (una referencia inválida/pendiente/
+// duplicada no tiene colores que mostrar todavía). Reutiliza
+// components/ui/ColorSelector.tsx tal cual (mismo componente que usa el
+// detalle de producto y BulkVariantsPicker) en modo selección única: el
+// admin puede tener como máximo un color elegido a la vez para esta
+// camiseta de este combo.
+function TshirtColorPicker({ slot, onSelectColor }: { slot: ReferenceSlot; onSelectColor: (color: string) => void }) {
+  if (slot.status !== 'valid') return null
+
+  return (
+    <div className="pl-1 flex flex-col gap-2">
+      <p className="text-xs font-medium text-gray-600 dark:text-gray-400">
+        Color de &quot;{slot.resolvedName}&quot; <span className="text-red-600 dark:text-red-400">*</span>
+      </p>
+      {slot.colorsLoading ? (
+        <p className="text-xs text-gray-400 dark:text-gray-500 flex items-center gap-1.5">
+          <Loader2 size={12} className="animate-spin" /> Cargando colores disponibles...
+        </p>
+      ) : slot.colors.length === 0 ? (
+        <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+          <X size={12} /> Esta camiseta no tiene ningún color configurado — no se puede incluir en el combo.
+        </p>
+      ) : (
+        <>
+          <ColorSelector colors={slot.colors} isSelected={(color) => color === slot.selectedColor} onSelect={onSelectColor} />
+          {!slot.selectedColor && (
+            <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+              <X size={12} /> Selecciona un color para esta camiseta.
+            </p>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
 // Selector de "Productos incluidos" del Combo, por referencia exacta en vez
 // de una lista completa de camisetas/gorras (ver punto 2 de la tarea: se
 // elimina el comportamiento anterior de mostrar todo el catálogo). Cada
@@ -145,6 +194,8 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
 
   useImperativeHandle(ref, () => ({
     getData(): ComboProductsPickerData {
+      const capItems = capSlots.resolvedItems.map(({ id, quantity }) => ({ id, quantity }))
+
       if (tshirtSlots.hasBlockingIssues || capSlots.hasBlockingIssues) {
         return {
           tshirtItems: [],
@@ -155,7 +206,48 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
         }
       }
 
-      if (tshirtSlots.resolvedItems.length === 0 && capSlots.resolvedItems.length === 0) {
+      // Validación de color, camiseta por camiseta (mismo criterio que
+      // validateTshirtItemColors en admin_combos_actions.ts, la versión de
+      // servidor de esta misma regla): nunca se guarda un item sin color
+      // real elegido — ver TshirtColorPicker más abajo para la UI de cada
+      // caso.
+      const validTshirtSlots = tshirtSlots.slots.filter((slot) => slot.status === 'valid')
+
+      if (validTshirtSlots.some((slot) => slot.colorsLoading)) {
+        return {
+          tshirtItems: [],
+          capItems: [],
+          sizes,
+          isValid: false,
+          errorMessage: 'Espera a que terminen de cargar los colores de las camisetas incluidas',
+        }
+      }
+
+      const tshirtWithoutColors = validTshirtSlots.find((slot) => slot.colors.length === 0)
+      if (tshirtWithoutColors) {
+        return {
+          tshirtItems: [],
+          capItems: [],
+          sizes,
+          isValid: false,
+          errorMessage: `"${tshirtWithoutColors.resolvedName}" no tiene ningún color configurado — no se puede incluir en el combo`,
+        }
+      }
+
+      const tshirtMissingColor = validTshirtSlots.find((slot) => !slot.selectedColor)
+      if (tshirtMissingColor) {
+        return {
+          tshirtItems: [],
+          capItems: [],
+          sizes,
+          isValid: false,
+          errorMessage: `Selecciona un color para "${tshirtMissingColor.resolvedName}"`,
+        }
+      }
+
+      const tshirtItems = tshirtSlots.resolvedItems.map(({ id, quantity, color }) => ({ id, quantity, color }))
+
+      if (tshirtItems.length === 0 && capItems.length === 0) {
         return {
           tshirtItems: [],
           capItems: [],
@@ -165,10 +257,10 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
         }
       }
 
-      if (tshirtSlots.resolvedItems.length > 0 && sizes.length === 0) {
+      if (tshirtItems.length > 0 && sizes.length === 0) {
         return {
-          tshirtItems: tshirtSlots.resolvedItems,
-          capItems: capSlots.resolvedItems,
+          tshirtItems,
+          capItems,
           sizes,
           isValid: false,
           errorMessage: 'Selecciona al menos una talla para las camisetas del combo',
@@ -176,8 +268,8 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
       }
 
       return {
-        tshirtItems: tshirtSlots.resolvedItems,
-        capItems: capSlots.resolvedItems,
+        tshirtItems,
+        capItems,
         sizes,
         isValid: true,
         errorMessage: null,
@@ -192,15 +284,17 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
         <p className="text-xs text-gray-400 dark:text-gray-500 mb-3">
           Escribe la referencia exacta de cada camiseta (ej: MDC-0001). Máximo {MAX_SLOTS}.
         </p>
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-4">
           {tshirtSlots.slots.map((slot) => (
-            <ReferenceSlotRow
-              key={slot.key}
-              slot={slot}
-              placeholder="MDC-0001"
-              onChange={(value) => tshirtSlots.updateSlot(slot.key, value)}
-              onRemove={() => tshirtSlots.removeSlot(slot.key)}
-            />
+            <div key={slot.key} className="flex flex-col gap-2">
+              <ReferenceSlotRow
+                slot={slot}
+                placeholder="MDC-0001"
+                onChange={(value) => tshirtSlots.updateSlot(slot.key, value)}
+                onRemove={() => tshirtSlots.removeSlot(slot.key)}
+              />
+              <TshirtColorPicker slot={slot} onSelectColor={(color) => tshirtSlots.setColor(slot.key, color)} />
+            </div>
           ))}
         </div>
         <button

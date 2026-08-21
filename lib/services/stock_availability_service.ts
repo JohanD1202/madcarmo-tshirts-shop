@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError } from '@/lib/errors/app_error'
-import type { VariantAvailability } from '@/types/database'
+import type { ComboAvailability, VariantAvailability } from '@/types/database'
 
 // Lectura pública de disponibilidad (Fase 3: camisetas; Fase 4A: gorras) —
 // deliberadamente separado de lib/services/stock_service.ts, que es
@@ -41,6 +41,31 @@ export async function getVariantAvailability(
     const { data, error } = await supabase.rpc('get_cap_variant_availability', { p_variant_ids: uniqueCapIds })
     handleError(error)
     for (const row of (data ?? []) as VariantAvailability[]) results.set(row.variant_id, row)
+  }
+
+  return results
+}
+
+// Disponibilidad dinámica de Combos (ver
+// 20260913010000_combo_derived_stock_availability.sql): un Combo nunca
+// tiene inventario propio, se deriva del stock real de sus camisetas/
+// gorras. get_combo_availability SIEMPRE devuelve una fila por cada talla
+// del Combo (a diferencia de getVariantAvailability, que omite lo no
+// gestionado) — se agrupa acá por combo_id -> Map<size, ComboAvailability>
+// para que el llamador pueda resolver "esta talla de este Combo" en O(1).
+export async function getComboAvailability(comboIds: string[]): Promise<Map<string, Map<string, ComboAvailability>>> {
+  const results = new Map<string, Map<string, ComboAvailability>>()
+  const uniqueComboIds = Array.from(new Set(comboIds))
+
+  if (uniqueComboIds.length === 0) return results
+
+  const supabase = await createClient()
+  const { data, error } = await supabase.rpc('get_combo_availability', { p_combo_ids: uniqueComboIds })
+  handleError(error)
+
+  for (const row of (data ?? []) as ComboAvailability[]) {
+    if (!results.has(row.combo_id)) results.set(row.combo_id, new Map())
+    results.get(row.combo_id)!.set(row.size, row)
   }
 
   return results

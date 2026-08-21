@@ -294,6 +294,12 @@ export type ComboTshirtItem = {
   combo_id: string
   tshirt_id: string
   quantity: number
+  // Color específico de tshirt_variants que este Combo fija para esta
+  // camiseta (ver 20260913000000_combo_tshirt_items_color.sql). NULL para
+  // Combos creados antes de esta migración o pendientes de configurar en
+  // Admin — mientras sea NULL, get_combo_availability trata este ítem como
+  // 0 unidades disponibles (nunca como "cualquier color").
+  color: string | null
   tshirt: { reference: string; name: string }
 }
 
@@ -308,6 +314,10 @@ export type ComboCapItem = {
 export type ComboTshirtItemInput = {
   tshirt_id: string
   quantity: number
+  // Ver ComboTshirtItem.color — opcional a nivel de tipo (columna
+  // NULLABLE en esquema) pero exigido en Admin al crear/editar un Combo con
+  // camisetas para que el stock derivado sea calculable.
+  color?: string | null
 }
 
 export type ComboCapItemInput = {
@@ -1324,6 +1334,24 @@ export type AdminSetVariantStockResult = {
 export type VariantAvailability = {
   variant_id: string
   available: number
+  is_out_of_stock: boolean
+  is_low_stock: boolean
+}
+
+// Fila de get_combo_availability (ver
+// 20260913010000_combo_derived_stock_availability.sql) — un Combo nunca
+// tiene inventario propio, su disponibilidad se deriva en tiempo de lectura
+// del stock real de sus camisetas/gorras. SIEMPRE devuelve una fila por
+// cada talla del Combo consultado (a diferencia de VariantAvailability, que
+// omite lo no gestionado): `size` es una de combo.sizes, o el sentinel 'U'
+// para un Combo sin camisetas (mismo sentinel que ya usa
+// ComboPurchasePanel.tsx). `available` es NULL cuando ningún componente de
+// esa talla está gestionado todavía en tshirt_variant_stock/
+// cap_variant_stock (= sin límite conocido, nunca se inventa un número).
+export type ComboAvailability = {
+  combo_id: string
+  size: Size | 'U'
+  available: number | null
   is_out_of_stock: boolean
   is_low_stock: boolean
 }

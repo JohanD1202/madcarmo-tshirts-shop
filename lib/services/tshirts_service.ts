@@ -73,6 +73,25 @@ export async function getTshirt(id: string) {
   return repo.getTshirt(id)
 }
 
+// Colores reales (con al menos una variante) de una camiseta — usado por el
+// selector de color de "Camisetas incluidas" en ComboProductsPicker.tsx: un
+// Combo debe fijar, por cada camiseta que incluye, un color que exista de
+// verdad en tshirt_variants (misma regla que valida en el servidor el
+// trigger enforce_combo_tshirt_item_color, ver
+// 20260913000000_combo_tshirt_items_color.sql — este helper solo la resuelve
+// para poder ofrecerla como opciones en el picker y para validarla acá antes
+// de llegar a ese trigger). Distinct sobre tshirt_variants.color sin filtrar
+// por `available`: un color oculto del catálogo público sigue siendo un
+// color real de la camiseta a efectos de qué puede fijar un Combo.
+export async function getTshirtVariantColors(tshirtId: string): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('tshirt_variants').select('color').eq('tshirt_id', tshirtId)
+
+  handleError(error)
+
+  return Array.from(new Set((data ?? []).map((row) => row.color as string)))
+}
+
 // Listado para el admin: sin filtro de visibilidad (el admin debe poder ver
 // y gestionar camisetas ocultas o de categorías desactivadas). `sale` se
 // resuelve aquí (no en el datasource, que no debe conocer `promotions`) a

@@ -62,6 +62,23 @@ function sameItems(a: { id: string; quantity: number }[], b: { id: string; quant
   return a.every((item) => mapB.get(item.id) === item.quantity)
 }
 
+// Mismo criterio que sameItems, pero también compara `color` — usado solo
+// para camisetas (ver ComboTshirtItem.color): cambiar únicamente el color de
+// una camiseta ya incluida (sin tocar cantidad ni qué camisetas/gorras
+// componen el combo) debe seguir marcando 'items_touched' en el submit de
+// edición, o ese cambio nunca llegaría a updateComboAction.
+function sameTshirtItems(
+  a: { id: string; quantity: number; color: string | null }[],
+  b: { id: string; quantity: number; color: string | null }[]
+): boolean {
+  if (a.length !== b.length) return false
+  const mapB = new Map(b.map((item) => [item.id, item]))
+  return a.every((item) => {
+    const other = mapB.get(item.id)
+    return other !== undefined && other.quantity === item.quantity && other.color === item.color
+  })
+}
+
 // Formulario único de Combos: mismos componentes/validaciones/campos en
 // creación y edición (ver TshirtForm.tsx para el razonamiento completo de
 // esta unificación) — `mode` decide únicamente qué Server Action dispara el
@@ -87,7 +104,15 @@ export default function ComboForm(props: ComboFormProps) {
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
   const productsPickerRef = useRef<ComboProductsPickerHandle>(null)
   const initialTshirtItems = useMemo(
-    () => (initial ? initial.combo_tshirt_items.map((item) => ({ id: item.tshirt_id, reference: item.tshirt.reference, name: item.tshirt.name })) : []),
+    () =>
+      initial
+        ? initial.combo_tshirt_items.map((item) => ({
+            id: item.tshirt_id,
+            reference: item.tshirt.reference,
+            name: item.tshirt.name,
+            color: item.color,
+          }))
+        : [],
     [initial]
   )
   const initialCapItems = useMemo(
@@ -260,10 +285,10 @@ export default function ComboForm(props: ComboFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
     }
 
-    const initialTshirtItemsForDiff = initial!.combo_tshirt_items.map((item) => ({ id: item.tshirt_id, quantity: item.quantity }))
+    const initialTshirtItemsForDiff = initial!.combo_tshirt_items.map((item) => ({ id: item.tshirt_id, quantity: item.quantity, color: item.color }))
     const initialCapItemsForDiff = initial!.combo_cap_items.map((item) => ({ id: item.cap_id, quantity: item.quantity }))
     if (
-      !sameItems(tshirtItems, initialTshirtItemsForDiff) ||
+      !sameTshirtItems(tshirtItems, initialTshirtItemsForDiff) ||
       !sameItems(capItems, initialCapItemsForDiff) ||
       !sameIds(sizes, initial!.sizes)
     ) {

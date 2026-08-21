@@ -19,7 +19,7 @@ import {
   getCombosContainingCap,
 } from '@/lib/services/combos_service'
 import { applyPromotionToCombo } from '@/lib/services/promotions_service'
-import { getTshirtByReference } from '@/lib/services/tshirts_service'
+import { getTshirtByReference, getTshirtVariantColors } from '@/lib/services/tshirts_service'
 import { getCapByReference } from '@/lib/services/caps_service'
 import type { ComboTshirtItemInput, ComboCapItemInput, Size } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
@@ -65,6 +65,59 @@ function parseItemsJson(raw: string | null): { id: string; quantity: number }[] 
 
 function isSize(value: string): value is Size {
   return (SIZE_ORDER as readonly string[]).includes(value)
+}
+
+// Mismo criterio que parseItemsJson (JSON inválido o con forma incorrecta se
+// descarta en vez de lanzar), con un campo adicional: `color`, string no
+// vacío o null explícito (ver ComboTshirtItem.color) — cualquier otra forma
+// (undefined, número, string vacío) se normaliza a null, nunca se descarta
+// el item completo por eso: la ausencia de color se resuelve como error de
+// validación de negocio más abajo (validateTshirtItemColors), no como un
+// item malformado.
+function parseTshirtItemsJson(raw: string | null): { id: string; quantity: number; color: string | null }[] {
+  if (!raw) return []
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!Array.isArray(parsed)) return []
+    return parsed
+      .filter(
+        (item): item is { id: string; quantity: number; color?: unknown } =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as { id?: unknown }).id === 'string' &&
+          ((item as { id: string }).id.length > 0) &&
+          typeof (item as { quantity?: unknown }).quantity === 'number' &&
+          Number.isInteger((item as { quantity: number }).quantity) &&
+          (item as { quantity: number }).quantity > 0
+      )
+      .map((item) => ({
+        id: item.id,
+        quantity: item.quantity,
+        color: typeof item.color === 'string' && item.color.trim().length > 0 ? item.color.trim() : null,
+      }))
+  } catch {
+    return []
+  }
+}
+
+// Refuerzo de servidor de la regla de negocio "cada camiseta del combo fija
+// un único color real de esa camiseta" — no se confía únicamente en el
+// selector de ComboProductsPicker.tsx: si llega un color inexistente/vacío
+// desde una petición manipulada, se rechaza acá con un mensaje de
+// validación legible. enforce_combo_tshirt_item_color (trigger SQL, ver
+// 20260913000000_combo_tshirt_items_color.sql) queda como red de seguridad
+// final ante cualquier otro camino de escritura, pero esta función es la que
+// evita que ese trigger crudo sea lo único que detiene un payload inválido.
+async function validateTshirtItemColors(items: { id: string; quantity: number; color: string | null }[]): Promise<string | null> {
+  for (const item of items) {
+    if (!item.color) return 'Selecciona un color para cada camiseta incluida en el combo'
+
+    const validColors = await getTshirtVariantColors(item.id)
+    if (!validColors.includes(item.color)) {
+      return 'Uno de los colores seleccionados ya no es válido para esa camiseta'
+    }
+  }
+  return null
 }
 
 // Refuerzo de servidor de los límites que ComboProductsPicker ya aplica en
@@ -113,7 +166,20 @@ export async function resolveProductReferenceAction(
   reference: string,
   productType: 'tshirt' | 'cap',
   excludeComboId?: string
-): Promise<{ id: string; name: string; reference: string; belongsToCombos: { name: string; reference: string }[] } | null> {
+): Promise<{
+  id: string
+  name: string
+  reference: string
+  belongsToCombos: { name: string; reference: string }[]
+  // Colores reales de esta camiseta (ver getTshirtVariantColors) — el
+  // picker los usa para el selector de color de "Camisetas incluidas"
+  // (ver ComboProductsPicker.tsx). Siempre [] para gorras: una gorra tiene
+  // un único color fijo a nivel de producto (Cap.color), sin la ambigüedad
+  // que sí tiene una camiseta (varios colores, cada uno con su propio
+  // stock por talla) — ver informe de auditoría "Inventario dinámico de
+  // Combos".
+  colors: string[]
+} | null> {
   await requireAdmin()
 
   if (!reference.trim()) return null
@@ -126,7 +192,21 @@ export async function resolveProductReferenceAction(
       ? await getCombosContainingTshirt(product.id, excludeComboId)
       : await getCombosContainingCap(product.id, excludeComboId)
 
-  return { ...product, belongsToCombos }
+  const colors = productType === 'tshirt' ? await getTshirtVariantColors(product.id) : []
+
+  return { ...product, belongsToCombos, colors }
+}
+
+// Colores reales de una camiseta ya resuelta — usado por ComboProductsPicker
+// (vía useReferenceSlots) para poblar el selector de color de un item YA
+// existente al editar un Combo (initialTshirtItems), sin tener que volver a
+// pasar por resolveProductReferenceAction (que también recalcularía
+// belongsToCombos, información que acá no hace falta refrescar: el item ya
+// está confirmado como parte de este Combo).
+export async function getTshirtVariantColorsAction(tshirtId: string): Promise<string[]> {
+  await requireAdmin()
+
+  return getTshirtVariantColors(tshirtId)
 }
 
 // Creación de una sola pantalla: nombre/descripción/precio/género/
@@ -150,7 +230,7 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     const sizesRaw = formData.getAll('sizes').map(String)
     const categoryIds = formData.getAll('category_ids').map(String).filter(Boolean)
     const tagIds = formData.getAll('tag_ids').map(String).filter(Boolean)
-    const tshirtItemsRaw = parseItemsJson(formData.get('tshirt_items') as string | null)
+    const tshirtItemsRaw = parseTshirtItemsJson(formData.get('tshirt_items') as string | null)
     const capItemsRaw = parseItemsJson(formData.get('cap_items') as string | null)
     const id = (formData.get('combo_id') as string | null) || ''
     const imageUrl = (formData.get('image_url') as string | null) || ''
@@ -179,7 +259,10 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     const capItemsError = validateItems(capItemsRaw, 'gorras')
     if (capItemsError) return { error: capItemsError }
 
-    const tshirtItems: ComboTshirtItemInput[] = tshirtItemsRaw.map((item) => ({ tshirt_id: item.id, quantity: item.quantity }))
+    const colorError = await validateTshirtItemColors(tshirtItemsRaw)
+    if (colorError) return { error: colorError }
+
+    const tshirtItems: ComboTshirtItemInput[] = tshirtItemsRaw.map((item) => ({ tshirt_id: item.id, quantity: item.quantity, color: item.color }))
     const capItems: ComboCapItemInput[] = capItemsRaw.map((item) => ({ cap_id: item.id, quantity: item.quantity }))
 
     // Las tallas solo tienen sentido (y son obligatorias, al menos una) si
@@ -311,7 +394,7 @@ export async function updateComboAction(_prevState: ActionState, formData: FormD
     // distingue "se guardó la sección de productos" (aunque haya quedado
     // igual) de "no se tocó".
     if (formData.has('items_touched')) {
-      const tshirtItemsRaw = parseItemsJson(formData.get('tshirt_items') as string | null)
+      const tshirtItemsRaw = parseTshirtItemsJson(formData.get('tshirt_items') as string | null)
       const capItemsRaw = parseItemsJson(formData.get('cap_items') as string | null)
 
       if (tshirtItemsRaw.length === 0 && capItemsRaw.length === 0) {
@@ -323,6 +406,9 @@ export async function updateComboAction(_prevState: ActionState, formData: FormD
       const capItemsError = validateItems(capItemsRaw, 'gorras')
       if (capItemsError) return { error: capItemsError }
 
+      const colorError = await validateTshirtItemColors(tshirtItemsRaw)
+      if (colorError) return { error: colorError }
+
       const sizesRaw = formData.getAll('sizes').map(String)
       let sizes: Size[] = []
       if (tshirtItemsRaw.length > 0) {
@@ -330,7 +416,7 @@ export async function updateComboAction(_prevState: ActionState, formData: FormD
         if (sizes.length === 0) return { error: 'Selecciona al menos una talla para las camisetas del combo' }
       }
 
-      updates.tshirt_items = tshirtItemsRaw.map((item) => ({ tshirt_id: item.id, quantity: item.quantity }))
+      updates.tshirt_items = tshirtItemsRaw.map((item) => ({ tshirt_id: item.id, quantity: item.quantity, color: item.color }))
       updates.cap_items = capItemsRaw.map((item) => ({ cap_id: item.id, quantity: item.quantity }))
       updates.sizes = sizes
     }
