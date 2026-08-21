@@ -85,13 +85,18 @@ export function clearCartStore(): void {
   emit()
 }
 
-// Fase 3: aplica disponibilidad real recién consultada (ver
-// refreshItemsStock en cart_utils.ts) — llamado por CartContext al montar
-// y tras un fallo de reserva en el checkout. No-op silencioso si el
-// carrito quedó vacío tras recortar/retirar líneas sin stock (mismo
-// comportamiento que removeCartItemFromStore).
-export function refreshCartItemsStock(availabilityByVariant: Map<string, CartItemAvailability>): void {
-  items = refreshItemsStock(items, availabilityByVariant)
+// Fase 3 (tshirt/cap) / Combos: aplica disponibilidad real recién
+// consultada (ver refreshItemsStock en cart_utils.ts) — llamado por
+// CartContext al montar y tras un fallo de reserva en el checkout.
+// `availabilityByComboSize` es opcional (default vacío) para no romper
+// ningún otro llamador que solo tenga disponibilidad de tshirt/cap a mano.
+// No-op silencioso si el carrito quedó vacío tras recortar/retirar líneas
+// sin stock (mismo comportamiento que removeCartItemFromStore).
+export function refreshCartItemsStock(
+  availabilityByVariant: Map<string, CartItemAvailability>,
+  availabilityByComboSize?: Map<string, CartItemAvailability>
+): void {
+  items = refreshItemsStock(items, availabilityByVariant, availabilityByComboSize)
   saveCart(items)
   emit()
 }

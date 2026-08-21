@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import { getComboBySlug } from '@/lib/services/combos_service'
+import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ComboPurchasePanel from '@/components/combos/ComboPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
@@ -32,6 +33,14 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
 export default async function ComboPage({ params }: ComboPageProps) {
   const { slug } = await params
   const combo = await getComboBySlug(slug)
+
+  // Disponibilidad dinámica del combo (ver get_combo_availability /
+  // 20260913010000_combo_derived_stock_availability.sql), resuelta
+  // server-side igual que app/producto/[slug]/page.tsx resuelve
+  // getVariantAvailability — una fila por cada talla de combo.sizes (o el
+  // sentinel 'U' si el combo no incluye camisetas).
+  const availabilityByCombo = await getComboAvailability([combo.id])
+  const availability = Array.from(availabilityByCombo.get(combo.id)?.values() ?? [])
 
   // ProductGallery (components/tshirts/ProductGallery.tsx) solo lee
   // `url`/`sequence` de cada imagen — es agnóstico de a qué producto
@@ -69,6 +78,7 @@ export default async function ComboPage({ params }: ComboPageProps) {
           price={combo.price}
           image={combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           sizes={combo.sizes}
+          availability={availability}
         />
 
         {combo.description && (

@@ -1,15 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { VariantAvailability } from '@/types/database'
+import type { ComboAvailability, VariantAvailability } from '@/types/database'
 
-const { getVariantAvailabilityMock } = vi.hoisted(() => ({
+const { getVariantAvailabilityMock, getComboAvailabilityMock } = vi.hoisted(() => ({
   getVariantAvailabilityMock: vi.fn(),
+  getComboAvailabilityMock: vi.fn(),
 }))
 
 vi.mock('@/lib/services/stock_availability_service', () => ({
   getVariantAvailability: getVariantAvailabilityMock,
+  getComboAvailability: getComboAvailabilityMock,
 }))
 
-const { getVariantAvailabilityAction } = await import('./stock_availability_actions')
+const { getVariantAvailabilityAction, getComboAvailabilityAction } = await import('./stock_availability_actions')
 
 // Puente de lectura pública usado por CartProvider (refresco al montar) y
 // PaymentMethodStep (refresco tras un fallo de reserva) — sin
@@ -63,5 +65,42 @@ describe('getVariantAvailabilityAction', () => {
 
     expect(getVariantAvailabilityMock).toHaveBeenCalledWith([], ['cap-variant-1'])
     expect(result).toEqual(rows)
+  })
+})
+
+// Puente equivalente para Combos (ver getComboAvailability en
+// stock_availability_service.ts) — usado por CartProvider (refresco de
+// líneas de combo tras el primer render, ver refreshStock en
+// CartContext.tsx). Igual criterio de lectura pública sin requireAdmin
+// (get_combo_availability está otorgada a anon+authenticated).
+describe('getComboAvailabilityAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('no llama al servicio si no se piden combos', async () => {
+    const result = await getComboAvailabilityAction([])
+
+    expect(result).toEqual([])
+    expect(getComboAvailabilityMock).not.toHaveBeenCalled()
+  })
+
+  it('aplana el Map<combo_id, Map<size, ComboAvailability>> del servicio en un arreglo plano', async () => {
+    const rowM: ComboAvailability = { combo_id: 'combo-1', size: 'M', available: 2, is_out_of_stock: false, is_low_stock: true }
+    const rowL: ComboAvailability = { combo_id: 'combo-1', size: 'L', available: 0, is_out_of_stock: true, is_low_stock: false }
+    const rowOther: ComboAvailability = { combo_id: 'combo-2', size: 'U', available: null, is_out_of_stock: false, is_low_stock: false }
+
+    getComboAvailabilityMock.mockResolvedValue(
+      new Map([
+        ['combo-1', new Map([['M', rowM], ['L', rowL]])],
+        ['combo-2', new Map([['U', rowOther]])],
+      ])
+    )
+
+    const result = await getComboAvailabilityAction(['combo-1', 'combo-2'])
+
+    expect(getComboAvailabilityMock).toHaveBeenCalledWith(['combo-1', 'combo-2'])
+    expect(result).toEqual(expect.arrayContaining([rowM, rowL, rowOther]))
+    expect(result).toHaveLength(3)
   })
 })

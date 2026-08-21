@@ -1,7 +1,7 @@
 'use server'
 
-import { getVariantAvailability } from '@/lib/services/stock_availability_service'
-import type { VariantAvailability } from '@/types/database'
+import { getVariantAvailability, getComboAvailability } from '@/lib/services/stock_availability_service'
+import type { VariantAvailability, ComboAvailability } from '@/types/database'
 
 // Puente para client components (CartProvider, PaymentMethodStep) que
 // necesitan refrescar disponibilidad después del primer render server-side
@@ -18,4 +18,18 @@ export async function getVariantAvailabilityAction(
 
   const availabilityByVariant = await getVariantAvailability(tshirtVariantIds, capVariantIds)
   return Array.from(availabilityByVariant.values())
+}
+
+// Mismo puente que getVariantAvailabilityAction, para Combos (ver
+// get_combo_availability / getComboAvailability en
+// stock_availability_service.ts) — usado por CartProvider para refrescar
+// líneas de combo del carrito tras el primer render. Devuelve un arreglo
+// plano (una fila por combo_id + talla, aplanando el Map<combo,
+// Map<size,...>> que devuelve el servicio) por el mismo motivo que arriba:
+// es lo que cruza limpio el límite de serialización de una Server Action.
+export async function getComboAvailabilityAction(comboIds: string[]): Promise<ComboAvailability[]> {
+  if (comboIds.length === 0) return []
+
+  const availabilityByCombo = await getComboAvailability(comboIds)
+  return Array.from(availabilityByCombo.values()).flatMap((bySize) => Array.from(bySize.values()))
 }

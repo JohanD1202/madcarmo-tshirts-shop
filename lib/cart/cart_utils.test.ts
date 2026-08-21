@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addOrMergeItem, updateItemQuantity, removeCartItem, refreshItemsStock, type CartItemAvailability } from './cart_utils'
+import {
+  addOrMergeItem,
+  updateItemQuantity,
+  removeCartItem,
+  refreshItemsStock,
+  comboAvailabilityKey,
+  type CartItemAvailability,
+} from './cart_utils'
 import type { CartItem } from '@/types/cart'
 
 function makeItem(overrides: Partial<CartItem> = {}): CartItem {
@@ -171,7 +178,7 @@ describe('refreshItemsStock', () => {
     expect(result).toEqual(items)
   })
 
-  it('nunca toca líneas de combo (sin inventario real, ver Fase 1 sección 24), aunque su variantId coincida por casualidad', () => {
+  it('una línea de combo nunca se busca en el mapa de tshirt/cap, aunque su variantId (=comboId) coincida por casualidad', () => {
     const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', quantity: 4, stock: 10 })]
     const result = refreshItemsStock(items, availabilityMap([['combo-1', { available: 1, isLowStock: true }]]))
 
@@ -215,5 +222,110 @@ describe('refreshItemsStock', () => {
     expect(result[0].variantId).toBe('tshirt-variant-1')
     expect(result[0].quantity).toBe(1)
     expect(result[0].lowStock).toBe(true)
+  })
+})
+
+// Inventario dinámico de Combos: refreshItemsStock también aplica
+// disponibilidad real a líneas de combo, pero buscada por
+// comboAvailabilityKey(comboId, talla) en un segundo mapa — nunca por
+// variantId a secas, porque distintas tallas del mismo combo comparten el
+// mismo variantId (= combo.id, ver types/cart.ts).
+describe('refreshItemsStock — Combos (disponibilidad por comboId + talla)', () => {
+  function comboAvailabilityMap(entries: [string, CartItemAvailability][]): Map<string, CartItemAvailability> {
+    return new Map(entries)
+  }
+
+  it('talla disponible: actualiza stock/lowStock de la línea de combo sin tocar la cantidad si sigue cabiendo', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 2, stock: 10 })]
+    const result = refreshItemsStock(
+      items,
+      new Map(),
+      comboAvailabilityMap([[comboAvailabilityKey('combo-1', 'M'), { available: 5, isLowStock: false }]])
+    )
+
+    expect(result[0].quantity).toBe(2)
+    expect(result[0].stock).toBe(5)
+    expect(result[0].lowStock).toBe(false)
+  })
+
+  it('talla agotada (available=0): retira la línea de combo del carrito', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 1, stock: 10 })]
+    const result = refreshItemsStock(
+      items,
+      new Map(),
+      comboAvailabilityMap([[comboAvailabilityKey('combo-1', 'M'), { available: 0, isLowStock: false }]])
+    )
+
+    expect(result).toHaveLength(0)
+  })
+
+  it('reducción automática de cantidad: recorta al nuevo máximo disponible de esa talla, nunca lo sube', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 8, stock: 10 })]
+    const result = refreshItemsStock(
+      items,
+      new Map(),
+      comboAvailabilityMap([[comboAvailabilityKey('combo-1', 'M'), { available: 3, isLowStock: true }]])
+    )
+
+    expect(result[0].quantity).toBe(3)
+  })
+
+  it('dos tallas del mismo combo (mismo variantId) se actualizan de forma independiente, cada una con su propia disponibilidad', () => {
+    const items = [
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 4, stock: 10 }),
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'L', quantity: 4, stock: 10 }),
+    ]
+    const result = refreshItemsStock(
+      items,
+      new Map(),
+      comboAvailabilityMap([
+        [comboAvailabilityKey('combo-1', 'M'), { available: 1, isLowStock: true }],
+        [comboAvailabilityKey('combo-1', 'L'), { available: 6, isLowStock: false }],
+      ])
+    )
+
+    const lineM = result.find((item) => item.size === 'M')
+    const lineL = result.find((item) => item.size === 'L')
+    expect(lineM?.quantity).toBe(1)
+    expect(lineM?.lowStock).toBe(true)
+    expect(lineL?.quantity).toBe(4)
+    expect(lineL?.stock).toBe(6)
+  })
+
+  it('talla NO gestionada (ausente del mapa de combos, ej. ningún componente tiene stock cargado): deja la línea intacta', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 3, stock: 10 })]
+    const result = refreshItemsStock(items, new Map(), new Map())
+
+    expect(result).toEqual(items)
+  })
+
+  it('sin tercer argumento (llamador que solo tiene disponibilidad de tshirt/cap): las líneas de combo quedan intactas, no revienta', () => {
+    const items = [makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 3, stock: 10 })]
+    const result = refreshItemsStock(items, new Map())
+
+    expect(result).toEqual(items)
+  })
+
+  // Caso E de la integración de Combos: combo + producto individual en el
+  // mismo carrito — cada línea se refresca con su propia disponibilidad
+  // (mapa distinto según el tipo) en una sola llamada a refreshItemsStock,
+  // igual que ya ocurre hoy en prepare_wompi_payment (reserva atómica de
+  // ambos, ver 20260913020000_prepare_wompi_payment_combo_stock.sql).
+  it('carrito mixto combo + camiseta suelta: cada línea se actualiza con su propia disponibilidad, en el mapa correspondiente', () => {
+    const items = [
+      makeItem({ productType: 'combo', productId: 'combo-1', variantId: 'combo-1', color: '', size: 'M', quantity: 2, stock: 10 }),
+      makeItem({ productType: 'tshirt', productId: 'tshirt-1', variantId: 'tshirt-variant-1', size: 'M', quantity: 3, stock: 10 }),
+    ]
+    const result = refreshItemsStock(
+      items,
+      new Map([['tshirt-variant-1', { available: 1, isLowStock: true }]]),
+      comboAvailabilityMap([[comboAvailabilityKey('combo-1', 'M'), { available: 0, isLowStock: false }]])
+    )
+
+    // El combo se agota (available=0) y se retira; la camiseta suelta se
+    // recorta a su nuevo máximo (1), sin que una interfiera con la otra.
+    expect(result).toHaveLength(1)
+    expect(result[0].productType).toBe('tshirt')
+    expect(result[0].quantity).toBe(1)
   })
 })

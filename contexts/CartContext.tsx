@@ -2,8 +2,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { CartItem, CartTotals } from '@/types/cart'
-import { computeCartTotals } from '@/lib/cart/cart_utils'
-import { getVariantAvailabilityAction } from '@/lib/actions/stock_availability_actions'
+import { computeCartTotals, comboAvailabilityKey } from '@/lib/cart/cart_utils'
+import { getVariantAvailabilityAction, getComboAvailabilityAction } from '@/lib/actions/stock_availability_actions'
 import {
   subscribeCartStore,
   getCartItemsSnapshot,
@@ -31,9 +31,10 @@ type CartContextValue = {
   ) => void
   removeItem: (productType: CartItem['productType'], productId: string, variantId: string, size: CartItem['size']) => void
   clear: () => void
-  // Fase 3 (camisetas) / Fase 4A (gorras): vuelve a consultar
-  // disponibilidad real para las variantes que hay AHORA en el carrito
-  // (de ambos tipos a la vez, en una sola llamada) y recorta/retira
+  // Fase 3 (camisetas) / Fase 4A (gorras) / Combos: vuelve a consultar
+  // disponibilidad real para las variantes/combos que hay AHORA en el
+  // carrito (los tres tipos a la vez, en dos llamadas en paralelo) y
+  // recorta/retira
   // líneas cuyo stock cambió desde que se agregaron — nunca reserva nada
   // (eso sigue ocurriendo exclusivamente en prepare_wompi_payment, ver
   // PaymentMethodStep.tsx), solo corrige lo que el cliente ve. Expuesto
@@ -57,12 +58,31 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     const cartItems = getCartItemsSnapshot()
     const tshirtVariantIds = cartItems.filter((item) => item.productType === 'tshirt').map((item) => item.variantId)
     const capVariantIds = cartItems.filter((item) => item.productType === 'cap').map((item) => item.variantId)
+    // El variantId de una línea de combo es el propio combo.id (ver
+    // types/cart.ts) — se deduplica porque un mismo combo puede tener
+    // varias líneas en el carrito, una por talla elegida.
+    const comboIds = Array.from(new Set(cartItems.filter((item) => item.productType === 'combo').map((item) => item.variantId)))
 
-    if (tshirtVariantIds.length === 0 && capVariantIds.length === 0) return
+    if (tshirtVariantIds.length === 0 && capVariantIds.length === 0 && comboIds.length === 0) return
 
-    const rows = await getVariantAvailabilityAction(tshirtVariantIds, capVariantIds)
+    const [rows, comboRows] = await Promise.all([
+      getVariantAvailabilityAction(tshirtVariantIds, capVariantIds),
+      getComboAvailabilityAction(comboIds),
+    ])
+
     const availabilityByVariant = new Map(rows.map((row) => [row.variant_id, { available: row.available, isLowStock: row.is_low_stock }]))
-    refreshCartItemsStock(availabilityByVariant)
+    // Una fila con available=null (ningún componente del combo está
+    // gestionado todavía en esa talla) se descarta acá — mismo criterio
+    // "sin dato = no gestionada" que ya aplica a tshirt/cap cuando el
+    // variantId simplemente está ausente del mapa (ver refreshItemsStock en
+    // cart_utils.ts).
+    const availabilityByComboSize = new Map(
+      comboRows
+        .filter((row): row is typeof row & { available: number } => row.available !== null)
+        .map((row) => [comboAvailabilityKey(row.combo_id, row.size), { available: row.available, isLowStock: row.is_low_stock }])
+    )
+
+    refreshCartItemsStock(availabilityByVariant, availabilityByComboSize)
   }, [])
 
   // Refresco automático una vez por carga de la app (drawer, /carrito y el

@@ -1,10 +1,13 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter, usePathname, useSearchParams } from 'next/navigation'
-import { ShoppingCart } from 'lucide-react'
-import type { Size } from '@/types/database'
+import { ShoppingCart, CheckCircle2 } from 'lucide-react'
+import type { ComboAvailability, Size } from '@/types/database'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
+import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
+import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
+import { UNIVERSAL_COMBO_SIZE, isComboFullyOutOfStock, isComboSizeAvailable } from '@/lib/combos/combo_stock_status'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -13,10 +16,6 @@ import FormAlert from '@/components/admin/FormAlert'
 import SizeSelector from '@/components/ui/SizeSelector'
 import FavoriteButton from '@/components/ui/FavoriteButton'
 import QuantitySelector from '@/components/tshirts/QuantitySelector'
-
-// Mismo sentinel que ComboCard.tsx (ver ese archivo) para un combo sin
-// camisetas incluidas (sizes vacío).
-const UNIVERSAL_SIZE = 'U'
 
 type ComboPurchasePanelProps = {
   comboId: string
@@ -28,23 +27,40 @@ type ComboPurchasePanelProps = {
   // combo.sizes — vacío si el combo no incluye ninguna camiseta (ver
   // comentario de Combo.sizes en types/database.ts).
   sizes: Size[]
+  // Disponibilidad dinámica ya resuelta server-side (ver
+  // app/combos/[slug]/page.tsx -> getComboAvailability): una fila por cada
+  // talla de `sizes` (o una única fila con size=UNIVERSAL_COMBO_SIZE si el
+  // combo no incluye camisetas) — un Combo nunca tiene inventario propio,
+  // esto ya viene derivado del stock real de sus componentes (camiseta
+  // fijada por color+talla, gorra vía su variante). `available: null` en
+  // una fila significa "sin límite conocido" (ningún componente gestionado
+  // todavía), nunca se trata como agotado.
+  availability: ComboAvailability[]
 }
 
 // Reducido de components/caps/CapPurchasePanel.tsx (ver ese archivo): sin
-// ColorSelector (un Combo no tiene color, igual motivo que Gorras no tiene
-// selector de color propio — acá directamente no hay ninguno). A diferencia
-// de Gorras, la talla SÍ es elegible cuando el combo trae más de una (mismo
-// SizeSelector que ProductPurchasePanel, selección única) — cuando
-// `sizes` viene vacío (combo sin camisetas) se usa el mismo sentinel 'U'
-// que ComboCard, sin selector visible, igual criterio que CapPurchasePanel.
-// FavoriteButton SÍ se reutiliza tal cual (mismo componente/posición/flujo
-// de "recordar" tras login que ProductPurchasePanel/CapPurchasePanel, ver
-// requisito "mismo diseño, estados, autenticación, persistencia y
-// funcionamiento que Camisetas").
-export default function ComboPurchasePanel({ comboId, slug, name, reference, price, image, sizes }: ComboPurchasePanelProps) {
+// ColorSelector (un Combo no tiene color seleccionable por el cliente — el
+// color de cada camiseta lo fija el Admin en combo_tshirt_items.color, es
+// una propiedad interna del Combo, nunca una elección del comprador). A
+// diferencia de Gorras, la talla SÍ es elegible cuando el combo trae más de
+// una (mismo SizeSelector que ProductPurchasePanel, selección única) —
+// cuando `sizes` viene vacío (combo sin camisetas) se usa el mismo sentinel
+// UNIVERSAL_COMBO_SIZE que ComboCard, sin selector visible, igual criterio
+// que CapPurchasePanel. FavoriteButton SÍ se reutiliza tal cual (mismo
+// componente/posición/flujo de "recordar" tras login que
+// ProductPurchasePanel/CapPurchasePanel).
+export default function ComboPurchasePanel({ comboId, slug, name, reference, price, image, sizes, availability }: ComboPurchasePanelProps) {
   const hasSizeChoice = sizes.length > 0
 
-  const [selectedSize, setSelectedSize] = useState<string | null>(hasSizeChoice ? null : UNIVERSAL_SIZE)
+  const availabilityBySize = useMemo(
+    () => new Map<string, ComboAvailability>(availability.map((a) => [a.size, a])),
+    [availability]
+  )
+  // Ver lib/combos/combo_stock_status.ts para el criterio completo
+  // (extraído para poder probarse sin renderizar el componente).
+  const comboFullyOutOfStock = isComboFullyOutOfStock(sizes, availabilityBySize)
+
+  const [selectedSize, setSelectedSize] = useState<string | null>(hasSizeChoice ? null : UNIVERSAL_COMBO_SIZE)
   const [quantity, setQuantity] = useState(1)
   const [error, setError] = useState<string | null>(null)
 
@@ -76,14 +92,59 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false })
   }, [searchParams, comboId, isAuthenticated, addFavorite, pathname, router])
 
+  const selectedAvailability = selectedSize ? availabilityBySize.get(selectedSize) : undefined
+  const selectedOutOfStock = selectedAvailability?.is_out_of_stock === true
+  // available=null ("sin límite conocido") nunca debe convertirse en un tope
+  // de cantidad — computeQuantityMax espera `available` numérico; se omite
+  // por completo en ese caso, igual que una variante de tshirt/cap no
+  // gestionada (ver quantity_limit.ts).
+  const quantityMax = computeQuantityMax(
+    selectedAvailability && selectedAvailability.available !== null ? { available: selectedAvailability.available } : undefined
+  )
+
+  // Cambia la talla seleccionada y, en el mismo evento, recorta la cantidad
+  // ya elegida si supera el stock de la nueva talla (Caso F: cambiar la
+  // talla del combo recalcula el stock dinámico) — nunca la sube. Se hace
+  // acá, dentro del propio handler de click (no en un useEffect ni leyendo
+  // un ref durante el render, ver regla react-hooks: un ref/efecto solo
+  // debe usarse para sincronizar con algo externo a React, y esto es una
+  // reacción directa a una interacción del usuario) — mismo resultado que
+  // el ajuste-en-el-cuerpo-del-render de ProductPurchasePanel.tsx, sin el
+  // patrón que ese lint rule desaconseja.
+  function handleSelectSize(size: string) {
+    const nextSize = selectedSize === size ? null : size
+    setSelectedSize(nextSize)
+    setError(null)
+
+    const nextAvailability = nextSize ? availabilityBySize.get(nextSize) : undefined
+    if (nextAvailability && nextAvailability.available !== null && quantity > nextAvailability.available) {
+      setQuantity(Math.max(nextAvailability.available, 1))
+    }
+  }
+
   function handleAddToCart() {
     if (hasSizeChoice && !selectedSize) {
       setError('Selecciona una talla')
       return
     }
 
+    if (!selectedSize) {
+      setError('Selecciona una talla')
+      return
+    }
+
+    if (!isVariantPurchasable(true, selectedAvailability)) {
+      setError('Esta talla está agotada')
+      return
+    }
+
     if (quantity < 1) {
       setError('Selecciona una cantidad válida')
+      return
+    }
+
+    if (selectedAvailability && selectedAvailability.available !== null && quantity > selectedAvailability.available) {
+      setError(`Solo quedan ${selectedAvailability.available} unidad(es) disponibles de esta talla`)
       return
     }
 
@@ -94,7 +155,10 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
       productId: comboId,
       // Sin tabla de variantes propia: el id del combo hace de variantId
       // (ver types/cart.ts) — `size` desambigua líneas de distinta talla
-      // del mismo combo (ver isSameLine en cart_utils.ts).
+      // del mismo combo (ver isSameLine en cart_utils.ts). El color de cada
+      // camiseta del combo es interno (combo_tshirt_items.color, fijado por
+      // el Admin) — nunca viaja acá, el servidor lo resuelve por su cuenta
+      // en prepare_wompi_payment.
       variantId: comboId,
       name,
       slug,
@@ -106,7 +170,8 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
       freeShipping: false,
       image,
       quantity,
-      stock: DEFAULT_VARIANT_STOCK,
+      stock: selectedAvailability?.available ?? DEFAULT_VARIANT_STOCK,
+      lowStock: selectedAvailability?.is_low_stock,
     })
 
     showToast(`${name} se agregó al carrito`)
@@ -114,8 +179,49 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
     setQuantity(1)
   }
 
+  if (comboFullyOutOfStock) {
+    return (
+      <div className="flex flex-col gap-6">
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium">
+          <span className="w-2.5 h-2.5 rounded-full bg-red-600 dark:bg-red-400" />
+          Agotado
+        </div>
+        <p className="text-sm text-gray-500 dark:text-gray-400">
+          Este combo no tiene unidades disponibles por el momento.
+        </p>
+        <div className="flex gap-3">
+          <button
+            type="button"
+            disabled
+            className="flex-1 bg-gray-200 dark:bg-gray-800 text-gray-400 dark:text-gray-500 py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide cursor-not-allowed"
+          >
+            <ShoppingCart size={18} />
+            AGOTADO
+          </button>
+          <FavoriteButton
+            productType="combo"
+            productId={comboId}
+            size={18}
+            authRedirectPath={pathname}
+            className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+          />
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-8">
+
+      {/* "En Stock" — solo cuando la talla seleccionada está gestionada
+          (available no nulo) y tiene unidades; sin selección o sin ningún
+          componente gestionado, no se muestra nada acá. */}
+      {selectedAvailability && selectedAvailability.available !== null && !selectedOutOfStock && (
+        <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
+          <CheckCircle2 size={16} />
+          En Stock
+        </div>
+      )}
 
       {hasSizeChoice && (
         <div>
@@ -123,19 +229,44 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
           <SizeSelector
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
+            isDisabled={(size) => !isComboSizeAvailable(availabilityBySize, size)}
             selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
-            onSelect={(size) => {
-              setSelectedSize((current) => (current === size ? null : size))
-              setError(null)
-            }}
+            onSelect={handleSelectSize}
           />
         </div>
       )}
 
-      <div>
-        <p className="text-sm font-medium mb-3">Cantidad</p>
-        <QuantitySelector value={quantity} onChange={setQuantity} />
-      </div>
+      {/* Barra de "últimas unidades" — reacciona a cada cambio de talla
+          (selectedAvailability cambia). Solo para tallas gestionadas
+          (available no nulo) con unidades. */}
+      {selectedAvailability && selectedAvailability.available !== null && !selectedOutOfStock && (
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <p className={`text-xs font-medium ${selectedAvailability.is_low_stock ? 'text-red-600 dark:text-red-400' : 'text-gray-500 dark:text-gray-400'}`}>
+              {selectedAvailability.is_low_stock && '¡Últimas unidades! '}
+              Solo quedan {selectedAvailability.available} unidad{selectedAvailability.available === 1 ? '' : 'es'} en stock
+            </p>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-gray-100 dark:bg-gray-800 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${selectedAvailability.is_low_stock ? 'bg-red-500' : 'bg-green-500'}`}
+              style={{ width: `${Math.min((selectedAvailability.available / LOW_STOCK_BAR_MAX) * 100, 100)}%` }}
+            />
+          </div>
+        </div>
+      )}
+
+      {selectedOutOfStock ? (
+        <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium text-sm">
+          <span className="w-2 h-2 rounded-full bg-red-600 dark:bg-red-400" />
+          Esta talla está agotada
+        </div>
+      ) : (
+        <div>
+          <p className="text-sm font-medium mb-3">Cantidad</p>
+          <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
+        </div>
+      )}
 
       <FormAlert error={error ?? undefined} />
 
@@ -143,7 +274,8 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
         <button
           type="button"
           onClick={handleAddToCart}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition"
+          disabled={selectedOutOfStock}
+          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
         >
           <ShoppingCart size={18} />
           AGREGAR AL CARRITO

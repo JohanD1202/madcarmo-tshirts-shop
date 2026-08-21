@@ -7,11 +7,19 @@ import CapGrid from '@/components/storefront/CapGrid'
 import ComboGrid from '@/components/storefront/ComboGrid'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import type { FavoriteTshirt, FavoriteCap, FavoriteCombo } from '@/lib/services/favorites_service'
+import type { ComboAvailability } from '@/types/database'
 
 type FavoritesSectionProps = {
   tshirts: FavoriteTshirt[]
   caps: FavoriteCap[]
   combos: FavoriteCombo[]
+  // Disponibilidad dinámica de los combos favoritos, ya resuelta EN LOTE
+  // server-side (ver app/mi-cuenta/favoritos/page.tsx -> getComboAvailability)
+  // — misma fuente de verdad que /combos y /combos/[slug], nunca una
+  // consulta por tarjeta. Se reenvía tal cual a ComboGrid (ver contrato
+  // completo de "ausente = agotado, nunca ilimitado" en
+  // lib/combos/combo_stock_status.ts).
+  comboAvailability: Map<string, Map<string, ComboAvailability>>
 }
 
 // `tshirts`/`caps`/`combos` llegan ya resueltos server-side (ver
@@ -21,7 +29,7 @@ type FavoritesSectionProps = {
 // ComboCard/ProductPurchasePanel) es lo que hace que quitar un favorito ACÁ
 // MISMO lo haga desaparecer de la lista de inmediato, sin depender de un
 // refetch ni de recargar la página — para los tres tipos de producto.
-export default function FavoritesSection({ tshirts, caps, combos }: FavoritesSectionProps) {
+export default function FavoritesSection({ tshirts, caps, combos, comboAvailability }: FavoritesSectionProps) {
   const [visibleTshirts, setVisibleTshirts] = useState(tshirts)
   const [visibleCaps, setVisibleCaps] = useState(caps)
   const [visibleCombos, setVisibleCombos] = useState(combos)
@@ -92,6 +100,7 @@ export default function FavoritesSection({ tshirts, caps, combos }: FavoritesSec
                 combos={visibleCombos.map(({ combo }) => combo)}
                 emptyMessage="No tienes favoritos guardados."
                 preserveCardSize
+                availabilityByCombo={comboAvailability}
               />
             </div>
           )}
