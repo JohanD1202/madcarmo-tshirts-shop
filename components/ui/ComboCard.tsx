@@ -150,6 +150,7 @@ export default function ComboCard({
       // (combo_tshirt_items.color, fijado por el Admin) — nunca viaja acá.
       variantId: id,
       name,
+      slug,
       reference,
       color: '',
       size: selectedSize as Size,
