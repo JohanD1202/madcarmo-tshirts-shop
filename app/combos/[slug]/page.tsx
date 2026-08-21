@@ -30,17 +30,23 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
 // ComboForm.tsx, editable a mano por el admin) sigue viviendo únicamente en
 // combo.description, mostrado dentro de "Detalles del producto" (Accordion)
 // — eso no cambia. Lo que SÍ se agrega acá, estructurado y no como parte de
-// ese HTML libre (ver bloque "Camisetas incluidas" más abajo): el color que
-// el Admin fijó para cada camiseta del Combo (combo_tshirt_items.color, ver
-// 20260913000000_combo_tshirt_items_color.sql) junto a su referencia, con el
-// mismo círculo relleno que ya usa VariantDisplay.tsx en el resto de la
-// tienda. No puede vivir dentro del HTML de `description` sin ensanchar el
-// allowlist de sanitizeDescriptionHtml (solo permite negrita/cursiva/
-// subrayado/tamaño de letra/saltos de línea, ver rich_description.ts) ni
-// arriesgar el texto libre que el admin ya haya escrito a mano ahí — se
-// deriva directo de combo_tshirt_items (fuente real), nunca del texto.
-// Nunca se muestra un item sin color fijado (color=null): ese caso no tiene
-// ningún color "seleccionado" que mostrar (ver combo_tshirt_items.color).
+// ese HTML libre (bloque "Incluye" más abajo): un listado propio de
+// camisetas/gorras con cantidad + referencia + su color real, derivado
+// directo de combo_tshirt_items/combo_cap_items (fuente real), nunca del
+// texto. Camisetas: combo_tshirt_items.color, fijado por el Admin al armar
+// el Combo (ver 20260913000000_combo_tshirt_items_color.sql) — ausente
+// (NULL) en Combos viejos, ese ítem entonces no muestra ningún círculo
+// (nunca se inventa un color). Gorras: a diferencia de camisetas, una gorra
+// tiene un único color YA fijo y obligatorio en el propio producto
+// (cap.color/cap.color_hex, ver 20260828000002_cap_color.sql) — nunca
+// ausente, no requiere ninguna elección del Admin al armar el Combo. Ambos
+// casos reutilizan el mismo círculo relleno de VariantDisplay.tsx (el color
+// de gorra pasa además su color_hex ya conocido, ver esa prop opcional, para
+// no tener que resolverlo por nombre). No puede vivir dentro del HTML de
+// `description` sin ensanchar el allowlist de sanitizeDescriptionHtml (solo
+// permite negrita/cursiva/subrayado/tamaño de letra/saltos de línea, ver
+// rich_description.ts) ni arriesgar el texto libre que el admin ya haya
+// escrito a mano ahí.
 export default async function ComboPage({ params }: ComboPageProps) {
   const { slug } = await params
   const combo = await getComboBySlug(slug)
@@ -92,20 +98,39 @@ export default async function ComboPage({ params }: ComboPageProps) {
           availability={availability}
         />
 
-        {(combo.description || combo.combo_tshirt_items.length > 0) && (
+        {(combo.description || combo.combo_tshirt_items.length > 0 || combo.combo_cap_items.length > 0) && (
           <Accordion title="Detalles del producto">
-            {combo.combo_tshirt_items.length > 0 && (
+            {(combo.combo_tshirt_items.length > 0 || combo.combo_cap_items.length > 0) && (
               <div className="flex flex-col gap-3 mb-4">
-                <p className="font-semibold">Camisetas</p>
-                {combo.combo_tshirt_items.map((item) => (
-                  <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
-                    <span className="inline-flex items-center gap-1.5">
-                      {item.tshirt.name}
-                      <TshirtReferenceBadge reference={item.tshirt.reference} size="sm" />
-                    </span>
-                    {item.color && <VariantDisplay color={item.color} layout="inline" displaySize="sm" />}
+                <p className="font-bold">Incluye</p>
+
+                {combo.combo_tshirt_items.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <p className="font-bold">Camisetas:</p>
+                    {combo.combo_tshirt_items.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                        <span>
+                          {item.quantity} {item.tshirt.name} (Referencia: {item.tshirt.reference})
+                        </span>
+                        {item.color && <VariantDisplay color={item.color} layout="inline" displaySize="sm" />}
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
+
+                {combo.combo_cap_items.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <p className="font-bold">Gorras:</p>
+                    {combo.combo_cap_items.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                        <span>
+                          {item.quantity} {item.cap.name} (Referencia: {item.cap.reference})
+                        </span>
+                        <VariantDisplay color={item.cap.color} colorHex={item.cap.color_hex} layout="inline" displaySize="sm" />
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
 

@@ -25,7 +25,7 @@ const SELECT_COLUMNS = `
   combo_categories (categories (*)),
   combo_tags (tags (*)),
   combo_tshirt_items (id, combo_id, tshirt_id, quantity, color, tshirt (reference, name)),
-  combo_cap_items (id, combo_id, cap_id, quantity, cap (reference, name)),
+  combo_cap_items (id, combo_id, cap_id, quantity, cap (reference, name, color, color_hex)),
   combo_sizes (size)
 `
 

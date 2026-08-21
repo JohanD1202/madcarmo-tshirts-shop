@@ -308,7 +308,13 @@ export type ComboCapItem = {
   combo_id: string
   cap_id: string
   quantity: number
-  cap: { reference: string; name: string }
+  // color/color_hex: la gorra tiene un único color propio, obligatorio y ya
+  // fijado en `cap` (ver 20260828000002_cap_color.sql) — a diferencia de
+  // combo_tshirt_items.color, acá no hace falta que el Admin elija nada al
+  // armar el Combo, siempre viene poblado. Embebidos para poder mostrar el
+  // mismo círculo de color que ya usa VariantDisplay.tsx en la ficha
+  // pública del Combo, sin resolverlo por nombre en cada render.
+  cap: { reference: string; name: string; color: string; color_hex: string }
 }
 
 export type ComboTshirtItemInput = {

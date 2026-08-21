@@ -6,6 +6,15 @@ type VariantDisplayLayout = 'stacked' | 'inline'
 
 type VariantDisplayProps = {
   color?: string | null
+  // Hex ya conocido del swatch (ej. cap.color_hex, ver
+  // 20260828000002_cap_color.sql) — cuando viene presente, pinta el
+  // círculo con ESTE valor en vez de resolverlo por nombre contra
+  // getColorValue (evita depender de que `color` matchee un nombre
+  // conocido de COLOR_MAP/APPAREL_COLOR_PALETTE). Nunca cambia `colorLabel`
+  // (sigue mostrando formatColorName(color) igual que siempre) — opcional,
+  // así que todo llamador existente (que nunca lo pasa) mantiene el mismo
+  // comportamiento de resolver por nombre, sin ningún cambio.
+  colorHex?: string | null
   size?: string | null
   // 'md' para los contextos que el diseño pide "ligeramente más grandes"
   // (carrito, panel Admin); 'sm' (default) para el resto — misma
@@ -44,13 +53,13 @@ const LABEL_TEXT: Record<VariantDisplaySize, string> = {
 // Reutiliza getColorValue/formatColorName (lib/constants/color_map.ts,
 // lib/utils/format_color_name.ts) — la MISMA lógica de nombre/valor visual
 // que usan ColorSelector/SizeSelector. Nunca reimplementa el mapeo acá.
-export default function VariantDisplay({ color, size, displaySize = 'sm', layout = 'stacked', className = '' }: VariantDisplayProps) {
+export default function VariantDisplay({ color, colorHex, size, displaySize = 'sm', layout = 'stacked', className = '' }: VariantDisplayProps) {
   if (!color && !size) return <span className={`text-sm text-gray-400 dark:text-gray-500 ${className}`}>—</span>
 
   const swatch = color && (
     <span
       className={`rounded-full border border-gray-300 dark:border-gray-800 shrink-0 ${SWATCH_DIMENSION[displaySize]}`}
-      style={{ backgroundColor: getColorValue(color) }}
+      style={{ backgroundColor: colorHex || getColorValue(color) }}
       aria-hidden="true"
     />
   )
