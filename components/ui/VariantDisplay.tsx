@@ -27,6 +27,15 @@ type VariantDisplayProps = {
   // debajo de esa fila. Mismo componente, misma lógica de color — solo
   // cambia el layout, nunca el nombre/valor visual del color.
   layout?: VariantDisplayLayout
+  // true: renderiza ÚNICAMENTE el círculo de color, sin "Color: X" ni
+  // "Talla: X" — para pegarlo inline justo después de un texto ya armado en
+  // otro lugar (ver items de combo en Admin → Pedidos y el PDF de pedido:
+  // "... (Referencia: MDC-0040) ●"). Reutiliza exactamente el mismo swatch
+  // (misma lógica de color/tamaño) que ya usan 'stacked'/'inline' — nunca
+  // una segunda implementación del círculo. Ignora `layout`/`size` (no hay
+  // nada más que mostrar en este modo). Opcional: cualquier llamador
+  // existente (que nunca lo pasa) sigue exactamente igual.
+  swatchOnly?: boolean
   className?: string
 }
 
@@ -53,16 +62,33 @@ const LABEL_TEXT: Record<VariantDisplaySize, string> = {
 // Reutiliza getColorValue/formatColorName (lib/constants/color_map.ts,
 // lib/utils/format_color_name.ts) — la MISMA lógica de nombre/valor visual
 // que usan ColorSelector/SizeSelector. Nunca reimplementa el mapeo acá.
-export default function VariantDisplay({ color, colorHex, size, displaySize = 'sm', layout = 'stacked', className = '' }: VariantDisplayProps) {
+export default function VariantDisplay({
+  color,
+  colorHex,
+  size,
+  displaySize = 'sm',
+  layout = 'stacked',
+  swatchOnly = false,
+  className = '',
+}: VariantDisplayProps) {
   if (!color && !size) return <span className={`text-sm text-gray-400 dark:text-gray-500 ${className}`}>—</span>
 
   const swatch = color && (
     <span
       className={`rounded-full border border-gray-300 dark:border-gray-800 shrink-0 ${SWATCH_DIMENSION[displaySize]}`}
       style={{ backgroundColor: colorHex || getColorValue(color) }}
-      aria-hidden="true"
+      title={swatchOnly ? formatColorName(color) : undefined}
+      aria-hidden={swatchOnly ? undefined : 'true'}
     />
   )
+
+  // inline-flex (no un <span> inline plano) en el wrapper: el swatch interno
+  // es un elemento no-reemplazado, así que su width/height fijo (ver
+  // SWATCH_DIMENSION) no tendría efecto en flujo de texto normal (CSS los
+  // ignora en elementos inline) — como flex item sí los respeta, sin
+  // depender de que cada llamador se acuerde de pasarlo por className.
+  if (swatchOnly) return swatch ? <span className={`inline-flex align-middle ${className}`}>{swatch}</span> : null
+
   const colorLabel = color && <span className={`${LABEL_TEXT[displaySize]} text-gray-900 dark:text-gray-100`}>Color: {formatColorName(color)}</span>
   const sizeLabel = size && <span className={`${LABEL_TEXT[displaySize]} text-gray-900 dark:text-gray-100`}>Talla: {size}</span>
 

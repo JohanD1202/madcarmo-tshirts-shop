@@ -9,6 +9,7 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { formatPaymentProvider } from '@/lib/utils/format_payment_provider'
 import { PAYMENT_STATUS_LABELS } from '@/lib/constants/order_status'
 import OrderStatusManager from '@/components/admin/OrderStatusManager'
+import DownloadOrderPdfButton from '@/components/admin/DownloadOrderPdfButton'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 
@@ -57,11 +58,14 @@ export default async function AdminPedidoDetallePage({
           Volver a la lista
         </Link>
 
-        <div>
-          <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
-          <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-            {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
-          </p>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Pedido {order.reference}</h1>
+            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
+              {formatOrderDate(order.created_at)} · {formatOrderTime(order.created_at)}
+            </p>
+          </div>
+          <DownloadOrderPdfButton order={order} />
         </div>
       </div>
 
@@ -112,31 +116,33 @@ export default async function AdminPedidoDetallePage({
                 </div>
 
                 {item.product_type === 'combo' && item.combo && (
-                  <div className="mt-2 flex flex-col gap-2 text-xs text-gray-600 dark:text-gray-400">
+                  <div className="mt-2 flex flex-col gap-2 text-sm text-gray-600 dark:text-gray-400">
                     {item.combo.tshirtItems.length > 0 && (
                       <div className="flex flex-col gap-1">
-                        <span className="font-bold text-gray-800 dark:text-gray-200">Camisetas:</span>
+                        {/* text-base font-bold: mismo tamaño que "Talla: X" del
+                            item principal (VariantDisplay displaySize="md", ver
+                            LABEL_TEXT.md más abajo) — pedido explícito, no un
+                            valor arbitrario. */}
+                        <span className="text-base font-bold text-gray-900 dark:text-gray-100">Camisetas:</span>
                         {item.combo.tshirtItems.map((tshirtItem) => (
-                          <div key={tshirtItem.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                            <span>
-                              {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
-                            </span>
-                            {tshirtItem.color && <VariantDisplay color={tshirtItem.color} layout="inline" displaySize="sm" />}
-                          </div>
+                          <p key={tshirtItem.id}>
+                            {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
+                            {tshirtItem.color && (
+                              <VariantDisplay color={tshirtItem.color} swatchOnly className="ml-1.5" />
+                            )}
+                          </p>
                         ))}
                       </div>
                     )}
 
                     {item.combo.capItems.length > 0 && (
                       <div className="flex flex-col gap-1">
-                        <span className="font-bold text-gray-800 dark:text-gray-200">Gorras:</span>
+                        <span className="text-base font-bold text-gray-900 dark:text-gray-100">Gorras:</span>
                         {item.combo.capItems.map((capItem) => (
-                          <div key={capItem.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                            <span>
-                              {capItem.quantity} {capItem.name} (Referencia: {capItem.reference})
-                            </span>
-                            <VariantDisplay color={capItem.color} colorHex={capItem.color_hex} layout="inline" displaySize="sm" />
-                          </div>
+                          <p key={capItem.id}>
+                            {capItem.quantity} {capItem.name} (Referencia: {capItem.reference})
+                            <VariantDisplay color={capItem.color} colorHex={capItem.color_hex} swatchOnly className="ml-1.5" />
+                          </p>
                         ))}
                       </div>
                     )}
