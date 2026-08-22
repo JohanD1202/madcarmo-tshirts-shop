@@ -8,7 +8,7 @@ import type { CartItem } from '@/types/cart'
 import type { AdminOrderItemCombo } from '@/types/database'
 import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
 import VariantDisplay from '@/components/ui/VariantDisplay'
-import ComboComposition from '@/components/ui/ComboComposition'
+import ComboCompositionToggle from '@/components/ui/ComboCompositionToggle'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CartItemRowProps = {
@@ -106,7 +106,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
             <div className="mt-1.5">
               <VariantDisplay color={item.color} size={item.size} displaySize="md" layout="inline" />
             </div>
-            {item.productType === 'combo' && combo && <ComboComposition combo={combo} tshirtSize={item.size} className="mt-2" />}
+            {item.productType === 'combo' && combo && <ComboCompositionToggle combo={combo} className="mt-2" />}
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
               <span className="font-bold text-gray-700 dark:text-gray-200">${item.price.toLocaleString('es-CO')}</span> c/u
             </p>

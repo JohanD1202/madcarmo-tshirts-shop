@@ -4,7 +4,7 @@ import type { CartItem } from '@/types/cart'
 import type { AdminOrderItemCombo } from '@/types/database'
 import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
 import VariantDisplay from '@/components/ui/VariantDisplay'
-import ComboComposition from '@/components/ui/ComboComposition'
+import ComboCompositionToggle from '@/components/ui/ComboCompositionToggle'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CheckoutSummaryItemProps = {
@@ -48,7 +48,7 @@ export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) 
         <div className="mt-1">
           <VariantDisplay color={item.color} size={item.size} layout="inline" />
         </div>
-        {item.productType === 'combo' && combo && <ComboComposition combo={combo} tshirtSize={item.size} className="mt-2" />}
+        {item.productType === 'combo' && combo && <ComboCompositionToggle combo={combo} className="mt-2" />}
       </div>
 
       <p className="text-sm font-bold shrink-0">${subtotal.toLocaleString('es-CO')}</p>

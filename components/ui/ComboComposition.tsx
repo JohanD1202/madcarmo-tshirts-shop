@@ -10,6 +10,15 @@ type ComboCompositionProps = {
   // ver comentario de combo.size en esa misma migración) — nunca se recibe
   // por prop, se fija acá.
   tshirtSize?: string | null
+  // 'inline' (default, sin cambios): nombre/referencia y círculo+color
+  // comparten fila (se envuelve solo si no cabe) — layout ya usado en
+  // Admin → Pedidos y /rastrear-pedido (OrderItemRow.tsx), sin tocar.
+  // 'stacked': nombre/referencia en su propia línea, círculo+color+talla
+  // siempre debajo en la suya — usado únicamente por el drawer del
+  // carrito/checkout (ver ComboCompositionToggle.tsx), donde 'inline' dejaba
+  // la Talla de una gorra pegada visualmente al nombre/referencia en vez de
+  // mostrarse debajo.
+  itemLayout?: 'inline' | 'stacked'
   className?: string
 }
 
@@ -18,11 +27,13 @@ type ComboCompositionProps = {
 // componente. Extraído de components/admin/OrderItemRow.tsx (Admin →
 // Pedidos y /rastrear-pedido, que ya lo usaban) para reutilizarse tal cual
 // también en el drawer del carrito y el checkout (CartItemRow.tsx /
-// CheckoutSummaryItem.tsx) — MISMA presentación en los cuatro lugares donde
-// se muestra el contenido de un Combo ya elegido, nunca una segunda
-// implementación de este desglose.
-export default function ComboComposition({ combo, tshirtSize, className = '' }: ComboCompositionProps) {
+// CheckoutSummaryItem.tsx, vía ComboCompositionToggle.tsx) — MISMA
+// presentación en los cuatro lugares donde se muestra el contenido de un
+// Combo ya elegido, nunca una segunda implementación de este desglose.
+export default function ComboComposition({ combo, tshirtSize, itemLayout = 'inline', className = '' }: ComboCompositionProps) {
   if (combo.tshirtItems.length === 0 && combo.capItems.length === 0) return null
+
+  const itemRowClassName = itemLayout === 'stacked' ? 'flex flex-col gap-1' : 'flex flex-wrap items-center gap-x-2 gap-y-1'
 
   return (
     <div className={`flex flex-col gap-2 text-sm text-gray-600 dark:text-gray-400 ${className}`}>
@@ -30,7 +41,7 @@ export default function ComboComposition({ combo, tshirtSize, className = '' }: 
         <div className="flex flex-col gap-1">
           <span className="text-base font-bold text-gray-900 dark:text-gray-100">Camisetas:</span>
           {combo.tshirtItems.map((tshirtItem) => (
-            <div key={tshirtItem.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div key={tshirtItem.id} className={itemRowClassName}>
               <span>
                 {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
               </span>
@@ -46,7 +57,7 @@ export default function ComboComposition({ combo, tshirtSize, className = '' }: 
         <div className="flex flex-col gap-1">
           <span className="text-base font-bold text-gray-900 dark:text-gray-100">Gorras:</span>
           {combo.capItems.map((capItem) => (
-            <div key={capItem.id} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <div key={capItem.id} className={itemRowClassName}>
               <span>
                 {capItem.quantity} {capItem.name} (Referencia: {capItem.reference})
               </span>
