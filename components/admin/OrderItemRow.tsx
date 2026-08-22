@@ -53,7 +53,14 @@ export default function OrderItemRow({ item }: { item: AdminOrderItem }) {
                     <span>
                       {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
                     </span>
-                    {tshirtItem.color && <VariantDisplay color={tshirtItem.color} layout="inline" displaySize="sm" />}
+                    {/* size={item.size}: todas las camisetas de un Combo
+                        comparten la talla del propio item de pedido —
+                        combo_tshirt_items no tiene columna de talla propia
+                        (ver COMMENT ON TABLE combo_tshirt_items en
+                        20260829000000_combos.sql). */}
+                    {tshirtItem.color && (
+                      <VariantDisplay color={tshirtItem.color} size={item.size} layout="inline" displaySize="sm" />
+                    )}
                   </div>
                 ))}
               </div>
@@ -67,7 +74,11 @@ export default function OrderItemRow({ item }: { item: AdminOrderItem }) {
                     <span>
                       {capItem.quantity} {capItem.name} (Referencia: {capItem.reference})
                     </span>
-                    <VariantDisplay color={capItem.color} colorHex={capItem.color_hex} layout="inline" displaySize="sm" />
+                    {/* size="U": las gorras de un Combo siempre usan la
+                        talla universal (mismo criterio que CapPurchasePanel
+                        — ver createCap en caps_service.ts), nunca la talla
+                        del Combo (esa solo aplica a camisetas). */}
+                    <VariantDisplay color={capItem.color} colorHex={capItem.color_hex} size="U" layout="inline" displaySize="sm" />
                   </div>
                 ))}
               </div>

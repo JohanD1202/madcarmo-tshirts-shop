@@ -6,6 +6,9 @@
 // encabezado/CTA, gris (--secondary) para texto secundario, blanco de
 // fondo — misma identidad visual que el resto de Madcarmo (botones
 // rounded-full negros, ver PaymentMethodStep/CheckoutSuccess).
+import { getColorValue } from '@/lib/constants/color_map'
+import { formatColorName } from '@/lib/utils/format_color_name'
+
 const FONT_STACK = "'Helvetica Neue', Helvetica, Arial, sans-serif"
 
 export type EmailLayoutOptions = {
@@ -84,11 +87,21 @@ export function renderItemsTable(
 ): string {
   const rows = items
     .map((item) => {
-      const variant = [item.color, item.size].filter(Boolean).join(' / ')
       const lineTotal = item.quantity * item.unit_price
+      // Círculo relleno (span con border-radius:50%, mismo hex que
+      // getColorValue) + "Color: Nombre", "Talla: X" debajo — misma
+      // presentación que VariantDisplay.tsx (UI) y order_pdf.ts (PDF), nunca
+      // "Color / Talla" en una sola línea (ver requisito de unificación de
+      // color+talla en pedidos).
+      const colorLine = item.color
+        ? `<br /><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background-color:${getColorValue(item.color)}; border:1px solid #d1d5db; vertical-align:middle; margin-right:4px;"></span><span style="color:#6b7280; font-size:12px; font-weight:600; vertical-align:middle;">Color: ${escapeHtml(formatColorName(item.color))}</span>`
+        : ''
+      const sizeLine = item.size
+        ? `<br /><span style="color:#6b7280; font-size:12px; font-weight:600;">Talla: ${escapeHtml(item.size)}</span>`
+        : ''
       return `<tr>
         <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000;">
-          ${escapeHtml(item.product_name ?? 'Producto')}${variant ? `<br /><span style="color:#6b7280; font-size:12px;">${escapeHtml(variant)}</span>` : ''}
+          ${escapeHtml(item.product_name ?? 'Producto')}${colorLine}${sizeLine}
         </td>
         <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#6b7280; text-align:center;">x${item.quantity}</td>
         <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000; text-align:right;">${escapeHtml(formatMoney(lineTotal))}</td>

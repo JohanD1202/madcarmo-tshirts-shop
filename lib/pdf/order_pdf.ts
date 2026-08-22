@@ -102,22 +102,33 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
     doc.text(value, pageWidth - marginX, y, { align: 'right' })
   }
 
-  // Círculo relleno de color + "Color: Nombre" — mismo dato (nombre
-  // resuelto vía getColorValue, o color_hex ya conocido para gorras) y
-  // mismo texto que ya usa VariantDisplay.tsx (layout="inline") en la UI;
-  // acá se dibuja con las primitivas de jsPDF porque un <span> de React no
-  // existe dentro de un PDF, no hay ninguna implementación de círculo que
-  // reutilizar en este medio.
-  function colorDot(afterText: string, x: number, colorName: string, colorHex?: string | null) {
-    const dotX = x + doc.getTextWidth(afterText) + 3
-    const dotY = y - 1.1
-    const [r, g, b] = hexToRgb(colorHex || getColorValue(colorName))
-    doc.setFillColor(r, g, b)
-    doc.setDrawColor(180, 180, 180)
-    doc.circle(dotX, dotY, 1.4, 'FD')
+  // Círculo relleno de color + "Color: Nombre" en una línea, "Talla: X" en
+  // la línea siguiente — mismo dato (nombre resuelto vía getColorValue, o
+  // color_hex ya conocido para gorras) y misma presentación que ya usa
+  // VariantDisplay.tsx (layout="inline") en la UI; acá se dibuja con las
+  // primitivas de jsPDF porque un <span> de React no existe dentro de un
+  // PDF, no hay ninguna implementación de círculo que reutilizar en este
+  // medio. Nunca "Color / Talla" en una sola línea (ver AGENTS.md /
+  // requisito de unificación de color+talla en pedidos).
+  function variantBlock(x: number, colorName: string | null, size?: string | null, colorHex?: string | null) {
+    if (colorName) {
+      ensureSpace(5)
+      const dotX = x + 1.4
+      const dotY = y - 1.1
+      const [r, g, b] = hexToRgb(colorHex || getColorValue(colorName))
+      doc.setFillColor(r, g, b)
+      doc.setDrawColor(180, 180, 180)
+      doc.circle(dotX, dotY, 1.4, 'FD')
 
-    setTextStyle({ size: 9.5, bold: true })
-    doc.text(`Color: ${formatColorName(colorName)}`, dotX + 3, y)
+      setTextStyle({ size: 9.5, bold: true })
+      doc.text(`Color: ${formatColorName(colorName)}`, dotX + 3, y)
+      y += 5
+    }
+    if (size) {
+      ensureSpace(4.5)
+      text(`Talla: ${size}`, x, { size: 9.5, bold: true })
+      y += 4.5
+    }
   }
 
   function heading(value: string) {
@@ -148,12 +159,17 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
     y += 1.5
   }
 
-  function comboComponentLine(item: { name: string; reference: string; quantity: number }, colorName: string | null, colorHex?: string) {
+  function comboComponentLine(
+    item: { name: string; reference: string; quantity: number },
+    colorName: string | null,
+    size?: string | null,
+    colorHex?: string
+  ) {
     ensureSpace(5.5)
     const label = `   ${item.quantity} ${item.name} (Referencia: ${item.reference})`
     text(label, marginX + 4, { size: 9.5 })
-    if (colorName) colorDot(label, marginX + 4, colorName, colorHex)
     y += 5.5
+    variantBlock(marginX + 6, colorName, size, colorHex)
   }
 
   // ---- Encabezado ----
@@ -222,7 +238,6 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
   heading('Productos')
   for (const item of order.items) {
     ensureSpace(7)
-    const variant = [item.color, item.size].filter(Boolean).join(' / ')
     text(item.product_name ?? 'Producto eliminado', marginX, { size: 10.5, bold: true })
     textRight(formatMoney(item.quantity * item.unit_price), { size: 10.5, bold: true })
     y += 5
@@ -231,10 +246,7 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
       text(`Referencia: ${item.product_reference}`, marginX, { size: 9, color: [107, 114, 128] })
       y += 4.5
     }
-    if (variant) {
-      text(variant, marginX, { size: 9, color: [107, 114, 128] })
-      y += 4.5
-    }
+    variantBlock(marginX, item.color, item.size)
     text(`Cantidad: ${item.quantity} x ${formatMoney(item.unit_price)}`, marginX, { size: 9, color: [107, 114, 128] })
     y += 5
 
@@ -243,13 +255,19 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
         ensureSpace(5)
         text('Camisetas:', marginX + 2, { size: 9.5, bold: true })
         y += 5
-        for (const tshirtItem of item.combo.tshirtItems) comboComponentLine(tshirtItem, tshirtItem.color)
+        // Las camisetas de un Combo comparten la talla del propio item de
+        // pedido (combo_tshirt_items no tiene columna de talla propia — ver
+        // COMMENT ON TABLE combo_tshirt_items en 20260829000000_combos.sql).
+        for (const tshirtItem of item.combo.tshirtItems) comboComponentLine(tshirtItem, tshirtItem.color, item.size)
       }
       if (item.combo.capItems.length > 0) {
         ensureSpace(5)
         text('Gorras:', marginX + 2, { size: 9.5, bold: true })
         y += 5
-        for (const capItem of item.combo.capItems) comboComponentLine(capItem, capItem.color, capItem.color_hex)
+        // Las gorras de un Combo siempre usan la talla universal 'U' (ver
+        // mismo comentario de combo.size en 20260829000000_combos.sql) —
+        // nunca la talla del Combo, que solo aplica a camisetas.
+        for (const capItem of item.combo.capItems) comboComponentLine(capItem, capItem.color, 'U', capItem.color_hex)
       }
     }
 
