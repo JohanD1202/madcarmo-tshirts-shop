@@ -2,13 +2,20 @@
 
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { useState } from 'react'
+import { useEffect, useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 import { validateEmail, translateAuthError } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
+import { requestSignupVerificationCodeAction, verifySignupCodeAction } from '@/lib/actions/account_signup_actions'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
+import CodeInput from '@/components/ui/CodeInput'
+
+// Mismo cooldown visual que AuthenticationSection.tsx — el cooldown real se
+// aplica en el servidor (ver RESEND_COOLDOWN_SECONDS en
+// lib/services/verification_code_core.ts).
+const RESEND_COOLDOWN_SECONDS = 60
 
 export default function RegistroPage() {
   const supabase = createClient()
@@ -20,26 +27,74 @@ export default function RegistroPage() {
   const nextParam = searchParams.get('next')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
+  const [code, setCode] = useState('')
+  const [step, setStep] = useState<'idle' | 'code_sent'>('idle')
   const [error, setError] = useState('')
-  const [loading, setLoading] = useState(false)
+  const [cooldown, setCooldown] = useState(0)
+  const [isSending, startSending] = useTransition()
+  const [isConfirming, startConfirming] = useTransition()
 
-  async function handleEmailAuth() {
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  function requestCode() {
     const validationError = validateEmail(email) ?? validateNewPasswordNoConfirm(password)
     if (validationError) return setError(validationError)
 
-    setLoading(true)
     setError('')
+    startSending(async () => {
+      const formData = new FormData()
+      formData.set('email', email)
+      formData.set('password', password)
 
-    const { error } = await supabase.auth.signUp({ email, password })
+      const result = await requestSignupVerificationCodeAction({}, formData)
+      if (result.error) {
+        setError(result.error)
+        return
+      }
 
-    if (error) {
-      setError(translateAuthError(error.message))
-      setLoading(false)
-      return
-    }
+      setStep('code_sent')
+      setCooldown(RESEND_COOLDOWN_SECONDS)
+    })
+  }
 
-    router.push(safeNext)
-    router.refresh()
+  function handleCodeChange(value: string) {
+    setCode(value.replace(/\D/g, '').slice(0, 6))
+    setError('')
+  }
+
+  async function handleCompleteRegistration() {
+    if (!/^\d{6}$/.test(code)) return setError('El código debe tener 6 dígitos.')
+
+    setError('')
+    startConfirming(async () => {
+      const formData = new FormData()
+      formData.set('email', email)
+      formData.set('password', password)
+      formData.set('code', code)
+
+      const result = await verifySignupCodeAction({}, formData)
+      if (result.error) {
+        setError(result.error)
+        return
+      }
+
+      // El código ya confirmó el correo server-side (ver
+      // verifySignupCodeAction) — acá se inicia sesión con el mismo call
+      // que ya usa /login, reusando el mecanismo existente en vez de
+      // inventar uno nuevo basado en tokens.
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email, password })
+      if (signInError) {
+        setError(translateAuthError(signInError.message))
+        return
+      }
+
+      router.push(safeNext)
+      router.refresh()
+    })
   }
 
   async function handleGoogle() {
@@ -69,26 +124,48 @@ export default function RegistroPage() {
           type="email"
           placeholder="Email"
           value={email}
+          disabled={step === 'code_sent'}
           onChange={e => { setEmail(e.target.value); setError('') }}
-          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 disabled:opacity-60"
         />
         <div className="mb-4">
           <PasswordInput
             placeholder="Contraseña"
             value={password}
+            disabled={step === 'code_sent'}
             onChange={e => { setPassword(e.target.value); setError('') }}
-            onKeyDown={e => e.key === 'Enter' && handleEmailAuth()}
-            className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400"
+            onKeyDown={e => e.key === 'Enter' && step === 'idle' && requestCode()}
+            className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 disabled:opacity-60"
           />
           <PasswordRequirementsList password={password} />
         </div>
 
+        {step === 'code_sent' && (
+          <div className="mb-4">
+            <label className="block text-sm font-medium mb-2">Código de verificación</label>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mb-2">
+              Enviamos un código de 6 dígitos a {email}.
+            </p>
+            <CodeInput value={code} onChange={handleCodeChange} />
+            <button
+              type="button"
+              onClick={requestCode}
+              disabled={isSending || cooldown > 0}
+              className="block text-sm text-gray-600 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
+            >
+              {isSending ? 'Reenviando...' : cooldown > 0 ? `Reenviar Código (${cooldown}s)` : 'Reenviar Código'}
+            </button>
+          </div>
+        )}
+
         <button
-          onClick={handleEmailAuth}
-          disabled={loading}
+          onClick={step === 'idle' ? requestCode : handleCompleteRegistration}
+          disabled={step === 'idle' ? isSending : isConfirming || code.length !== 6}
           className="w-full bg-black text-white py-3 rounded-lg hover:bg-gray-800 transition disabled:opacity-50"
         >
-          {loading ? 'Cargando...' : 'Registrarme'}
+          {step === 'idle'
+            ? (isSending ? 'Enviando...' : 'Enviar código')
+            : (isConfirming ? 'Verificando...' : 'Registrarme')}
         </button>
 
         <div className="flex items-center my-4">

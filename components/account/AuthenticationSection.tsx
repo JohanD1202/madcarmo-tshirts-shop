@@ -2,9 +2,15 @@
 
 import { useEffect, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { KeyRound } from 'lucide-react'
-import { requestPasswordVerificationCodeAction, setAccountPasswordAction } from '@/lib/actions/account_auth_actions'
+import { KeyRound, Mail } from 'lucide-react'
+import {
+  requestPasswordVerificationCodeAction,
+  setAccountPasswordAction,
+  requestEmailChangeVerificationCodeAction,
+  confirmEmailChangeAction,
+} from '@/lib/actions/account_auth_actions'
 import { validateNewPassword, PASSWORD_FIELD_ERRORS, CONFIRM_PASSWORD_FIELD_ERRORS } from '@/lib/auth/password_rules'
+import { validateEmail } from '@/lib/auth/auth_form_validation'
 import FormAlert from '@/components/admin/FormAlert'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
@@ -42,6 +48,8 @@ function validatePasswordFields(code: string, password: string, confirmPassword:
   return errors
 }
 
+type EmailFieldErrors = { code?: string; newEmail?: string }
+
 // hasPassword es puramente un indicador de UI (qué texto/botón mostrar) —
 // nunca se usa para autorización ni para validar nada del flujo. Ver el
 // comentario extendido en app/mi-cuenta/autenticacion/page.tsx sobre por
@@ -58,11 +66,28 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
   const [isSending, startSending] = useTransition()
   const [isSaving, startSaving] = useTransition()
 
+  // Estado propio de la tarjeta "Correo" — independiente del de
+  // "Contraseña" de arriba, mismo patrón idle/code_sent.
+  const [emailStep, setEmailStep] = useState<'idle' | 'code_sent'>('idle')
+  const [newEmail, setNewEmail] = useState('')
+  const [emailCode, setEmailCode] = useState('')
+  const [emailFieldErrors, setEmailFieldErrors] = useState<EmailFieldErrors>({})
+  const [emailAlert, setEmailAlert] = useState<{ error?: string; success?: string }>({})
+  const [emailCooldown, setEmailCooldown] = useState(0)
+  const [isSendingEmailCode, startSendingEmailCode] = useTransition()
+  const [isSavingEmail, startSavingEmail] = useTransition()
+
   useEffect(() => {
     if (cooldown <= 0) return
     const timer = setTimeout(() => setCooldown((s) => s - 1), 1000)
     return () => clearTimeout(timer)
   }, [cooldown])
+
+  useEffect(() => {
+    if (emailCooldown <= 0) return
+    const timer = setTimeout(() => setEmailCooldown((s) => s - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [emailCooldown])
 
   function requestCode() {
     setAlert({})
@@ -112,6 +137,85 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
       setPassword('')
       setConfirmPassword('')
       setFieldErrors({})
+      router.refresh()
+    })
+  }
+
+  function handleEmailCodeChange(value: string) {
+    setEmailCode(value.replace(/\D/g, '').slice(0, 6))
+    setEmailFieldErrors((prev) => ({ ...prev, code: undefined }))
+  }
+
+  function requestEmailChange() {
+    setEmailAlert({})
+
+    const trimmedEmail = newEmail.trim()
+    const validationError = validateEmail(trimmedEmail)
+    if (validationError) {
+      setEmailFieldErrors({ newEmail: validationError })
+      return
+    }
+    if (trimmedEmail.toLowerCase() === email.toLowerCase()) {
+      setEmailFieldErrors({ newEmail: 'Ya estás usando esa dirección de correo.' })
+      return
+    }
+    setEmailFieldErrors({})
+
+    startSendingEmailCode(async () => {
+      const formData = new FormData()
+      formData.set('newEmail', trimmedEmail)
+
+      const result = await requestEmailChangeVerificationCodeAction({}, formData)
+      if (result.error) {
+        setEmailFieldErrors({ newEmail: result.error })
+        return
+      }
+
+      setEmailStep('code_sent')
+      setEmailCooldown(RESEND_COOLDOWN_SECONDS)
+    })
+  }
+
+  // Vuelve al estado inicial sin aplicar ningún cambio — el código emitido
+  // simplemente queda sin usar y expira solo (ver requestEmailChangeVerificationCodeAction),
+  // el correo de la cuenta permanece exactamente igual.
+  function cancelEmailChange() {
+    setEmailStep('idle')
+    setNewEmail('')
+    setEmailCode('')
+    setEmailFieldErrors({})
+    setEmailAlert({})
+  }
+
+  function handleConfirmEmailChange(e: React.FormEvent) {
+    e.preventDefault()
+    setEmailAlert({})
+
+    if (!emailCode) {
+      setEmailFieldErrors({ code: 'Ingresa el código de verificación.' })
+      return
+    }
+    if (!/^\d{6}$/.test(emailCode)) {
+      setEmailFieldErrors({ code: 'El código debe tener 6 dígitos.' })
+      return
+    }
+
+    startSavingEmail(async () => {
+      const formData = new FormData()
+      formData.set('code', emailCode)
+
+      const result = await confirmEmailChangeAction({}, formData)
+      if (result.error) {
+        if (CODE_ERRORS.has(result.error)) setEmailFieldErrors({ code: result.error })
+        else setEmailAlert({ error: result.error })
+        return
+      }
+
+      setEmailAlert({ success: result.success })
+      setEmailStep('idle')
+      setNewEmail('')
+      setEmailCode('')
+      setEmailFieldErrors({})
       router.refresh()
     })
   }
@@ -198,6 +302,85 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
             >
               {isSaving ? 'Guardando...' : 'Guardar Contraseña'}
             </button>
+          </form>
+        )}
+      </div>
+
+      <div className="border border-gray-200 dark:border-gray-800 rounded-xl p-5 max-w-2xl mt-5">
+        <FormAlert error={emailAlert.error} success={emailAlert.success} />
+
+        <div className="flex items-center gap-4">
+          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+            <Mail size={18} className="text-gray-400 dark:text-gray-500" />
+          </div>
+          <div className="flex-1">
+            <p className="text-sm font-medium">Correo</p>
+            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
+              {emailStep === 'code_sent' ? `Se ha enviado un código de verificación a ${newEmail.trim()}.` : email}
+            </p>
+          </div>
+        </div>
+
+        {emailStep === 'idle' && (
+          <div className="flex flex-col gap-5 mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
+            <div>
+              <label className="block text-sm font-medium mb-2">Correo Nuevo</label>
+              <input
+                type="email"
+                value={newEmail}
+                onChange={(e) => {
+                  setNewEmail(e.target.value)
+                  setEmailFieldErrors((prev) => ({ ...prev, newEmail: undefined }))
+                }}
+                placeholder="nuevo@correo.com"
+                className="w-full border border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm"
+              />
+              {emailFieldErrors.newEmail && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{emailFieldErrors.newEmail}</p>}
+            </div>
+
+            <button
+              type="button"
+              onClick={requestEmailChange}
+              disabled={isSendingEmailCode}
+              className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+            >
+              {isSendingEmailCode ? 'Enviando...' : 'Cambiar Correo'}
+            </button>
+          </div>
+        )}
+
+        {emailStep === 'code_sent' && (
+          <form onSubmit={handleConfirmEmailChange} className="flex flex-col gap-5 mt-6 pt-6 border-t border-gray-100 dark:border-gray-800">
+            <div>
+              <label className="block text-sm font-medium mb-2">Código</label>
+              <CodeInput value={emailCode} onChange={handleEmailCodeChange} error={emailFieldErrors.code} />
+              <button
+                type="button"
+                onClick={requestEmailChange}
+                disabled={isSendingEmailCode || emailCooldown > 0}
+                className="block text-sm text-gray-600 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 underline mt-2 disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed"
+              >
+                {isSendingEmailCode ? 'Reenviando...' : emailCooldown > 0 ? `Reenviar Código (${emailCooldown}s)` : 'Reenviar Código'}
+              </button>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                onClick={cancelEmailChange}
+                disabled={isSavingEmail}
+                className="px-8 py-3 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={isSavingEmail}
+                className="px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+              >
+                {isSavingEmail ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
           </form>
         )}
       </div>

@@ -2,14 +2,22 @@ import { escapeHtml, renderEmailLayout, type RenderedEmail } from './layout'
 
 export type { RenderedEmail }
 
-// Correo del flujo "Definir contraseña" de Mi Cuenta: comunica el código
-// de 6 dígitos y su vencimiento, sin exponer la contraseña ni ningún otro
-// dato sensible.
-export function renderVerificationCodeEmail(code: string, expirationMinutes: number): RenderedEmail {
+// Correo compartido por los flujos de código de 6 dígitos (Definir
+// contraseña, Olvidé mi contraseña, Registro y Cambiar Correo — ver
+// lib/services/account_verification_service.ts): comunica el código y su
+// vencimiento, sin exponer la contraseña ni ningún otro dato sensible.
+// `introText` es lo único que cambia entre flujos; el default reproduce
+// exactamente el texto original de "Definir contraseña" para no alterar
+// los correos de set_password/account_recovery que ya dependían de él.
+export function renderVerificationCodeEmail(
+  code: string,
+  expirationMinutes: number,
+  introText: string = 'Usa este código para definir la contraseña de tu cuenta en Madcarmo.'
+): RenderedEmail {
   const bodyHtml = `
     <h1 style="margin:0 0 8px; font-size:20px; color:#000000;">Tu código de verificación</h1>
     <p style="margin:0 0 20px; font-size:14px; line-height:1.6; color:#374151;">
-      Usa este código para definir la contraseña de tu cuenta en Madcarmo.
+      ${escapeHtml(introText)}
     </p>
 
     <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="background-color:#f9fafb; border-radius:8px; margin-bottom:20px;">

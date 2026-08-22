@@ -1,4 +1,9 @@
-export const CART_STORAGE_KEY = 'madcarmo:cart'
+// El carrito se guarda en una clave por identidad (ver lib/auth/client_identity.ts:
+// `identity` es el user.id autenticado, o GUEST_IDENTITY sin sesión) para
+// que dos cuentas distintas en el mismo navegador nunca compartan carrito.
+export function cartStorageKey(identity: string): string {
+  return `madcarmo:cart:${identity}`
+}
 
 // El esquema actual de variantes solo registra disponibilidad (`available: boolean`),
 // no una cantidad de inventario. Mientras no exista stock real por variante, se usa

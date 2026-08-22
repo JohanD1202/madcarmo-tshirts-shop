@@ -40,7 +40,7 @@ export default function QuantitySelector({ value, onChange, max = ABSOLUTE_MAX, 
         type="button"
         onClick={() => onChange(clamp(value - 1, max))}
         disabled={value <= 1}
-        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
+        className={`w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition ${numberColorClassName}`}
       >
         −
       </button>
@@ -74,7 +74,7 @@ export default function QuantitySelector({ value, onChange, max = ABSOLUTE_MAX, 
         type="button"
         onClick={() => onChange(clamp(value + 1, max))}
         disabled={value >= max}
-        className="w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
+        className={`w-10 h-10 flex items-center justify-center text-lg hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition ${numberColorClassName}`}
       >
         +
       </button>

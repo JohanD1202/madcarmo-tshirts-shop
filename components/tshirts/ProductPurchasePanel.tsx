@@ -291,7 +291,7 @@ export default function ProductPurchasePanel({
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
             isDisabled={(size) => !isSizeAvailable(size)}
-            selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+            selectedClassName="bg-black text-white border-black dark:bg-black dark:text-white dark:border-white"
             onSelect={(size) => {
               setSelectedSize((current) => (current === size ? null : size))
               setError(null)

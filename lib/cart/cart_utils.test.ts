@@ -5,6 +5,7 @@ import {
   removeCartItem,
   refreshItemsStock,
   comboAvailabilityKey,
+  mergeCartsOnLogin,
   type CartItemAvailability,
 } from './cart_utils'
 import type { CartItem } from '@/types/cart'
@@ -67,6 +68,42 @@ describe('addOrMergeItem — talla XS y combinación con cantidad', () => {
     items = addOrMergeItem(items, makeItem({ variantId: 'variant-xs', quantity: 8, stock: 10 }))
 
     expect(items[0].quantity).toBe(10)
+  })
+})
+
+describe('mergeCartsOnLogin — fusión del carrito de invitado con el de la cuenta al iniciar sesión', () => {
+  it('sin carrito de cuenta previo: el resultado es exactamente el carrito de invitado', () => {
+    const guestItems = [makeItem({ variantId: 'variant-xs', size: 'XS', quantity: 2 })]
+    const result = mergeCartsOnLogin(guestItems, [])
+
+    expect(result).toHaveLength(1)
+    expect(result[0].quantity).toBe(2)
+  })
+
+  it('sin carrito de invitado: el resultado es exactamente el carrito ya guardado de la cuenta', () => {
+    const accountItems = [makeItem({ variantId: 'variant-m', size: 'M', quantity: 1 })]
+    const result = mergeCartsOnLogin([], accountItems)
+
+    expect(result).toEqual(accountItems)
+  })
+
+  it('misma variante en ambos: suma cantidades en vez de duplicar la línea', () => {
+    const guestItems = [makeItem({ variantId: 'variant-xs', size: 'XS', quantity: 2, stock: 10 })]
+    const accountItems = [makeItem({ variantId: 'variant-xs', size: 'XS', quantity: 3, stock: 10 })]
+    const result = mergeCartsOnLogin(guestItems, accountItems)
+
+    expect(result).toHaveLength(1)
+    expect(result[0].quantity).toBe(5)
+  })
+
+  it('variantes distintas en cada carrito: ambas líneas sobreviven, ninguna se descarta', () => {
+    const guestItems = [makeItem({ variantId: 'variant-l', size: 'L', quantity: 1 })]
+    const accountItems = [makeItem({ variantId: 'variant-m', size: 'M', quantity: 4 })]
+    const result = mergeCartsOnLogin(guestItems, accountItems)
+
+    expect(result).toHaveLength(2)
+    expect(result.find((i) => i.variantId === 'variant-l')?.quantity).toBe(1)
+    expect(result.find((i) => i.variantId === 'variant-m')?.quantity).toBe(4)
   })
 })
 

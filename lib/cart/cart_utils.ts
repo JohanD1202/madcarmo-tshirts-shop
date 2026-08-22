@@ -88,6 +88,16 @@ export function refreshItemsStock(
     .filter((item) => item.quantity > 0)
 }
 
+// Al iniciar sesión, el carrito de invitado (lo que se agregó sin cuenta)
+// se fusiona con el carrito ya guardado de la cuenta — nunca se descarta
+// uno a favor del otro (ver lib/cart/cart_store.ts). Reutiliza
+// addOrMergeItem línea por línea, así que una línea repetida entre ambos
+// carritos suma cantidades (con el mismo clampQuantity de siempre) en vez
+// de duplicarse.
+export function mergeCartsOnLogin(guestItems: CartItem[], accountItems: CartItem[]): CartItem[] {
+  return guestItems.reduce((merged, guestItem) => addOrMergeItem(merged, guestItem), accountItems)
+}
+
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
   const index = items.findIndex((item) =>
     isSameLine(item, newItem.productType, newItem.productId, newItem.variantId, newItem.size)

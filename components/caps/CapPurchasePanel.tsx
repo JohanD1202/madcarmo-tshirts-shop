@@ -186,7 +186,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
           sizes={[variant.size]}
           isSelected={() => true}
           onSelect={() => {}}
-          selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+          selectedClassName="bg-black text-white border-black dark:bg-black dark:text-white dark:border-white"
         />
       </div>
 

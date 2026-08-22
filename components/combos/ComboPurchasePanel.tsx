@@ -230,7 +230,7 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
             isDisabled={(size) => !isComboSizeAvailable(availabilityBySize, size)}
-            selectedClassName="bg-black text-white border-black dark:bg-white dark:text-black dark:border-white"
+            selectedClassName="bg-black text-white border-black dark:bg-black dark:text-white dark:border-white"
             onSelect={handleSelectSize}
           />
         </div>

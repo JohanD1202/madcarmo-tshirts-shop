@@ -22,15 +22,18 @@ export { CODE_EXPIRATION_MINUTES }
 // createAdminClient() — nunca el cliente de sesión normal — igual patrón
 // que order_notifications_service.ts con get_admin_emails.
 //
-// purpose distingue los dos flujos que comparten esta tabla: 'set_password'
-// (Mi Cuenta -> Autenticación, requiere sesión) y 'account_recovery'
-// (Olvidé mi Contraseña, sin sesión previa — ver
-// lib/services/account_recovery_service.ts). Un código de un purpose nunca
-// es válido para el otro, y generar/invalidar un código de un purpose
-// nunca toca el código vivo del otro purpose para el mismo profile_id.
-export type VerificationCodePurpose = 'set_password' | 'account_recovery'
+// purpose distingue los cuatro flujos que comparten esta tabla:
+// 'set_password' (Mi Cuenta -> Autenticación, requiere sesión),
+// 'account_recovery' (Olvidé mi Contraseña, sin sesión previa — ver
+// lib/services/account_recovery_service.ts), 'signup' (verificar el correo
+// al Registrarse — ver lib/services/account_signup_service.ts) y
+// 'change_email' (Mi Cuenta -> Autenticación -> Cambiar Correo). Un código
+// de un purpose nunca es válido para otro, y generar/invalidar un código de
+// un purpose nunca toca el código vivo de otro purpose para el mismo
+// profile_id (ver 20260822010000_account_verification_purposes_signup_and_email_change.sql).
+export type VerificationCodePurpose = 'set_password' | 'account_recovery' | 'signup' | 'change_email'
 
-const CODE_COLUMNS = 'id, code_hash, attempts, expires_at, used_at, created_at'
+const CODE_COLUMNS = 'id, code_hash, attempts, expires_at, used_at, created_at, new_email'
 
 type CodeRow = {
   id: string
@@ -39,6 +42,7 @@ type CodeRow = {
   expires_at: string
   used_at: string | null
   created_at: string
+  new_email: string | null
 }
 
 async function getLatestUnusedCode(profileId: string, purpose: VerificationCodePurpose): Promise<CodeRow | null> {
@@ -63,8 +67,15 @@ async function getLatestUnusedCode(profileId: string, purpose: VerificationCodeP
 // mucho un código vivo por perfil+purpose a la vez) y respetando el
 // cooldown de reenvío. El código en claro solo vive en el valor de retorno
 // — para enviarlo por correo inmediatamente — nunca se persiste sin
-// hashear.
-export async function issuePasswordVerificationCode(profileId: string, purpose: VerificationCodePurpose): Promise<string> {
+// hashear. `newEmail` solo aplica a purpose='change_email' (ver comentario
+// de la columna en la migración): se guarda junto al código para que
+// verifyAndConsumePasswordCode sepa qué correo aplicar tras validarlo, sin
+// depender de lo que mande el formulario en ese segundo paso.
+export async function issuePasswordVerificationCode(
+  profileId: string,
+  purpose: VerificationCodePurpose,
+  newEmail?: string
+): Promise<string> {
   const admin = createAdminClient()
 
   const previous = await getLatestUnusedCode(profileId, purpose)
@@ -90,6 +101,7 @@ export async function issuePasswordVerificationCode(profileId: string, purpose: 
     purpose,
     code_hash: hashCode(code),
     expires_at: expiresAt,
+    new_email: newEmail ?? null,
   })
 
   if (insertError) throw new AppError('No se pudo generar el código de verificación', insertError.code)
@@ -100,10 +112,17 @@ export async function issuePasswordVerificationCode(profileId: string, purpose: 
 // Verifica el código ingresado contra el último código sin usar del
 // perfil+purpose y, si coincide, lo marca como consumido (un solo uso).
 // Nunca confía en el profileId del cliente sin más: quien llama debe
-// resolverlo server-side (requireUser() para set_password,
-// findAuthUserForRecovery() para account_recovery), nunca desde el
-// formulario.
-export async function verifyAndConsumePasswordCode(profileId: string, code: string, purpose: VerificationCodePurpose): Promise<void> {
+// resolverlo server-side (requireUser() para set_password/change_email,
+// findAuthUserForRecovery() para account_recovery,
+// createOrResumeSignupAccount() para signup), nunca desde el formulario.
+// Devuelve `newEmail` (solo no-null para purpose='change_email') para que
+// quien llama aplique exactamente el correo que se verificó, nunca uno que
+// mande el formulario del segundo paso.
+export async function verifyAndConsumePasswordCode(
+  profileId: string,
+  code: string,
+  purpose: VerificationCodePurpose
+): Promise<{ newEmail: string | null }> {
   const admin = createAdminClient()
   const current = await getLatestUnusedCode(profileId, purpose)
 
@@ -133,4 +152,6 @@ export async function verifyAndConsumePasswordCode(profileId: string, code: stri
     .eq('id', current.id)
 
   if (error) throw new AppError('No se pudo verificar el código', error.code)
+
+  return { newEmail: current.new_email }
 }

@@ -1,7 +1,8 @@
 import type { CartItem } from '@/types/cart'
 import { loadCart, saveCart } from './cart_storage'
-import { addOrMergeItem, removeCartItem, updateItemQuantity, refreshItemsStock, type CartItemAvailability } from './cart_utils'
-import { CART_STORAGE_KEY } from './cart_constants'
+import { addOrMergeItem, removeCartItem, updateItemQuantity, refreshItemsStock, mergeCartsOnLogin, type CartItemAvailability } from './cart_utils'
+import { cartStorageKey } from './cart_constants'
+import { GUEST_IDENTITY, getCurrentIdentity, isIdentityResolved, onIdentityResolved, onIdentityChange } from '@/lib/auth/client_identity'
 
 type Listener = () => void
 
@@ -15,13 +16,45 @@ function emit(): void {
   listeners.forEach((listener) => listener())
 }
 
-if (typeof window !== 'undefined') {
-  items = loadCart()
+function hydrate(): void {
+  items = loadCart(getCurrentIdentity())
   hydrated = true
+}
+
+if (typeof window !== 'undefined') {
+  if (isIdentityResolved()) {
+    hydrate()
+  } else {
+    onIdentityResolved(() => {
+      hydrate()
+      emit()
+    })
+  }
+
+  onIdentityChange((next, previous) => {
+    if (previous === GUEST_IDENTITY && next !== GUEST_IDENTITY) {
+      // Login: el carrito de invitado se fusiona con el de la cuenta (nunca
+      // se descarta lo que la persona ya venía agregando) y el bucket de
+      // invitado se limpia para que la próxima sesión de invitado en este
+      // navegador arranque vacía, no con lo que ya se adoptó acá.
+      items = mergeCartsOnLogin(loadCart(GUEST_IDENTITY), loadCart(next))
+      saveCart(next, items)
+      saveCart(GUEST_IDENTITY, [])
+    } else if (next === GUEST_IDENTITY) {
+      // Logout: el carrito de la cuenta ya está guardado (cada mutación lo
+      // persiste) — acá solo cambia lo que se MUESTRA, nunca se borra nada
+      // de la cuenta. El bucket de invitado arranca vacío porque el login
+      // anterior ya lo limpió al fusionarlo.
+      items = loadCart(GUEST_IDENTITY)
+    } else {
+      items = loadCart(next)
+    }
+    emit()
+  })
 
   window.addEventListener('storage', (event) => {
-    if (event.key !== CART_STORAGE_KEY) return
-    items = loadCart()
+    if (event.key !== cartStorageKey(getCurrentIdentity())) return
+    items = loadCart(getCurrentIdentity())
     emit()
   })
 }
@@ -49,7 +82,7 @@ export function getServerCartHydratedSnapshot(): boolean {
 
 export function addCartItem(item: CartItem): void {
   items = addOrMergeItem(items, item)
-  saveCart(items)
+  saveCart(getCurrentIdentity(), items)
   emit()
 }
 
@@ -61,7 +94,7 @@ export function setCartItemQuantity(
   quantity: number
 ): void {
   items = updateItemQuantity(items, productType, productId, variantId, size, quantity)
-  saveCart(items)
+  saveCart(getCurrentIdentity(), items)
   emit()
 }
 
@@ -72,7 +105,7 @@ export function removeCartItemFromStore(
   size: CartItem['size']
 ): void {
   items = removeCartItem(items, productType, productId, variantId, size)
-  saveCart(items)
+  saveCart(getCurrentIdentity(), items)
   emit()
 }
 
@@ -81,7 +114,7 @@ export function removeCartItemFromStore(
 // arreglo en una sola actualización.
 export function clearCartStore(): void {
   items = []
-  saveCart(items)
+  saveCart(getCurrentIdentity(), items)
   emit()
 }
 
@@ -97,6 +130,6 @@ export function refreshCartItemsStock(
   availabilityByComboSize?: Map<string, CartItemAvailability>
 ): void {
   items = refreshItemsStock(items, availabilityByVariant, availabilityByComboSize)
-  saveCart(items)
+  saveCart(getCurrentIdentity(), items)
   emit()
 }

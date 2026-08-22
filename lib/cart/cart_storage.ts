@@ -1,5 +1,5 @@
 import type { CartItem } from '@/types/cart'
-import { CART_STORAGE_KEY } from './cart_constants'
+import { cartStorageKey } from './cart_constants'
 
 function isValidCartItem(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false
@@ -42,11 +42,11 @@ function normalizeCartItem(item: Record<string, unknown>): CartItem {
   } as CartItem
 }
 
-export function loadCart(): CartItem[] {
+export function loadCart(identity: string): CartItem[] {
   if (typeof window === 'undefined') return []
 
   try {
-    const raw = window.localStorage.getItem(CART_STORAGE_KEY)
+    const raw = window.localStorage.getItem(cartStorageKey(identity))
     if (!raw) return []
 
     const parsed: unknown = JSON.parse(raw)
@@ -58,11 +58,11 @@ export function loadCart(): CartItem[] {
   }
 }
 
-export function saveCart(items: CartItem[]): void {
+export function saveCart(identity: string, items: CartItem[]): void {
   if (typeof window === 'undefined') return
 
   try {
-    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items))
+    window.localStorage.setItem(cartStorageKey(identity), JSON.stringify(items))
   } catch {
     // localStorage no disponible (modo privado, cuota excedida, etc). El carrito
     // sigue funcionando en memoria durante la sesión.
