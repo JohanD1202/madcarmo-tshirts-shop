@@ -252,7 +252,7 @@ export default function ProductCard({
               ))}
             </div>
           ) : (
-            <p className="text-sm text-gray-500 mb-4">Agotada</p>
+            <p className="text-sm text-black mb-4">Agotada</p>
           )}
 
             {/* Botón — oculto ÚNICAMENTE si ninguna variante de esta

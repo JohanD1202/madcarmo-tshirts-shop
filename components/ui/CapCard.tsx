@@ -183,7 +183,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
                   AGREGAR AL CARRITO
                 </button>
               ) : (
-                <p className="text-sm text-gray-500">Agotada</p>
+                <p className="text-sm text-black">Agotada</p>
               )
             )}
           </div>
