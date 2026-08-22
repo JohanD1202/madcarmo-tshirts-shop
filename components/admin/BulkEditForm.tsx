@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import { useToast } from '@/contexts/ToastContext'
 import { defaultKnownVariants } from '@/lib/utils/tshirt_variant_groups'
+import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import { bulkUpdateTshirtsAction } from '@/lib/actions/admin_tshirts_bulk_edit_actions'
 import type { BulkEditItemInput } from '@/lib/actions/admin_tshirts_bulk_edit_types'
 import { clearBulkEditDraft, loadBulkEditDraft, saveBulkEditDraft } from '@/lib/admin/bulk_edit_draft_storage'
@@ -25,6 +26,11 @@ type BulkEditFormProps = {
   // hasta BulkEditCard para que el modal de promoción abra mostrando el
   // valor real ya guardado, no la configuración global.
   manualPromotionIdByTshirtId: Record<string, string | null>
+  // Inventario ACTUAL de las variantes de cada camiseta seleccionada, por
+  // tshirtId -> variant_id -> on_hand (ver getVariantStockMap en
+  // stock_service.ts, resuelto por page.tsx) — se usa para prellenar
+  // fallbackVariants en cada BulkEditCard, nunca para inventar valores.
+  variantStockByTshirtId: Record<string, Record<string, number>>
   returnTo: string
 }
 
@@ -58,6 +64,7 @@ export default function BulkEditForm({
   tagCategoryIds,
   availablePromotions,
   manualPromotionIdByTshirtId,
+  variantStockByTshirtId,
   returnTo,
 }: BulkEditFormProps) {
   const router = useRouter()
@@ -123,8 +130,18 @@ export default function BulkEditForm({
           return setState({ error: `${tshirt.name}: el precio individual debe ser un número mayor a 0` })
         }
       }
-      if (overrides?.variants !== undefined && overrides.variants.length === 0) {
-        return setState({ error: `${tshirt.name}: selecciona al menos una variante individual` })
+      if (overrides?.variants !== undefined) {
+        if (overrides.variants.length === 0) {
+          return setState({ error: `${tshirt.name}: selecciona al menos una variante individual` })
+        }
+        // Editar variantes acá reemplaza TODAS las de la camiseta (ver
+        // bulkUpdateTshirtsAction) — el inventario es obligatorio para cada
+        // una, sin excepción.
+        for (const variant of overrides.variants) {
+          if (parseVariantStockInput(variant.stock) === null) {
+            return setState({ error: `${tshirt.name}: inventario inválido en ${variant.color} ${variant.size}` })
+          }
+        }
       }
       if (overrides?.categoryIds !== undefined && overrides.categoryIds.length === 0) {
         return setState({ error: `${tshirt.name}: selecciona una colección individual` })
@@ -144,8 +161,15 @@ export default function BulkEditForm({
       if (globalConfig.category.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
       if (globalConfig.category.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
     }
-    if (globalConfig.variants.enabled && globalConfig.variants.value.length === 0) {
-      return setState({ error: 'Selecciona al menos una variante (color y talla)' })
+    if (globalConfig.variants.enabled) {
+      if (globalConfig.variants.value.length === 0) {
+        return setState({ error: 'Selecciona al menos una variante (color y talla)' })
+      }
+      for (const variant of globalConfig.variants.value) {
+        if (parseVariantStockInput(variant.stock) === null) {
+          return setState({ error: `Inventario inválido en ${variant.color} ${variant.size}` })
+        }
+      }
     }
 
     startTransition(async () => {
@@ -232,6 +256,7 @@ export default function BulkEditForm({
             overrides={overridesByTshirtId[tshirt.id] ?? {}}
             onOverridesChange={(next) => handleOverridesChange(tshirt.id, next)}
             currentPromotionId={manualPromotionIdByTshirtId[tshirt.id] ?? null}
+            variantStock={variantStockByTshirtId[tshirt.id] ?? {}}
           />
         ))}
       </div>

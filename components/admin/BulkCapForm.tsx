@@ -10,6 +10,7 @@ import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { createCapsBulkAction } from '@/lib/actions/admin_caps_bulk_actions'
 import { MAX_BULK_CAPS } from '@/lib/actions/admin_caps_bulk_types'
+import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import { clearBulkCapDraft, loadBulkCapDraft, saveBulkCapDraft } from '@/lib/admin/bulk_cap_draft_storage'
 import BulkCapCard, { type DraftCapCard } from './BulkCapCard'
 import BulkCapGlobalConfigForm, { type BulkCapGlobalConfig } from './BulkCapGlobalConfigForm'
@@ -24,7 +25,7 @@ type BulkCapFormProps = {
 }
 
 function emptyConfig(): BulkCapGlobalConfig {
-  return { price: '', genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] }
+  return { price: '', stock: '', genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] }
 }
 
 // Orquestador de "Carga Masiva de Gorras": sube hasta MAX_BULK_CAPS
@@ -149,6 +150,13 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
           return setState({ error: `Gorra ${index + 1}: selecciona una colección individual` })
         }
       }
+      // Inventario obligatorio — validado sobre el valor ya resuelto
+      // (override individual si lo tiene, si no la config global), que es
+      // exactamente el que se enviará a createCapsBulkAction.
+      const resolvedStock = card.overrides.stock ?? config.stock
+      if (parseVariantStockInput(resolvedStock) === null) {
+        return setState({ error: `Gorra ${index + 1}: inventario inválido` })
+      }
     }
 
     // La "Configuración para todas las gorras" debe seguir siendo válida
@@ -161,6 +169,7 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
     if (config.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
     if (!config.colorHex || !config.color.trim()) return setState({ error: 'Selecciona un color' })
     if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+    if (parseVariantStockInput(config.stock) === null) return setState({ error: 'Ingresa un inventario válido' })
 
     startTransition(async () => {
       const result = await createCapsBulkAction({
@@ -170,6 +179,7 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
           description: card.description.trim(),
           images: card.images.map((image) => image.url),
           price: card.overrides.price !== undefined ? Number(card.overrides.price) : priceNumber,
+          stock: card.overrides.stock ?? config.stock,
           genderId: (card.overrides.genderIds ?? config.genderIds)[0] ?? '',
           color: card.overrides.color ?? config.color,
           colorHex: card.overrides.colorHex ?? config.colorHex,

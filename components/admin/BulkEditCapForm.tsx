@@ -7,6 +7,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { bulkUpdateCapsAction } from '@/lib/actions/admin_caps_bulk_edit_actions'
 import type { BulkEditCapItemInput } from '@/lib/actions/admin_caps_bulk_edit_types'
 import { clearBulkCapEditDraft, loadBulkCapEditDraft, saveBulkCapEditDraft } from '@/lib/admin/bulk_cap_edit_draft_storage'
+import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import BulkCapEditGlobalConfigForm, { type BulkCapEditGlobalConfig } from './BulkCapEditGlobalConfigForm'
 import BulkEditCapCard, { type BulkEditCapDraft } from './BulkEditCapCard'
 import { type DraftCapOverrides } from './CapFieldOverridesPanel'
@@ -18,6 +19,10 @@ type BulkEditCapFormProps = {
   genders: Gender[]
   tags: Tag[]
   tagCategoryIds: Record<string, string[]>
+  // Inventario ACTUAL de cada gorra seleccionada, por capId — '' si esa
+  // gorra todavía no está gestionada (ver getVariantStockMap en
+  // stock_service.ts, resuelto por app/admin/gorras/edicion-masiva/page.tsx).
+  capStock: Record<string, string>
   returnTo: string
 }
 
@@ -28,6 +33,7 @@ function draftFromCap(cap: Cap): BulkEditCapDraft {
 function emptyGlobalConfig(): BulkCapEditGlobalConfig {
   return {
     price: { enabled: false, value: '' },
+    stock: { enabled: false, value: '' },
     details: { enabled: false, genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] },
   }
 }
@@ -46,7 +52,7 @@ function emptyGlobalConfig(): BulkCapEditGlobalConfig {
 // llamada a bulkUpdateCapsAction. Ya NO hay botón "Aplicar a todas". El CRUD
 // individual (CapForm) y Carga Masiva (BulkCapForm) siguen existiendo sin
 // cambios.
-export default function BulkEditCapForm({ caps, categories, genders, tags, tagCategoryIds, returnTo }: BulkEditCapFormProps) {
+export default function BulkEditCapForm({ caps, categories, genders, tags, tagCategoryIds, capStock, returnTo }: BulkEditCapFormProps) {
   const router = useRouter()
   const { showToast } = useToast()
 
@@ -114,6 +120,9 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
           return setState({ error: `${cap.name}: selecciona una colección individual` })
         }
       }
+      if (overrides?.stock !== undefined && parseVariantStockInput(overrides.stock) === null) {
+        return setState({ error: `${cap.name}: inventario individual inválido` })
+      }
     }
 
     if (globalConfig.price.enabled) {
@@ -128,6 +137,9 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
         return setState({ error: 'Selecciona un color' })
       }
       if (globalConfig.details.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
+    }
+    if (globalConfig.stock.enabled && parseVariantStockInput(globalConfig.stock.value) === null) {
+      return setState({ error: 'Ingresa un inventario válido' })
     }
 
     startTransition(async () => {
@@ -150,6 +162,12 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
             item.price = Number(overrides.price)
           } else if (globalConfig.price.enabled) {
             item.price = Number(globalConfig.price.value)
+          }
+
+          if (overrides.stock !== undefined) {
+            item.stock = overrides.stock
+          } else if (globalConfig.stock.enabled) {
+            item.stock = globalConfig.stock.value
           }
 
           if (overrides.categoryIds !== undefined) {
@@ -205,6 +223,7 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
             tagCategoryIds={tagCategoryIds}
             overrides={overridesByCapId[cap.id] ?? {}}
             onOverridesChange={(next) => handleOverridesChange(cap.id, next)}
+            fallbackStock={capStock[cap.id] ?? ''}
           />
         ))}
       </div>

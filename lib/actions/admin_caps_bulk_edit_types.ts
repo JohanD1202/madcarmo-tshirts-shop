@@ -22,6 +22,11 @@ export type BulkEditCapItemInput = {
   name?: string
   description?: string
   price?: number
+  // string crudo (mismo criterio que el resto de esta pantalla) — AUSENTE
+  // significa "no tocar el inventario de esta gorra", igual que cualquier
+  // otro campo opcional acá. bulkUpdateCapsAction lo valida/parsea con
+  // parseVariantStockInput solo cuando sí viene.
+  stock?: string
   genderId?: string
   color?: string
   colorHex?: string

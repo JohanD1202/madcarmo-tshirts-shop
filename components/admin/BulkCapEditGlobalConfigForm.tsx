@@ -2,12 +2,14 @@
 
 import type { Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import { pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import CapColorSwatchPicker from './CapColorSwatchPicker'
 
 export type BulkCapEditGlobalConfig = {
   price: { enabled: boolean; value: string }
+  stock: { enabled: boolean; value: string }
   details: { enabled: boolean; genderIds: string[]; color: string; colorHex: string; categoryIds: string[]; tagIds: string[] }
 }
 
@@ -93,6 +95,24 @@ export default function BulkCapEditGlobalConfigForm({
           placeholder="Ej: 79900"
           className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
         />
+      </ToggleSection>
+
+      <ToggleSection
+        label="Inventario"
+        enabled={value.stock.enabled}
+        onToggle={(enabled) => onChange({ ...value, stock: { ...value.stock, enabled } })}
+      >
+        <input
+          type="text"
+          inputMode="numeric"
+          value={value.stock.value}
+          onChange={(e) => onChange({ ...value, stock: { ...value.stock, value: e.target.value } })}
+          placeholder="Ej: 10"
+          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+        />
+        {value.stock.value !== '' && parseVariantStockInput(value.stock.value) === null && (
+          <p className="text-xs text-red-600 dark:text-red-400 mt-1">{INVALID_STOCK_ERROR}</p>
+        )}
       </ToggleSection>
 
       <ToggleSection

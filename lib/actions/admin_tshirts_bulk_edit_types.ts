@@ -3,7 +3,14 @@
 // server' por la misma razón que admin_tshirts_bulk_types.ts (Carga
 // Masiva): un módulo con esa directiva solo puede exportar funciones async.
 
-export type BulkEditVariantInput = { color: string; size: string }
+// stock viaja como string crudo (mismo criterio que BulkVariantInput de
+// Carga Masiva) — bulkUpdateTshirtsAction lo valida/parsea con
+// parseVariantStockInput. Como editar `variants` en Edición Masiva
+// reemplaza TODAS las variantes de la camiseta (borra y recrea, ver
+// bulkUpdateTshirtsAction), el inventario es obligatorio para cada una acá
+// — el cliente (BulkEditCard/TshirtFieldOverridesPanel) prellena con el
+// stock ACTUAL de las que ya existían, nunca las deja vacías a ciegas.
+export type BulkEditVariantInput = { color: string; size: string; stock: string }
 
 // Cada campo es opcional: AUSENTE significa "no tocar este campo para esta
 // camiseta" (ni el override individual ni la configuración global la

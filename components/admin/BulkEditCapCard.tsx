@@ -20,6 +20,10 @@ type BulkEditCapCardProps = {
   tagCategoryIds: Record<string, string[]>
   overrides: DraftCapOverrides
   onOverridesChange: (next: DraftCapOverrides) => void
+  // Inventario ACTUAL de la única variante de esta gorra, como string —
+  // '' si todavía no está gestionada (ver getVariantStockMap en
+  // stock_service.ts, resuelto por BulkEditCapForm/la página que la monta).
+  fallbackStock: string
 }
 
 // Fila expandible de una gorra dentro de "Configuración individual" (Edición
@@ -44,6 +48,7 @@ export default function BulkEditCapCard({
   tagCategoryIds,
   overrides,
   onOverridesChange,
+  fallbackStock,
 }: BulkEditCapCardProps) {
   const [expanded, setExpanded] = useState(false)
   const mainImage = cap.cap_images[0] ?? null
@@ -112,6 +117,7 @@ export default function BulkEditCapCard({
             tags={tags}
             tagCategoryIds={tagCategoryIds}
             fallbackPrice={String(cap.price)}
+            fallbackStock={fallbackStock}
             fallbackGenderIds={[cap.gender_id]}
             fallbackColor={cap.color}
             fallbackColorHex={cap.color_hex}

@@ -6,6 +6,8 @@ import { type ActionState, errorMessage } from './action_state'
 import { deleteCapAction } from './admin_caps_actions'
 import { MAX_BULK_CAPS, type BulkCapCreateInput } from './admin_caps_bulk_types'
 import { createCap, addCapImage } from '@/lib/services/caps_service'
+import { setCapVariantStock } from '@/lib/services/stock_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 
 // Crea hasta MAX_BULK_CAPS gorras en una sola operación (ver "Carga Masiva",
 // BulkCapForm) — mismo patrón que createTshirtsBulkAction (ver
@@ -34,6 +36,7 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
       description: string
       images: string[]
       price: number
+      stock: number
       genderId: string
       color: string
       colorHex: string
@@ -60,6 +63,8 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
       if (!item.categoryIds || item.categoryIds.length === 0) {
         return { error: `${label}: selecciona una colección` }
       }
+      const stock = parseVariantStockInput(item.stock ?? '')
+      if (stock === null) return { error: `${label}: ${INVALID_STOCK_ERROR}` }
 
       validatedItems.push({
         capId: item.capId,
@@ -67,6 +72,7 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
         description: (item.description ?? '').trim(),
         images: item.images,
         price: item.price,
+        stock,
         genderId: item.genderId,
         color: item.color.trim(),
         colorHex: item.colorHex,
@@ -96,6 +102,7 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
         })
         createdIds.push(cap.id)
 
+        await setCapVariantStock(cap.variant.id, item.stock)
         await Promise.all(item.images.map((url, sequence) => addCapImage(cap.id, url, sequence)))
       }
     } catch (err) {

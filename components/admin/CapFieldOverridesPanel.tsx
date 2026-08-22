@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import type { Category, Gender, Tag } from '@/types/database'
 import BulkTshirtPriceModal from './BulkTshirtPriceModal'
+import BulkCapStockModal from './BulkCapStockModal'
 import BulkCapCategoryModal, { type CapDetailsOverrideValue } from './BulkCapCategoryModal'
 
 // Overrides individuales de una gorra dentro de un lote (Carga Masiva o
@@ -17,6 +18,7 @@ import BulkCapCategoryModal, { type CapDetailsOverrideValue } from './BulkCapCat
 // que en el CRUD individual (CapForm).
 export type DraftCapOverrides = {
   price?: string
+  stock?: string
   genderIds?: string[]
   color?: string
   colorHex?: string
@@ -24,7 +26,7 @@ export type DraftCapOverrides = {
   tagIds?: string[]
 }
 
-type OverrideModal = 'price' | 'details' | null
+type OverrideModal = 'price' | 'stock' | 'details' | null
 
 function Badge({ children }: { children: React.ReactNode }) {
   return <span className="text-[10px] bg-black text-white px-2 py-1 rounded-full">{children}</span>
@@ -49,6 +51,7 @@ type CapFieldOverridesPanelProps = {
   // guardado para esa gorra — cada pantalla decide qué pasar acá, este
   // componente no lo asume.
   fallbackPrice: string
+  fallbackStock: string
   fallbackGenderIds: string[]
   fallbackColor: string
   fallbackColorHex: string
@@ -73,6 +76,7 @@ export default function CapFieldOverridesPanel({
   tags,
   tagCategoryIds,
   fallbackPrice,
+  fallbackStock,
   fallbackGenderIds,
   fallbackColor,
   fallbackColorHex,
@@ -82,6 +86,7 @@ export default function CapFieldOverridesPanel({
   const [openModal, setOpenModal] = useState<OverrideModal>(null)
 
   const hasPriceOverride = overrides.price !== undefined
+  const hasStockOverride = overrides.stock !== undefined
   const hasDetailsOverride = overrides.categoryIds !== undefined
 
   function handleSavePrice(price: string) {
@@ -90,6 +95,15 @@ export default function CapFieldOverridesPanel({
   }
   function handleClearPrice() {
     onOverridesChange(omit(overrides, ['price']))
+    setOpenModal(null)
+  }
+
+  function handleSaveStock(stock: string) {
+    onOverridesChange({ ...overrides, stock })
+    setOpenModal(null)
+  }
+  function handleClearStock() {
+    onOverridesChange(omit(overrides, ['stock']))
     setOpenModal(null)
   }
 
@@ -114,16 +128,24 @@ export default function CapFieldOverridesPanel({
         </button>
         <button
           type="button"
-          onClick={() => setOpenModal('details')}
+          onClick={() => setOpenModal('stock')}
           className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition"
+        >
+          Asignar inventario individual
+        </button>
+        <button
+          type="button"
+          onClick={() => setOpenModal('details')}
+          className="text-xs border dark:border-gray-700 rounded-lg px-2 py-1.5 hover:border-black dark:hover:border-gray-300 transition col-span-2"
         >
           Asignar género, color, colección y etiquetas
         </button>
       </div>
 
-      {(hasPriceOverride || hasDetailsOverride) && (
+      {(hasPriceOverride || hasStockOverride || hasDetailsOverride) && (
         <div className="flex flex-wrap gap-1">
           {hasPriceOverride && <Badge>Precio individual asignado</Badge>}
+          {hasStockOverride && <Badge>Inventario individual asignado</Badge>}
           {hasDetailsOverride && <Badge>Género/color/colección/etiquetas individuales</Badge>}
         </div>
       )}
@@ -135,6 +157,16 @@ export default function CapFieldOverridesPanel({
           onCancel={() => setOpenModal(null)}
           onSave={handleSavePrice}
           onClear={handleClearPrice}
+        />
+      )}
+
+      {openModal === 'stock' && (
+        <BulkCapStockModal
+          initialValue={overrides.stock ?? fallbackStock}
+          hasOverride={hasStockOverride}
+          onCancel={() => setOpenModal(null)}
+          onSave={handleSaveStock}
+          onClear={handleClearStock}
         />
       )}
 

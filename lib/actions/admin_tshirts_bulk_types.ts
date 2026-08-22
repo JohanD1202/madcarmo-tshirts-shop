@@ -10,7 +10,10 @@
 // createTshirtsBulkAction lo vuelve a validar server-side.
 export const MAX_BULK_TSHIRTS = 30
 
-export type BulkVariantInput = { color: string; size: string }
+// stock viaja como string crudo (mismo criterio que el resto del borrador
+// del cliente) — createTshirtsBulkAction lo valida/parsea con
+// parseVariantStockInput antes de crear nada, igual que createTshirtAction.
+export type BulkVariantInput = { color: string; size: string; stock: string }
 
 export type BulkTshirtItemInput = {
   // Generado en el cliente (crypto.randomUUID()) al subir la imagen

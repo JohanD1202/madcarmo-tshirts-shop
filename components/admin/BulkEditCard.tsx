@@ -22,6 +22,10 @@ type BulkEditCardProps = {
   overrides: DraftTshirtOverrides
   onOverridesChange: (next: DraftTshirtOverrides) => void
   currentPromotionId: string | null
+  // Inventario ACTUAL de las variantes de esta camiseta, por variant_id —
+  // una ausente sigue "no gestionada" (ver getVariantStockMap en
+  // stock_service.ts, resuelto por BulkEditForm/la página que la monta).
+  variantStock: Record<string, number>
 }
 
 // Fila expandible de una camiseta dentro de "Configuración individual"
@@ -54,6 +58,7 @@ export default function BulkEditCard({
   overrides,
   onOverridesChange,
   currentPromotionId,
+  variantStock,
 }: BulkEditCardProps) {
   const [expanded, setExpanded] = useState(false)
   const mainImage = tshirt.image[0] ?? null
@@ -123,7 +128,11 @@ export default function BulkEditCard({
             tagCategoryIds={tagCategoryIds}
             availablePromotions={availablePromotions}
             fallbackPrice={String(tshirt.price)}
-            fallbackVariants={tshirt.tshirt_variants.map((variant) => ({ color: variant.color, size: variant.size }))}
+            fallbackVariants={tshirt.tshirt_variants.map((variant) => ({
+              color: variant.color,
+              size: variant.size,
+              stock: variantStock[variant.id] !== undefined ? String(variantStock[variant.id]) : '',
+            }))}
             fallbackPromotionId={currentPromotionId}
             fallbackCategoryIds={tshirt.categories.map((category) => category.id)}
             fallbackGenderIds={tshirt.genders.map((gender) => gender.id)}

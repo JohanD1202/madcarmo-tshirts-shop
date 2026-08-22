@@ -8,6 +8,9 @@ import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
+import { setTshirtVariantStock } from '@/lib/services/stock_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import {
   getTshirt,
   createTshirt,
@@ -31,20 +34,29 @@ import {
 // server-side. Si no llega nada válido (formulario viejo, o el admin vació
 // el selector), se cae de vuelta a DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER
 // para no dejar la camiseta sin ninguna variante comprable.
-function parseVariantsJson(raw: string | null): { color: string; size: string }[] {
+function parseVariantsJson(raw: string | null): { color: string; size: string; stock: string }[] {
   if (!raw) return []
   try {
     const parsed: unknown = JSON.parse(raw)
     if (!Array.isArray(parsed)) return []
-    return parsed.filter(
-      (v): v is { color: string; size: string } =>
-        typeof v === 'object' &&
-        v !== null &&
-        typeof (v as { color?: unknown }).color === 'string' &&
-        ((v as { color: string }).color.trim().length > 0) &&
-        typeof (v as { size?: unknown }).size === 'string' &&
-        SIZE_ORDER.includes((v as { size: string }).size as (typeof SIZE_ORDER)[number])
-    )
+    return parsed
+      .filter(
+        (v): v is { color: string; size: string; stock: string } =>
+          typeof v === 'object' &&
+          v !== null &&
+          typeof (v as { color?: unknown }).color === 'string' &&
+          ((v as { color: string }).color.trim().length > 0) &&
+          typeof (v as { size?: unknown }).size === 'string' &&
+          SIZE_ORDER.includes((v as { size: string }).size as (typeof SIZE_ORDER)[number]) &&
+          typeof (v as { stock?: unknown }).stock === 'string'
+      )
+      // Normaliza el color acá, ANTES de que nada más lo use como clave de
+      // dedup o se guarde — mismo formato (Title Case) que ya produce el
+      // resto del picker (paleta + "Otro color", ver ColorPickerModal.tsx),
+      // así una camiseta nunca puede terminar con dos cadenas de color
+      // distintas para lo que es un único color (causa raíz del bug de
+      // "Negro" duplicado, ver DEFAULT_TSHIRT_CREATE_COLORS).
+      .map((v) => ({ ...v, color: formatColorName(v.color) }))
   } catch {
     return []
   }
@@ -107,6 +119,25 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       if (!metaDescription) return { error: 'El meta description es requerido' }
     }
 
+    const draftVariants = parseVariantsJson(formData.get('variants') as string | null)
+    // El fallback (sin selector de variantes visible, formulario legado) no
+    // exige ni inventa inventario — nace "no gestionada" como cualquier
+    // variante creada antes de este cambio. Cuando SÍ llega un borrador real
+    // desde el picker (caso normal hoy), el inventario es obligatorio —
+    // validado ACÁ, antes de crear nada, para que la creación siga siendo
+    // todo o nada.
+    const variantsToCreate = draftVariants.length > 0
+      ? draftVariants
+      : DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size, stock: '' })))
+
+    if (draftVariants.length > 0) {
+      for (const variant of variantsToCreate) {
+        if (parseVariantStockInput(variant.stock) === null) {
+          return { error: `${variant.color} ${variant.size}: ${INVALID_STOCK_ERROR}` }
+        }
+      }
+    }
+
     const tshirt = await createTshirt({
       id, name, description, price,
       category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
@@ -120,11 +151,21 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
       sequence += 1
     }
 
-    const draftVariants = parseVariantsJson(formData.get('variants') as string | null)
-    const variantsToCreate = draftVariants.length > 0
-      ? draftVariants
-      : DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size })))
-    await addTshirtVariants(variantsToCreate.map((v) => ({ tshirt_id: tshirt.id, color: v.color, size: v.size as (typeof SIZE_ORDER)[number], available: true })))
+    const insertedVariants = await addTshirtVariants(variantsToCreate.map((v) => ({ tshirt_id: tshirt.id, color: v.color, size: v.size as (typeof SIZE_ORDER)[number], available: true })))
+
+    if (draftVariants.length > 0) {
+      // Emparejado por color+talla (no por índice) para no depender del
+      // orden en que Postgres devuelve el insert masivo.
+      await Promise.all(
+        variantsToCreate.map((v) => {
+          const inserted = insertedVariants.find(
+            (iv) => iv.color.toLowerCase() === v.color.toLowerCase() && iv.size === v.size
+          )
+          if (!inserted) return undefined
+          return setTshirtVariantStock(inserted.id, parseVariantStockInput(v.stock) as number)
+        })
+      )
+    }
 
     if (!isVisible) {
       await updateTshirt(tshirt.id, { is_visible: false })
@@ -395,19 +436,33 @@ export async function setMainImageAction(tshirtId: string, imageId: string): Pro
   }
 }
 
+// Usada tanto por la creación básica legada como por el submit de
+// TshirtForm en modo edición (ver diffVariants/addOneVariant en
+// TshirtForm.tsx) para cada variante NUEVA del borrador — el inventario es
+// obligatorio para toda variante nueva (punto 3 del pedido de inventario),
+// así que `stock` acá no es opcional en la práctica: sin un valor entero
+// >=0 válido, la variante ni siquiera se crea.
 export async function addVariantAction(_prevState: ActionState, formData: FormData): Promise<ActionState> {
   try {
     await requireAdmin()
 
     const tshirtId = formData.get('tshirtId') as string | null
-    const color = (formData.get('color') as string | null)?.trim() ?? ''
+    const rawColor = (formData.get('color') as string | null)?.trim() ?? ''
+    // Normalizado ANTES de comparar/guardar (mismo motivo que
+    // parseVariantsJson más arriba) — así una variante nueva agregada a un
+    // color ya existente nunca puede quedar con una cadena distinta a la ya
+    // guardada para ese mismo color.
+    const color = rawColor ? formatColorName(rawColor) : ''
     const size = formData.get('size') as string | null
+    const stockRaw = (formData.get('stock') as string | null) ?? ''
 
     if (!tshirtId) return { error: 'Falta el identificador de la camiseta' }
     if (!color) return { error: 'El color es requerido' }
     if (!size || !SIZE_ORDER.includes(size as (typeof SIZE_ORDER)[number])) {
       return { error: 'Selecciona una talla válida' }
     }
+    const stock = parseVariantStockInput(stockRaw)
+    if (stock === null) return { error: `${color} ${size}: ${INVALID_STOCK_ERROR}` }
 
     const tshirt = await getTshirt(tshirtId)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
@@ -416,7 +471,8 @@ export async function addVariantAction(_prevState: ActionState, formData: FormDa
       return { error: 'Ya existe una variante con ese color y talla' }
     }
 
-    await addTshirtVariant({ tshirt_id: tshirtId, color, size: size as (typeof SIZE_ORDER)[number], available: true })
+    const variant = await addTshirtVariant({ tshirt_id: tshirtId, color, size: size as (typeof SIZE_ORDER)[number], available: true })
+    await setTshirtVariantStock(variant.id, stock)
 
     revalidatePath(`/admin/camisetas/${tshirtId}`)
     revalidateStorefront()

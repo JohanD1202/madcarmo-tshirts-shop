@@ -103,6 +103,7 @@ export default function BulkCapCard({
         tags={tags}
         tagCategoryIds={tagCategoryIds}
         fallbackPrice={globalConfig.price}
+        fallbackStock={globalConfig.stock}
         fallbackGenderIds={globalConfig.genderIds}
         fallbackColor={globalConfig.color}
         fallbackColorHex={globalConfig.colorHex}

@@ -10,6 +10,7 @@ import { AppError } from '@/lib/errors/app_error'
 import { useToast } from '@/contexts/ToastContext'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
+import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import { createTshirtsBulkAction } from '@/lib/actions/admin_tshirts_bulk_actions'
 import { MAX_BULK_TSHIRTS } from '@/lib/actions/admin_tshirts_bulk_types'
 import { clearBulkTshirtDraft, loadBulkTshirtDraft, saveBulkTshirtDraft } from '@/lib/admin/bulk_tshirt_draft_storage'
@@ -32,7 +33,7 @@ type BulkTshirtFormProps = {
 // camisetas" en vez de aplicarse a ciegas, porque en Carga Masiva sí importa
 // poder ajustarlo antes de crear el lote completo.
 function defaultVariants() {
-  return KNOWN_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size })))
+  return KNOWN_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size, stock: '' })))
 }
 
 function emptyConfig(): BulkGlobalConfig {
@@ -171,6 +172,17 @@ export default function BulkTshirtForm({
       }
       if (card.overrides.variants !== undefined && card.overrides.variants.length === 0) {
         return setState({ error: `Camiseta ${index + 1}: selecciona al menos una variante individual` })
+      }
+      // Inventario obligatorio por variante — se valida sobre el set ya
+      // resuelto (override individual si lo tiene, si no la config global),
+      // que es exactamente el que se enviará a createTshirtsBulkAction.
+      const resolvedVariants = card.overrides.variants ?? config.variants
+      for (const variant of resolvedVariants) {
+        if (parseVariantStockInput(variant.stock) === null) {
+          return setState({
+            error: `Camiseta ${index + 1}: inventario inválido en ${variant.color} ${variant.size}`,
+          })
+        }
       }
       if (card.overrides.categoryIds !== undefined && card.overrides.categoryIds.length === 0) {
         return setState({ error: `Camiseta ${index + 1}: selecciona una colección individual` })

@@ -8,6 +8,7 @@ import CapColorSwatchPicker from './CapColorSwatchPicker'
 
 export type BulkCapGlobalConfig = {
   price: string
+  stock: string
   genderIds: string[]
   color: string
   colorHex: string
@@ -85,6 +86,20 @@ export default function BulkCapGlobalConfigForm({
             singleSelect
           />
         </div>
+      </div>
+
+      <div>
+        <label className="block text-sm font-medium mb-2">
+          Inventario <span className="text-red-600 dark:text-red-400">*</span>
+        </label>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={value.stock}
+          onChange={(e) => onChange({ ...value, stock: e.target.value })}
+          placeholder="Ej: 10"
+          className="w-full sm:w-1/2 border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm"
+        />
       </div>
 
       <div>

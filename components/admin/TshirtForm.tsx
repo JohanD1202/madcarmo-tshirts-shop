@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
+import { setTshirtVariantStockAction } from '@/lib/actions/admin_stock_actions'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { useToast } from '@/contexts/ToastContext'
 import { getVisibleTags, pruneTagIdsForCategories } from '@/lib/utils/category_tag_filter'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { DEFAULT_TSHIRT_CREATE_COLORS } from '@/lib/constants/tshirt_defaults'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import { generateTshirtSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
@@ -46,6 +48,12 @@ type TshirtFormProps =
       tags: Tag[]
       tagCategoryIds: Record<string, string[]>
       tshirt: Tshirt
+      // Inventario ACTUAL (on_hand) de cada variante de esta camiseta, por
+      // variant_id — solo trae las que ya están gestionadas (ver
+      // getVariantStockMap en stock_service.ts, llamado desde
+      // app/admin/camisetas/[id]/page.tsx). Una variante ausente acá sigue
+      // "no gestionada": el draft la prellena con stock vacío, nunca con 0.
+      initialVariantStock: Record<string, number>
       returnTo?: string
       // TshirtImagesManager (ver app/admin/camisetas/[id]/page.tsx): mismo
       // slot que ocupa NewProductImagesManager en creación.
@@ -90,7 +98,7 @@ function diffVariants(
 }
 
 const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
-  SIZE_ORDER.map((size) => ({ color, size }))
+  SIZE_ORDER.map((size) => ({ color, size, stock: '' }))
 )
 
 // Formulario único de Camisetas: mismos componentes/validaciones/campos en
@@ -108,6 +116,7 @@ const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.fla
 export default function TshirtForm(props: TshirtFormProps) {
   const { mode, categories, genders, tags, tagCategoryIds, returnTo } = props
   const initial = props.mode === 'edit' ? props.tshirt : null
+  const initialVariantStock = props.mode === 'edit' ? props.initialVariantStock : {}
   const images = props.mode === 'edit' ? props.images : null
   const children = props.mode === 'edit' ? props.children : null
   const availablePromotions = props.mode === 'create' ? props.availablePromotions : []
@@ -131,7 +140,13 @@ export default function TshirtForm(props: TshirtFormProps) {
   // (DEFAULT_TSHIRT_CREATE_COLORS × SIZE_ORDER), ahora editable en pantalla
   // antes de guardar en vez de recién después, ya creada la camiseta.
   const [variantsDraft, setVariantsDraft] = useState<DraftVariant[]>(
-    initial ? initial.tshirt_variants.map((v) => ({ color: v.color, size: v.size })) : DEFAULT_CREATE_VARIANTS
+    initial
+      ? initial.tshirt_variants.map((v) => ({
+          color: v.color,
+          size: v.size,
+          stock: initialVariantStock[v.id] !== undefined ? String(initialVariantStock[v.id]) : '',
+        }))
+      : DEFAULT_CREATE_VARIANTS
   )
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
@@ -175,6 +190,15 @@ export default function TshirtForm(props: TshirtFormProps) {
     if (genderIds.length === 0) return setState({ error: 'Selecciona un género' })
 
     if (mode === 'create') {
+      // En creación, TODA variante es nueva: el inventario es obligatorio
+      // para cada una (feedback inmediato acá; createTshirtAction vuelve a
+      // validarlo server-side como defensa en profundidad).
+      for (const variant of variantsDraft) {
+        if (parseVariantStockInput(variant.stock) === null) {
+          return setState({ error: `${variant.color} ${variant.size}: ${INVALID_STOCK_ERROR}` })
+        }
+      }
+
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
       const [imageUrl, secondaryImageUrl, ...extraImageUrls] = imageUrls
       if (!imageUrl) return setState({ error: 'La imagen principal es requerida' })
@@ -248,11 +272,38 @@ export default function TshirtForm(props: TshirtFormProps) {
     const { toAdd, toRemove } = diffVariants(initial!.tshirt_variants, variantsDraft)
     const editTshirtId = initial!.id
 
-    function addOneVariant(color: string, size: string) {
+    // Variantes nuevas: el inventario es obligatorio (mismo criterio que
+    // creación). Variantes que NO cambiaron de color/talla conservan su id
+    // real — si el admin les puso/cambió un valor, se actualiza puntual
+    // (setTshirtVariantStockAction, la action ya existente de
+    // /admin/stock); si las deja vacías, NO se bloquea el guardado ni se
+    // les inventa un 0 — siguen exactamente como estaban (gestionadas con
+    // su valor actual, o no gestionadas).
+    for (const variant of toAdd) {
+      if (parseVariantStockInput(variant.stock) === null) {
+        return setState({ error: `${variant.color} ${variant.size}: ${INVALID_STOCK_ERROR}` })
+      }
+    }
+
+    const originalIdByKey = new Map(initial!.tshirt_variants.map((v) => [variantKey(v.color, v.size), v.id]))
+    const unchangedStockUpdates: { id: string; stock: number }[] = []
+    for (const variant of variantsDraft) {
+      if (variant.stock === '') continue
+      const id = originalIdByKey.get(variantKey(variant.color, variant.size))
+      if (!id) continue // es una variante nueva (toAdd), ya se maneja arriba
+      const stock = parseVariantStockInput(variant.stock)
+      if (stock === null) {
+        return setState({ error: `${variant.color} ${variant.size}: ${INVALID_STOCK_ERROR}` })
+      }
+      unchangedStockUpdates.push({ id, stock })
+    }
+
+    function addOneVariant(color: string, size: string, stock: string) {
       const variantFormData = new FormData()
       variantFormData.set('tshirtId', editTshirtId)
       variantFormData.set('color', color)
       variantFormData.set('size', size)
+      variantFormData.set('stock', stock)
       return addVariantAction({}, variantFormData)
     }
 
@@ -260,7 +311,8 @@ export default function TshirtForm(props: TshirtFormProps) {
       const [updateResult, ...variantResults] = await Promise.all([
         updateTshirtAction({}, formData),
         ...toRemove.map((v) => deleteVariantAction(v.id, editTshirtId)),
-        ...toAdd.map((v) => addOneVariant(v.color, v.size)),
+        ...toAdd.map((v) => addOneVariant(v.color, v.size, v.stock)),
+        ...unchangedStockUpdates.map((v) => setTshirtVariantStockAction(v.id, v.stock)),
       ])
 
       if (updateResult.error) {

@@ -6,6 +6,7 @@ import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
+import { getVariantStockMap } from '@/lib/services/stock_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import TshirtForm from '@/components/admin/TshirtForm'
@@ -36,7 +37,7 @@ export default async function EditarCamisetaPage({
 
   if (!tshirt) notFound()
 
-  const [availablePromotions, appliedPromotions] = await Promise.all([
+  const [availablePromotions, appliedPromotions, variantStockMap] = await Promise.all([
     getPromotions(),
     getPromotionsForTshirt(
       tshirt.id,
@@ -44,7 +45,16 @@ export default async function EditarCamisetaPage({
       tshirt.tags.map((tag) => tag.id),
       tshirt.genders.map((gender) => gender.id)
     ),
+    getVariantStockMap('tshirt', tshirt.tshirt_variants.map((v) => v.id)),
   ])
+
+  // Solo las variantes YA gestionadas (on_hand no-null) — una ausente acá
+  // sigue "no gestionada", TshirtForm la prellena vacía, nunca con 0 (ver
+  // getVariantStockMap en stock_service.ts).
+  const initialVariantStock: Record<string, number> = {}
+  for (const [variantId, onHand] of variantStockMap) {
+    if (onHand !== null) initialVariantStock[variantId] = onHand
+  }
 
   return (
     <div className="max-w-2xl flex flex-col gap-8">
@@ -87,6 +97,7 @@ export default async function EditarCamisetaPage({
         tags={filterTagsByProductType(tags, 'tshirt')}
         tagCategoryIds={tagCategoryIds}
         tshirt={tshirt}
+        initialVariantStock={initialVariantStock}
         returnTo={returnTo}
         images={<TshirtImagesManager tshirtId={tshirt.id} images={tshirt.image} />}
       >

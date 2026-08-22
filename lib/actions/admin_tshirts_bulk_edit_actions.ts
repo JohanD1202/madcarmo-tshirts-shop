@@ -7,7 +7,10 @@ import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { type ActionState, errorMessage } from './action_state'
 import { type BulkEditInput } from './admin_tshirts_bulk_edit_types'
 import { getTshirt, updateTshirt, deleteTshirtVariant, addTshirtVariants } from '@/lib/services/tshirts_service'
+import { setTshirtVariantStock } from '@/lib/services/stock_service'
 import { getPromotionsForTshirt, applyPromotionToTshirt, removePromotionTarget } from '@/lib/services/promotions_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import type { Size, TshirtUpdate } from '@/types/database'
 
 function isValidSize(size: string): size is Size {
@@ -49,7 +52,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
       categoryIds?: string[]
       genderIds?: string[]
       tagIds?: string[]
-      variants?: { color: string; size: Size }[]
+      variants?: { color: string; size: Size; stock: number }[]
       promotionId?: string | null
     }
 
@@ -76,18 +79,28 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
       // Mismas reglas que addVariantAction: color no vacío + talla dentro de
       // SIZE_ORDER, deduplicando color+talla repetidos (esto es una Server
       // Function alcanzable por POST directo — ver require_admin.ts).
-      let dedupedVariants: { color: string; size: Size }[] | undefined
+      let dedupedVariants: { color: string; size: Size; stock: number }[] | undefined
       if (item.variants !== undefined) {
         if (item.variants.length === 0) return { error: `${label}: selecciona al menos una variante (color y talla)` }
         dedupedVariants = []
         const seenVariants = new Set<string>()
         for (const variant of item.variants) {
-          const color = variant.color?.trim()
-          if (!color || !isValidSize(variant.size)) return { error: `${label}: hay una variante inválida` }
+          const rawColor = variant.color?.trim()
+          if (!rawColor || !isValidSize(variant.size)) return { error: `${label}: hay una variante inválida` }
+          // Normalizado ANTES de deduplicar/guardar (mismo motivo que en
+          // createTshirtAction/createTshirtsBulkAction) — evita que dos
+          // filas del mismo color con distinto casing queden como colores
+          // separados al recrearse las variantes.
+          const color = formatColorName(rawColor)
+          // Editar variantes en Edición Masiva reemplaza TODAS las de la
+          // camiseta (ver más abajo) — el inventario es obligatorio para
+          // cada una, sin excepción.
+          const stock = parseVariantStockInput(variant.stock ?? '')
+          if (stock === null) return { error: `${label}: ${variant.color} ${variant.size} — ${INVALID_STOCK_ERROR}` }
           const key = `${color.toLowerCase()}__${variant.size}`
           if (seenVariants.has(key)) continue
           seenVariants.add(key)
-          dedupedVariants.push({ color, size: variant.size })
+          dedupedVariants.push({ color, size: variant.size, stock })
         }
       }
 
@@ -133,13 +146,25 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
 
           if (item.variants !== undefined) {
             await Promise.all(tshirt.tshirt_variants.map((variant) => deleteTshirtVariant(variant.id)))
-            await addTshirtVariants(
+            const insertedVariants = await addTshirtVariants(
               item.variants.map((variant) => ({
                 tshirt_id: item.tshirtId,
                 color: variant.color,
                 size: variant.size,
                 available: true,
               }))
+            )
+            // Las variantes se recrearon con ids nuevos (ON DELETE CASCADE ya
+            // limpió sus filas de stock anteriores) — se fija el inventario
+            // para cada una, emparejado por color+talla (no por índice).
+            await Promise.all(
+              item.variants.map((variant) => {
+                const inserted = insertedVariants.find(
+                  (iv) => iv.color.toLowerCase() === variant.color.toLowerCase() && iv.size === variant.size
+                )
+                if (!inserted) return undefined
+                return setTshirtVariantStock(inserted.id, variant.stock)
+              })
             )
           }
 

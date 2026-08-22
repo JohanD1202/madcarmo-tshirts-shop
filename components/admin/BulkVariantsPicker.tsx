@@ -6,11 +6,17 @@ import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { KNOWN_COLORS } from '@/lib/constants/color_map'
 import { formatColorName } from '@/lib/utils/format_color_name'
 import { buildColorGroups } from '@/lib/utils/tshirt_variant_groups'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import ColorSelector from '@/components/ui/ColorSelector'
 import SizeSelector from '@/components/ui/SizeSelector'
 import ColorPickerModal from './ColorPickerModal'
 
-export type DraftVariant = { color: string; size: string }
+// `stock` es el valor crudo del input (mismo patrón que `price` en
+// TshirtForm.tsx: string en el borrador, se valida/parsea recién al
+// enviar) — vacío hasta que el admin lo completa, nunca se inventa un
+// default numérico. Quien guarda (TshirtForm/BulkTshirtForm/BulkEditForm)
+// decide si bloquea el submit según si la variante es nueva o preexistente.
+export type DraftVariant = { color: string; size: string; stock: string }
 
 type BulkVariantsPickerProps = {
   value: DraftVariant[]
@@ -48,8 +54,10 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
 
   // Agrega un color de la paleta que todavía no está elegido, con TODAS las
   // tallas — mismo default que createTshirtAction/handleCreateCustomColor.
+  // stock arranca vacío: el admin debe completarlo, nunca se le inventa un
+  // valor (ver DraftVariant).
   function handleAddKnownColor(colorName: string) {
-    onChange([...value, ...SIZE_ORDER.map((size) => ({ color: colorName, size }))])
+    onChange([...value, ...SIZE_ORDER.map((size) => ({ color: colorName, size, stock: '' }))])
   }
 
   function handleToggleColor(colorName: string) {
@@ -62,7 +70,7 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
     if (has(colorName, size)) {
       onChange(value.filter((v) => !(v.color.trim().toLowerCase() === colorName.trim().toLowerCase() && v.size === size)))
     } else {
-      onChange([...value, { color: colorName, size }])
+      onChange([...value, { color: colorName, size, stock: '' }])
     }
   }
 
@@ -71,7 +79,17 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
   // solo que acá se agregan al array en memoria en vez de llamar al servidor.
   function handleCreateCustomColor(input: { name: string; sizes: string[] }) {
     setColorPickerOpen(false)
-    onChange([...value, ...input.sizes.map((size) => ({ color: input.name, size }))])
+    onChange([...value, ...input.sizes.map((size) => ({ color: input.name, size, stock: '' }))])
+  }
+
+  // Cambia el inventario de una única variante ya elegida (color+talla) sin
+  // tocar ninguna otra — nunca agrega/quita variantes.
+  function handleStockChange(colorName: string, size: string, stock: string) {
+    onChange(
+      value.map((v) =>
+        v.color.trim().toLowerCase() === colorName.trim().toLowerCase() && v.size === size ? { ...v, stock } : v
+      )
+    )
   }
 
   return (
@@ -109,6 +127,34 @@ export default function BulkVariantsPicker({ value, onChange }: BulkVariantsPick
               isSelected={(size) => Boolean(group.sizes[size])}
               onSelect={(size) => handleToggleSize(group.name, size)}
             />
+
+            {/* Inventario por talla — solo para las tallas ya elegidas de
+                este color, siempre en el mismo orden SIZE_ORDER (nunca
+                alfabético). Un input vacío no muestra error todavía (se
+                valida recién al guardar, ver TshirtForm/BulkTshirtForm/
+                BulkEditForm); uno con contenido inválido sí, de inmediato. */}
+            {SIZE_ORDER.some((size) => group.sizes[size]) && (
+              <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                {SIZE_ORDER.filter((size) => group.sizes[size]).map((size) => {
+                  const variant = group.sizes[size]!
+                  const invalid = variant.stock !== '' && parseVariantStockInput(variant.stock) === null
+                  return (
+                    <div key={size}>
+                      <label className="block text-xs text-gray-500 dark:text-gray-400 mb-1">Inventario {size}</label>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        value={variant.stock}
+                        onChange={(e) => handleStockChange(group.name, size, e.target.value)}
+                        placeholder="0"
+                        className="w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+                      />
+                      {invalid && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{INVALID_STOCK_ERROR}</p>}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
           </div>
         ))}
       </div>

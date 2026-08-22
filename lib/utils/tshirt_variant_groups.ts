@@ -44,7 +44,8 @@ export function buildColorGroups<T extends { color: string; size: string }>(vari
 // Mismo default que createTshirtAction inserta automáticamente para una
 // camiseta creada por el CRUD individual (KNOWN_COLORS × SIZE_ORDER) —
 // punto de partida al activar un picker de variantes en borrador (Carga
-// Masiva, Edición Masiva) antes de que el admin lo ajuste.
-export function defaultKnownVariants(): { color: string; size: string }[] {
-  return KNOWN_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size })))
+// Masiva, Edición Masiva) antes de que el admin lo ajuste. stock arranca
+// vacío (el admin debe completarlo, nunca se le inventa un valor).
+export function defaultKnownVariants(): { color: string; size: string; stock: string }[] {
+  return KNOWN_COLORS.flatMap((color) => SIZE_ORDER.map((size) => ({ color, size, stock: '' })))
 }

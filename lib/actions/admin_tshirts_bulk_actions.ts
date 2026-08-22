@@ -8,7 +8,10 @@ import { type ActionState, errorMessage } from './action_state'
 import { deleteTshirtAction } from './admin_tshirts_actions'
 import { MAX_BULK_TSHIRTS, type BulkCreateInput } from './admin_tshirts_bulk_types'
 import { createTshirt, addTshirtImage, addTshirtVariants } from '@/lib/services/tshirts_service'
+import { setTshirtVariantStock } from '@/lib/services/stock_service'
 import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
+import { formatColorName } from '@/lib/utils/format_color_name'
 import type { Size } from '@/types/database'
 
 function isValidSize(size: string): size is Size {
@@ -52,7 +55,7 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
       categoryIds: string[]
       genderIds: string[]
       tagIds: string[]
-      variants: { color: string; size: Size }[]
+      variants: { color: string; size: Size; stock: number }[]
       promotionId: string | null
     }
 
@@ -80,17 +83,28 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
       // SIZE_ORDER, deduplicando color+talla repetidos en vez de rechazarlos
       // (el picker de variantes no debería producir duplicados, pero esto es
       // una Server Function alcanzable por POST directo — ver require_admin.ts).
-      const dedupedVariants: { color: string; size: Size }[] = []
+      // Inventario obligatorio por variante (ver parseVariantStockInput):
+      // se valida acá, ANTES de crear nada, para que el lote sea todo-o-nada.
+      const dedupedVariants: { color: string; size: Size; stock: number }[] = []
       const seenVariants = new Set<string>()
       for (const variant of item.variants) {
-        const color = variant.color?.trim()
-        if (!color || !isValidSize(variant.size)) {
+        const rawColor = variant.color?.trim()
+        if (!rawColor || !isValidSize(variant.size)) {
           return { error: `${label}: hay una variante inválida` }
+        }
+        // Normalizado ANTES de deduplicar/guardar (mismo motivo que en
+        // createTshirtAction) — así dos filas del mismo color con distinto
+        // casing ("Negro"/"negro") en el lote quedan bajo la misma cadena
+        // canónica, nunca como dos colores separados.
+        const color = formatColorName(rawColor)
+        const stock = parseVariantStockInput(variant.stock ?? '')
+        if (stock === null) {
+          return { error: `${label}: ${variant.color} ${variant.size} — ${INVALID_STOCK_ERROR}` }
         }
         const key = `${color.toLowerCase()}__${variant.size}`
         if (seenVariants.has(key)) continue
         seenVariants.add(key)
-        dedupedVariants.push({ color, size: variant.size })
+        dedupedVariants.push({ color, size: variant.size, stock })
       }
 
       validatedItems.push({
@@ -131,13 +145,25 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
 
         await Promise.all(item.images.map((url, sequence) => addTshirtImage(tshirt.id, url, sequence)))
 
-        await addTshirtVariants(
+        const insertedVariants = await addTshirtVariants(
           item.variants.map((variant) => ({
             tshirt_id: tshirt.id,
             color: variant.color,
             size: variant.size,
             available: true,
           }))
+        )
+
+        // Emparejado por color::size (no por índice) para no depender del
+        // orden en que Postgres devuelve el insert masivo.
+        await Promise.all(
+          item.variants.map((variant) => {
+            const inserted = insertedVariants.find(
+              (v) => v.color.toLowerCase() === variant.color.toLowerCase() && v.size === variant.size
+            )
+            if (!inserted) return undefined
+            return setTshirtVariantStock(inserted.id, variant.stock)
+          })
         )
 
         if (item.promotionId) {

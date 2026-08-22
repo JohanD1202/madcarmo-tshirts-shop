@@ -1,16 +1,22 @@
 import type { TshirtsRepository } from '@/lib/domain/repositories/tshirts_repository'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert } from '@/types/database'
 import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from '../datasources/tshirts_datasource'
-
-const CARD_DEFAULT_COLOR = 'negro'
+import { pickCardDefaultColor } from '@/lib/tshirts/card_default_color'
 
 // tshirt_variants tiene una fila por combinación color+talla; la card de
 // listado no ofrece selector de color, así que el flujo de "agregar al
-// carrito" desde el hover usa siempre CARD_DEFAULT_COLOR — solo necesita las
-// variantes de ese color (no una por talla del mejor color disponible, que
-// podía no coincidir con el color que realmente se agrega).
+// carrito" desde el hover necesita un único color elegido de antemano (no
+// una variante por talla del mejor color disponible, que podía no
+// coincidir con el color que realmente se agrega). Antes era siempre un
+// color fijo ('negro'); ahora se resuelve por producto según prioridad
+// (Negro > único color > Blanco > Crema > cualquiera al azar — ver
+// pickCardDefaultColor). Sin colores, `chosen` es null y se devuelve un
+// arreglo vacío — mismo comportamiento seguro que ya tenía esta función
+// para un producto sin ninguna variante del color fijo anterior.
 function selectCardVariants(variants: TshirtVariant[]): TshirtVariant[] {
-  return variants.filter((variant) => variant.color.trim().toLowerCase() === CARD_DEFAULT_COLOR)
+  const chosen = pickCardDefaultColor(variants.map((v) => v.color))
+  if (chosen === null) return []
+  return variants.filter((variant) => variant.color.trim().toLowerCase() === chosen)
 }
 
 export class TshirtsRepositoryImpl implements TshirtsRepository {

@@ -185,10 +185,13 @@ export async function createCap(
     display_order: displayOrder,
   })
 
-  await repo.addVariant({ cap_id: created.id, size: 'U', available: true })
+  // Se captura la fila insertada (con su `id`) — createCapAction la necesita
+  // para poder fijar el inventario inicial de esta única variante recién
+  // creada (ver setCapVariantStock en admin_caps_actions.ts).
+  const variant = await repo.addVariant({ cap_id: created.id, size: 'U', available: true })
   await moveCapToPosition(created.id, 1)
 
-  return { ...created, display_order: 1 }
+  return { ...created, display_order: 1, variant }
 }
 
 // Mismo contrato que updateTshirt: si `name` cambia y la gorra sigue en

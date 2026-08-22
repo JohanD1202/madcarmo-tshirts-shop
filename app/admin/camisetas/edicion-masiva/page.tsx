@@ -6,6 +6,7 @@ import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getPromotions, getPromotionsForTshirt } from '@/lib/services/promotions_service'
+import { getVariantStockMap } from '@/lib/services/stock_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import BulkEditForm from '@/components/admin/BulkEditForm'
 import type { Tshirt } from '@/types/database'
@@ -58,6 +59,22 @@ export default async function EdicionMasivaCamisetasPage({
   )
   const manualPromotionIdByTshirtId = Object.fromEntries(manualPromotionIdEntries)
 
+  // Inventario ACTUAL de cada variante de cada camiseta seleccionada —
+  // misma vista que usa /admin/stock (ver getVariantStockMap), reindexado
+  // por tshirtId -> variant_id para que BulkEditForm/BulkEditCard puedan
+  // prellenar sin volver a consultar nada.
+  const allVariantIds = tshirts.flatMap((tshirt) => tshirt.tshirt_variants.map((v) => v.id))
+  const variantStockMap = await getVariantStockMap('tshirt', allVariantIds)
+  const variantStockByTshirtId: Record<string, Record<string, number>> = {}
+  for (const tshirt of tshirts) {
+    const stockForTshirt: Record<string, number> = {}
+    for (const variant of tshirt.tshirt_variants) {
+      const onHand = variantStockMap.get(variant.id)
+      if (onHand !== undefined && onHand !== null) stockForTshirt[variant.id] = onHand
+    }
+    variantStockByTshirtId[tshirt.id] = stockForTshirt
+  }
+
   return (
     <div className="max-w-4xl">
       <Link
@@ -80,6 +97,7 @@ export default async function EdicionMasivaCamisetasPage({
         tagCategoryIds={tagCategoryIds}
         availablePromotions={promotions.filter((promotion) => promotion.active)}
         manualPromotionIdByTshirtId={manualPromotionIdByTshirtId}
+        variantStockByTshirtId={variantStockByTshirtId}
         returnTo={returnTo}
       />
     </div>

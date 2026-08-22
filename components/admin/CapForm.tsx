@@ -6,6 +6,7 @@ import type { Cap, Category, Gender, Tag } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import { createCapAction, updateCapAction } from '@/lib/actions/admin_caps_actions'
 import { uploadCapImage } from '@/lib/storage/cap_images_client'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import { generateCapSeoText } from '@/lib/seo/seo_generator'
@@ -36,6 +37,11 @@ type CapFormProps =
       tags: Tag[]
       tagCategoryIds: Record<string, string[]>
       cap: Cap
+      // Inventario ACTUAL (on_hand) de la única variante de esta gorra —
+      // null si todavía no está gestionada (ver getVariantStockMap en
+      // stock_service.ts, llamado desde app/admin/gorras/[id]/page.tsx). El
+      // input arranca vacío en ese caso, nunca en 0.
+      initialStock: number | null
       returnTo?: string
       // CapImagesManager (ver app/admin/gorras/[id]/page.tsx): mismo slot
       // que ocupa NewProductImagesManager en creación.
@@ -68,6 +74,9 @@ export default function CapForm(props: CapFormProps) {
   const [colorHex, setColorHex] = useState<string | null>(initial?.color_hex ?? null)
   const [colorName, setColorName] = useState(initial?.color ?? '')
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  const [stock, setStock] = useState(
+    props.mode === 'edit' && props.initialStock !== null ? String(props.initialStock) : ''
+  )
   const [imageUrls, setImageUrls] = useState<string[]>([])
   const [uploadingImage, setUploadingImage] = useState(false)
   // Solo se usa en creación (ver SeoManageDraftButton más abajo), pero el
@@ -113,6 +122,12 @@ export default function CapForm(props: CapFormProps) {
 
     if (categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
 
+    // Una gorra tiene exactamente una variante (talla única 'U') — a
+    // diferencia de camisetas, acá no existe el escenario de "variante
+    // hermana no tocada", así que el inventario siempre es obligatorio
+    // (crear y editar). El servidor vuelve a validar lo mismo.
+    if (parseVariantStockInput(stock) === null) return setState({ error: INVALID_STOCK_ERROR })
+
     if (mode === 'create') {
       if (uploadingImage) return setState({ error: 'Espera a que termine de subirse la imagen' })
       const [imageUrl, secondaryImageUrl, ...extraImageUrls] = imageUrls
@@ -138,6 +153,7 @@ export default function CapForm(props: CapFormProps) {
       formData.set('secondary_image_url', secondaryImageUrl)
       extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
       formData.set('is_visible', String(isVisible))
+      formData.set('stock', stock)
       formData.set('seo_auto', String(seoDraft.seoAuto))
       if (!seoDraft.seoAuto) {
         formData.set('slug', seoDraft.slug.trim())
@@ -175,6 +191,7 @@ export default function CapForm(props: CapFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
+    formData.set('stock', stock)
 
     startTransition(async () => {
       const result = await updateCapAction({}, formData)
@@ -295,16 +312,32 @@ export default function CapForm(props: CapFormProps) {
           </div>
         )}
 
-        <div>
-          <label className="block text-sm font-medium mb-2">Precio (COP)</label>
-          <input
-            type="number"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            onWheel={(e) => e.currentTarget.blur()}
-            placeholder="Ej: 79900"
-            className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
-          />
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+          <div>
+            <label className="block text-sm font-medium mb-2">Precio (COP)</label>
+            <input
+              type="number"
+              value={price}
+              onChange={(e) => setPrice(e.target.value)}
+              onWheel={(e) => e.currentTarget.blur()}
+              placeholder="Ej: 79900"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium mb-2">
+              Inventario <span className="text-red-600 dark:text-red-400">*</span>
+            </label>
+            <input
+              type="text"
+              inputMode="numeric"
+              value={stock}
+              onChange={(e) => setStock(e.target.value)}
+              placeholder="Ej: 10"
+              className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
+            />
+          </div>
         </div>
       </div>
 

@@ -4,6 +4,8 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { deleteStorageObjectByUrl } from '@/lib/storage/tshirt_images'
 import { type ActionState, errorMessage } from './action_state'
+import { setCapVariantStock } from '@/lib/services/stock_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import {
   getCap,
   createCap,
@@ -54,6 +56,8 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
 
+    const stockRaw = (formData.get('stock') as string | null) ?? ''
+
     if (!name) return { error: 'El nombre es requerido' }
 
     const price = Number(priceRaw)
@@ -67,6 +71,11 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     if (!id) return { error: 'Falta el identificador de la gorra' }
     if (!imageUrl) return { error: 'La imagen principal es requerida' }
     if (!secondaryImageUrl) return { error: 'La imagen secundaria es requerida' }
+
+    // Una gorra solo tiene una variante (talla única 'U') — el inventario es
+    // siempre obligatorio, validado acá antes de crear nada.
+    const stock = parseVariantStockInput(stockRaw)
+    if (stock === null) return { error: INVALID_STOCK_ERROR }
 
     if (!seoAuto) {
       const slug = (formData.get('slug') as string | null)?.trim() ?? ''
@@ -88,6 +97,8 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
       category_ids: categoryIds,
       tag_ids: tagIds,
     })
+
+    await setCapVariantStock(cap.variant.id, stock)
 
     await addCapImage(cap.id, imageUrl, 0)
     await addCapImage(cap.id, secondaryImageUrl, 1)
@@ -187,11 +198,23 @@ export async function updateCapAction(_prevState: ActionState, formData: FormDat
       updates.is_visible = (formData.get('is_visible') as string) === 'true'
     }
 
-    if (Object.keys(updates).length === 0) {
-      return { success: 'No hay cambios para guardar' }
-    }
+    // Una gorra solo tiene una variante — el inventario siempre viaja en el
+    // submit (CapForm lo envía en ambos modos, ver stock en CapForm.tsx) y
+    // siempre es obligatorio, a diferencia del resto de campos de esta
+    // action (que solo se validan/aplican si `formData.has(...)`). Por eso
+    // ya no hay un "sin cambios" que salte esta acción entera: cada submit
+    // siempre confirma/actualiza el inventario, aunque el resto de los
+    // campos no haya cambiado — admin_set_cap_variant_stock es un no-op
+    // real (sin movimiento registrado) si el valor es el mismo de antes.
+    const stockRaw = (formData.get('stock') as string | null) ?? ''
+    const stock = parseVariantStockInput(stockRaw)
+    if (stock === null) return { error: INVALID_STOCK_ERROR }
 
-    await updateCap(id, updates)
+    const cap = await getCap(id)
+    if (!cap) return { error: 'La gorra ya no existe' }
+
+    if (Object.keys(updates).length > 0) await updateCap(id, updates)
+    await setCapVariantStock(cap.cap_variants[0].id, stock)
 
     revalidatePath('/admin/gorras')
     revalidatePath(`/admin/gorras/${id}`)

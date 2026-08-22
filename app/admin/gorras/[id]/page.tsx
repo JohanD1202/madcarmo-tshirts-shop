@@ -5,6 +5,7 @@ import { getCap } from '@/lib/services/caps_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
+import { getVariantStockMap } from '@/lib/services/stock_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { filterCategoriesByProductType, filterTagsByProductType } from '@/lib/utils/product_type_filter'
 import CapForm from '@/components/admin/CapForm'
@@ -34,6 +35,13 @@ export default async function EditarGorraPage({
   ])
 
   if (!cap) notFound()
+
+  // Una gorra siempre tiene exactamente una variante (talla 'U') — se lee
+  // su inventario actual de la misma vista que usa /admin/stock (ver
+  // getVariantStockMap). null = todavía no gestionada; CapForm arranca el
+  // input vacío en ese caso, nunca en 0.
+  const variantStockMap = await getVariantStockMap('cap', [cap.cap_variants[0].id])
+  const initialStock = variantStockMap.get(cap.cap_variants[0].id) ?? null
 
   return (
     <div className="max-w-2xl flex flex-col gap-8">
@@ -83,6 +91,7 @@ export default async function EditarGorraPage({
         tags={filterTagsByProductType(tags, 'cap')}
         tagCategoryIds={tagCategoryIds}
         cap={cap}
+        initialStock={initialStock}
         returnTo={returnTo}
         images={<CapImagesManager capId={cap.id} images={cap.cap_images} />}
       />

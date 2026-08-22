@@ -4,7 +4,9 @@ import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
 import { type ActionState, errorMessage } from './action_state'
 import { type BulkEditCapInput } from './admin_caps_bulk_edit_types'
-import { updateCap } from '@/lib/services/caps_service'
+import { getCap, updateCap } from '@/lib/services/caps_service'
+import { setCapVariantStock } from '@/lib/services/stock_service'
+import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 import type { CapUpdate } from '@/types/database'
 
 // Edita hasta N gorras EXISTENTES en una sola operación (Dashboard →
@@ -36,6 +38,9 @@ export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<Act
       if (item.categoryIds !== undefined && item.categoryIds.length === 0) {
         return { error: `${label}: selecciona una colección` }
       }
+      if (item.stock !== undefined && parseVariantStockInput(item.stock) === null) {
+        return { error: `${label}: ${INVALID_STOCK_ERROR}` }
+      }
     }
 
     // Sin transacción real ni rollback — mismo criterio que
@@ -58,6 +63,15 @@ export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<Act
       try {
         if (Object.keys(updates).length > 0) {
           await updateCap(item.capId, updates)
+        }
+        // Inventario: solo se toca si viene explícito (mismo criterio "clave
+        // ausente = no tocar" que el resto de los campos de este input) — una
+        // gorra solo tiene una variante, así que no hay riesgo de afectar
+        // ninguna otra al fijarlo.
+        if (item.stock !== undefined) {
+          const cap = await getCap(item.capId)
+          if (!cap) return { error: `${label}: la gorra ya no existe` }
+          await setCapVariantStock(cap.cap_variants[0].id, parseVariantStockInput(item.stock) as number)
         }
       } catch (err) {
         return { error: `${label}: ${errorMessage(err, 'ocurrió un error al guardar los cambios')}` }

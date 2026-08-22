@@ -22,6 +22,10 @@ export type BulkCapItemInput = {
   description: string
   images: string[]
   price: number
+  // stock viaja como string crudo (mismo criterio que BulkVariantInput de
+  // camisetas) — createCapsBulkAction lo valida/parsea con
+  // parseVariantStockInput antes de crear nada.
+  stock: string
   genderId: string
   color: string
   colorHex: string

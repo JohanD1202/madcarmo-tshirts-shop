@@ -120,6 +120,31 @@ export async function setCapVariantStock(
   return data as AdminSetVariantStockResult
 }
 
+// Lectura puntual de inventario ACTUAL para prellenar los formularios de
+// creación/edición/carga masiva de camisetas y gorras (ver plan de
+// inventario por variante) — una sola consulta contra la MISMA vista
+// admin_variant_stock que ya usa /admin/stock, nunca una tabla/fuente de
+// verdad nueva. `on_hand` viene NULL cuando la variante todavía no está
+// gestionada (nunca se convierte a 0 acá: el llamador decide si eso se
+// muestra vacío o con un indicador de "sin gestionar").
+export async function getVariantStockMap(
+  productType: StockProductType,
+  variantIds: string[]
+): Promise<Map<string, number | null>> {
+  if (variantIds.length === 0) return new Map()
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from(VIEW)
+    .select('variant_id, on_hand')
+    .eq('product_type', productType)
+    .in('variant_id', variantIds)
+
+  handleError(error)
+
+  return new Map((data ?? []).map((row) => [row.variant_id as string, row.on_hand as number | null]))
+}
+
 export async function getVariantInventoryMovements(productType: StockProductType, variantId: string): Promise<InventoryMovement[]> {
   const supabase = await createClient()
 
