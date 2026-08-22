@@ -1,7 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { resolveProductReferenceAction, getTshirtVariantColorsAction } from '@/lib/actions/admin_combos_actions'
+import { resolveProductReferenceAction, getTshirtVariantInventoryAction } from '@/lib/actions/admin_combos_actions'
+import type { TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 
 export type ReferenceSlotStatus = 'empty' | 'pending' | 'valid' | 'invalid' | 'duplicate'
 
@@ -36,6 +37,17 @@ export type ReferenceSlot = {
   // editar un Combo (ver el useEffect de montaje más abajo) — distinto de
   // status==='pending' (que es la resolución de la referencia en sí).
   colorsLoading: boolean
+  // Inventario real (talla + color + disponible) de esta camiseta — [] para
+  // gorras y mientras no se haya resuelto todavía (colorsLoading=true o
+  // status !== 'valid'). Usado por ComboProductsPicker.tsx para mostrar
+  // "Inventario disponible" del color elegido y para calcular la
+  // intersección de "Tallas del Combo" entre todas las camisetas incluidas
+  // (ver tarea "Inventario para combos").
+  inventory: TshirtVariantInventoryRow[]
+  // Color fijo de la gorra (cap.color) — null para camisetas, y para gorras
+  // mientras el slot no está 'valid' todavía. Puramente informativo (ver
+  // punto 8 de la tarea): nunca se envía como input editable.
+  capColor: string | null
 }
 
 const DEBOUNCE_MS = 400
@@ -52,6 +64,8 @@ function emptySlot(input = ''): ReferenceSlot {
     colors: [],
     selectedColor: null,
     colorsLoading: false,
+    inventory: [],
+    capColor: null,
   }
 }
 
@@ -107,6 +121,12 @@ export function useReferenceSlots(
           // elegir" mientras carga.
           selectedColor: item.color ?? null,
           colorsLoading: productType === 'tshirt',
+          inventory: [],
+          // Una gorra tiene un único color fijo a nivel de producto, ya
+          // embebido en el item inicial (ver ComboForm.tsx: initialCapItems
+          // incluye `cap.color`) — a diferencia de camisetas, no hace falta
+          // ninguna consulta async para conocerlo al editar un Combo.
+          capColor: productType === 'cap' ? (item.color ?? null) : null,
         }))
       : [emptySlot()]
   )
@@ -116,12 +136,14 @@ export function useReferenceSlots(
   // demás (ver "cada input funciona independientemente" en la tarea).
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
-  // Colores de los items YA existentes (edición de un Combo): se resuelven
-  // una sola vez al montar, en paralelo, sin bloquear el resto del picker —
-  // reutiliza getTshirtVariantColorsAction en vez de volver a pasar por
-  // resolveProductReferenceAction (que además recalcularía belongsToCombos,
-  // innecesario para un item que ya está confirmado en este combo). No
-  // aplica a gorras (sin selector de color, ver ReferenceSlot.colors).
+  // Inventario (colores + tallas + disponible) de los items YA existentes
+  // (edición de un Combo): se resuelve una sola vez al montar, en paralelo,
+  // sin bloquear el resto del picker — reutiliza getTshirtVariantInventoryAction
+  // en vez de volver a pasar por resolveProductReferenceAction (que además
+  // recalcularía belongsToCombos, innecesario para un item que ya está
+  // confirmado en este combo). No aplica a gorras (color ya viene embebido
+  // en el item inicial, ver más arriba — sin inventario de tallas que
+  // consultar para ellas).
   const initialItemsRef = useRef(initialItems)
   useEffect(() => {
     if (productType !== 'tshirt') return
@@ -131,16 +153,17 @@ export function useReferenceSlots(
     let cancelled = false
 
     void Promise.all(
-      items.map((item) => getTshirtVariantColorsAction(item.id).then((colors) => ({ id: item.id, colors })))
+      items.map((item) => getTshirtVariantInventoryAction(item.id).then((inventory) => ({ id: item.id, inventory })))
     ).then((results) => {
       if (cancelled) return
-      const colorsById = new Map(results.map((r) => [r.id, r.colors]))
+      const inventoryById = new Map(results.map((r) => [r.id, r.inventory]))
 
       setRawSlots((prev) =>
         prev.map((slot) => {
-          if (!slot.resolvedId || !colorsById.has(slot.resolvedId)) return slot
-          const colors = colorsById.get(slot.resolvedId) as string[]
-          return { ...slot, colors, colorsLoading: false, selectedColor: resolveColor(slot.selectedColor, colors) }
+          if (!slot.resolvedId || !inventoryById.has(slot.resolvedId)) return slot
+          const inventory = inventoryById.get(slot.resolvedId) as TshirtVariantInventoryRow[]
+          const colors = Array.from(new Set(inventory.map((row) => row.color)))
+          return { ...slot, colors, inventory, colorsLoading: false, selectedColor: resolveColor(slot.selectedColor, colors) }
         })
       )
     })
@@ -173,6 +196,8 @@ export function useReferenceSlots(
                   colors: [],
                   selectedColor: null,
                   colorsLoading: false,
+                  inventory: [],
+                  capColor: null,
                 }
               : slot
           )
@@ -194,6 +219,8 @@ export function useReferenceSlots(
                 colors: [],
                 selectedColor: null,
                 colorsLoading: false,
+                inventory: [],
+                capColor: null,
               }
             : slot
         )
@@ -222,6 +249,8 @@ export function useReferenceSlots(
                       colors: result.colors,
                       selectedColor: resolveColor(null, result.colors),
                       colorsLoading: false,
+                      inventory: result.inventory,
+                      capColor: result.capColor,
                     }
                   : {
                       key,
@@ -234,6 +263,8 @@ export function useReferenceSlots(
                       colors: [],
                       selectedColor: null,
                       colorsLoading: false,
+                      inventory: [],
+                      capColor: null,
                     }
                 : slot
             )

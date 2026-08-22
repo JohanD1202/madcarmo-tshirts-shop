@@ -7,6 +7,7 @@ import type {
   AdminVariantStockRow,
   AdminSetVariantStockResult,
   InventoryMovement,
+  Size,
   StockProductType,
   StockReservationSettings,
 } from '@/types/database'
@@ -143,6 +144,37 @@ export async function getVariantStockMap(
   handleError(error)
 
   return new Map((data ?? []).map((row) => [row.variant_id as string, row.on_hand as number | null]))
+}
+
+// Inventario real (talla + color + disponible) de TODAS las variantes de
+// UNA camiseta — usado por ComboProductsPicker (vía useReferenceSlots) para
+// mostrar, de solo lectura, "Inventario disponible" del color elegido en
+// Nuevo/Editar Combo, y para calcular ahí mismo la intersección de tallas
+// entre las camisetas del combo (ver tarea "Inventario para combos"). Misma
+// vista admin_variant_stock que ya usa getAdminStockPage/getVariantStockMap
+// — no es una fuente de verdad nueva, solo otra proyección de sus filas.
+// Una fila por tshirt_variants existente (JOIN interno en la vista): que una
+// talla aparezca acá es la señal de "esta talla existe para este color",
+// independiente de si `available` es 0 o no gestionado (`isManaged=false`,
+// nunca convertido a 0 acá — el llamador decide cómo mostrar ese caso).
+export type TshirtVariantInventoryRow = { color: string; size: Size; available: number | null; isManaged: boolean }
+
+export async function getTshirtVariantInventory(tshirtId: string): Promise<TshirtVariantInventoryRow[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from(VIEW)
+    .select('color, size, available, is_managed')
+    .eq('product_type', 'tshirt')
+    .eq('product_id', tshirtId)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => ({
+    color: row.color as string,
+    size: row.size as Size,
+    available: row.available as number | null,
+    isManaged: row.is_managed as boolean,
+  }))
 }
 
 export async function getVariantInventoryMovements(productType: StockProductType, variantId: string): Promise<InventoryMovement[]> {

@@ -20,6 +20,7 @@ import {
 } from '@/lib/services/combos_service'
 import { applyPromotionToCombo } from '@/lib/services/promotions_service'
 import { getTshirtByReference, getTshirtVariantColors } from '@/lib/services/tshirts_service'
+import { getTshirtVariantInventory, type TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 import { getCapByReference } from '@/lib/services/caps_service'
 import type { ComboTshirtItemInput, ComboCapItemInput, Size } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
@@ -120,6 +121,42 @@ async function validateTshirtItemColors(items: { id: string; quantity: number; c
   return null
 }
 
+// Refuerzo de servidor de la regla "Tallas del Combo = intersección de las
+// tallas que EXISTEN de verdad (con o sin stock) para cada camiseta+color
+// incluida" — ComboProductsPicker.tsx ya restringe esto en vivo (deshabilita/
+// tacha cualquier talla que no exista para todas las camisetas), pero un
+// payload manipulado podría enviar una talla inexistente para alguna de
+// ellas, o ninguna talla en común. Se asume que `items` ya pasó
+// validateTshirtItemColors (el color de cada item es real) — acá solo se
+// comprueba la talla contra el inventario real (existencia de fila en
+// tshirt_variants, ver getTshirtVariantInventory) de ese color puntual.
+async function validateComboSizesAgainstInventory(
+  items: { id: string; color: string | null }[],
+  sizes: Size[]
+): Promise<string | null> {
+  if (items.length === 0) return null
+
+  const sizeSets = await Promise.all(
+    items.map(async (item) => {
+      const inventory = await getTshirtVariantInventory(item.id)
+      return new Set(inventory.filter((row) => row.color === item.color).map((row) => row.size))
+    })
+  )
+
+  const commonSizes = sizeSets.slice(1).reduce((acc, set) => new Set([...acc].filter((size) => set.has(size))), sizeSets[0])
+
+  if (commonSizes.size === 0) {
+    return 'No existe ninguna talla en común entre las camisetas incluidas en el combo'
+  }
+
+  const invalidSize = sizes.find((size) => !commonSizes.has(size))
+  if (invalidSize) {
+    return `La talla ${invalidSize} no existe para alguna de las camisetas incluidas en el combo`
+  }
+
+  return null
+}
+
 // Refuerzo de servidor de los límites que ComboProductsPicker ya aplica en
 // vivo (máximo 5 por tipo, sin referencias duplicadas dentro del mismo
 // combo — ver useReferenceSlots.ts) — el cliente resuelve referencia→id y
@@ -171,30 +208,47 @@ export async function resolveProductReferenceAction(
   name: string
   reference: string
   belongsToCombos: { name: string; reference: string }[]
-  // Colores reales de esta camiseta (ver getTshirtVariantColors) — el
-  // picker los usa para el selector de color de "Camisetas incluidas"
-  // (ver ComboProductsPicker.tsx). Siempre [] para gorras: una gorra tiene
-  // un único color fijo a nivel de producto (Cap.color), sin la ambigüedad
-  // que sí tiene una camiseta (varios colores, cada uno con su propio
-  // stock por talla) — ver informe de auditoría "Inventario dinámico de
-  // Combos".
+  // Colores reales de esta camiseta (derivados de `inventory`) — el picker
+  // los usa para el selector de color de "Camisetas incluidas" (ver
+  // ComboProductsPicker.tsx). Siempre [] para gorras: una gorra tiene un
+  // único color fijo a nivel de producto (Cap.color), sin la ambigüedad que
+  // sí tiene una camiseta (varios colores, cada uno con su propio stock por
+  // talla) — ver informe de auditoría "Inventario dinámico de Combos".
   colors: string[]
+  // Inventario real (talla + color + disponible) de esta camiseta — ver
+  // getTshirtVariantInventory. Siempre [] para gorras. Usado por
+  // ComboProductsPicker.tsx para mostrar "Inventario disponible" del color
+  // elegido y para calcular la intersección de "Tallas del Combo" (ver
+  // tarea "Inventario para combos").
+  inventory: TshirtVariantInventoryRow[]
+  // Color fijo de la gorra (cap.color) — siempre string para 'cap', siempre
+  // null para 'tshirt' (una camiseta puede tener varios colores, ver
+  // `colors`/`inventory`). Puramente informativo (ver punto 8 de la tarea):
+  // ComboProductsPicker.tsx lo muestra de solo lectura, nunca se envía como
+  // input editable.
+  capColor: string | null
 } | null> {
   await requireAdmin()
 
   if (!reference.trim()) return null
 
-  const product = productType === 'tshirt' ? await getTshirtByReference(reference) : await getCapByReference(reference)
+  if (productType === 'tshirt') {
+    const product = await getTshirtByReference(reference)
+    if (!product) return null
+
+    const belongsToCombos = await getCombosContainingTshirt(product.id, excludeComboId)
+    const inventory = await getTshirtVariantInventory(product.id)
+    const colors = Array.from(new Set(inventory.map((row) => row.color)))
+
+    return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors, inventory, capColor: null }
+  }
+
+  const product = await getCapByReference(reference)
   if (!product) return null
 
-  const belongsToCombos =
-    productType === 'tshirt'
-      ? await getCombosContainingTshirt(product.id, excludeComboId)
-      : await getCombosContainingCap(product.id, excludeComboId)
+  const belongsToCombos = await getCombosContainingCap(product.id, excludeComboId)
 
-  const colors = productType === 'tshirt' ? await getTshirtVariantColors(product.id) : []
-
-  return { ...product, belongsToCombos, colors }
+  return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors: [], inventory: [], capColor: product.color }
 }
 
 // Colores reales de una camiseta ya resuelta — usado por ComboProductsPicker
@@ -207,6 +261,19 @@ export async function getTshirtVariantColorsAction(tshirtId: string): Promise<st
   await requireAdmin()
 
   return getTshirtVariantColors(tshirtId)
+}
+
+// Inventario real (talla + color + disponible) de una camiseta ya resuelta —
+// mismo propósito que getTshirtVariantColorsAction (poblar un item YA
+// existente al editar un Combo, sin volver a pasar por
+// resolveProductReferenceAction), pero trayendo también el detalle de
+// talla+stock por color que ComboProductsPicker.tsx necesita para mostrar
+// "Inventario disponible" y calcular la intersección de "Tallas del Combo"
+// (ver tarea "Inventario para combos").
+export async function getTshirtVariantInventoryAction(tshirtId: string): Promise<TshirtVariantInventoryRow[]> {
+  await requireAdmin()
+
+  return getTshirtVariantInventory(tshirtId)
 }
 
 // Creación de una sola pantalla: nombre/descripción/precio/género/
@@ -272,6 +339,9 @@ export async function createComboAction(_prevState: ActionState, formData: FormD
     if (tshirtItems.length > 0) {
       sizes = sizesRaw.filter(isSize)
       if (sizes.length === 0) return { error: 'Selecciona al menos una talla para las camisetas del combo' }
+
+      const sizeError = await validateComboSizesAgainstInventory(tshirtItemsRaw, sizes)
+      if (sizeError) return { error: sizeError }
     }
 
     if (!id) return { error: 'Falta el identificador del combo' }
@@ -414,6 +484,9 @@ export async function updateComboAction(_prevState: ActionState, formData: FormD
       if (tshirtItemsRaw.length > 0) {
         sizes = sizesRaw.filter(isSize)
         if (sizes.length === 0) return { error: 'Selecciona al menos una talla para las camisetas del combo' }
+
+        const sizeError = await validateComboSizesAgainstInventory(tshirtItemsRaw, sizes)
+        if (sizeError) return { error: sizeError }
       }
 
       updates.tshirt_items = tshirtItemsRaw.map((item) => ({ tshirt_id: item.id, quantity: item.quantity, color: item.color }))

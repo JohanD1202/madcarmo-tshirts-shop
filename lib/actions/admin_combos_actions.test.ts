@@ -18,6 +18,7 @@ const {
   applyPromotionToComboMock,
   getTshirtByReferenceMock,
   getTshirtVariantColorsMock,
+  getTshirtVariantInventoryMock,
   getCapByReferenceMock,
   revalidatePathMock,
 } = vi.hoisted(() => ({
@@ -37,6 +38,7 @@ const {
   applyPromotionToComboMock: vi.fn(),
   getTshirtByReferenceMock: vi.fn(),
   getTshirtVariantColorsMock: vi.fn(),
+  getTshirtVariantInventoryMock: vi.fn(),
   getCapByReferenceMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }))
@@ -61,12 +63,27 @@ vi.mock('@/lib/services/tshirts_service', () => ({
   getTshirtByReference: getTshirtByReferenceMock,
   getTshirtVariantColors: getTshirtVariantColorsMock,
 }))
+vi.mock('@/lib/services/stock_service', () => ({ getTshirtVariantInventory: getTshirtVariantInventoryMock }))
 vi.mock('@/lib/services/caps_service', () => ({ getCapByReference: getCapByReferenceMock }))
 vi.mock('@/lib/storage/tshirt_images', () => ({ deleteStorageObjectByUrl: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
-const { createComboAction, updateComboAction, resolveProductReferenceAction, getTshirtVariantColorsAction } =
-  await import('./admin_combos_actions')
+const {
+  createComboAction,
+  updateComboAction,
+  resolveProductReferenceAction,
+  getTshirtVariantColorsAction,
+  getTshirtVariantInventoryAction,
+} = await import('./admin_combos_actions')
+
+// Inventario por defecto para los tests que no ejercitan directamente la
+// intersección de tallas (ver describe "Tallas del Combo — intersección de
+// inventario real" más abajo): un único color/talla con stock, alcanza para
+// que validateComboSizesAgainstInventory encuentre la talla usada en cada
+// test ('M' en casi todos) sin tener que repetir este mock en cada `it`.
+function defaultInventoryRow(color: string, size: string) {
+  return { color, size, available: 5, isManaged: true }
+}
 
 // Payload mínimo común a los tests de creación: nombre/precio/género/
 // colección + imágenes ya "subidas" (image_url/secondary_image_url) — lo
@@ -100,6 +117,7 @@ describe('createComboAction — color de camisetas incluidas', () => {
   it('camiseta con color válido -> permitido, y el color llega tal cual a createCombo', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getTshirtVariantColorsMock.mockResolvedValue(['negro', 'blanco'])
+    getTshirtVariantInventoryMock.mockResolvedValue([defaultInventoryRow('negro', 'M')])
     createComboMock.mockResolvedValue({ id: 'combo-new-1', reference: 'COMBO-MDC-0001' })
 
     const formData = buildCreateFormData({
@@ -152,6 +170,11 @@ describe('createComboAction — color de camisetas incluidas', () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getTshirtVariantColorsMock.mockImplementation(async (tshirtId: string) =>
       tshirtId === 'tshirt-1' ? ['negro', 'blanco'] : ['blanco', 'gris']
+    )
+    getTshirtVariantInventoryMock.mockImplementation(async (tshirtId: string) =>
+      tshirtId === 'tshirt-1'
+        ? [defaultInventoryRow('negro', 'M'), defaultInventoryRow('negro', 'L')]
+        : [defaultInventoryRow('gris', 'M'), defaultInventoryRow('gris', 'L')]
     )
     createComboMock.mockResolvedValue({ id: 'combo-new-1', reference: 'COMBO-MDC-0002' })
 
@@ -219,6 +242,7 @@ describe('updateComboAction — color de camisetas incluidas', () => {
   it('cambiar el color de una camiseta ya incluida a otro color válido -> permitido', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getTshirtVariantColorsMock.mockResolvedValue(['negro', 'blanco'])
+    getTshirtVariantInventoryMock.mockResolvedValue([defaultInventoryRow('blanco', 'M')])
     updateComboMock.mockResolvedValue({ id: 'combo-1' })
 
     const formData = buildUpdateFormData({
@@ -273,28 +297,86 @@ describe('resolveProductReferenceAction — colores por tipo de producto', () =>
     vi.clearAllMocks()
   })
 
-  it('para una camiseta, incluye los colores reales de sus variantes', async () => {
+  it('para una camiseta, incluye los colores y el inventario reales de sus variantes', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getTshirtByReferenceMock.mockResolvedValue({ id: 'tshirt-1', name: 'Oversize', reference: 'MDC-0001' })
     getCombosContainingTshirtMock.mockResolvedValue([])
-    getTshirtVariantColorsMock.mockResolvedValue(['negro', 'blanco'])
+    const inventory = [defaultInventoryRow('negro', 'M'), defaultInventoryRow('blanco', 'M')]
+    getTshirtVariantInventoryMock.mockResolvedValue(inventory)
 
     const result = await resolveProductReferenceAction('mdc-0001', 'tshirt')
 
     expect(result).not.toBeNull()
     expect(result!.colors).toEqual(['negro', 'blanco'])
+    expect(result!.inventory).toEqual(inventory)
+    expect(result!.capColor).toBeNull()
   })
 
-  it('para una gorra, nunca consulta ni devuelve colores (una gorra tiene un único color fijo a nivel de producto)', async () => {
+  it('para una gorra, nunca consulta inventario/colores de camiseta y devuelve su color fijo', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
-    getCapByReferenceMock.mockResolvedValue({ id: 'cap-1', name: 'Snapback', reference: 'MDCG-0001' })
+    getCapByReferenceMock.mockResolvedValue({ id: 'cap-1', name: 'Snapback', reference: 'MDCG-0001', color: 'negro' })
     getCombosContainingCapMock.mockResolvedValue([])
 
     const result = await resolveProductReferenceAction('mdcg-0001', 'cap')
 
     expect(result).not.toBeNull()
     expect(result!.colors).toEqual([])
+    expect(result!.inventory).toEqual([])
+    expect(result!.capColor).toBe('negro')
     expect(getTshirtVariantColorsMock).not.toHaveBeenCalled()
+    expect(getTshirtVariantInventoryMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('Tallas del Combo — intersección de inventario real', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza una talla que no existe para alguna de las camisetas incluidas', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getTshirtVariantColorsMock.mockResolvedValue(['negro'])
+    getTshirtVariantInventoryMock.mockImplementation(async (tshirtId: string) =>
+      tshirtId === 'tshirt-1'
+        ? [defaultInventoryRow('negro', 'S'), defaultInventoryRow('negro', 'M')]
+        : [defaultInventoryRow('negro', 'M')]
+    )
+
+    const formData = buildCreateFormData({
+      tshirtItems: [
+        { id: 'tshirt-1', quantity: 1, color: 'negro' },
+        { id: 'tshirt-2', quantity: 1, color: 'negro' },
+      ],
+      sizes: ['S'],
+    })
+
+    const result = await createComboAction({}, formData)
+
+    expect(result.error).toMatch(/talla/i)
+    expect(createComboMock).not.toHaveBeenCalled()
+  })
+
+  it('rechaza el combo si no existe ninguna talla en común entre las camisetas incluidas', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getTshirtVariantColorsMock.mockResolvedValue(['negro'])
+    getTshirtVariantInventoryMock.mockImplementation(async (tshirtId: string) =>
+      tshirtId === 'tshirt-1'
+        ? [defaultInventoryRow('negro', 'S'), defaultInventoryRow('negro', 'M')]
+        : [defaultInventoryRow('negro', 'L'), defaultInventoryRow('negro', 'XL')]
+    )
+
+    const formData = buildCreateFormData({
+      tshirtItems: [
+        { id: 'tshirt-1', quantity: 1, color: 'negro' },
+        { id: 'tshirt-2', quantity: 1, color: 'negro' },
+      ],
+      sizes: ['M'],
+    })
+
+    const result = await createComboAction({}, formData)
+
+    expect(result.error).toMatch(/talla en común/i)
+    expect(createComboMock).not.toHaveBeenCalled()
   })
 })
 
@@ -318,5 +400,29 @@ describe('getTshirtVariantColorsAction', () => {
 
     expect(getTshirtVariantColorsMock).toHaveBeenCalledWith('tshirt-1')
     expect(colors).toEqual(['negro'])
+  })
+})
+
+describe('getTshirtVariantInventoryAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza la consulta si el usuario no es administrador', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    await expect(getTshirtVariantInventoryAction('tshirt-1')).rejects.toThrow('No autorizado')
+    expect(getTshirtVariantInventoryMock).not.toHaveBeenCalled()
+  })
+
+  it('devuelve el inventario real (talla + color + disponible) de la camiseta para un administrador', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const inventory = [defaultInventoryRow('negro', 'S'), defaultInventoryRow('negro', 'M')]
+    getTshirtVariantInventoryMock.mockResolvedValue(inventory)
+
+    const result = await getTshirtVariantInventoryAction('tshirt-1')
+
+    expect(getTshirtVariantInventoryMock).toHaveBeenCalledWith('tshirt-1')
+    expect(result).toEqual(inventory)
   })
 })

@@ -116,7 +116,10 @@ export default function ComboForm(props: ComboFormProps) {
     [initial]
   )
   const initialCapItems = useMemo(
-    () => (initial ? initial.combo_cap_items.map((item) => ({ id: item.cap_id, reference: item.cap.reference, name: item.cap.name })) : []),
+    () =>
+      initial
+        ? initial.combo_cap_items.map((item) => ({ id: item.cap_id, reference: item.cap.reference, name: item.cap.name, color: item.cap.color }))
+        : [],
     [initial]
   )
 
