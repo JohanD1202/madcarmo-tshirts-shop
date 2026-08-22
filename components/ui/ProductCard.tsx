@@ -3,13 +3,14 @@
 import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
-import { compareSizes, pickDefaultSize } from '@/lib/constants/size_order'
+import { pickDefaultSize } from '@/lib/constants/size_order'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
+import { pickCardAvailableSizes } from '@/lib/tshirts/card_available_sizes'
 import type { Promotion, TshirtVariant, VariantAvailability } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
@@ -54,7 +55,11 @@ export default function ProductCard({
 
   const [showOverlay, setShowOverlay] = useState(false)
 
-  const sizes = [...variants].sort((a, b) => compareSizes(a.size, b.size))
+  // Tallas mostradas en el hover: SOLO las que realmente se pueden comprar
+  // ahora mismo (ver pickCardAvailableSizes) — exclusivo del hover de la
+  // tarjeta, el detalle de producto (ProductPurchasePanel.tsx) sigue
+  // mostrando TODAS las tallas, agotadas incluidas, sin ningún cambio.
+  const sizes = pickCardAvailableSizes(variants, availabilityByVariantId)
 
   // Talla y cantidad por defecto (ver pickDefaultSize en size_order.ts):
   // computadas una sola vez a partir de las variantes de esta tarjeta —
@@ -221,27 +226,34 @@ export default function ProductCard({
           {/* Contenido */}
           <div className="relative z-10 flex flex-col items-center">
 
-          {/* Tallas */}
-          <div className="flex gap-2 mb-4">
-            {sizes.map((variant) => (
-              <button
-                key={`size-${variant.size}`}
-                type="button"
-                disabled={!variant.available}
-                onClick={(e) => handleSelectSize(e, variant.size)}
-                className={`
-                  w-10 h-10 text-sm border transition
-                  ${!variant.available
-                    ? 'bg-white/50 text-gray-400 border-gray-200 cursor-not-allowed line-through'
-                    : selectedSize === variant.size
-                      ? 'bg-black text-white border-black'
-                      : 'bg-white/90 text-black border-gray-300 hover:bg-black hover:text-white'}
-                `}
-              >
-                {variant.size}
-              </button>
-            ))}
-          </div>
+          {/* Tallas — solo las que tienen inventario (ver `sizes` más
+              arriba). Si ninguna variante de esta tarjeta tiene inventario
+              disponible, se muestra "Agotada" en su lugar, sin ninguna
+              talla. */}
+          {sizes.length > 0 ? (
+            <div className="flex gap-2 mb-4">
+              {sizes.map((variant) => (
+                <button
+                  key={`size-${variant.size}`}
+                  type="button"
+                  disabled={!variant.available}
+                  onClick={(e) => handleSelectSize(e, variant.size)}
+                  className={`
+                    w-10 h-10 text-sm border transition
+                    ${!variant.available
+                      ? 'bg-white/50 text-gray-400 border-gray-200 cursor-not-allowed line-through'
+                      : selectedSize === variant.size
+                        ? 'bg-black text-white border-black'
+                        : 'bg-white/90 text-black border-gray-300 hover:bg-black hover:text-white'}
+                  `}
+                >
+                  {variant.size}
+                </button>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-gray-500 mb-4">Agotada</p>
+          )}
 
             {/* Botón — oculto ÚNICAMENTE si ninguna variante de esta
                 tarjeta está disponible (no hay ninguna talla que agregar,

@@ -128,16 +128,16 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
         <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
 
         {/* Selector de cantidad — esquina superior derecha, solo durante el
-            hover de la tarjeta (mismo control que ProductCard). Oculto
-            ÚNICAMENTE si la única variante de esta gorra no está visible en
-            catálogo (variant.available) — el hover en sí NUNCA se oculta
-            por falta de stock real (requisito explícito: mantener siempre
-            visibles los hovers de cantidad/agregar al carrito). La
-            protección de stock real vive en max=quantityMax (el botón + se
-            deshabilita solo al llegar al tope, ver QuantitySelector.tsx) y
-            en el guard dentro de handleAddToCart (bloquea agregar si no
-            alcanza). */}
-        {variant.available && (
+            hover de la tarjeta (mismo control que ProductCard). Oculto si la
+            única variante de esta gorra no está visible en catálogo
+            (variant.available) O no tiene inventario disponible ahora mismo
+            (canPurchase, ver isVariantPurchasable) — mismo criterio de
+            inventario que ahora aplica el hover de camisetas (ver
+            ProductCard.tsx), adaptado a que Gorras solo tiene una variante
+            en vez de un selector de talla: sin talla que ocultar/mostrar,
+            se oculta directamente el control cuando esa única variante está
+            agotada (ver el indicador "Agotada" en el panel inferior). */}
+        {variant.available && canPurchase && (
           <div
             className={`
               absolute top-3 right-3 z-20
@@ -163,23 +163,28 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
 
           {/* Contenido */}
           <div className="relative z-10 flex flex-col items-center">
-            {/* Oculto ÚNICAMENTE si la variante no está visible en catálogo
-                (mismo criterio que el stepper de arriba); nunca se oculta
-                por falta de stock real — handleAddToCart bloquea el
-                agregado si no alcanza. */}
+            {/* Oculto por completo si la variante no está visible en
+                catálogo (igual que siempre); si está visible pero sin
+                inventario disponible ahora mismo, muestra "Agotada" en vez
+                del botón — mismo criterio que la fila de tallas de
+                ProductCard.tsx cuando ninguna talla tiene stock. */}
             {variant.available && (
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="
-                  bg-white/90 text-black px-6 py-3 rounded-full
-                  flex items-center gap-2
-                  hover:bg-black hover:text-white transition
-                "
-              >
-                <ShoppingCart size={16} />
-                AGREGAR AL CARRITO
-              </button>
+              canPurchase ? (
+                <button
+                  type="button"
+                  onClick={handleAddToCart}
+                  className="
+                    bg-white/90 text-black px-6 py-3 rounded-full
+                    flex items-center gap-2
+                    hover:bg-black hover:text-white transition
+                  "
+                >
+                  <ShoppingCart size={16} />
+                  AGREGAR AL CARRITO
+                </button>
+              ) : (
+                <p className="text-sm text-gray-500">Agotada</p>
+              )
             )}
           </div>
         </div>
