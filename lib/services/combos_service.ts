@@ -5,7 +5,7 @@ import { handleError, AppError } from '@/lib/errors/app_error'
 import { CombosRepositoryImpl } from '@/lib/infrastructure/repositories/combos_repository_impl'
 import { CombosDatasourceImpl } from '@/lib/infrastructure/datasources/combos_datasource_impl'
 import type { CombosPageFilters, CombosPageParams, CombosPageResult } from '@/lib/infrastructure/datasources/combos_datasource'
-import type { ComboInsert, ComboUpdate } from '@/types/database'
+import type { AdminOrderItemCombo, ComboInsert, ComboUpdate } from '@/types/database'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
@@ -28,6 +28,37 @@ export type AdminComboFilters = Omit<CombosPageFilters, 'onlyPublic' | 'ids'>
 
 export async function getCombo(id: string) {
   return repo.getCombo(id)
+}
+
+// Composición de un Combo ya resuelta al shape compartido con order_items
+// (AdminOrderItemCombo, ver types/database.ts) — ÚNICA función que mapea
+// combo_tshirt_items/combo_cap_items a "camisetas/gorras incluidas". La
+// reutilizan tanto orders_service.ts (resolveOrderComboDetails, para el
+// detalle de pedido en Admin/rastreo) como getComboCompositionAction
+// (lib/actions/combo_actions.ts, para el carrito/checkout) — nunca un
+// segundo mapeo. null si el Combo ya no existe (mismo criterio que
+// resolveOrderComboDetails: nunca lanza).
+export async function getComboComposition(id: string): Promise<AdminOrderItemCombo | null> {
+  const combo = await getCombo(id)
+  if (!combo) return null
+
+  return {
+    tshirtItems: combo.combo_tshirt_items.map((item) => ({
+      id: item.id,
+      name: item.tshirt.name,
+      reference: item.tshirt.reference,
+      quantity: item.quantity,
+      color: item.color,
+    })),
+    capItems: combo.combo_cap_items.map((item) => ({
+      id: item.id,
+      name: item.cap.name,
+      reference: item.cap.reference,
+      quantity: item.quantity,
+      color: item.cap.color,
+      color_hex: item.cap.color_hex,
+    })),
+  }
 }
 
 // Lista liviana {id, name} para selects (ver getTshirtsLite en

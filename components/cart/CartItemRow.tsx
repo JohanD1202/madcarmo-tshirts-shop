@@ -1,10 +1,14 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
+import type { AdminOrderItemCombo } from '@/types/database'
+import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
 import VariantDisplay from '@/components/ui/VariantDisplay'
+import ComboComposition from '@/components/ui/ComboComposition'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CartItemRowProps = {
@@ -47,6 +51,24 @@ type CartItemRowProps = {
 // eliminar, luego el stepper.
 export default function CartItemRow({ item, onChangeQuantity, onRemove, onNavigate }: CartItemRowProps) {
   const subtotal = item.price * item.quantity
+
+  // Composición del Combo (camisetas/gorras incluidas) — resuelta client-side
+  // porque CartItem no la trae (ver types/cart.ts: solo guarda comboId, el
+  // color de cada camiseta es interno y lo resuelve el servidor). Mismo
+  // dato/mapeo que ya ve Admin → Pedidos y /rastrear-pedido (ver
+  // getComboCompositionAction). undefined mientras carga o para líneas que
+  // no son Combo — ComboComposition simplemente no se renderiza en ese caso.
+  const [combo, setCombo] = useState<AdminOrderItemCombo | null | undefined>(undefined)
+  useEffect(() => {
+    if (item.productType !== 'combo') return
+    let cancelled = false
+    getComboCompositionAction(item.productId).then((result) => {
+      if (!cancelled) setCombo(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [item.productType, item.productId])
   // Carritos guardados en localStorage antes de que `slug` existiera no lo
   // tienen (mismo criterio que item.reference, ver types/cart.ts) — sin
   // slug no hay a dónde enlazar, así que la fila se degrada a la
@@ -84,6 +106,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
             <div className="mt-1.5">
               <VariantDisplay color={item.color} size={item.size} displaySize="md" layout="inline" />
             </div>
+            {item.productType === 'combo' && combo && <ComboComposition combo={combo} tshirtSize={item.size} className="mt-2" />}
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
               <span className="font-bold text-gray-700 dark:text-gray-200">${item.price.toLocaleString('es-CO')}</span> c/u
             </p>

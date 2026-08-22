@@ -1,7 +1,8 @@
 'use server'
 
 import { getVariantAvailability, getComboAvailability } from '@/lib/services/stock_availability_service'
-import type { VariantAvailability, ComboAvailability } from '@/types/database'
+import { getComboComposition } from '@/lib/services/combos_service'
+import type { VariantAvailability, ComboAvailability, AdminOrderItemCombo } from '@/types/database'
 
 // Puente para client components (CartProvider, PaymentMethodStep) que
 // necesitan refrescar disponibilidad después del primer render server-side
@@ -32,4 +33,16 @@ export async function getComboAvailabilityAction(comboIds: string[]): Promise<Co
 
   const availabilityByCombo = await getComboAvailability(comboIds)
   return Array.from(availabilityByCombo.values()).flatMap((bySize) => Array.from(bySize.values()))
+}
+
+// Puente para el drawer del carrito y el checkout (CartItemRow.tsx /
+// CheckoutSummaryItem.tsx), que necesitan mostrar qué camisetas/gorras
+// incluye un Combo ya agregado al carrito — mismo dato/mapeo que ya
+// resuelve orders_service.ts (resolveOrderComboDetails) para Admin →
+// Pedidos y /rastrear-pedido, vía getComboComposition (combos_service.ts):
+// nunca un segundo mapeo. Sin requireAdmin: es la misma información ya
+// pública en la ficha del propio Combo (ver app/combos/[slug]/page.tsx).
+// null si el Combo ya no existe.
+export async function getComboCompositionAction(comboId: string): Promise<AdminOrderItemCombo | null> {
+  return getComboComposition(comboId)
 }

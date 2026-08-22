@@ -3,7 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES, ORDER_STATUS_LABELS } from '@/lib/constants/order_status'
 import { isValidOrderStatusTransition, validateOrderStatusChangeFields } from '@/lib/orders/order_status_rules'
-import { getCombo } from '@/lib/services/combos_service'
+import { getComboComposition } from '@/lib/services/combos_service'
 import type {
   AdminOrderListItem,
   AdminOrderDetail,
@@ -162,45 +162,20 @@ async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<
 // product_type='combo' congela el nombre/referencia/precio del propio
 // Combo (como cualquier otro item), pero nunca su composición, así que se
 // resuelve acá contra `combo` por product_id (= combo.id para una línea de
-// Combo). Reutiliza getCombo (combos_service.ts) — el mismo dato/shape que
-// ya usa Admin → Combos y la ficha pública, ningún query nuevo. Deduplicado
-// por id (un pedido con varias líneas del mismo Combo, o un Combo repetido
+// Combo). Reutiliza getComboComposition (combos_service.ts) — MISMO mapeo
+// que ya usa el carrito/checkout (ver lib/actions/combo_actions.ts), nunca
+// un segundo mapeo de combo_tshirt_items/combo_cap_items. Deduplicado por
+// id (un pedido con varias líneas del mismo Combo, o un Combo repetido
 // entre líneas, solo se resuelve una vez); Promise.all porque cada
-// getCombo es independiente. Combo eliminado tras la compra -> null (nunca
-// lanza, el resto del pedido se sigue mostrando).
+// getComboComposition es independiente. Combo eliminado tras la compra ->
+// null (nunca lanza, el resto del pedido se sigue mostrando).
 async function resolveOrderComboDetails(comboIds: string[]): Promise<Map<string, AdminOrderItemCombo | null>> {
   const uniqueIds = Array.from(new Set(comboIds))
   if (uniqueIds.length === 0) return new Map()
 
-  const combos = await Promise.all(uniqueIds.map((comboId) => getCombo(comboId)))
+  const compositions = await Promise.all(uniqueIds.map((comboId) => getComboComposition(comboId)))
 
-  return new Map(
-    uniqueIds.map((comboId, index) => {
-      const combo = combos[index]
-      if (!combo) return [comboId, null]
-
-      return [
-        comboId,
-        {
-          tshirtItems: combo.combo_tshirt_items.map((item) => ({
-            id: item.id,
-            name: item.tshirt.name,
-            reference: item.tshirt.reference,
-            quantity: item.quantity,
-            color: item.color,
-          })),
-          capItems: combo.combo_cap_items.map((item) => ({
-            id: item.id,
-            name: item.cap.name,
-            reference: item.cap.reference,
-            quantity: item.quantity,
-            color: item.cap.color,
-            color_hex: item.cap.color_hex,
-          })),
-        },
-      ]
-    })
-  )
+  return new Map(uniqueIds.map((comboId, index) => [comboId, compositions[index]]))
 }
 
 const PAYMENT_COLUMNS = `

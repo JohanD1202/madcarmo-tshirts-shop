@@ -1,6 +1,10 @@
+import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import type { CartItem } from '@/types/cart'
+import type { AdminOrderItemCombo } from '@/types/database'
+import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
 import VariantDisplay from '@/components/ui/VariantDisplay'
+import ComboComposition from '@/components/ui/ComboComposition'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 
 type CheckoutSummaryItemProps = {
@@ -9,6 +13,21 @@ type CheckoutSummaryItemProps = {
 
 export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) {
   const subtotal = item.price * item.quantity
+
+  // Mismo criterio que CartItemRow.tsx: CartItem no trae la composición del
+  // Combo, así que se resuelve client-side vía getComboCompositionAction
+  // (mismo dato/mapeo que Admin → Pedidos y /rastrear-pedido).
+  const [combo, setCombo] = useState<AdminOrderItemCombo | null | undefined>(undefined)
+  useEffect(() => {
+    if (item.productType !== 'combo') return
+    let cancelled = false
+    getComboCompositionAction(item.productId).then((result) => {
+      if (!cancelled) setCombo(result)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [item.productType, item.productId])
 
   return (
     <div className="flex gap-3 py-4 border-b border-gray-100 dark:border-gray-800 last:border-b-0">
@@ -29,6 +48,7 @@ export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) 
         <div className="mt-1">
           <VariantDisplay color={item.color} size={item.size} layout="inline" />
         </div>
+        {item.productType === 'combo' && combo && <ComboComposition combo={combo} tshirtSize={item.size} className="mt-2" />}
       </div>
 
       <p className="text-sm font-bold shrink-0">${subtotal.toLocaleString('es-CO')}</p>
