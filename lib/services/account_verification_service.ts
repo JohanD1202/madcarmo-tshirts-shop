@@ -82,7 +82,16 @@ export async function issuePasswordVerificationCode(
   if (previous) {
     const secondsSinceLastSend = (Date.now() - new Date(previous.created_at).getTime()) / 1000
     if (secondsSinceLastSend < RESEND_COOLDOWN_SECONDS) {
-      throw new AppError('Espera unos segundos antes de solicitar un nuevo código.', 'COOLDOWN_ACTIVE')
+      // Tiempo real restante (nunca un texto fijo) — la UI lo extrae con
+      // parseCooldownSeconds (ver lib/auth/verification_code_messages.ts)
+      // para mostrar una cuenta regresiva real en vez de un mensaje
+      // estático, así que el formato de este mensaje debe coincidir
+      // exactamente con ese parser si se cambia acá.
+      const remainingSeconds = Math.ceil(RESEND_COOLDOWN_SECONDS - secondsSinceLastSend)
+      throw new AppError(
+        `Espera ${remainingSeconds} segundo${remainingSeconds === 1 ? '' : 's'} antes de solicitar un nuevo código.`,
+        'COOLDOWN_ACTIVE'
+      )
     }
 
     const { error: invalidateError } = await admin

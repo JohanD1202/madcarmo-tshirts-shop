@@ -7,9 +7,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { AppError } from '@/lib/errors/app_error'
 import { type ActionState, errorMessage } from './action_state'
 import { issuePasswordVerificationCode, verifyAndConsumePasswordCode } from '@/lib/services/account_verification_service'
+import { findAuthUserForRecovery } from '@/lib/services/account_recovery_service'
 import { sendPasswordVerificationCodeEmail } from '@/lib/email/account_email_service'
 import { validateNewPassword } from '@/lib/auth/password_rules'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
+import { ALREADY_REGISTERED_ERROR } from '@/lib/auth/verification_code_messages'
 
 const CODE_REGEX = /^\d{6}$/
 const CHANGE_EMAIL_INTRO_TEXT = 'Usa este código para confirmar tu nuevo correo en Madcarmo.'
@@ -128,6 +130,14 @@ export async function requestEmailChangeVerificationCodeAction(_prevState: Actio
     if (user.email && newEmail.toLowerCase() === user.email.toLowerCase()) {
       return { error: 'Ya estás usando esa dirección de correo.' }
     }
+
+    // Antes de emitir/enviar ningún código: el correo nuevo no puede
+    // pertenecer YA a otra cuenta. Reutiliza exactamente la misma
+    // verificación de existencia que ya usa "Olvidé mi contraseña" (ver
+    // findAuthUserForRecovery en account_recovery_service.ts) — no envía
+    // ningún correo por sí sola, solo confirma si la cuenta existe.
+    const existingAccount = await findAuthUserForRecovery(newEmail)
+    if (existingAccount) return { error: ALREADY_REGISTERED_ERROR }
 
     const code = await issuePasswordVerificationCode(user.id, 'change_email', newEmail)
 

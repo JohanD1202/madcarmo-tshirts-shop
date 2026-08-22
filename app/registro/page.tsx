@@ -2,19 +2,23 @@
 
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
-import { useEffect, useState, useTransition } from 'react'
+import { useState, useTransition } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 import { validateEmail, translateAuthError } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
 import { requestSignupVerificationCodeAction, verifySignupCodeAction } from '@/lib/actions/account_signup_actions'
+import { ALREADY_REGISTERED_ERROR, parseCooldownSeconds } from '@/lib/auth/verification_code_messages'
+import { useResendCooldown } from '@/hooks/useResendCooldown'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
 import CodeInput from '@/components/ui/CodeInput'
 
-// Mismo cooldown visual que AuthenticationSection.tsx — el cooldown real se
-// aplica en el servidor (ver RESEND_COOLDOWN_SECONDS en
-// lib/services/verification_code_core.ts).
+// Cuánto dura el cooldown real en el servidor (ver RESEND_COOLDOWN_SECONDS
+// en lib/services/verification_code_core.ts) — solo se usa para arrancar
+// la cuenta regresiva justo después de un envío EXITOSO. Si el servidor
+// rechaza por cooldown todavía activo, la cuenta regresiva arranca con el
+// tiempo real que devuelve (ver parseCooldownSeconds), nunca con este fijo.
 const RESEND_COOLDOWN_SECONDS = 60
 
 export default function RegistroPage() {
@@ -25,26 +29,28 @@ export default function RegistroPage() {
   // (ej. ?next=/carrito desde el paso 3 del checkout, ver DeliveryMethodStep).
   const safeNext = getSafeRedirectPath(searchParams.get('next'))
   const nextParam = searchParams.get('next')
+  const loginHref = nextParam ? `/login?next=${encodeURIComponent(nextParam)}` : '/login'
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [code, setCode] = useState('')
   const [step, setStep] = useState<'idle' | 'code_sent'>('idle')
   const [error, setError] = useState('')
-  const [cooldown, setCooldown] = useState(0)
+  const [cooldown, setCooldown] = useResendCooldown()
+  // true mientras el `cooldown` en curso viene de haber chocado contra el
+  // límite real del servidor (no de un envío recién exitoso) — solo en ese
+  // caso se muestra "Espera Ns..." como alerta viva; el envío exitoso ya
+  // comunica el cooldown a través de la etiqueta del botón "Reenviar
+  // Código (Ns)".
+  const [cooldownAlertActive, setCooldownAlertActive] = useState(false)
   const [isSending, startSending] = useTransition()
   const [isConfirming, startConfirming] = useTransition()
-
-  useEffect(() => {
-    if (cooldown <= 0) return
-    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [cooldown])
 
   function requestCode() {
     const validationError = validateEmail(email) ?? validateNewPasswordNoConfirm(password)
     if (validationError) return setError(validationError)
 
     setError('')
+    setCooldownAlertActive(false)
     startSending(async () => {
       const formData = new FormData()
       formData.set('email', email)
@@ -52,6 +58,12 @@ export default function RegistroPage() {
 
       const result = await requestSignupVerificationCodeAction({}, formData)
       if (result.error) {
+        const remainingSeconds = parseCooldownSeconds(result.error)
+        if (remainingSeconds !== null) {
+          setCooldown(remainingSeconds)
+          setCooldownAlertActive(true)
+          return
+        }
         setError(result.error)
         return
       }
@@ -64,12 +76,14 @@ export default function RegistroPage() {
   function handleCodeChange(value: string) {
     setCode(value.replace(/\D/g, '').slice(0, 6))
     setError('')
+    setCooldownAlertActive(false)
   }
 
   async function handleCompleteRegistration() {
     if (!/^\d{6}$/.test(code)) return setError('El código debe tener 6 dígitos.')
 
     setError('')
+    setCooldownAlertActive(false)
     startConfirming(async () => {
       const formData = new FormData()
       formData.set('email', email)
@@ -114,18 +128,26 @@ export default function RegistroPage() {
           Crear cuenta
         </h1>
 
-        {error && (
+        {cooldownAlertActive && cooldown > 0 ? (
+          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
+            Espera {cooldown} segundo{cooldown === 1 ? '' : 's'} antes de solicitar un nuevo código.
+          </p>
+        ) : error === ALREADY_REGISTERED_ERROR ? (
+          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
+            Este correo ya está registrado, <Link href={loginHref} className="font-bold underline">Inicia Sesión</Link>.
+          </p>
+        ) : error ? (
           <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
             {error}
           </p>
-        )}
+        ) : null}
 
         <input
           type="email"
           placeholder="Email"
           value={email}
           disabled={step === 'code_sent'}
-          onChange={e => { setEmail(e.target.value); setError('') }}
+          onChange={e => { setEmail(e.target.value); setError(''); setCooldownAlertActive(false) }}
           className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 mb-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 disabled:opacity-60"
         />
         <div className="mb-4">
@@ -133,7 +155,7 @@ export default function RegistroPage() {
             placeholder="Contraseña"
             value={password}
             disabled={step === 'code_sent'}
-            onChange={e => { setPassword(e.target.value); setError('') }}
+            onChange={e => { setPassword(e.target.value); setError(''); setCooldownAlertActive(false) }}
             onKeyDown={e => e.key === 'Enter' && step === 'idle' && requestCode()}
             className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400 disabled:opacity-60"
           />
@@ -189,10 +211,7 @@ export default function RegistroPage() {
 
         <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
           ¿Ya tienes cuenta?
-          <Link
-            href={nextParam ? `/login?next=${encodeURIComponent(nextParam)}` : '/login'}
-            className="ml-1 underline"
-          >
+          <Link href={loginHref} className="ml-1 underline">
             Inicia sesión
           </Link>
         </p>

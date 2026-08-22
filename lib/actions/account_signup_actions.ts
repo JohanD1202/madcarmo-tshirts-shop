@@ -7,11 +7,11 @@ import { issuePasswordVerificationCode, verifyAndConsumePasswordCode } from '@/l
 import { sendPasswordVerificationCodeEmail } from '@/lib/email/account_email_service'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
+import { ALREADY_REGISTERED_ERROR } from '@/lib/auth/verification_code_messages'
 import { createAdminClient } from '@/lib/supabase/admin'
 
 const CODE_REGEX = /^\d{6}$/
 const SIGNUP_INTRO_TEXT = 'Usa este código para verificar tu correo y completar tu registro en Madcarmo.'
-const ALREADY_REGISTERED_ERROR = 'Este correo ya está registrado. Inicia sesión.'
 
 // Dispara tanto el envío inicial ("Enviar código") como "Reenviar Código"
 // del paso 1 de Registro (ver app/registro/page.tsx) — mismo patrón que

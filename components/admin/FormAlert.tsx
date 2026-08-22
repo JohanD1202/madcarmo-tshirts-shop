@@ -1,6 +1,13 @@
+import type { ReactNode } from 'react'
+
 type FormAlertProps = {
-  error?: string
-  success?: string
+  // ReactNode (no solo string) para que un llamador pueda incrustar un
+  // elemento accionable dentro del mensaje — ej. el enlace "Inicia Sesión"
+  // en negrilla/subrayado de "Este correo ya está registrado" (ver
+  // app/registro/page.tsx / AuthenticationSection.tsx). Todo el resto de
+  // llamadores sigue pasando strings planos sin ningún cambio.
+  error?: ReactNode
+  success?: ReactNode
 }
 
 export default function FormAlert({ error, success }: FormAlertProps) {

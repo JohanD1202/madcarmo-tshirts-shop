@@ -1,5 +1,6 @@
 import type { CartItem } from '@/types/cart'
 import { cartStorageKey } from './cart_constants'
+import { GUEST_IDENTITY } from '@/lib/auth/client_identity'
 
 function isValidCartItem(value: unknown): value is Record<string, unknown> {
   if (typeof value !== 'object' || value === null) return false
@@ -42,11 +43,22 @@ function normalizeCartItem(item: Record<string, unknown>): CartItem {
   } as CartItem
 }
 
+// Invitado (sin sesión): sessionStorage — cada pestaña arranca con su
+// propio carrito vacío, igual que ya hace el borrador de checkout de
+// invitado (ver checkout_storage.ts). Autenticado: localStorage bajo la
+// clave de esa cuenta, sin cambios respecto a como ya funcionaba (persiste
+// entre pestañas/sesiones, aislado por cuenta — ver cart_store.ts).
+function storageFor(identity: string): Storage | null {
+  if (typeof window === 'undefined') return null
+  return identity === GUEST_IDENTITY ? window.sessionStorage : window.localStorage
+}
+
 export function loadCart(identity: string): CartItem[] {
-  if (typeof window === 'undefined') return []
+  const storage = storageFor(identity)
+  if (!storage) return []
 
   try {
-    const raw = window.localStorage.getItem(cartStorageKey(identity))
+    const raw = storage.getItem(cartStorageKey(identity))
     if (!raw) return []
 
     const parsed: unknown = JSON.parse(raw)
@@ -59,12 +71,14 @@ export function loadCart(identity: string): CartItem[] {
 }
 
 export function saveCart(identity: string, items: CartItem[]): void {
-  if (typeof window === 'undefined') return
+  const storage = storageFor(identity)
+  if (!storage) return
 
   try {
-    window.localStorage.setItem(cartStorageKey(identity), JSON.stringify(items))
+    storage.setItem(cartStorageKey(identity), JSON.stringify(items))
   } catch {
-    // localStorage no disponible (modo privado, cuota excedida, etc). El carrito
-    // sigue funcionando en memoria durante la sesión.
+    // localStorage/sessionStorage no disponible (modo privado, cuota
+    // excedida, etc). El carrito sigue funcionando en memoria durante la
+    // sesión.
   }
 }
