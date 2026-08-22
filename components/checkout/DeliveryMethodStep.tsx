@@ -61,6 +61,31 @@ function Field({ label, value, error, showError, onChange, onBlur, placeholder, 
   )
 }
 
+type CheckboxFieldProps = {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  children: React.ReactNode
+}
+
+// Calcado de CheckboxField en BuyerInfoForm.tsx (mismo componente, sin
+// error/showError porque este checkbox no tiene validación propia) — se
+// duplica acá siguiendo el mismo criterio ya usado en este archivo para
+// Field/Select (cada paso del checkout define sus propios controles
+// presentacionales chicos, ninguno se comparte entre pasos).
+function CheckboxField({ checked, onChange, children }: CheckboxFieldProps) {
+  return (
+    <label className="flex items-start gap-3 text-sm cursor-pointer">
+      <input
+        type="checkbox"
+        checked={checked}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mt-0.5 accent-black"
+      />
+      <span>{children}</span>
+    </label>
+  )
+}
+
 type SelectOption = { value: string; label: string }
 
 type SelectProps = {
@@ -139,9 +164,30 @@ type DeliveryMethodStepProps = {
   // opciones.
   savedAddresses: Address[]
   onSelectSavedAddress: (address: Address) => void
+  // Id de la dirección guardada actualmente reflejada en el selector (o
+  // null si ninguna) — controlado por CarritoPage, no estado local de este
+  // componente: CarritoPage es quien decide autocompletar sola una
+  // predeterminada (ver requisito "predeterminada primero"), así que
+  // también es quien sabe qué debe verse ya elegido en el <select>.
+  selectedSavedAddressId: string | null
+  // Vuelve a elegir el placeholder ("Selecciona una dirección guardada
+  // (opcional)") — desvincula la dirección seleccionada y limpia los
+  // campos que ella había autocompletado (ver clearSavedAddress en
+  // useCheckoutBuyerInfo.ts), sin tocar la dirección guardada en Mi Cuenta.
+  onClearSavedAddress: () => void
   // true solo cuando ya se confirmó (vía useSavedAddresses/getUser) que no
   // hay sesión — nunca se infiere de navegador/IP/localStorage.
   showLoginPrompt: boolean
+  // Checkbox "Guarda esta dirección para futuras compras" — visible para
+  // invitados (para poder ofrecerles iniciar sesión y guardarla) y para
+  // autenticados sin ninguna dirección guardada todavía (ver requisito
+  // "usuario autenticado sin direcciones guardadas"). Un autenticado que ya
+  // tiene direcciones las gestiona desde Mi Cuenta → Direcciones, así que
+  // acá no se le vuelve a ofrecer (evita pisar sin querer su predeterminada
+  // actual con "Dirección Guardada").
+  showSaveAddressOption: boolean
+  saveAddressForFuture: boolean
+  setSaveAddressForFuture: (value: boolean) => void
 }
 
 export default function DeliveryMethodStep({
@@ -163,7 +209,12 @@ export default function DeliveryMethodStep({
   onContinue,
   savedAddresses,
   onSelectSavedAddress,
+  selectedSavedAddressId,
+  onClearSavedAddress,
   showLoginPrompt,
+  showSaveAddressOption,
+  saveAddressForFuture,
+  setSaveAddressForFuture,
 }: DeliveryMethodStepProps) {
   function shouldShow(field: CheckoutBuyerInfoField) {
     return submitted || !!touched[field]
@@ -209,16 +260,24 @@ export default function DeliveryMethodStep({
             <div>
               <label className="block text-sm font-medium mb-2">Usar otra dirección</label>
               <select
-                value=""
+                value={selectedSavedAddressId ?? ''}
                 onChange={(e) => {
+                  if (!e.target.value) {
+                    onClearSavedAddress()
+                    return
+                  }
                   const selected = savedAddresses.find((a) => a.id === e.target.value)
                   if (selected) onSelectSavedAddress(selected)
                 }}
                 className="w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
               >
-                <option value="" disabled>
-                  Selecciona una dirección guardada
-                </option>
+                {/* Sin `disabled`: a diferencia del Select genérico de más
+                    abajo, este placeholder SÍ debe poder volver a elegirse
+                    una vez ya se escogió una dirección real — es lo que
+                    dispara onClearSavedAddress (ver onChange arriba). Y
+                    `value` ya no queda fijo en "" (ver arriba): el <select>
+                    ahora refleja de verdad cuál dirección está aplicada. */}
+                <option value="">Selecciona una dirección guardada (opcional)</option>
                 {savedAddresses.map((saved) => (
                   <option key={saved.id} value={saved.id}>
                     {saved.label}
@@ -265,16 +324,21 @@ export default function DeliveryMethodStep({
             />
           </div>
 
-          <Field
-            label="Teléfono de envío"
-            type="tel"
-            value={address.phone}
-            error={errors.shippingPhone}
-            showError={shouldShow('shippingPhone')}
-            onChange={(v) => setAddressField('phone', v)}
-            onBlur={() => handleBlur('shippingPhone')}
-            placeholder="Ej: 3001234567"
-          />
+          <div>
+            <Field
+              label="Teléfono de envío"
+              type="tel"
+              value={address.phone}
+              error={errors.shippingPhone}
+              showError={shouldShow('shippingPhone')}
+              onChange={(v) => setAddressField('phone', v)}
+              onBlur={() => handleBlur('shippingPhone')}
+              placeholder="Ej: 3001234567"
+            />
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Se completa automáticamente con tu teléfono; puedes editarlo si el pedido lo recibirá otra persona
+            </p>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <Select
@@ -339,6 +403,20 @@ export default function DeliveryMethodStep({
               className="w-full border rounded-lg px-4 py-3 outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-500 text-sm resize-none dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:placeholder-gray-500"
             />
           </div>
+
+          {/* Solo se ofrece a invitados (para poder autenticarlos y
+              guardarla) y a autenticados sin ninguna dirección guardada
+              todavía — ver showSaveAddressOption en CarritoPage. Un
+              invitado que la marca y continúa se envía a /login (nunca se
+              guarda nada antes de autenticarse, ver handleContinueDelivery)
+              conservando exactamente el estado del checkout (carrito,
+              paso, formulario) gracias a que CheckoutBuyerInfo ya persiste
+              en localStorage y el paso en sessionStorage. */}
+          {showSaveAddressOption && (
+            <CheckboxField checked={saveAddressForFuture} onChange={setSaveAddressForFuture}>
+              Guarda esta dirección para futuras compras
+            </CheckboxField>
+          )}
 
           {showLoginPrompt && (
             <p className="text-sm text-gray-600 bg-gray-50 border border-gray-200 rounded-lg px-4 py-3 dark:text-gray-400 dark:bg-gray-800 dark:border-gray-800">

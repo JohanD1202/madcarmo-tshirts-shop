@@ -57,6 +57,15 @@ export type CheckoutBuyerInfo = {
   // Aceptación de la Política de Tratamiento de Datos Personales (Habeas
   // Data). Tampoco tiene columna propia, mismo motivo.
   habeasDataAccepted: boolean
+  // Checkbox "Guarda esta dirección para futuras compras" (Paso 3, ver
+  // DeliveryMethodStep.tsx) — vive acá (no en un useState suelto de
+  // CarritoPage) específicamente para sobrevivir el viaje de ida y vuelta a
+  // /login sin perderse (mismo mecanismo de localStorage, ver
+  // checkout_storage.ts, que ya persiste el resto de CheckoutBuyerInfo).
+  // No tiene columna propia: nunca se envía a create_checkout_order, solo
+  // decide si CarritoPage llama a addAddressAction al continuar/volver
+  // autenticado.
+  saveAddressForFuture: boolean
 }
 
 export type CheckoutSummary = {

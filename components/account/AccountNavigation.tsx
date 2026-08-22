@@ -2,13 +2,12 @@
 
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
-import { UserRound, MapPin, Package, CreditCard, KeyRound, Heart } from 'lucide-react'
+import { UserRound, MapPin, Package, KeyRound, Heart } from 'lucide-react'
 
 const ACCOUNT_NAV_ITEMS = [
   { href: '/mi-cuenta', label: 'Datos Personales', icon: UserRound },
   { href: '/mi-cuenta/direcciones', label: 'Direcciones', icon: MapPin },
   { href: '/mi-cuenta/pedidos', label: 'Pedidos', icon: Package },
-  { href: '/mi-cuenta/metodos-de-pago', label: 'Métodos de Pago', icon: CreditCard },
   { href: '/mi-cuenta/autenticacion', label: 'Autenticación', icon: KeyRound },
   { href: '/mi-cuenta/favoritos', label: 'Mis Favoritos', icon: Heart },
 ] as const

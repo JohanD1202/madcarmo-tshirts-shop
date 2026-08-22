@@ -30,13 +30,19 @@ type ProductCardQuantityControlProps = {
 // abajo) — así nunca desaparece ni interfiere con el −/+ del stepper cuando
 // ambos están visibles a la vez.
 export default function ProductCardQuantityControl({ value, onChange, onAddToCart, max }: ProductCardQuantityControlProps) {
-  const [expanded, setExpanded] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  // Persiste visible una vez que el usuario ya cambió la cantidad (value >
+  // 1), aunque el mouse haya salido de este control — mismo criterio que el
+  // showOverlay del card (ver ProductCard.tsx/CapCard.tsx/ComboCard.tsx):
+  // solo se reinicia al recargar la página (value vuelve a 1 con el resto
+  // del estado del componente).
+  const expanded = hovered || value > 1
 
   return (
     <div
       className={`flex items-center h-10 ${expanded ? 'gap-1' : 'gap-0'}`}
-      onMouseEnter={() => setExpanded(true)}
-      onMouseLeave={() => setExpanded(false)}
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
       // Evita que un click en −/+ (o en el botón de carrito) navegue al
       // detalle de producto — mismo criterio que handleSelectSize/
       // handleAddToCart en ProductCard.tsx, la tarjeta entera es un <Link>.
@@ -52,7 +58,7 @@ export default function ProductCardQuantityControl({ value, onChange, onAddToCar
           ${expanded ? 'w-[150px]' : 'w-0 border-0'}
         `}
       >
-        <QuantitySelector value={value} onChange={onChange} max={max} />
+        <QuantitySelector value={value} onChange={onChange} max={max} lightBg />
       </div>
 
       <button

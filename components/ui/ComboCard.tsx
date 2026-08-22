@@ -113,13 +113,27 @@ export default function ComboCard({
     }
   }
 
-  // Mismo criterio que ProductCard.handleMouseLeave: cada hover arranca
-  // limpio (talla/cantidad por defecto), para no dejar "pegada" una
-  // elección de un hover anterior nunca agregada al carrito.
+  // Mismo criterio que ProductCard.handleMouseLeave: cada hover arranca con
+  // la talla por defecto, para no dejar "pegada" una talla elegida en un
+  // hover anterior y nunca agregada al carrito. La CANTIDAD ya NO se
+  // reinicia acá (ver requisito "cantidad persistente al quitar el
+  // hover") — pero como la talla SÍ puede cambiar acá (vuelve a la
+  // default), se recorta en el mismo evento si la nueva talla tiene menos
+  // stock que la cantidad que había quedado seleccionada — mismo clamp
+  // inline que ya usa handleSelectSize, nunca un ref leído durante el
+  // render (ver ese comentario, mismo motivo: evita la regla
+  // react-hooks/refs).
   function handleMouseLeave() {
     setShowOverlay(false)
-    setSelectedSize(pickDefaultAvailableComboSize(sizes, availability))
-    setQuantity(1)
+
+    const nextSize = pickDefaultAvailableComboSize(sizes, availability)
+    setSelectedSize(nextSize)
+
+    const nextAvailability = nextSize ? availability?.get(nextSize) : undefined
+    const nextMax = comboAvailabilityForQuantityMax(nextAvailability)
+    if (nextMax && quantity > nextMax.available) {
+      setQuantity(Math.max(nextMax.available, 1))
+    }
   }
 
   function handleAddToCart(e: React.MouseEvent) {
@@ -195,7 +209,7 @@ export default function ComboCard({
             className={`
               absolute top-3 right-3 z-20
               transition-opacity duration-200
-              ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
+              ${showOverlay || quantity > 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}
             `}
           >
             <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} max={quantityMax} />

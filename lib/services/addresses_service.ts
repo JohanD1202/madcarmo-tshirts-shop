@@ -4,17 +4,19 @@ import type { Address, AddressInsert } from '@/types/database'
 
 const COLUMNS = 'id, profile_id, label, recipient_name, department, city, address, neighborhood, complement, is_default, created_at, updated_at'
 
-// Direcciones guardadas del usuario, más reciente primero. RLS ("owner
-// selects own addresses", ver 20260806010000_account_addresses.sql) ya
-// restringe esto a profile_id = auth.uid(); el filtro .eq de abajo es
-// además explícito para que la consulta sea legible sin depender de leer
-// la policy.
+// Direcciones guardadas del usuario — la predeterminada siempre primera
+// (is_default desc), y entre las demás, la más reciente primero
+// (created_at desc) como criterio de desempate. RLS ("owner selects own
+// addresses", ver 20260806010000_account_addresses.sql) ya restringe esto
+// a profile_id = auth.uid(); el filtro .eq de abajo es además explícito
+// para que la consulta sea legible sin depender de leer la policy.
 export async function getAddressesByProfile(profileId: string): Promise<Address[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('addresses')
     .select(COLUMNS)
     .eq('profile_id', profileId)
+    .order('is_default', { ascending: false })
     .order('created_at', { ascending: false })
 
   handleError(error)

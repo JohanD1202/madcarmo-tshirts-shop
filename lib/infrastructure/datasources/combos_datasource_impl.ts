@@ -1,6 +1,7 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Combo, ComboImage, ComboInsert, ComboUpdate, Category, Tag, Size } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
+import { compareSizes } from '@/lib/constants/size_order'
 import type { CombosDatasource, CombosPageFilters, CombosPageParams, CombosPageResult } from './combos_datasource'
 
 const TABLE = 'combo'
@@ -43,7 +44,13 @@ function mapComboRow(row: RawComboRow): Combo {
     ...rest,
     categories: (combo_categories ?? []).map((entry) => entry.categories),
     tags: (combo_tags ?? []).map((entry) => entry.tags),
-    sizes: (combo_sizes ?? []).map((entry) => entry.size),
+    // combo_sizes no tiene orden propio (refleja el orden en que el admin
+    // las fue marcando al armar el Combo, no XS→S→M→L→XL→XXL) — se ordena
+    // acá, en el único punto por el que pasan TODAS las lecturas de
+    // Combo.sizes (getCombosPage/getCombo/getComboBySlug), para no
+    // depender de que cada UI que lo consuma (ComboPurchasePanel.tsx,
+    // app/combos/[slug]/page.tsx) lo vuelva a ordenar por su cuenta.
+    sizes: (combo_sizes ?? []).map((entry) => entry.size).sort(compareSizes),
   } as Combo
 }
 

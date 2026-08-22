@@ -1,14 +1,23 @@
 'use client'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useRouter } from 'next/navigation'
 import { useCart } from '@/contexts/CartContext'
 import { useToast } from '@/contexts/ToastContext'
 import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { useSavedAddresses } from '@/hooks/useSavedAddresses'
+import { useCheckoutProfileAutofill } from '@/hooks/useCheckoutProfileAutofill'
 import { useNewsletterCheckoutBenefit } from '@/hooks/useNewsletterCheckoutBenefit'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
 import { loadCheckoutStep, saveCheckoutStep, clearCheckoutStep } from '@/lib/checkout/checkout_step_storage'
+import {
+  markPendingAddressSaveIntent,
+  hasPendingAddressSaveIntent,
+  clearPendingAddressSaveIntent,
+} from '@/lib/checkout/checkout_address_intent_storage'
+import { addAddressAction } from '@/lib/actions/account_actions'
+import type { Address } from '@/types/database'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
 import Accordion from '@/components/ui/Accordion'
@@ -36,13 +45,19 @@ export default function CarritoPage() {
     refreshStock()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr una vez, al montar esta página.
   }, [])
+  const router = useRouter()
   const buyerInfo = useCheckoutBuyerInfo()
   const { addresses: savedAddresses, isLoading: savedAddressesLoading, isAuthenticated } = useSavedAddresses()
+  const profileAutofill = useCheckoutProfileAutofill()
   // 'standard' por defecto: hoy es el único método de entrega que existe
   // (ver DELIVERY_OPTIONS en DeliveryMethodStep), así que obligar a un
   // click extra sobre un radio de una sola opción no aporta nada.
   const [deliveryMethod, setDeliveryMethod] = useState<CheckoutDeliveryMethod | null>('standard')
   const [currentStep, setCurrentStep] = useState(1)
+  // Id de la dirección guardada reflejada en el selector "Usar otra
+  // dirección" de DeliveryMethodStep — null mientras ninguna está aplicada
+  // (ver requisito "sin predeterminada, no autocompletar ninguna").
+  const [selectedSavedAddressId, setSelectedSavedAddressId] = useState<string | null>(null)
 
   // Restaura el paso en el que estaba el comprador antes de salir a
   // /login (ver requisito "debe regresar específicamente al punto 3,
@@ -74,12 +89,21 @@ export default function CarritoPage() {
   const summary = useMemo(() => computeCheckoutSummary(items, newsletterBenefit), [items, newsletterBenefit])
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
-  // predeterminada (o, si ninguna está marcada, la más reciente — ver
-  // useSavedAddresses, que ya ordena por created_at desc) apenas ambas
-  // fuentes de datos están listas. `appliedRef` evita que se repita en
-  // renders posteriores; el chequeo de "pristine" evita pisar datos que el
-  // usuario ya haya escrito a mano o que ya venían guardados en
-  // localStorage de una sesión de checkout anterior (ver checkout_storage.ts).
+  // predeterminada apenas ambas fuentes de datos están listas.
+  // `appliedRef` evita que se repita en renders posteriores; el chequeo de
+  // "pristine" evita pisar datos que el usuario ya haya escrito a mano o
+  // que ya venían guardados en localStorage de una sesión de checkout
+  // anterior (ver checkout_storage.ts).
+  //
+  // Con VARIAS direcciones guardadas y NINGUNA marcada como predeterminada
+  // no se autocompleta nada (a diferencia de antes, que caía a
+  // savedAddresses[0], la más reciente): el comprador debe elegir
+  // explícitamente desde "Usar otra dirección" (ver requisito "sin
+  // predeterminada, no autocompletar ninguna" — DeliveryMethodStep ya
+  // muestra el selector con el placeholder en ese caso). Con EXACTAMENTE
+  // una dirección sí se autocompleta sola (nada entre qué elegir, y el
+  // selector ni siquiera se renderiza con menos de 2 — ver
+  // DeliveryMethodStep.tsx).
   const appliedSavedAddressRef = useRef(false)
   useEffect(() => {
     if (appliedSavedAddressRef.current) return
@@ -91,9 +115,78 @@ export default function CarritoPage() {
     const isPristine = !department && !city && !address
     if (!isPristine) return
 
-    const defaultAddress = savedAddresses.find((a) => a.is_default) ?? savedAddresses[0]
-    buyerInfo.applySavedAddress(defaultAddress)
+    const defaultAddress = savedAddresses.find((a) => a.is_default) ?? (savedAddresses.length === 1 ? savedAddresses[0] : undefined)
+    if (!defaultAddress) return
+
+    // setSelectedSavedAddressId (useState directo) diferido a un microtask
+    // — nunca síncrono en el cuerpo del efecto, ver react-hooks/set-state-in-effect
+    // y el mismo criterio ya usado en useNewsletterCheckoutBenefit.ts
+    // (setState solo dentro de un callback async).
+    queueMicrotask(() => {
+      buyerInfo.applySavedAddress(defaultAddress)
+      setSelectedSavedAddressId(defaultAddress.id)
+    })
   }, [buyerInfo, savedAddresses, savedAddressesLoading])
+
+  // Autocompleta el paso 2 (Información del cliente) UNA sola vez con los
+  // Datos personales guardados (Mi Cuenta, ver useCheckoutProfileAutofill)
+  // — mismo patrón "pristine + ref de una sola vez" que el efecto de
+  // dirección de arriba, nunca pisa datos ya tipeados a mano o ya
+  // guardados en localStorage de una sesión de checkout anterior.
+  const appliedProfileInfoRef = useRef(false)
+  useEffect(() => {
+    if (appliedProfileInfoRef.current) return
+    if (!buyerInfo.isHydrated || !profileAutofill) return
+    appliedProfileInfoRef.current = true
+
+    const { firstName, lastName, phone, documentNumber } = buyerInfo.data.customer
+    const isPristine = !firstName && !lastName && !phone && !documentNumber
+    if (!isPristine) return
+
+    buyerInfo.applyProfileInfo(profileAutofill)
+  }, [buyerInfo, profileAutofill])
+
+  // Autenticado sin ninguna dirección guardada + checkbox marcado ->
+  // completa el guardado automático al volver de /login (ver
+  // handleContinueDelivery para el disparo cuando YA estaba autenticado).
+  // hasPendingAddressSaveIntent solo es true si ESTA página fue la que
+  // redirigió a /login para esto (ver markPendingAddressSaveIntent) — sin
+  // eso no hay forma de distinguir "recién autenticado para esto" de "ya
+  // estaba autenticado de antes", y este efecto se dispararía en cualquier
+  // carga normal del checkout. `addressSavedRef` evita un doble guardado
+  // si además se llega a esta rama y a la de handleContinueDelivery en la
+  // misma sesión de checkout.
+  const addressSavedRef = useRef(false)
+  function saveAddressForFutureIfNeeded() {
+    if (addressSavedRef.current) return
+    if (!buyerInfo.data.saveAddressForFuture) return
+    if (!isAuthenticated || savedAddresses.length > 0) return
+    addressSavedRef.current = true
+
+    const formData = new FormData()
+    formData.set('label', 'Dirección Guardada')
+    formData.set('recipientName', buyerInfo.data.recipient.name)
+    formData.set('department', buyerInfo.data.shippingAddress.department)
+    formData.set('city', buyerInfo.data.shippingAddress.city)
+    formData.set('address', buyerInfo.data.shippingAddress.address)
+    formData.set('neighborhood', buyerInfo.data.shippingAddress.neighborhood)
+    formData.set('complement', buyerInfo.data.shippingAddress.complement)
+    formData.set('isDefault', 'true')
+
+    addAddressAction({}, formData).then((result) => {
+      if (result.error) showToast(result.error, 'error')
+    })
+  }
+
+  useEffect(() => {
+    if (savedAddressesLoading) return
+    if (!hasPendingAddressSaveIntent()) return
+    if (!isAuthenticated) return
+
+    clearPendingAddressSaveIntent()
+    saveAddressForFutureIfNeeded()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- saveAddressForFutureIfNeeded lee buyerInfo/savedAddresses ya cerrados en este render, no hace falta declararla como dependencia (no es estable entre renders, pero sus checks internos son idempotentes vía addressSavedRef).
+  }, [isAuthenticated, savedAddressesLoading])
 
   // Se limpia el carrito justo antes de salir a Wompi — mismo punto en el
   // que se limpiaba antes de esta integración (entonces coincidía con "el
@@ -158,15 +251,46 @@ export default function CarritoPage() {
           showToast(result.message, 'error')
         }
       })
+
+      // Completa el "Teléfono de envío" del paso 3 con el ya escrito acá,
+      // una sola vez y solo si sigue vacío (pristine) — nunca pisa un valor
+      // que el comprador ya haya editado a mano si vuelve a este paso (ver
+      // mismo criterio "pristine" que el resto de los autocompletados de
+      // esta página). El campo sigue siendo editable/obligatorio en el
+      // paso 3 (ver DeliveryMethodStep.tsx), esto solo fija su valor
+      // inicial.
+      if (!buyerInfo.data.shippingAddress.phone) {
+        buyerInfo.setAddressField('phone', buyerInfo.data.customer.phone)
+      }
+
       setCurrentStep(3)
     }
   }
 
+  // Autenticado sin ninguna dirección guardada: dispara el guardado
+  // automático acá mismo (ver requisito "al continuar con el checkout"),
+  // sin pasar por /login. El caso "no autenticado" se resuelve ANTES de
+  // llegar a esta función avanzando de paso — ver el guard de abajo.
   function handleContinueDelivery() {
     buyerInfo.markShippingSubmitted()
-    if (deliveryMethod !== null && buyerInfo.isShippingValid) {
-      setCurrentStep(4)
+    if (deliveryMethod === null || !buyerInfo.isShippingValid) return
+
+    if (buyerInfo.data.saveAddressForFuture && !isAuthenticated) {
+      // Nunca guarda nada antes de autenticarse. Marca la intención en
+      // sessionStorage (ver checkout_address_intent_storage.ts) para que,
+      // al volver YA autenticado, el efecto de arriba complete el guardado
+      // sin necesidad de un segundo click en "Continuar" — y para que, si
+      // el comprador decide NO autenticarse y vuelve por su cuenta, este
+      // mismo checkout (carrito, paso, formulario) siga exactamente donde
+      // lo dejó, gracias a CheckoutBuyerInfo (localStorage) y al paso
+      // (sessionStorage), ninguno de los dos tocado por esta redirección.
+      markPendingAddressSaveIntent()
+      router.push(`/login?next=${encodeURIComponent('/carrito')}`)
+      return
     }
+
+    saveAddressForFutureIfNeeded()
+    setCurrentStep(4)
   }
 
   return (
@@ -251,11 +375,26 @@ export default function CarritoPage() {
                 handleBlur={buyerInfo.handleBlur}
                 onContinue={handleContinueDelivery}
                 savedAddresses={savedAddresses}
-                onSelectSavedAddress={buyerInfo.applySavedAddress}
+                onSelectSavedAddress={(selected: Address) => {
+                  buyerInfo.applySavedAddress(selected)
+                  setSelectedSavedAddressId(selected.id)
+                }}
+                selectedSavedAddressId={selectedSavedAddressId}
+                onClearSavedAddress={() => {
+                  buyerInfo.clearSavedAddress()
+                  setSelectedSavedAddressId(null)
+                }}
                 // Solo se afirma "no autenticado" una vez useSavedAddresses
                 // termina de resolver getUser() — evita un flash del aviso
                 // de login para alguien que sí tiene sesión mientras carga.
                 showLoginPrompt={!savedAddressesLoading && !isAuthenticated}
+                // Mismo gating que showLoginPrompt (evita el flash) —
+                // visible para invitados y para autenticados sin ninguna
+                // dirección guardada todavía (ver requisito "usuario
+                // autenticado sin direcciones guardadas").
+                showSaveAddressOption={!savedAddressesLoading && (!isAuthenticated || savedAddresses.length === 0)}
+                saveAddressForFuture={buyerInfo.data.saveAddressForFuture}
+                setSaveAddressForFuture={buyerInfo.setSaveAddressForFuture}
               />
             </CheckoutStepCard>
           )}

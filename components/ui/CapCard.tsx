@@ -64,9 +64,11 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
   const canPurchase = isVariantPurchasable(variant.available, availability)
   const quantityMax = computeQuantityMax(availability)
 
+  // La cantidad ya NO se reinicia acá (ver requisito "cantidad persistente
+  // al quitar el hover") — sigue viva mientras el usuario navega la
+  // página, y solo vuelve a 1 al recargarla.
   function handleMouseLeave() {
     setShowOverlay(false)
-    setQuantity(1)
   }
 
   function handleAddToCart(e: React.MouseEvent) {
@@ -140,7 +142,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
             className={`
               absolute top-3 right-3 z-20
               transition-opacity duration-200
-              ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
+              ${showOverlay || quantity > 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}
             `}
           >
             <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} max={quantityMax} />

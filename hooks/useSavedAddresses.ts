@@ -43,10 +43,14 @@ export function useSavedAddresses(): UseSavedAddressesResult {
         return
       }
 
+      // Predeterminada primero (is_default desc), más reciente primero como
+      // desempate (created_at desc) — mismo orden que getAddressesByProfile
+      // (addresses_service.ts, usado por Mi Cuenta → Direcciones).
       const { data } = await supabase
         .from('addresses')
         .select(COLUMNS)
         .eq('profile_id', user.id)
+        .order('is_default', { ascending: false })
         .order('created_at', { ascending: false })
 
       if (!cancelled) {

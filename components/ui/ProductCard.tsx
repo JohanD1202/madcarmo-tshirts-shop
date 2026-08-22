@@ -100,14 +100,18 @@ export default function ProductCard({
     setSelectedSize(size)
   }
 
-  // Cada nueva sesión de hover arranca limpia: talla por defecto (XS o el
-  // primer fallback disponible) y cantidad 1 — evita que quede "pegada" una
-  // talla/cantidad elegida en un hover anterior y nunca agregada al
-  // carrito (ver requisito "estado inicial de talla/cantidad").
+  // Cada nueva sesión de hover arranca con la talla por defecto (XS o el
+  // primer fallback disponible) — evita que quede "pegada" una talla
+  // elegida en un hover anterior y nunca agregada al carrito (ver
+  // requisito "estado inicial de talla"). La CANTIDAD ya NO se reinicia
+  // acá (ver requisito "cantidad persistente al quitar el hover"): sigue
+  // viva mientras el usuario navega la página, y solo vuelve a 1 al
+  // recargarla (estado de React, no persistido). El ref de clamp de más
+  // abajo ya la ajusta sola si, al resetear la talla, la nueva variante
+  // tiene menos stock que la cantidad que había quedado seleccionada.
   function handleMouseLeave() {
     setShowOverlay(false)
     setSelectedSize(pickDefaultSize(sizes))
-    setQuantity(1)
   }
 
   function handleAddToCart(e: React.MouseEvent) {
@@ -195,7 +199,7 @@ export default function ProductCard({
             className={`
               absolute top-3 right-3 z-20
               transition-opacity duration-200
-              ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
+              ${showOverlay || quantity > 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}
             `}
           >
             <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} max={quantityMax} />

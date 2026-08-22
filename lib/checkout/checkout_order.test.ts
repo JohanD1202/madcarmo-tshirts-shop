@@ -36,6 +36,7 @@ function makeBuyerInfo(): CheckoutBuyerInfo {
     notes: '',
     ageConfirmed: true,
     habeasDataAccepted: true,
+    saveAddressForFuture: false,
   }
 }
 

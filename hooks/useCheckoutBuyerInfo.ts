@@ -3,6 +3,7 @@
 import { useMemo, useState, useSyncExternalStore } from 'react'
 import type { CheckoutBuyerInfo, CheckoutDocumentType } from '@/types/checkout'
 import type { Address } from '@/types/database'
+import type { CheckoutProfileAutofill } from './useCheckoutProfileAutofill'
 import {
   subscribeCheckoutBuyerInfoStore,
   getCheckoutBuyerInfoSnapshot,
@@ -46,7 +47,10 @@ type UseCheckoutBuyerInfoResult = {
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
+  setSaveAddressForFuture: (value: boolean) => void
   applySavedAddress: (address: Address) => void
+  clearSavedAddress: () => void
+  applyProfileInfo: (profile: CheckoutProfileAutofill) => void
   handleBlur: (field: CheckoutBuyerInfoField) => void
   markSubmitted: () => void
   markShippingSubmitted: () => void
@@ -126,6 +130,10 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, habeasDataAccepted: value })
   }
 
+  function setSaveAddressForFuture(value: boolean) {
+    setCheckoutBuyerInfo({ ...data, saveAddressForFuture: value })
+  }
+
   // Autocompleta el paso de envío con una dirección guardada (ver
   // useSavedAddresses / DeliveryMethodStep) — nunca modifica la dirección
   // guardada en sí, solo estos campos del formulario. `phone` no se toca:
@@ -146,6 +154,49 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
         complement: address.complement ?? '',
       },
       recipient: { ...data.recipient, name: address.recipient_name, editedManually: true },
+    })
+  }
+
+  // Desvincula la dirección guardada seleccionada en "Usar otra dirección"
+  // (ver DeliveryMethodStep) al volver a elegir el placeholder — limpia
+  // ÚNICAMENTE los campos de dirección que applySavedAddress autocompletó
+  // (nunca la dirección guardada en sí, ni recipient/phone), dejándolos
+  // libres para una dirección completamente nueva. Mismo criterio que
+  // applySavedAddress: `phone` no se toca (Address no lo guarda).
+  function clearSavedAddress() {
+    setCheckoutBuyerInfo({
+      ...data,
+      shippingAddress: {
+        ...data.shippingAddress,
+        department: '',
+        city: '',
+        address: '',
+        neighborhood: '',
+        complement: '',
+      },
+    })
+  }
+
+  // Autocompleta el paso 2 (BuyerInfoForm) con los Datos personales
+  // guardados (Mi Cuenta, tabla `profiles`) — ver useCheckoutProfileAutofill.
+  // Igual criterio que applySavedAddress: nunca modifica el perfil en sí,
+  // solo estos campos del formulario, y solo los que el perfil realmente
+  // trae (`|| data.customer.X` conserva lo ya tipeado si el perfil vino
+  // vacío en ese campo, ej. un usuario que nunca completó su teléfono).
+  function applyProfileInfo(profile: CheckoutProfileAutofill) {
+    setCheckoutBuyerInfo({
+      ...data,
+      customer: {
+        ...data.customer,
+        firstName: profile.firstName || data.customer.firstName,
+        secondName: profile.secondName || data.customer.secondName,
+        lastName: profile.lastName || data.customer.lastName,
+        secondLastName: profile.secondLastName || data.customer.secondLastName,
+        email: profile.email || data.customer.email,
+        phone: profile.phone || data.customer.phone,
+        documentType: (profile.documentType || data.customer.documentType) as CheckoutDocumentType | '',
+        documentNumber: profile.documentNumber || data.customer.documentNumber,
+      },
     })
   }
 
@@ -181,7 +232,10 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,
+    setSaveAddressForFuture,
     applySavedAddress,
+    clearSavedAddress,
+    applyProfileInfo,
     handleBlur,
     markSubmitted,
     markShippingSubmitted,
