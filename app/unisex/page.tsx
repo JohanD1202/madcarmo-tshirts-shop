@@ -5,6 +5,7 @@ import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getGenderFilterData } from '@/lib/services/storefront_filters_service'
 import { getGenderId } from '@/lib/services/genders_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import { toParamArray, buildQueryPrefix } from '@/lib/utils/search_params'
 
 export const revalidate = 60
@@ -58,6 +59,14 @@ export default async function UnisexPage({ searchParams }: PageProps) {
     { page, pageSize: PAGE_SIZE }
   )
 
+  // Corrección "límite de cantidad de camisetas" (mismo patrón que
+  // app/gorras/page.tsx): disponibilidad real para todas las variantes de
+  // todos los productos listados (no solo la variante por defecto, porque
+  // el hover permite cambiar de talla).
+  const availabilityByVariantId = await getVariantAvailability(
+    products.flatMap((product) => product.tshirt_variants?.map((v) => v.id) ?? [])
+  )
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const queryPrefix = buildQueryPrefix([
     ...categoriaSlugs.map((slug): [string, string] => ['categoria', slug]),
@@ -84,6 +93,7 @@ export default async function UnisexPage({ searchParams }: PageProps) {
         products={products}
         promotionsByProduct={promotionsByProduct}
         emptyMessage="No hay camisetas disponibles en esta colección todavía."
+        availabilityByVariantId={availabilityByVariantId}
       />
 
       <Pagination

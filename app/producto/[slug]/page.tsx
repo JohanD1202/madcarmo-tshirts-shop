@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { getTshirtBySlug } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { getVariantAvailability } from '@/lib/services/stock_availability_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
@@ -37,6 +38,14 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
   ])
   const pricing = computeDiscountedPrice(product.price, promotionsByProduct.get(product.id) ?? [])
 
+  // Fase 3: disponibilidad real por variante (solo trae filas para
+  // variantes gestionadas, ver getVariantAvailability) — se resuelve
+  // server-side junto con el resto de la página, así el panel de compra no
+  // necesita una petición propia solo para pintar el primer render.
+  const availabilityByVariantId = await getVariantAvailability(
+    (product.tshirt_variants ?? []).map((variant) => variant.id)
+  )
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
 
@@ -63,6 +72,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           freeShipping={pricing.freeShipping}
           image={product.image[0]?.url ?? '/images/placeholder-product.png'}
           variants={product.tshirt_variants ?? []}
+          availability={Array.from(availabilityByVariantId.values())}
         />
 
         {product.description && (

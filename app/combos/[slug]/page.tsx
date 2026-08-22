@@ -1,9 +1,11 @@
 import type { Metadata } from 'next'
 import { getComboBySlug } from '@/lib/services/combos_service'
+import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ComboPurchasePanel from '@/components/combos/ComboPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 import type { TshirtImage } from '@/types/database'
 import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
@@ -23,15 +25,39 @@ export async function generateMetadata({ params }: ComboPageProps): Promise<Meta
 
 // Ruta propia (NO /producto/[slug] ni /gorras/[slug]): mismo criterio que
 // app/gorras/[slug]/page.tsx (slugs únicos por tabla, sin UNIQUE compartido
-// entre las tres). Server Component, igual estructura que GorraPage: sin
-// bloque propio de "qué incluye" — ese contenido (qué productos trae el
-// Combo, autogenerado por generateComboDescription en ComboForm.tsx) vive
-// únicamente en combo.description, mostrado más abajo dentro de "Detalles
-// del producto" (ver Accordion), nunca duplicado en otra parte de la
-// ficha.
+// entre las tres). Server Component, igual estructura que GorraPage. El
+// texto libre de "qué incluye" (autogenerado por generateComboDescription en
+// ComboForm.tsx, editable a mano por el admin) sigue viviendo únicamente en
+// combo.description, mostrado dentro de "Detalles del producto" (Accordion)
+// — eso no cambia. Lo que SÍ se agrega acá, estructurado y no como parte de
+// ese HTML libre (bloque "Incluye" más abajo): un listado propio de
+// camisetas/gorras con cantidad + referencia + su color real, derivado
+// directo de combo_tshirt_items/combo_cap_items (fuente real), nunca del
+// texto. Camisetas: combo_tshirt_items.color, fijado por el Admin al armar
+// el Combo (ver 20260913000000_combo_tshirt_items_color.sql) — ausente
+// (NULL) en Combos viejos, ese ítem entonces no muestra ningún círculo
+// (nunca se inventa un color). Gorras: a diferencia de camisetas, una gorra
+// tiene un único color YA fijo y obligatorio en el propio producto
+// (cap.color/cap.color_hex, ver 20260828000002_cap_color.sql) — nunca
+// ausente, no requiere ninguna elección del Admin al armar el Combo. Ambos
+// casos reutilizan el mismo círculo relleno de VariantDisplay.tsx (el color
+// de gorra pasa además su color_hex ya conocido, ver esa prop opcional, para
+// no tener que resolverlo por nombre). No puede vivir dentro del HTML de
+// `description` sin ensanchar el allowlist de sanitizeDescriptionHtml (solo
+// permite negrita/cursiva/subrayado/tamaño de letra/saltos de línea, ver
+// rich_description.ts) ni arriesgar el texto libre que el admin ya haya
+// escrito a mano ahí.
 export default async function ComboPage({ params }: ComboPageProps) {
   const { slug } = await params
   const combo = await getComboBySlug(slug)
+
+  // Disponibilidad dinámica del combo (ver get_combo_availability /
+  // 20260913010000_combo_derived_stock_availability.sql), resuelta
+  // server-side igual que app/producto/[slug]/page.tsx resuelve
+  // getVariantAvailability — una fila por cada talla de combo.sizes (o el
+  // sentinel 'U' si el combo no incluye camisetas).
+  const availabilityByCombo = await getComboAvailability([combo.id])
+  const availability = Array.from(availabilityByCombo.get(combo.id)?.values() ?? [])
 
   // ProductGallery (components/tshirts/ProductGallery.tsx) solo lee
   // `url`/`sequence` de cada imagen — es agnóstico de a qué producto
@@ -69,11 +95,48 @@ export default async function ComboPage({ params }: ComboPageProps) {
           price={combo.price}
           image={combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           sizes={combo.sizes}
+          availability={availability}
         />
 
-        {combo.description && (
+        {(combo.description || combo.combo_tshirt_items.length > 0 || combo.combo_cap_items.length > 0) && (
           <Accordion title="Detalles del producto">
-            <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(combo.description) }} />
+            {(combo.combo_tshirt_items.length > 0 || combo.combo_cap_items.length > 0) && (
+              <div className="flex flex-col gap-3 mb-4">
+                <p className="font-bold">Incluye</p>
+
+                {combo.combo_tshirt_items.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <p className="font-bold">Camisetas:</p>
+                    {combo.combo_tshirt_items.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                        <span>
+                          {item.quantity} {item.tshirt.name} (Referencia: {item.tshirt.reference})
+                        </span>
+                        {item.color && <VariantDisplay color={item.color} layout="inline" displaySize="sm" />}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {combo.combo_cap_items.length > 0 && (
+                  <div className="flex flex-col gap-2">
+                    <p className="font-bold">Gorras:</p>
+                    {combo.combo_cap_items.map((item) => (
+                      <div key={item.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                        <span>
+                          {item.quantity} {item.cap.name} (Referencia: {item.cap.reference})
+                        </span>
+                        <VariantDisplay color={item.cap.color} colorHex={item.cap.color_hex} layout="inline" displaySize="sm" />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {combo.description && (
+              <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(combo.description) }} />
+            )}
           </Accordion>
         )}
       </div>

@@ -34,11 +34,39 @@ export async function processWompiTransactionUpdate(transaction: WompiTransactio
 
   const result = data as FinalizeWompiPaymentAttemptResult
 
-  if (result.attempt_status === 'error') {
-    // finalize_wompi_payment_attempt ya registró el motivo en Postgres
-    // (RAISE WARNING / payment_attempts.status) — este log es solo para
-    // que quede visible también en los logs de la aplicación.
-    console.error(`El intento de pago ${transaction.reference} quedó en estado 'error' al procesar la transacción de Wompi ${transaction.id}`)
+  // Diagnóstico server-side (corrección "Wompi aprueba pero el pedido no
+  // se crea", ver 20260910000000_finalize_wompi_payment_diagnostics.sql):
+  // siempre se deja un rastro estructurado con lo que Wompi mandó y lo que
+  // Postgres decidió — no solo en el camino de error, para poder comparar
+  // un intento que falló contra uno que sí funcionó. No se loguean datos
+  // sensibles del comprador (nombre/dirección/documento): esos viven
+  // únicamente en payment_attempts.checkout_payload, nunca acá.
+  console.log('[wompi] finalize_wompi_payment_attempt', {
+    reference: transaction.reference,
+    wompi_transaction_id: transaction.id,
+    wompi_status: transaction.status,
+    attempt_status: result.attempt_status,
+    already_processed: result.already_processed,
+    order_id: result.order_id,
+  })
+
+  if (result.attempt_status === 'error' || result.attempt_status === 'stock_conflict') {
+    // finalize_wompi_payment_attempt ya registró el motivo real en
+    // payment_attempts.last_error/last_error_detail (columnas nuevas,
+    // nunca expuestas al cliente — payment_attempts no tiene RLS pública,
+    // esta consulta corre con service_role) — se trae acá para que quede
+    // visible en los logs de la aplicación además de en Database -> Logs
+    // de Supabase (RAISE WARNING), sin tener que ir a buscarlo aparte.
+    const { data: diagnostics } = await admin
+      .from('payment_attempts')
+      .select('last_error, last_error_detail')
+      .eq('reference', transaction.reference)
+      .maybeSingle()
+
+    console.error(`[wompi] payment_attempt ${transaction.reference} quedó en '${result.attempt_status}' (transacción Wompi ${transaction.id})`, {
+      last_error: diagnostics?.last_error ?? null,
+      last_error_detail: diagnostics?.last_error_detail ?? null,
+    })
   }
 
   if (result.attempt_status === 'approved' && !result.already_processed && result.order_id) {

@@ -7,7 +7,8 @@ import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
-import type { CapVariant } from '@/types/database'
+import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
+import type { CapVariant, VariantAvailability } from '@/types/database'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
@@ -27,6 +28,11 @@ type CapCardProps = {
   // selector de talla: Gorras solo tiene la talla universal 'U'.
   variant: CapVariant
   preload?: boolean
+  // Fase 4A (corrección "límite de cantidad de gorras"): disponibilidad
+  // real de `variant`, resuelta server-side por el llamador (ver
+  // CapGrid.tsx). undefined = no gestionada (comportamiento anterior,
+  // disponibilidad ilimitada) — mismo contrato que en CapPurchasePanel.
+  availability?: VariantAvailability
 }
 
 // Reducido de ProductCard.tsx (ver ese archivo): sin selector de
@@ -39,13 +45,24 @@ type CapCardProps = {
 // (tarjeta de grilla de tienda). Info reducida a nombre + precio, sin
 // color (ver requisito "exactamente como las Cards de Camisetas") — el
 // color sigue disponible en el selector del detalle (CapPurchasePanel).
-export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, preload = false }: CapCardProps) {
+//
+// Stock (Fase 4A): el stepper de cantidad del hover ahora respeta
+// available = on_hand - reserved, igual que CapPurchasePanel/
+// ProductPurchasePanel — antes de esta corrección quedaba topado en 999
+// (el default de QuantitySelector) sin importar el stock real, permitiendo
+// agregar al carrito más unidades de las disponibles directo desde el
+// catálogo. La tarjeta entera se oculta el botón de compra (igual que ya
+// hacía con variant.available=false) cuando la variante está agotada.
+export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, preload = false, availability }: CapCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
   const [quantity, setQuantity] = useState(1)
 
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
   const { showToast } = useToast()
+
+  const canPurchase = isVariantPurchasable(variant.available, availability)
+  const quantityMax = computeQuantityMax(availability)
 
   function handleMouseLeave() {
     setShowOverlay(false)
@@ -56,11 +73,19 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
     e.preventDefault()
     e.stopPropagation()
 
-    // Defensa en profundidad: el botón ya no se renderiza si la variante no
-    // está disponible (ver más abajo), pero se mantiene la validación igual
-    // que ProductCard.handleAddToCart.
-    if (!variant.available) {
+    // El botón sigue visible aunque la gorra esté sin stock real (ver
+    // requisito "no ocultar los hovers") — este chequeo es lo que
+    // efectivamente bloquea el agregado en ese caso, igual que
+    // ProductCard.handleAddToCart. La protección REAL (nunca confiar solo
+    // en el frontend) sigue siendo prepare_wompi_payment en el checkout —
+    // esto es únicamente UX.
+    if (!canPurchase) {
       showToast('Esta gorra no está disponible', 'error')
+      return
+    }
+
+    if (availability && quantity > availability.available) {
+      showToast(`Solo quedan ${availability.available} unidad(es) disponibles`, 'error')
       return
     }
 
@@ -79,7 +104,8 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
       freeShipping: false,
       image,
       quantity,
-      stock: DEFAULT_VARIANT_STOCK,
+      stock: availability?.available ?? DEFAULT_VARIANT_STOCK,
+      lowStock: availability?.is_low_stock,
     })
 
     showToast(`${name} se agregó al carrito`)
@@ -100,8 +126,15 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
         <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
 
         {/* Selector de cantidad — esquina superior derecha, solo durante el
-            hover de la tarjeta (mismo control que ProductCard). Oculto si la
-            única variante de esta gorra no está disponible. */}
+            hover de la tarjeta (mismo control que ProductCard). Oculto
+            ÚNICAMENTE si la única variante de esta gorra no está visible en
+            catálogo (variant.available) — el hover en sí NUNCA se oculta
+            por falta de stock real (requisito explícito: mantener siempre
+            visibles los hovers de cantidad/agregar al carrito). La
+            protección de stock real vive en max=quantityMax (el botón + se
+            deshabilita solo al llegar al tope, ver QuantitySelector.tsx) y
+            en el guard dentro de handleAddToCart (bloquea agregar si no
+            alcanza). */}
         {variant.available && (
           <div
             className={`
@@ -110,7 +143,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
               ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
             `}
           >
-            <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} />
+            <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} max={quantityMax} />
           </div>
         )}
 
@@ -128,6 +161,10 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
 
           {/* Contenido */}
           <div className="relative z-10 flex flex-col items-center">
+            {/* Oculto ÚNICAMENTE si la variante no está visible en catálogo
+                (mismo criterio que el stepper de arriba); nunca se oculta
+                por falta de stock real — handleAddToCart bloquea el
+                agregado si no alcanza. */}
             {variant.available && (
               <button
                 type="button"

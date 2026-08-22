@@ -3,6 +3,7 @@ import ComboGrid from '@/components/storefront/ComboGrid'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicCombosPage } from '@/lib/services/combos_service'
+import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import { getComboFilterData } from '@/lib/services/storefront_filters_service'
 import { toParamArray, buildQueryPrefix } from '@/lib/utils/search_params'
 
@@ -55,6 +56,13 @@ export default async function CombosPage({ searchParams }: PageProps) {
     { page, pageSize: PAGE_SIZE }
   )
 
+  // Disponibilidad dinámica de TODOS los combos de esta página, en UNA sola
+  // consulta en lote (ver get_combo_availability / getComboAvailability en
+  // stock_availability_service.ts) — nunca una consulta por tarjeta (ver
+  // ComboGrid.tsx -> ComboCard.tsx). Misma fuente de verdad que ya usa
+  // app/combos/[slug]/page.tsx para el detalle.
+  const availabilityByCombo = await getComboAvailability(combos.map((combo) => combo.id))
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const queryPrefix = buildQueryPrefix([
     ...generoSlugs.map((slug): [string, string] => ['genero', slug]),
@@ -85,6 +93,7 @@ export default async function CombosPage({ searchParams }: PageProps) {
       <ComboGrid
         combos={combos}
         emptyMessage="Todavía no hay combos publicados."
+        availabilityByCombo={availabilityByCombo}
       />
 
       <Pagination

@@ -294,6 +294,12 @@ export type ComboTshirtItem = {
   combo_id: string
   tshirt_id: string
   quantity: number
+  // Color específico de tshirt_variants que este Combo fija para esta
+  // camiseta (ver 20260913000000_combo_tshirt_items_color.sql). NULL para
+  // Combos creados antes de esta migración o pendientes de configurar en
+  // Admin — mientras sea NULL, get_combo_availability trata este ítem como
+  // 0 unidades disponibles (nunca como "cualquier color").
+  color: string | null
   tshirt: { reference: string; name: string }
 }
 
@@ -302,12 +308,22 @@ export type ComboCapItem = {
   combo_id: string
   cap_id: string
   quantity: number
-  cap: { reference: string; name: string }
+  // color/color_hex: la gorra tiene un único color propio, obligatorio y ya
+  // fijado en `cap` (ver 20260828000002_cap_color.sql) — a diferencia de
+  // combo_tshirt_items.color, acá no hace falta que el Admin elija nada al
+  // armar el Combo, siempre viene poblado. Embebidos para poder mostrar el
+  // mismo círculo de color que ya usa VariantDisplay.tsx en la ficha
+  // pública del Combo, sin resolverlo por nombre en cada render.
+  cap: { reference: string; name: string; color: string; color_hex: string }
 }
 
 export type ComboTshirtItemInput = {
   tshirt_id: string
   quantity: number
+  // Ver ComboTshirtItem.color — opcional a nivel de tipo (columna
+  // NULLABLE en esquema) pero exigido en Admin al crear/editar un Combo con
+  // camisetas para que el stock derivado sea calculable.
+  color?: string | null
 }
 
 export type ComboCapItemInput = {
@@ -880,10 +896,18 @@ export type PrepareWompiPaymentResult = {
 }
 
 // Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
-// (el de `payment`, más abajo): 'declined'/'voided'/'error' nunca llegan a
-// producir una fila de `payment`, porque el pedido solo se crea si el
-// intento aprueba.
-export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error'
+// (el de `payment`, más abajo): 'declined'/'voided'/'error'/'stock_conflict'
+// nunca llegan a producir una fila de `payment`, porque el pedido solo se
+// crea si el intento aprueba. 'stock_conflict' (ver
+// 20260906020000_checkout_stock_reservations_integration.sql): Wompi
+// aprobó el pago pero la stock_reservation asociada ya no estaba active
+// (expiró o se liberó) al momento de confirmar — no se crea pedido ni se
+// descuenta inventario; el cobro queda pendiente de revisión manual.
+// get_wompi_payment_attempt_status sí puede devolver este valor;
+// mapStatus() en app/carrito/retorno/page.tsx no lo distingue todavía de
+// otros estados no contemplados (cae en su rama 'unknown' por defecto) —
+// pendiente de un tratamiento de UI propio en una fase posterior.
+export type WompiPaymentAttemptStatus = 'pending' | 'approved' | 'declined' | 'voided' | 'error' | 'stock_conflict'
 
 // Resultado de get_wompi_payment_attempt_status — lo único que necesita
 // mostrar /carrito/retorno.
@@ -962,6 +986,22 @@ export type AdminOrderListItem = {
   payment_provider: string | null
 }
 
+// Composición REAL y ACTUAL de un Combo comprado (ver getAdminOrder en
+// orders_service.ts) — order_items no congela la composición del Combo al
+// momento de la compra (solo su nombre/referencia/precio propios, como
+// cualquier otro item), así que esto se resuelve en vivo contra `combo`
+// por product_id (= combo.id para una línea de Combo, ver
+// 20260902000000_checkout_support_combo_product_type.sql). Mismos datos y
+// mismo criterio de color que ya usa la ficha pública del Combo (ver
+// app/combos/[slug]/page.tsx): color de camiseta = combo_tshirt_items.color
+// (null si el Combo nunca lo tuvo fijado, nunca se muestra un color
+// inventado); color de gorra = cap.color/cap.color_hex, siempre presente
+// (columna obligatoria del propio producto, ver
+// 20260828000002_cap_color.sql).
+export type AdminOrderItemComboTshirt = { id: string; name: string; reference: string; quantity: number; color: string | null }
+export type AdminOrderItemComboCap = { id: string; name: string; reference: string; quantity: number; color: string; color_hex: string }
+export type AdminOrderItemCombo = { tshirtItems: AdminOrderItemComboTshirt[]; capItems: AdminOrderItemComboCap[] }
+
 // Producto comprado, tal como quedó congelado en order_items al momento de
 // la compra (ver checkout_database_refactor.sql) — no se joinea `tshirt`.
 export type AdminOrderItem = {
@@ -977,6 +1017,16 @@ export type AdminOrderItem = {
   // poblada por getAdminOrder (admin) — get_order_tracking (público) no la
   // selecciona, así que en PublicOrderDetail siempre llega undefined.
   product_reference?: string | null
+  // 'tshirt' | 'cap' | 'combo' (ver order_items.product_type,
+  // 20260902000000_checkout_support_combo_product_type.sql). Opcional:
+  // solo poblado por getAdminOrder — get_order_tracking (PublicOrderDetail)
+  // no lo selecciona, así que ahí siempre llega undefined (mismo criterio
+  // que product_reference).
+  product_type?: 'tshirt' | 'cap' | 'combo'
+  // Solo poblado cuando product_type === 'combo' — ver AdminOrderItemCombo.
+  // undefined para tshirt/cap (no aplica); null si el item es un Combo pero
+  // ya no existe en `combo` (fue eliminado después de la compra).
+  combo?: AdminOrderItemCombo | null
 }
 
 export type AdminOrderPayment = {
@@ -1121,4 +1171,219 @@ export type OrderStatusChangeEmailData = {
   customer_email: string | null
   tracking_number: string | null
   carrier_info: string | null
+}
+
+// ============================================================
+// Inventario y reservas de stock — Fase 1, solo camisetas (ver
+// supabase/migrations/20260906000000_stock_reservations_schema.sql /
+// 20260906010000_stock_reservations_functions.sql /
+// 20260906020000_checkout_stock_reservations_integration.sql). Sin
+// Insert/Update: en esta fase toda escritura pasa exclusivamente por
+// funciones SQL (reserve_tshirt_variant_stock, transition_stock_reservation,
+// prepare_wompi_payment, finalize_wompi_payment_attempt), nunca por un
+// INSERT/UPDATE tipado desde el cliente — no hay todavía ningún
+// datasource/servicio que lea o escriba estas tablas directamente.
+
+// Inventario físico real de una variante de camiseta (producto+talla+color,
+// ver tshirt_variants). Autoridad final: on_hand/reserved. `available` (el
+// campo de negocio, no columna) siempre se calcula como on_hand - reserved,
+// nunca se guarda. Una variante sin fila acá está "no rastreada todavía" =
+// disponibilidad ilimitada para el checkout.
+export type TshirtVariantStock = {
+  id: string
+  variant_id: string
+  on_hand: number
+  reserved: number
+  created_at: string
+  updated_at: string
+}
+
+// Fila única (id=1) — único origen del TTL de una reserva de stock, mismo
+// patrón singleton que NewsletterSettings. low_stock_threshold (Fase 3,
+// ver 20260908000000_public_stock_availability.sql): umbral de "últimas
+// unidades" — nunca se expone crudo al storefront, solo vía los booleanos
+// ya evaluados de get_tshirt_variant_availability/admin_tshirt_variant_stock.
+export type StockReservationSettings = {
+  id: 1
+  reservation_minutes: number
+  low_stock_threshold: number
+  updated_at: string
+}
+
+// Máquina de estados de una stock_reservations: active -> {consumed,
+// released, expired} únicamente (ver trigger
+// enforce_stock_reservation_transition) — nunca vuelve a active.
+export type StockReservationStatus = 'active' | 'consumed' | 'released' | 'expired'
+
+// Reserva de stock, 1:1 con un payment_attempts (payment_attempt_id es
+// UNIQUE). Creada por prepare_wompi_payment; consumida/liberada por
+// finalize_wompi_payment_attempt o expirada por
+// release_expired_stock_reservations, siempre vía transition_stock_reservation.
+export type StockReservation = {
+  id: string
+  payment_attempt_id: string
+  status: StockReservationStatus
+  created_at: string
+  expires_at: string
+  updated_at: string
+}
+
+// Línea de una StockReservation. product_type admite 'tshirt' | 'cap'
+// desde Fase 4A (antes solo 'tshirt') — mismo mecanismo de extensión que
+// order_items.product_type. variant_id es una referencia blanda (sin FK,
+// ver 20260909010000_stock_reservations_polymorphic_cap_support.sql):
+// apunta a tshirt_variants.id o cap_variants.id según product_type.
+export type StockReservationItem = {
+  id: string
+  reservation_id: string
+  product_type: StockProductType
+  variant_id: string
+  quantity: number
+  created_at: string
+}
+
+export type InventoryMovementType = 'sale' | 'restock' | 'return' | 'adjustment'
+
+// Historial de movimientos de inventario. 'sale' se genera automáticamente
+// al consumir una reserva (Fase 1, ver transition_stock_reservation).
+// 'restock'/'adjustment' se generan desde Admin -> Stock (Fase 2 camisetas
+// / Fase 4A gorras, ver admin_set_tshirt_variant_stock/
+// admin_set_cap_variant_stock: restock si on_hand sube, adjustment si
+// baja). 'return' queda preparado para el futuro flujo de devoluciones —
+// ninguna función de este proyecto lo genera todavía. product_type admite
+// 'tshirt' | 'cap' desde Fase 4A (antes solo 'tshirt').
+export type InventoryMovement = {
+  id: string
+  variant_id: string
+  product_type: StockProductType
+  movement_type: InventoryMovementType
+  quantity_delta: number
+  order_id: string | null
+  reservation_id: string | null
+  created_by: string | null
+  note: string | null
+  created_at: string
+}
+
+// ============================================================
+// Admin -> Stock (Fase 2, ver
+// supabase/migrations/20260907000000_admin_stock_management.sql)
+// ============================================================
+
+// Qué tabla de producto originó esta fila/movimiento de stock — mismo
+// dominio que CartItem.productType, pero acotado a los dos tipos que
+// participan de inventario real (combos quedan fuera, ver Fase 1
+// sección 24). 'tshirt' | 'cap' aparece en toda la superficie de Admin ->
+// Stock desde Fase 4A (antes solo existían camisetas).
+export type StockProductType = 'tshirt' | 'cap'
+
+// Fila de la vista admin_variant_stock (Fase 4A, ver
+// 20260909040000_admin_variant_stock_unified.sql) — una por variante de
+// CAMISETA O GORRA (product_type distingue cuál), ya aplanada para
+// buscar/filtrar/paginar con PostgREST. Reemplaza a
+// AdminTshirtVariantStockRow (vista admin_tshirt_variant_stock,
+// eliminada) — antes solo cubría camisetas. Para gorras, `color` sale de
+// cap.color (cap_variants no tiene columna color propia, ver auditoría de
+// Fase 4A), no de la variante. Cuando is_managed=false, la variante nunca
+// tuvo fila en tshirt_variant_stock/cap_variant_stock ("no gestionada" —
+// disponibilidad ilimitada para el checkout) y
+// on_hand/reserved/available/stock_updated_at/is_out_of_stock/is_low_stock
+// llegan NULL. Ese mismo NULL es lo que devuelve la vista para cualquier
+// consultante que no sea admin (security_invoker=true respeta la RLS real
+// de tshirt_variant_stock/cap_variant_stock) — en la práctica nunca
+// ocurre, porque esta vista solo se consulta desde código ya protegido
+// por requireAdmin().
+export type AdminVariantStockRow = {
+  product_type: StockProductType
+  variant_id: string
+  product_id: string
+  product_name: string
+  product_reference: string
+  color: string
+  size: Size | CapSize
+  image_url: string | null
+  on_hand: number | null
+  reserved: number | null
+  available: number | null
+  is_managed: boolean
+  stock_updated_at: string | null
+  is_out_of_stock: boolean | null
+  is_low_stock: boolean | null
+}
+
+// Filtro de disponibilidad del listado de Admin -> Stock — partición
+// exacta, sin solape: 'available' = gestionada, available > 0 y NO
+// is_low_stock (stock sano); 'low_stock' = gestionada e is_low_stock
+// (implica available > 0); 'out_of_stock' = gestionada e is_out_of_stock
+// (available <= 0); 'not_managed' = is_managed = false. Cada variante cae
+// en exactamente uno de los cuatro.
+export type AdminStockAvailabilityFilter = 'all' | 'available' | 'low_stock' | 'out_of_stock' | 'not_managed'
+
+// Filtro de tipo de producto (Fase 4A) — independiente del filtro de
+// disponibilidad, ambos se combinan con AND en getAdminStockPage.
+export type AdminStockProductTypeFilter = 'all' | StockProductType
+
+export type AdminStockFilters = {
+  search?: string
+  availability?: AdminStockAvailabilityFilter
+  productType?: AdminStockProductTypeFilter
+}
+
+export type AdminStockPageParams = { page: number; pageSize: number }
+
+export type AdminStockPageResult = { items: AdminVariantStockRow[]; total: number }
+
+// Resultado compartido de admin_set_tshirt_variant_stock /
+// admin_set_cap_variant_stock — misma forma exacta en ambas RPCs (ver
+// 20260909040000_admin_variant_stock_unified.sql), así que un único tipo
+// las cubre a las dos.
+export type AdminSetVariantStockResult = {
+  variant_id: string
+  on_hand: number
+  reserved: number
+  available: number
+  // NULL cuando el nuevo valor era igual al anterior (sin cambio real, sin
+  // movimiento registrado).
+  movement_id: string | null
+}
+
+// ============================================================
+// Disponibilidad pública de stock — Fase 3 (camisetas) / Fase 4A (gorras)
+// (ver supabase/migrations/20260908000000_public_stock_availability.sql /
+// 20260909030000_public_cap_stock_availability.sql)
+// ============================================================
+
+// Fila de get_tshirt_variant_availability / get_cap_variant_availability —
+// misma forma exacta en ambas RPCs. SOLO variantes gestionadas (con fila
+// en tshirt_variant_stock/cap_variant_stock) aparecen en el resultado; una
+// variante ausente del arreglo devuelto es "no gestionada" =
+// disponibilidad ilimitada, mismo contrato que usan internamente
+// reserve_tshirt_variant_stock/reserve_cap_variant_stock. Nunca incluye
+// on_hand/reserved crudos — a diferencia de AdminVariantStockRow, esta es
+// la única forma en que el storefront (detalle de producto, carrito,
+// checkout) puede leer disponibilidad, y solo ve el número ya derivado +
+// dos banderas.
+export type VariantAvailability = {
+  variant_id: string
+  available: number
+  is_out_of_stock: boolean
+  is_low_stock: boolean
+}
+
+// Fila de get_combo_availability (ver
+// 20260913010000_combo_derived_stock_availability.sql) — un Combo nunca
+// tiene inventario propio, su disponibilidad se deriva en tiempo de lectura
+// del stock real de sus camisetas/gorras. SIEMPRE devuelve una fila por
+// cada talla del Combo consultado (a diferencia de VariantAvailability, que
+// omite lo no gestionado): `size` es una de combo.sizes, o el sentinel 'U'
+// para un Combo sin camisetas (mismo sentinel que ya usa
+// ComboPurchasePanel.tsx). `available` es NULL cuando ningún componente de
+// esa talla está gestionado todavía en tshirt_variant_stock/
+// cap_variant_stock (= sin límite conocido, nunca se inventa un número).
+export type ComboAvailability = {
+  combo_id: string
+  size: Size | 'U'
+  available: number | null
+  is_out_of_stock: boolean
+  is_low_stock: boolean
 }

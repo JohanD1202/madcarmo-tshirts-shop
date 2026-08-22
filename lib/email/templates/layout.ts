@@ -43,7 +43,7 @@ export function renderEmailLayout({ previewText, title, bodyHtml }: EmailLayoutO
             <tr>
               <td style="padding:20px 32px; border-top:1px solid #e5e5e5;">
                 <p style="margin:0; color:#6b7280; font-size:12px; line-height:1.5;">
-                  Este es un correo automático de Madcarmo. Si tienes alguna duda sobre tu pedido, responde a este mensaje.
+                  Este es un correo automático de Madcarmo. Si tienes alguna duda sobre tu pedido, escríbenos a <a href="mailto:madcarmo.col@gmail.com" style="color:#6b7280;">madcarmo.col@gmail.com</a>
                 </p>
               </td>
             </tr>

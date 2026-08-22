@@ -47,6 +47,16 @@ export type CartItem = {
   image: string
   quantity: number
   stock: number
+  // Disponibilidad real (Fase 3, ver stock_availability_service.ts) para
+  // variantes de camiseta/gorra gestionadas, o para una talla de Combo
+  // (get_combo_availability, ver lib/combos/combo_stock_status.ts): true
+  // si `stock` ya refleja un available bajo el umbral configurado en
+  // Admin -> Stock. undefined hasta el primer refresco de CartProvider, y
+  // siempre undefined para líneas NO gestionadas (mismo criterio que
+  // `stock`, que en esos casos sigue siendo DEFAULT_VARIANT_STOCK, no un
+  // límite real) — nunca se reimplementa el umbral en el cliente, solo se
+  // refleja la bandera que ya calculó Postgres.
+  lowStock?: boolean
 }
 
 export type CartTotals = {

@@ -1,5 +1,5 @@
 import ComboCard from '@/components/ui/ComboCard'
-import type { Combo } from '@/types/database'
+import type { Combo, ComboAvailability } from '@/types/database'
 
 type ComboGridProps = {
   combos: Combo[]
@@ -9,12 +9,22 @@ type ComboGridProps = {
   // encoger la grilla dentro de un contenedor más angosto que max-w-7xl,
   // usado por FavoritesSection.tsx).
   preserveCardSize?: boolean
+  // Disponibilidad dinámica de TODOS los combos visibles, resuelta EN LOTE
+  // por el llamador (app/combos/page.tsx / app/mi-cuenta/favoritos/page.tsx
+  // -> getComboAvailability(combos.map(c => c.id)), una sola consulta —
+  // nunca una por tarjeta, ver requisito de rendimiento). combo_id ->
+  // Map<talla, ComboAvailability>, mismo shape que ya devuelve
+  // getComboAvailability. Opcional/ausente = el llamador no la resolvió
+  // (no debería pasar en /combos ni Favoritos, pero deja a ComboCard con su
+  // contrato seguro por defecto: sin datos = agotado, ver
+  // lib/combos/combo_stock_status.ts).
+  availabilityByCombo?: Map<string, Map<string, ComboAvailability>>
 }
 
 // Reducido de CapGrid.tsx (ver ese archivo) para Combo[] en vez de Cap[]:
 // mismo layout de grilla, renderizando ComboCard en vez de CapCard. Usado
-// por /combos.
-export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false }: ComboGridProps) {
+// por /combos y por "Combos favoritos" (FavoritesSection.tsx).
+export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByCombo }: ComboGridProps) {
   if (combos.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -37,6 +47,7 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, pres
           price={combo.price}
           sizes={combo.sizes}
           preload={index < preloadCount}
+          availability={availabilityByCombo?.get(combo.id)}
         />
       ))}
     </div>

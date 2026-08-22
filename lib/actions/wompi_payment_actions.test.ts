@@ -104,6 +104,48 @@ describe('getWompiReturnStatusAction', () => {
     expect(result).toEqual({ status: 'pending', order_reference: null })
   })
 
+  // Corrección "Wompi aprueba pero el pedido no se crea" (sección 3 de la
+  // especificación): 'error' es el único estado no terminal de verdad —
+  // ver finalize_wompi_payment_attempt, que ya no lo trata como terminal.
+  // Sin este reintento acá, un fallo interno server-side nunca se
+  // recuperaba solo (ni el webhook reintentaba porque ya había respondido
+  // 200, ni esta página porque exigía 'pending' exacto).
+  it('reintenta contra Wompi cuando el intento quedó en error (no solo pending) — recuperación tras un fallo interno', async () => {
+    maybeSingleMock.mockResolvedValue({ data: { status: 'error', order_reference: null }, error: null })
+    const transaction: WompiTransaction = {
+      id: 'wompi-tx-1',
+      status: 'APPROVED',
+      amount_in_cents: 9500000,
+      reference: 'PAY-abc123',
+      currency: 'COP',
+    }
+    fetchWompiTransactionMock.mockResolvedValue(transaction)
+    processWompiTransactionUpdateMock.mockResolvedValue({
+      order_id: 'order-1',
+      order_reference: 'ORD-000001',
+      already_processed: false,
+      attempt_status: 'approved',
+    })
+
+    const result = await getWompiReturnStatusAction('PAY-abc123', 'wompi-tx-1')
+
+    expect(processWompiTransactionUpdateMock).toHaveBeenCalledWith(transaction)
+    expect(result).toEqual({ status: 'approved', order_reference: 'ORD-000001' })
+  })
+
+  it.each(['declined', 'voided', 'stock_conflict'])(
+    'NO reintenta si el intento quedó en %s (son decisiones terminales reales, a diferencia de error)',
+    async (terminalStatus) => {
+      maybeSingleMock.mockResolvedValue({ data: { status: terminalStatus, order_reference: null }, error: null })
+
+      const result = await getWompiReturnStatusAction('PAY-abc123', 'wompi-tx-1')
+
+      expect(fetchWompiTransactionMock).not.toHaveBeenCalled()
+      expect(processWompiTransactionUpdateMock).not.toHaveBeenCalled()
+      expect(result).toEqual({ status: terminalStatus, order_reference: null })
+    }
+  )
+
   it('devuelve null si la referencia no existe', async () => {
     maybeSingleMock.mockResolvedValue({ data: null, error: null })
 

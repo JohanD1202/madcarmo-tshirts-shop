@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import Link from 'next/link'
 import { ShoppingCart } from 'lucide-react'
 import { compareSizes, pickDefaultSize } from '@/lib/constants/size_order'
@@ -9,7 +9,8 @@ import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
-import type { Promotion, TshirtVariant } from '@/types/database'
+import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
+import type { Promotion, TshirtVariant, VariantAvailability } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
@@ -29,6 +30,12 @@ type ProductCardProps = {
   variants: TshirtVariant[]
   promotions?: Promotion[]
   preload?: boolean
+  // Corrección "límite de cantidad de camisetas" (mismo criterio que
+  // CapCard.tsx): disponibilidad real por variante, resuelta server-side
+  // por el llamador. undefined = no gestionada (comportamiento anterior,
+  // disponibilidad ilimitada) — igual contrato que CapCard/
+  // CapPurchasePanel/ProductPurchasePanel.
+  availabilityByVariantId?: Map<string, VariantAvailability>
 }
 
 export default function ProductCard({
@@ -42,6 +49,7 @@ export default function ProductCard({
   variants,
   promotions = [],
   preload = false,
+  availabilityByVariantId,
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
@@ -61,6 +69,30 @@ export default function ProductCard({
   const { showToast } = useToast()
 
   const pricing = computeDiscountedPrice(price, promotions)
+
+  // Disponibilidad de la variante actualmente seleccionada (misma
+  // combinación de utilidades que CapCard.tsx — reutilizadas tal cual, sin
+  // duplicar lógica). available=true de la variante misma sigue siendo
+  // visibilidad de catálogo (mismo criterio de siempre); isVariantPurchasable
+  // agrega el chequeo de stock real cuando hay disponibilidad gestionada.
+  const selectedVariant = variants.find((v) => v.size === selectedSize) ?? null
+  const selectedAvailability = selectedVariant ? availabilityByVariantId?.get(selectedVariant.id) : undefined
+  const canPurchase = selectedVariant ? isVariantPurchasable(selectedVariant.available, selectedAvailability) : false
+  const quantityMax = computeQuantityMax(selectedAvailability)
+
+  // Recorta la cantidad ya elegida si, al cambiar de talla, la nueva
+  // variante tiene menos stock disponible que la cantidad actual — nunca la
+  // sube. Ajuste en el cuerpo del render, no en un useEffect (mismo patrón
+  // que ProductPurchasePanel.tsx/app/carrito/page.tsx): React repinta con la
+  // cantidad ya corregida antes de mostrar nada, así que el stepper nunca
+  // llega a mostrar una cantidad que ya no es válida para la talla actual.
+  const lastClampedVariantIdRef = useRef<string | null | undefined>(undefined)
+  if (lastClampedVariantIdRef.current !== selectedVariant?.id) {
+    lastClampedVariantIdRef.current = selectedVariant?.id ?? null
+    if (selectedAvailability && quantity > selectedAvailability.available) {
+      setQuantity(Math.max(selectedAvailability.available, 1))
+    }
+  }
 
   function handleSelectSize(e: React.MouseEvent, size: string) {
     e.preventDefault()
@@ -99,6 +131,19 @@ export default function ProductCard({
       return
     }
 
+    // Corrección "límite de cantidad de camisetas" (mismo criterio que
+    // CapCard.tsx): no confiar únicamente en que el botón + ya esté
+    // deshabilitado en el máximo — la cantidad final también se valida acá.
+    if (!canPurchase) {
+      showToast('Esta camiseta no está disponible', 'error')
+      return
+    }
+
+    if (selectedAvailability && quantity > selectedAvailability.available) {
+      showToast(`Solo quedan ${selectedAvailability.available} unidad(es) disponibles`, 'error')
+      return
+    }
+
     addItem({
       productType: 'tshirt',
       productId: id,
@@ -112,7 +157,8 @@ export default function ProductCard({
       freeShipping: pricing.freeShipping,
       image,
       quantity,
-      stock: DEFAULT_VARIANT_STOCK,
+      stock: selectedAvailability?.available ?? DEFAULT_VARIANT_STOCK,
+      lowStock: selectedAvailability?.is_low_stock,
     })
 
     showToast(`${name} se agregó al carrito`)
@@ -136,9 +182,14 @@ export default function ProductCard({
             hover de la tarjeta. Mismo timing (duration-200) que el propio
             control usa para expandirse, para que aparecer/desaparecer con
             la tarjeta se sienta parte del mismo gesto. */}
-        {/* Oculto cuando ninguna variante de esta tarjeta está disponible
-            (no hay talla que agregar, ver pickDefaultSize) — mismo criterio
-            que el botón "AGREGAR AL CARRITO" del panel inferior. */}
+        {/* Oculto ÚNICAMENTE cuando ninguna variante de esta tarjeta está
+            disponible (no hay talla que agregar, ver pickDefaultSize) — el
+            hover en sí NUNCA se oculta por falta de stock de la talla
+            seleccionada (requisito explícito: mantener siempre visibles los
+            hovers de cantidad/agregar al carrito). La protección de stock
+            real vive en max=quantityMax (el botón + se deshabilita solo al
+            llegar al tope real, ver QuantitySelector.tsx) y en el guard
+            dentro de handleAddToCart (bloquea agregar si no alcanza). */}
         {selectedSize && (
           <div
             className={`
@@ -147,7 +198,7 @@ export default function ProductCard({
               ${showOverlay ? 'opacity-100' : 'opacity-0 pointer-events-none'}
             `}
           >
-            <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} />
+            <ProductCardQuantityControl value={quantity} onChange={setQuantity} onAddToCart={handleAddToCart} max={quantityMax} />
           </div>
         )}
 
@@ -188,9 +239,12 @@ export default function ProductCard({
             ))}
           </div>
 
-            {/* Botón — oculto si ninguna variante de esta tarjeta está
-                disponible (no hay ninguna talla que agregar, ver
-                pickDefaultSize). */}
+            {/* Botón — oculto ÚNICAMENTE si ninguna variante de esta
+                tarjeta está disponible (no hay ninguna talla que agregar,
+                ver pickDefaultSize); nunca se oculta por falta de stock de
+                la talla seleccionada (mismo criterio que el stepper de
+                arriba) — handleAddToCart bloquea el agregado si no alcanza
+                el stock real. */}
             {selectedSize && (
               <button
                 type="button"

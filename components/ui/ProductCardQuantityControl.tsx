@@ -12,6 +12,10 @@ type ProductCardQuantityControlProps = {
   // (ver handleAddToCart en ProductCard.tsx), reutilizada tal cual para no
   // duplicar esa lógica en un segundo sitio.
   onAddToCart: (e: React.MouseEvent) => void
+  // Tope real de stock disponible (Fase 4A, ver CapCard.tsx) — pasado tal
+  // cual a QuantitySelector. Opcional: los llamadores que no lo pasan
+  // mantienen el tope por defecto de QuantitySelector (999).
+  max?: number
 }
 
 // Control compacto de cantidad + carrito para la esquina superior derecha de
@@ -25,7 +29,7 @@ type ProductCardQuantityControlProps = {
 // clickeable, con el stepper creciendo a su izquierda (ver `gap`/`width`
 // abajo) — así nunca desaparece ni interfiere con el −/+ del stepper cuando
 // ambos están visibles a la vez.
-export default function ProductCardQuantityControl({ value, onChange, onAddToCart }: ProductCardQuantityControlProps) {
+export default function ProductCardQuantityControl({ value, onChange, onAddToCart, max }: ProductCardQuantityControlProps) {
   const [expanded, setExpanded] = useState(false)
 
   return (
@@ -48,7 +52,7 @@ export default function ProductCardQuantityControl({ value, onChange, onAddToCar
           ${expanded ? 'w-[150px]' : 'w-0 border-0'}
         `}
       >
-        <QuantitySelector value={value} onChange={onChange} />
+        <QuantitySelector value={value} onChange={onChange} max={max} />
       </div>
 
       <button

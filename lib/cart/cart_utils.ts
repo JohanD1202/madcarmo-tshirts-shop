@@ -26,6 +26,68 @@ function clampQuantity(quantity: number, stock: number): number {
   return Math.min(Math.max(Math.trunc(quantity), 0), stock)
 }
 
+// Disponibilidad real de una variante de camiseta/gorra gestionada (Fase 3,
+// ver lib/services/stock_availability_service.ts) o de una talla de Combo
+// (get_combo_availability) — nunca el umbral crudo, solo el número ya
+// derivado y la bandera ya evaluada server-side. `available` nunca es null
+// acá: una fila con available=null (Combo con ningún componente gestionado
+// todavía) se descarta ANTES de construir el mapa, ver comboAvailabilityKey
+// más abajo — mismo criterio "sin dato = no gestionada" que ya aplica a
+// tshirt/cap cuando el variantId está ausente del mapa.
+export type CartItemAvailability = { available: number; isLowStock: boolean }
+
+// Clave compuesta para el mapa de disponibilidad de líneas de Combo: a
+// diferencia de tshirt/cap (variantId ya identifica una variante real de
+// forma unívoca), un Combo no tiene tabla de variantes propia — su
+// variantId es el propio combo.id, compartido por todas sus tallas (ver
+// types/cart.ts) — así que hace falta combinar combo.id + talla para saber
+// a qué línea del carrito corresponde cada disponibilidad. Exportada para
+// que CartContext.tsx arme el mapa con exactamente el mismo formato de
+// clave.
+export function comboAvailabilityKey(comboId: string, size: string): string {
+  return `${comboId}::${size}`
+}
+
+// Aplica disponibilidad recién consultada a las líneas del carrito.
+// - Camiseta/gorra (`productType === 'tshirt' | 'cap'`, inventario real vía
+//   Fase 3/4A): busca por `variantId` en `availabilityByVariant` — ausente
+//   = no gestionada (Fase 1), la línea se deja intacta.
+// - Combo: busca por `comboAvailabilityKey(variantId, size)` en
+//   `availabilityByComboSize` (el `variantId` de una línea de combo es el
+//   propio combo.id) — ausente = ninguno de sus componentes está
+//   gestionado todavía (o el llamador no pidió refrescar combos), la línea
+//   se deja intacta con su `stock` actual (DEFAULT_VARIANT_STOCK, mismo
+//   comportamiento de siempre).
+// En ambos casos reutiliza clampQuantity — si el nuevo `available` es menor
+// que la cantidad ya elegida, se recorta automáticamente (nunca hacia
+// arriba); si queda en 0, la línea se retira del carrito, igual criterio
+// que ya usa updateItemQuantity.
+export function refreshItemsStock(
+  items: CartItem[],
+  availabilityByVariant: Map<string, CartItemAvailability>,
+  availabilityByComboSize: Map<string, CartItemAvailability> = new Map()
+): CartItem[] {
+  return items
+    .map((item) => {
+      const availability =
+        item.productType === 'combo'
+          ? availabilityByComboSize.get(comboAvailabilityKey(item.variantId, item.size))
+          : item.productType === 'tshirt' || item.productType === 'cap'
+            ? availabilityByVariant.get(item.variantId)
+            : undefined
+
+      if (!availability) return item
+
+      return {
+        ...item,
+        stock: availability.available,
+        lowStock: availability.isLowStock,
+        quantity: clampQuantity(item.quantity, availability.available),
+      }
+    })
+    .filter((item) => item.quantity > 0)
+}
+
 export function addOrMergeItem(items: CartItem[], newItem: CartItem): CartItem[] {
   const index = items.findIndex((item) =>
     isSameLine(item, newItem.productType, newItem.productId, newItem.variantId, newItem.size)

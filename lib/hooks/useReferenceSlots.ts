@@ -1,7 +1,7 @@
 'use client'
 
-import { useCallback, useMemo, useRef, useState } from 'react'
-import { resolveProductReferenceAction } from '@/lib/actions/admin_combos_actions'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { resolveProductReferenceAction, getTshirtVariantColorsAction } from '@/lib/actions/admin_combos_actions'
 
 export type ReferenceSlotStatus = 'empty' | 'pending' | 'valid' | 'invalid' | 'duplicate'
 
@@ -23,12 +23,36 @@ export type ReferenceSlot = {
   // resolveProductReferenceAction en admin_combos_actions.ts: una misma
   // camiseta/gorra puede pertenecer a varios combos a la vez).
   crossComboInfo: string | null
+  // Colores reales de este producto (siempre [] para gorras, ver
+  // resolveProductReferenceAction) — opciones del selector de color que
+  // ComboProductsPicker.tsx muestra por cada camiseta resuelta.
+  colors: string[]
+  // Color que este Combo fija para esta camiseta (ver ComboTshirtItem.color)
+  // — siempre null para slots de gorra. null = "sin configurar todavía",
+  // nunca se autoselecciona en silencio salvo que `colors` tenga exactamente
+  // una opción (ver resolveColor más abajo).
+  selectedColor: string | null
+  // true mientras se resuelven los colores de un item YA existente al
+  // editar un Combo (ver el useEffect de montaje más abajo) — distinto de
+  // status==='pending' (que es la resolución de la referencia en sí).
+  colorsLoading: boolean
 }
 
 const DEBOUNCE_MS = 400
 
 function emptySlot(input = ''): ReferenceSlot {
-  return { key: crypto.randomUUID(), input, status: 'empty', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+  return {
+    key: crypto.randomUUID(),
+    input,
+    status: 'empty',
+    resolvedId: null,
+    resolvedName: null,
+    resolvedReference: null,
+    crossComboInfo: null,
+    colors: [],
+    selectedColor: null,
+    colorsLoading: false,
+  }
 }
 
 function formatCrossComboInfo(belongsToCombos: { name: string; reference: string }[]): string | null {
@@ -37,6 +61,18 @@ function formatCrossComboInfo(belongsToCombos: { name: string; reference: string
   return belongsToCombos.length === 1
     ? `Esta referencia ya pertenece al combo: ${list}`
     : `Esta referencia ya pertenece a los combos: ${list}`
+}
+
+// Color a dejar seleccionado dado un color previo (guardado o elegido a
+// mano) y la lista de colores reales vigente: conserva `previous` si sigue
+// siendo una opción válida (nunca se pisa en silencio una elección ya
+// hecha), preselecciona automáticamente si hay una única opción posible
+// (ver punto 2 de la tarea: "si existe un único color válido, puedes
+// preseleccionarlo"), y en cualquier otro caso deja null — nunca elige uno
+// arbitrariamente entre varias opciones.
+export function resolveColor(previous: string | null, colors: string[]): string | null {
+  if (previous && colors.includes(previous)) return previous
+  return colors.length === 1 ? colors[0] : null
 }
 
 // Estado de los inputs de "Camisetas/Gorras incluidas" de
@@ -50,7 +86,7 @@ function formatCrossComboInfo(belongsToCombos: { name: string; reference: string
 // (ver crossComboInfo).
 export function useReferenceSlots(
   productType: 'tshirt' | 'cap',
-  initialItems: { id: string; reference: string; name: string }[],
+  initialItems: { id: string; reference: string; name: string; color?: string | null }[],
   maxSlots: number,
   comboId?: string
 ) {
@@ -64,6 +100,13 @@ export function useReferenceSlots(
           resolvedName: item.name,
           resolvedReference: item.reference,
           crossComboInfo: null,
+          colors: [],
+          // El color ya guardado se conserva de entrada (aunque `colors`
+          // todavía esté vacío mientras el efecto de montaje lo confirma
+          // contra tshirt_variants) — así el selector no parpadea a "sin
+          // elegir" mientras carga.
+          selectedColor: item.color ?? null,
+          colorsLoading: productType === 'tshirt',
         }))
       : [emptySlot()]
   )
@@ -72,6 +115,40 @@ export function useReferenceSlots(
   // input resuelva independientemente sin cancelar la validación de los
   // demás (ver "cada input funciona independientemente" en la tarea).
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
+
+  // Colores de los items YA existentes (edición de un Combo): se resuelven
+  // una sola vez al montar, en paralelo, sin bloquear el resto del picker —
+  // reutiliza getTshirtVariantColorsAction en vez de volver a pasar por
+  // resolveProductReferenceAction (que además recalcularía belongsToCombos,
+  // innecesario para un item que ya está confirmado en este combo). No
+  // aplica a gorras (sin selector de color, ver ReferenceSlot.colors).
+  const initialItemsRef = useRef(initialItems)
+  useEffect(() => {
+    if (productType !== 'tshirt') return
+    const items = initialItemsRef.current
+    if (items.length === 0) return
+
+    let cancelled = false
+
+    void Promise.all(
+      items.map((item) => getTshirtVariantColorsAction(item.id).then((colors) => ({ id: item.id, colors })))
+    ).then((results) => {
+      if (cancelled) return
+      const colorsById = new Map(results.map((r) => [r.id, r.colors]))
+
+      setRawSlots((prev) =>
+        prev.map((slot) => {
+          if (!slot.resolvedId || !colorsById.has(slot.resolvedId)) return slot
+          const colors = colorsById.get(slot.resolvedId) as string[]
+          return { ...slot, colors, colorsLoading: false, selectedColor: resolveColor(slot.selectedColor, colors) }
+        })
+      )
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [productType])
 
   const updateSlot = useCallback(
     (key: string, rawValue: string) => {
@@ -85,7 +162,18 @@ export function useReferenceSlots(
         setRawSlots((prev) =>
           prev.map((slot) =>
             slot.key === key
-              ? { key, input: rawValue, status: 'empty', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+              ? {
+                  key,
+                  input: rawValue,
+                  status: 'empty',
+                  resolvedId: null,
+                  resolvedName: null,
+                  resolvedReference: null,
+                  crossComboInfo: null,
+                  colors: [],
+                  selectedColor: null,
+                  colorsLoading: false,
+                }
               : slot
           )
         )
@@ -95,7 +183,18 @@ export function useReferenceSlots(
       setRawSlots((prev) =>
         prev.map((slot) =>
           slot.key === key
-            ? { key, input: rawValue, status: 'pending', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+            ? {
+                key,
+                input: rawValue,
+                status: 'pending',
+                resolvedId: null,
+                resolvedName: null,
+                resolvedReference: null,
+                crossComboInfo: null,
+                colors: [],
+                selectedColor: null,
+                colorsLoading: false,
+              }
             : slot
         )
       )
@@ -120,8 +219,22 @@ export function useReferenceSlots(
                       resolvedName: result.name,
                       resolvedReference: result.reference,
                       crossComboInfo: formatCrossComboInfo(result.belongsToCombos),
+                      colors: result.colors,
+                      selectedColor: resolveColor(null, result.colors),
+                      colorsLoading: false,
                     }
-                  : { key, input: slot.input, status: 'invalid', resolvedId: null, resolvedName: null, resolvedReference: null, crossComboInfo: null }
+                  : {
+                      key,
+                      input: slot.input,
+                      status: 'invalid',
+                      resolvedId: null,
+                      resolvedName: null,
+                      resolvedReference: null,
+                      crossComboInfo: null,
+                      colors: [],
+                      selectedColor: null,
+                      colorsLoading: false,
+                    }
                 : slot
             )
           })
@@ -132,6 +245,14 @@ export function useReferenceSlots(
     },
     [productType, comboId]
   )
+
+  // Cambia el color fijado por este Combo para un slot de camiseta puntual
+  // (ver selector de color en ComboProductsPicker.tsx) — nunca se llama para
+  // slots de gorra (esa UI no renderiza ningún selector de color para
+  // gorras).
+  const setColor = useCallback((key: string, color: string) => {
+    setRawSlots((prev) => prev.map((slot) => (slot.key === key ? { ...slot, selectedColor: color } : slot)))
+  }, [])
 
   const addSlot = useCallback(() => {
     setRawSlots((prev) => (prev.length >= maxSlots ? prev : [...prev, emptySlot()]))
@@ -164,16 +285,18 @@ export function useReferenceSlots(
 
   // Bloquea guardar mientras haya algún input a medio validar, inválido o
   // duplicado dentro de este combo — los vacíos se ignoran (son slots de
-  // sobra que el admin no llenó).
+  // sobra que el admin no llenó). La validación de "color faltante/inválido"
+  // vive en ComboProductsPicker.tsx (getData), que sí puede mensajear cuál
+  // camiseta puntual quedó sin color — acá no se distingue caso por caso.
   const hasBlockingIssues = slots.some((slot) => slot.status === 'pending' || slot.status === 'invalid' || slot.status === 'duplicate')
 
   const resolvedItems = useMemo(
     () =>
       slots
         .filter((slot): slot is ReferenceSlot & { resolvedId: string } => slot.status === 'valid' && slot.resolvedId !== null)
-        .map((slot) => ({ id: slot.resolvedId, quantity: 1 })),
+        .map((slot) => ({ id: slot.resolvedId, quantity: 1, color: slot.selectedColor, colors: slot.colors, colorsLoading: slot.colorsLoading })),
     [slots]
   )
 
-  return { slots, updateSlot, addSlot, removeSlot, canAddMore, hasBlockingIssues, resolvedItems }
+  return { slots, updateSlot, setColor, addSlot, removeSlot, canAddMore, hasBlockingIssues, resolvedItems }
 }

@@ -24,8 +24,8 @@ const SELECT_COLUMNS = `
   combo_images (id, combo_id, url, sequence),
   combo_categories (categories (*)),
   combo_tags (tags (*)),
-  combo_tshirt_items (id, combo_id, tshirt_id, quantity, tshirt (reference, name)),
-  combo_cap_items (id, combo_id, cap_id, quantity, cap (reference, name)),
+  combo_tshirt_items (id, combo_id, tshirt_id, quantity, color, tshirt (reference, name)),
+  combo_cap_items (id, combo_id, cap_id, quantity, cap (reference, name, color, color_hex)),
   combo_sizes (size)
 `
 
@@ -129,7 +129,7 @@ export class CombosDatasourceImpl implements CombosDatasource {
   // Mismo patrón delete-then-insert que syncJunction, pero con una columna
   // extra (`quantity`) — no se puede reutilizar syncJunction tal cual
   // porque esa solo inserta {combo_id, otherColumn}.
-  private async syncTshirtItems(comboId: string, items: { tshirt_id: string; quantity: number }[]): Promise<void> {
+  private async syncTshirtItems(comboId: string, items: { tshirt_id: string; quantity: number; color?: string | null }[]): Promise<void> {
     const supabase = await createClient()
 
     const { error: deleteError } = await supabase.from(TSHIRT_ITEMS_TABLE).delete().eq('combo_id', comboId)
@@ -139,7 +139,7 @@ export class CombosDatasourceImpl implements CombosDatasource {
 
     const { error: insertError } = await supabase
       .from(TSHIRT_ITEMS_TABLE)
-      .insert(items.map((item) => ({ combo_id: comboId, tshirt_id: item.tshirt_id, quantity: item.quantity })))
+      .insert(items.map((item) => ({ combo_id: comboId, tshirt_id: item.tshirt_id, quantity: item.quantity, color: item.color ?? null })))
 
     handleError(insertError)
   }

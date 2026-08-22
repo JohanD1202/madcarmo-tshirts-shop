@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { startWompiPaymentAction } from '@/lib/actions/wompi_payment_actions'
+import { useCart } from '@/contexts/CartContext'
 import type { CartItem } from '@/types/cart'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 
@@ -16,7 +17,18 @@ type PaymentMethodStepProps = {
 // Web Checkout de Wompi. NO crea el pedido acá: eso solo ocurre cuando
 // Wompi confirma el pago aprobado (webhook de eventos), nunca por llegar
 // a esta pantalla ni por hacer click en "Pagar".
+//
+// prepare_wompi_payment (Fase 1) sigue siendo la ÚNICA autoridad sobre si
+// hay stock: este componente nunca reserva ni valida disponibilidad por su
+// cuenta, solo reacciona a lo que la RPC ya decidió. Si otro cliente se
+// llevó las últimas unidades entre que se agregó al carrito y este click,
+// startWompiPaymentAction devuelve { ok: false, error } (el mensaje ya
+// nombra el producto/variante, ver
+// 20260908010000_prepare_wompi_payment_stock_error_detail.sql) — nunca se
+// redirige a Wompi en ese caso, y se refresca el carrito (Fase 3) para que
+// la cantidad/disponibilidad visibles queden correctas de inmediato.
 export default function PaymentMethodStep({ buyerInfo, items, onRedirecting }: PaymentMethodStepProps) {
+  const { refreshStock } = useCart()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -31,6 +43,7 @@ export default function PaymentMethodStep({ buyerInfo, items, onRedirecting }: P
     if (!result.ok) {
       setError(result.error)
       setLoading(false)
+      refreshStock()
       return
     }
 
