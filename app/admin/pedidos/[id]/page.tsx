@@ -1,4 +1,3 @@
-import Image from 'next/image'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
@@ -10,8 +9,7 @@ import { formatPaymentProvider } from '@/lib/utils/format_payment_provider'
 import { PAYMENT_STATUS_LABELS } from '@/lib/constants/order_status'
 import OrderStatusManager from '@/components/admin/OrderStatusManager'
 import DownloadOrderPdfButton from '@/components/admin/DownloadOrderPdfButton'
-import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
-import VariantDisplay from '@/components/ui/VariantDisplay'
+import OrderItemRow from '@/components/admin/OrderItemRow'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -93,68 +91,7 @@ export default async function AdminPedidoDetallePage({
       <Section title="Productos">
         <div className="flex flex-col divide-y dark:divide-gray-800">
           {order.items.map((item) => (
-            <div key={item.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
-              {item.image_url ? (
-                <Image
-                  src={item.image_url}
-                  alt={item.product_name ?? 'Producto'}
-                  width={56}
-                  height={56}
-                  className="w-14 h-14 object-cover rounded-lg shrink-0"
-                />
-              ) : (
-                <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
-              )}
-
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
-                {item.product_reference && (
-                  <TshirtReferenceBadge reference={item.product_reference} className="mt-0.5" />
-                )}
-                <div className="mt-1.5">
-                  <VariantDisplay color={item.color} size={item.size} displaySize="md" />
-                </div>
-
-                {item.product_type === 'combo' && item.combo && (
-                  <div className="mt-2 flex flex-col gap-2 text-sm text-gray-600 dark:text-gray-400">
-                    {item.combo.tshirtItems.length > 0 && (
-                      <div className="flex flex-col gap-1">
-                        {/* text-base font-bold: mismo tamaño que "Talla: X" del
-                            item principal (VariantDisplay displaySize="md", ver
-                            LABEL_TEXT.md más abajo) — pedido explícito, no un
-                            valor arbitrario. */}
-                        <span className="text-base font-bold text-gray-900 dark:text-gray-100">Camisetas:</span>
-                        {item.combo.tshirtItems.map((tshirtItem) => (
-                          <p key={tshirtItem.id}>
-                            {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
-                            {tshirtItem.color && (
-                              <VariantDisplay color={tshirtItem.color} swatchOnly className="ml-1.5" />
-                            )}
-                          </p>
-                        ))}
-                      </div>
-                    )}
-
-                    {item.combo.capItems.length > 0 && (
-                      <div className="flex flex-col gap-1">
-                        <span className="text-base font-bold text-gray-900 dark:text-gray-100">Gorras:</span>
-                        {item.combo.capItems.map((capItem) => (
-                          <p key={capItem.id}>
-                            {capItem.quantity} {capItem.name} (Referencia: {capItem.reference})
-                            <VariantDisplay color={capItem.color} colorHex={capItem.color_hex} swatchOnly className="ml-1.5" />
-                          </p>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="text-sm text-gray-600 dark:text-gray-400 text-right shrink-0">
-                <p>{item.quantity} × <span className="font-bold">{formatMoney(item.unit_price)}</span></p>
-                <p className="font-bold text-black dark:text-gray-100">{formatMoney(item.quantity * item.unit_price)}</p>
-              </div>
-            </div>
+            <OrderItemRow key={item.id} item={item} />
           ))}
         </div>
       </Section>

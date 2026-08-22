@@ -1,16 +1,19 @@
-import Image from 'next/image'
 import type { PublicOrderDetail } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
 import { maskFullName, maskPhone, maskDocument, maskWithPrefix } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
-import VariantDisplay from '@/components/ui/VariantDisplay'
+import OrderItemRow from '@/components/admin/OrderItemRow'
+import DownloadTrackingPdfButton from '@/components/storefront/DownloadTrackingPdfButton'
 
-function Card({ title, children }: { title: string; children: React.ReactNode }) {
+function Card({ title, actions, children }: { title: string; actions?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="bg-white rounded-2xl border p-6 dark:bg-gray-900 dark:border-gray-800">
-      <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-4">{title}</h2>
+      <div className="flex items-center justify-between gap-4 mb-4">
+        <h2 className="text-sm font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide">{title}</h2>
+        {actions}
+      </div>
       {children}
     </div>
   )
@@ -34,7 +37,7 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
 
   return (
     <div className="flex flex-col gap-6">
-      <Card title="Información general">
+      <Card title="Información general" actions={<DownloadTrackingPdfButton order={order} />}>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
           <Field label="Referencia" value={order.reference} />
           <div>
@@ -60,31 +63,7 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
       <Card title="Productos">
         <div className="flex flex-col divide-y dark:divide-gray-800">
           {order.items.map((item) => (
-            <div key={item.id} className="flex items-center gap-4 py-3 first:pt-0 last:pb-0">
-              {item.image_url ? (
-                <Image
-                  src={item.image_url}
-                  alt={item.product_name ?? 'Producto'}
-                  width={56}
-                  height={56}
-                  className="w-14 h-14 object-cover rounded-lg shrink-0"
-                />
-              ) : (
-                <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
-              )}
-
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate">{item.product_name ?? 'Producto eliminado'}</p>
-                <div className="mt-1">
-                  <VariantDisplay color={item.color} size={item.size} />
-                </div>
-              </div>
-
-              <div className="text-sm text-gray-600 dark:text-gray-400 text-right shrink-0">
-                <p>{item.quantity} × <span className="font-bold">{formatMoney(item.unit_price)}</span></p>
-                <p className="font-bold text-black dark:text-gray-100">{formatMoney(item.quantity * item.unit_price)}</p>
-              </div>
-            </div>
+            <OrderItemRow key={item.id} item={item} />
           ))}
         </div>
       </Card>

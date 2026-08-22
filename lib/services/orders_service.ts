@@ -7,6 +7,7 @@ import { getCombo } from '@/lib/services/combos_service'
 import type {
   AdminOrderListItem,
   AdminOrderDetail,
+  AdminOrderItem,
   AdminOrderItemCombo,
   OrderStatus,
   OrderPaymentStatus,
@@ -208,6 +209,42 @@ const PAYMENT_COLUMNS = `
   net_amount, checkout_session_id, payment_date, refunded_at
 `
 
+type OrderItemRow = AdminOrderItem & { product_id: string | null }
+
+// Resuelve un lote de order_items "crudos" (tal como los devuelve
+// PostgREST o la RPC get_order_tracking) al mismo AdminOrderItem[]
+// enriquecido — fallback de referencia legacy + composición real de Combo
+// (ver resolveLegacyTshirtReferences/resolveOrderComboDetails más abajo).
+// ÚNICA función que hace esta resolución: tanto getAdminOrder (panel admin)
+// como getOrderTracking (/rastrear-pedido, público) la reutilizan tal
+// cual — ninguna reimplementa el fallback de referencia ni la composición
+// de Combo por su cuenta. `product_id` es de uso interno acá (nunca se
+// filtra al resultado final: AdminOrderItem no tiene ese campo).
+async function resolveOrderItemsDetail(rawItems: OrderItemRow[]): Promise<AdminOrderItem[]> {
+  const legacyProductIds = rawItems
+    .filter((row) => !row.product_reference && row.product_id)
+    .map((row) => row.product_id as string)
+  const legacyReferences = await resolveLegacyTshirtReferences(legacyProductIds)
+
+  const comboProductIds = rawItems
+    .filter((row) => row.product_type === 'combo' && row.product_id)
+    .map((row) => row.product_id as string)
+  const comboDetailsById = await resolveOrderComboDetails(comboProductIds)
+
+  return rawItems.map((row) => ({
+    id: row.id,
+    product_name: row.product_name,
+    color: row.color,
+    size: row.size,
+    image_url: row.image_url,
+    quantity: row.quantity,
+    unit_price: row.unit_price,
+    product_reference: row.product_reference ?? (row.product_id ? legacyReferences.get(row.product_id) ?? null : null),
+    product_type: row.product_type,
+    combo: row.product_type === 'combo' && row.product_id ? (comboDetailsById.get(row.product_id) ?? null) : undefined,
+  }))
+}
+
 // Ficha de /admin/pedidos/[id]: pedido + items + pago, resuelto en 3
 // consultas independientes en paralelo (no secuenciales, no N+1) — items y
 // payment no dependen del resultado de la consulta de orders.
@@ -229,31 +266,8 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 
   if (!orderRes.data) return null
 
-  type ItemRow = AdminOrderDetail['items'][number] & { product_id: string | null }
-  const rawItems = (itemsRes.data ?? []) as unknown as ItemRow[]
-
-  const legacyProductIds = rawItems
-    .filter((row) => !row.product_reference && row.product_id)
-    .map((row) => row.product_id as string)
-  const legacyReferences = await resolveLegacyTshirtReferences(legacyProductIds)
-
-  const comboProductIds = rawItems
-    .filter((row) => row.product_type === 'combo' && row.product_id)
-    .map((row) => row.product_id as string)
-  const comboDetailsById = await resolveOrderComboDetails(comboProductIds)
-
-  const items: AdminOrderDetail['items'] = rawItems.map((row) => ({
-    id: row.id,
-    product_name: row.product_name,
-    color: row.color,
-    size: row.size,
-    image_url: row.image_url,
-    quantity: row.quantity,
-    unit_price: row.unit_price,
-    product_reference: row.product_reference ?? (row.product_id ? legacyReferences.get(row.product_id) ?? null : null),
-    product_type: row.product_type,
-    combo: row.product_type === 'combo' && row.product_id ? (comboDetailsById.get(row.product_id) ?? null) : undefined,
-  }))
+  const rawItems = (itemsRes.data ?? []) as unknown as OrderItemRow[]
+  const items = await resolveOrderItemsDetail(rawItems)
 
   return {
     ...(orderRes.data as Omit<AdminOrderDetail, 'items' | 'payment'>),
@@ -264,7 +278,8 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 
 // Ficha pública de /rastrear-pedido: una sola llamada a la RPC
 // get_order_tracking (ver
-// 20260805010000_public_order_tracking_require_document.sql), que corre
+// 20260805010000_public_order_tracking_require_document.sql /
+// 20260914000000_public_order_tracking_item_details.sql), que corre
 // SECURITY DEFINER y valida reference + customerDocument en una única
 // consulta — nunca busca primero por referencia sola, para no filtrar
 // (por respuesta o temporización) cuál de los dos datos falló. Devuelve
@@ -273,6 +288,13 @@ export async function getAdminOrder(id: string): Promise<AdminOrderDetail | null
 // getAdminOrder, esta consulta debe funcionar para un visitante sin
 // sesión, y la policy "customer sees own orders" de `orders` no lo
 // permitiría con un SELECT directo.
+//
+// items: la RPC ya incluye product_reference/product_type/product_id por
+// item (mismas columnas "crudas" que consulta getAdminOrder) — se resuelven
+// acá con la MISMA resolveOrderItemsDetail (fallback de referencia legacy +
+// composición real de Combo), nunca una segunda implementación de esa
+// lógica. `product_id` queda fuera del resultado final (AdminOrderItem no
+// lo tiene) — solo se usó puertas adentro para resolver el Combo.
 export async function getOrderTracking(reference: string, customerDocument: string): Promise<PublicOrderDetail | null> {
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('get_order_tracking', {
@@ -281,8 +303,12 @@ export async function getOrderTracking(reference: string, customerDocument: stri
   })
 
   handleError(error)
+  if (!data) return null
 
-  return (data as PublicOrderDetail | null) ?? null
+  const raw = data as Omit<PublicOrderDetail, 'items'> & { items: OrderItemRow[] }
+  const items = await resolveOrderItemsDetail(raw.items ?? [])
+
+  return { ...raw, items }
 }
 
 const MY_ORDER_ITEM_COLUMNS = 'id, order_id, product_name, color, size, image_url, quantity, unit_price'
