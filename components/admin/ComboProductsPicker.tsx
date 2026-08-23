@@ -183,10 +183,14 @@ function TshirtColorPicker({ slot, onSelectColor }: { slot: ReferenceSlot; onSel
 // (variante nunca gestionada en Admin -> Stock) se muestra como "No
 // gestionado", mismo criterio que StockTable.tsx, en vez de inventarse un
 // 0.
-function TshirtColorInventory({ slot }: { slot: ReferenceSlot }) {
-  if (slot.status !== 'valid' || !slot.selectedColor || slot.colorsLoading) return null
-
-  const rows = sizesForSlotColor(slot)
+// Bloque visual reutilizable de "Inventario disponible" (etiqueta + lista
+// talla/disponible) — extraído de lo que antes era el cuerpo de
+// TshirtColorInventory para que CapInventory (más abajo) muestre exactamente
+// el mismo estilo y comportamiento para gorras, sin duplicar el JSX/clases.
+// `available=null` (variante nunca gestionada en Admin -> Stock) se muestra
+// como "No gestionado", mismo criterio que StockTable.tsx, en vez de
+// inventarse un 0.
+function InventoryList({ rows }: { rows: { size: string; available: number | null; isManaged: boolean }[] }) {
   if (rows.length === 0) return null
 
   return (
@@ -201,6 +205,31 @@ function TshirtColorInventory({ slot }: { slot: ReferenceSlot }) {
       </ul>
     </div>
   )
+}
+
+// Inventario real (talla + disponible) del color elegido para esta camiseta
+// — texto plano, de solo lectura, siempre en orden XS→S→M→L→XL→XXL (ver
+// sizesForSlotColor). Se actualiza solo (nueva talla/nuevo número) al
+// cambiar de color porque lee directamente `slot.inventory`/
+// `slot.selectedColor`, ya recalculados por useReferenceSlots — ningún
+// estado propio acá. Incluye las tallas con 0 unidades a propósito (existen
+// de verdad para este color, solo están agotadas — distinto de una talla
+// que no existe para nada, que ni aparece en esta lista).
+function TshirtColorInventory({ slot }: { slot: ReferenceSlot }) {
+  if (slot.status !== 'valid' || !slot.selectedColor || slot.colorsLoading) return null
+
+  return <InventoryList rows={sizesForSlotColor(slot)} />
+}
+
+// Copia exacta del criterio de TshirtColorInventory, para la única variante
+// de una gorra ya resuelta (slot.inventory, ver getCapVariantInventory) —
+// reutiliza InventoryList (mismo componente/estilo/comportamiento que
+// camisetas), sin selector de color de por medio: una gorra no tiene
+// ambigüedad de color, `slot.inventory` ya trae su única fila real.
+function CapInventory({ slot }: { slot: ReferenceSlot }) {
+  if (slot.status !== 'valid' || slot.colorsLoading) return null
+
+  return <InventoryList rows={slot.inventory} />
 }
 
 // Color fijo de una gorra ya resuelta (cap.color) — puramente informativo
@@ -518,6 +547,7 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
                 onRemove={() => capSlots.removeSlot(slot.key)}
               />
               <CapColorInfo slot={slot} />
+              <CapInventory slot={slot} />
             </div>
           ))}
         </div>

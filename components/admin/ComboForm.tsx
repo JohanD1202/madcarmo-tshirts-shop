@@ -443,7 +443,7 @@ export default function ComboForm(props: ComboFormProps) {
             readOnly
             disabled
             value={formatDraftComboAvailability(draftAvailability)}
-            className="w-full border rounded-lg px-4 py-3 text-sm bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400 cursor-not-allowed"
+            className="w-full border border-gray-200 dark:border-gray-800 rounded-lg px-4 py-3 outline-none text-sm bg-gray-100 text-gray-500 dark:bg-gray-800 dark:text-gray-400 cursor-not-allowed"
           />
           {isDraftComboOutOfStock(draftAvailability) && (
             <p className="text-xs text-red-600 dark:text-red-400 mt-2">
