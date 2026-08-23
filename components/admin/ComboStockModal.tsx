@@ -15,6 +15,7 @@ import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import { formatColorName } from '@/lib/utils/format_color_name'
 import { useToast } from '@/contexts/ToastContext'
 import type { AdminStockProductRow, AdminVariantStockRow } from '@/types/database'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
@@ -78,7 +79,7 @@ function ComboComponentCard({
     <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4 flex flex-col gap-3">
       <div>
         <p className="text-sm font-medium">{item.name}</p>
-        <p className="text-xs text-gray-400 dark:text-gray-500">{item.reference}</p>
+        <TshirtReferenceBadge reference={item.reference} size="sm" className="mt-0.5" />
       </div>
 
       <ComboItemColorBadge color={item.color} colorHex={item.colorHex} />
@@ -253,7 +254,7 @@ function ComboStockModalContent({ row, onClose }: { row: AdminStockProductRow; o
         <div className="flex flex-col gap-5">
           <div>
             <p className="text-sm font-medium">{row.product_name}</p>
-            <p className="text-xs text-gray-400 dark:text-gray-500">{row.product_reference}</p>
+            <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
           </div>
 
           {loading ? (
