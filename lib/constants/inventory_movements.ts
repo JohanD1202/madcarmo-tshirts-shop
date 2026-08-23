@@ -39,13 +39,16 @@ export const ADMIN_STOCK_AVAILABILITY_LABELS: Record<AdminStockAvailabilityFilte
   not_managed: 'No gestionados',
 }
 
-// Filtro de tipo de producto de Admin -> Stock (Fase 4A, ver
+// Filtro de tipo de producto de Admin -> Stock (ver
 // AdminStockProductTypeFilter) — independiente del filtro de
-// disponibilidad, se combinan con AND en getAdminStockPage.
-export const ADMIN_STOCK_PRODUCT_TYPE_VALUES: AdminStockProductTypeFilter[] = ['all', 'tshirt', 'cap']
+// disponibilidad, se combinan con AND en getAdminStockProductsPage. 'combo'
+// se agregó junto con el resto de la tarea "Stock por producto": Admin ->
+// Stock ahora también lista Combos (informativos, sin inventario propio).
+export const ADMIN_STOCK_PRODUCT_TYPE_VALUES: AdminStockProductTypeFilter[] = ['all', 'tshirt', 'cap', 'combo']
 
 export const ADMIN_STOCK_PRODUCT_TYPE_LABELS: Record<AdminStockProductTypeFilter, string> = {
   all: 'Todos',
   tshirt: 'Camisetas',
   cap: 'Gorras',
+  combo: 'Combos',
 }

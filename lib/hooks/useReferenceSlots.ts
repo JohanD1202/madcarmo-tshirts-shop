@@ -41,7 +41,7 @@ export type ReferenceSlot = {
   // editar un Combo (ver el useEffect de montaje más abajo) — distinto de
   // status==='pending' (que es la resolución de la referencia en sí).
   // Aplica tanto a camisetas (colores+tallas) como a gorras (su única
-  // variante) desde que "Combos disponibles" (ver
+  // variante) desde que "Combos Armables" (ver
   // lib/combos/combo_draft_availability.ts) también necesita el inventario
   // real de las gorras, no solo el de las camisetas.
   colorsLoading: boolean
@@ -51,7 +51,7 @@ export type ReferenceSlot = {
   // status !== 'valid'). Usado por ComboProductsPicker.tsx para mostrar
   // "Inventario disponible" del color elegido, calcular la intersección de
   // "Tallas del Combo" entre todas las camisetas incluidas, y calcular
-  // "Combos disponibles" (camisetas y gorras) — ver
+  // "Combos Armables" (camisetas y gorras) — ver
   // lib/combos/combo_draft_availability.ts.
   inventory: TshirtVariantInventoryRow[]
   // Color fijo de la gorra (cap.color) — null para camisetas, y para gorras
@@ -132,7 +132,7 @@ export function useReferenceSlots(
           selectedColor: item.color ?? null,
           // Se resuelve para ambos tipos (ver useEffect de montaje más
           // abajo): camisetas necesitan sus colores reales, gorras
-          // necesitan su inventario real para "Combos disponibles".
+          // necesitan su inventario real para "Combos Armables".
           colorsLoading: true,
           inventory: [],
           // Una gorra tiene un único color fijo a nivel de producto, ya
@@ -157,7 +157,7 @@ export function useReferenceSlots(
   // recalcularía belongsToCombos, innecesario para un item que ya está
   // confirmado en este combo). El color de una gorra ya viene embebido en
   // el item inicial (ver más arriba, `capColor`) — este efecto solo trae su
-  // inventario real, necesario para "Combos disponibles" (ver
+  // inventario real, necesario para "Combos Armables" (ver
   // lib/combos/combo_draft_availability.ts).
   const initialItemsRef = useRef(initialItems)
   useEffect(() => {

@@ -139,7 +139,7 @@ export default function ComboForm(props: ComboFormProps) {
     setProductDescItems({ tshirts, caps })
   }, [])
 
-  // "Combos disponibles" (ver lib/combos/combo_draft_availability.ts):
+  // "Combos Armables" (ver lib/combos/combo_draft_availability.ts):
   // calculado por ComboProductsPicker (tiene acceso al inventario real de
   // cada camiseta/gorra incluida) y reportado acá para renderizarse justo
   // antes de Descripción — mismo puente que productDescItems/
@@ -437,7 +437,7 @@ export default function ComboForm(props: ComboFormProps) {
         </div>
 
         <div>
-          <label className="block text-sm font-medium mb-2">Combos disponibles</label>
+          <label className="block text-sm font-medium mb-2">Combos Armables</label>
           <input
             type="text"
             readOnly

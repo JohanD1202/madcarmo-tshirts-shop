@@ -1,5 +1,8 @@
 import Link from 'next/link'
-import { getAdminStockPage, getLowStockThreshold } from '@/lib/services/stock_service'
+import { getAdminStockProductsPage, getLowStockThreshold } from '@/lib/services/stock_service'
+import { getCategories } from '@/lib/services/categories_service'
+import { getGenders } from '@/lib/services/genders_service'
+import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { ADMIN_STOCK_AVAILABILITY_VALUES, ADMIN_STOCK_PRODUCT_TYPE_VALUES } from '@/lib/constants/inventory_movements'
 import type { AdminStockAvailabilityFilter, AdminStockProductTypeFilter } from '@/types/database'
 import AdminStockFilterForm from '@/components/admin/AdminStockFilterForm'
@@ -8,11 +11,20 @@ import StockTable from '@/components/admin/StockTable'
 
 const PAGE_SIZE = 20
 
-function buildPageHref(current: Record<string, string | undefined>, page: number): string {
+function toArray(value: string | string[] | undefined): string[] {
+  if (Array.isArray(value)) return value
+  return value ? [value] : []
+}
+
+function buildPageHref(current: Record<string, string | string[] | undefined>, page: number): string {
   const params = new URLSearchParams()
 
   for (const [key, value] of Object.entries(current)) {
-    if (value) params.set(key, value)
+    if (Array.isArray(value)) {
+      value.forEach((v) => params.append(key, v))
+    } else if (value) {
+      params.set(key, value)
+    }
   }
   params.set('page', String(page))
 
@@ -38,11 +50,28 @@ export default async function AdminStockPage({
   )
     ? (productTypeRaw as AdminStockProductTypeFilter)
     : 'all'
+  const categoryIds = toArray(sp.category)
+  const genderIds = toArray(sp.gender)
+  const tagIds = toArray(sp.tag)
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const [{ items: rows, total }, lowStockThreshold] = await Promise.all([
-    getAdminStockPage({ search: q || undefined, availability, productType }, { page, pageSize: PAGE_SIZE }),
+  const [{ items: rows, total }, lowStockThreshold, categories, genders, tags, tagCategoryIds] = await Promise.all([
+    getAdminStockProductsPage(
+      {
+        search: q || undefined,
+        availability,
+        productType,
+        categoryIds: categoryIds.length ? categoryIds : undefined,
+        genderIds: genderIds.length ? genderIds : undefined,
+        tagIds: tagIds.length ? tagIds : undefined,
+      },
+      { page, pageSize: PAGE_SIZE }
+    ),
     getLowStockThreshold(),
+    getCategories(),
+    getGenders(),
+    getTags(),
+    getAllCategoryTagIds(),
   ])
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
@@ -50,8 +79,12 @@ export default async function AdminStockPage({
     q,
     availability: availability === 'all' ? '' : availability,
     product_type: productType === 'all' ? '' : productType,
+    category: categoryIds,
+    gender: genderIds,
+    tag: tagIds,
   }
-  const hasActiveFilters = Boolean(q) || availability !== 'all' || productType !== 'all'
+  const hasActiveFilters =
+    Boolean(q) || availability !== 'all' || productType !== 'all' || categoryIds.length > 0 || genderIds.length > 0 || tagIds.length > 0
 
   return (
     <div>
@@ -61,11 +94,22 @@ export default async function AdminStockPage({
 
       <LowStockThresholdForm initialThreshold={lowStockThreshold} />
 
-      <AdminStockFilterForm initialQuery={q} initialAvailability={availability} initialProductType={productType} />
+      <AdminStockFilterForm
+        categories={categories}
+        genders={genders}
+        tags={tags}
+        tagCategoryIds={tagCategoryIds}
+        initialQuery={q}
+        initialAvailability={availability}
+        initialProductType={productType}
+        initialCategoryIds={categoryIds}
+        initialGenderIds={genderIds}
+        initialTagIds={tagIds}
+      />
 
       {rows.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
-          {hasActiveFilters ? 'No hay variantes que coincidan con estos filtros' : 'Todavía no hay camisetas ni gorras con variantes'}
+          {hasActiveFilters ? 'No hay productos que coincidan con estos filtros' : 'Todavía no hay camisetas, gorras ni combos'}
         </div>
       ) : (
         <>

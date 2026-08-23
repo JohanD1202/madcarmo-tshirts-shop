@@ -1272,9 +1272,11 @@ export type InventoryMovement = {
 
 // Qué tabla de producto originó esta fila/movimiento de stock — mismo
 // dominio que CartItem.productType, pero acotado a los dos tipos que
-// participan de inventario real (combos quedan fuera, ver Fase 1
-// sección 24). 'tshirt' | 'cap' aparece en toda la superficie de Admin ->
-// Stock desde Fase 4A (antes solo existían camisetas).
+// participan de inventario real propio (tshirt_variant_stock/
+// cap_variant_stock/inventory_movements/stock_reservations). Un Combo
+// nunca tiene inventario propio (se deriva del de sus componentes, ver
+// combo_draft_availability.ts), así que sigue sin aparecer acá aunque el
+// LISTADO de Admin -> Stock sí lo muestre — ver AdminStockProductType.
 export type StockProductType = 'tshirt' | 'cap'
 
 // Fila de la vista admin_variant_stock (Fase 4A, ver
@@ -1319,19 +1321,63 @@ export type AdminVariantStockRow = {
 // en exactamente uno de los cuatro.
 export type AdminStockAvailabilityFilter = 'all' | 'available' | 'low_stock' | 'out_of_stock' | 'not_managed'
 
-// Filtro de tipo de producto (Fase 4A) — independiente del filtro de
-// disponibilidad, ambos se combinan con AND en getAdminStockPage.
-export type AdminStockProductTypeFilter = 'all' | StockProductType
+// Tipos de producto que aparecen en Admin -> Stock — a diferencia de
+// StockProductType (solo 'tshirt' | 'cap', los únicos con inventario
+// propio en tshirt_variant_stock/cap_variant_stock), acá se agrega 'combo':
+// un Combo sigue sin inventario propio (ver combo_draft_availability.ts /
+// get_combo_availability), pero el listado de Admin -> Stock ahora también
+// lo muestra como fila (informativa, ver getAdminStockProductsPage) — por
+// eso este tipo vive separado de StockProductType en vez de ensancharlo:
+// StockProductType sigue acotado a los dos tipos que sí participan de
+// inventory_movements/stock_reservations, sin arrastrar 'combo' a esa
+// superficie que nunca lo necesitó.
+export type AdminStockProductType = StockProductType | 'combo'
+
+// Filtro de tipo de producto — independiente del filtro de disponibilidad,
+// ambos se combinan con AND en getAdminStockProductsPage.
+export type AdminStockProductTypeFilter = 'all' | AdminStockProductType
 
 export type AdminStockFilters = {
   search?: string
   availability?: AdminStockAvailabilityFilter
   productType?: AdminStockProductTypeFilter
+  // Mismo criterio OR-dentro-de-cada-dimensión/AND-entre-dimensiones que
+  // TshirtsPageFilters/CapsPageFilters/CombosPageFilters — se resuelven
+  // delegando en getAdminTshirtsPage/getAdminCapsPage/getAdminCombosPage
+  // (ver getAdminStockProductsPage), nunca reimplementando el filtro de
+  // género/colección/etiqueta acá.
+  genderIds?: string[]
+  categoryIds?: string[]
+  tagIds?: string[]
 }
 
 export type AdminStockPageParams = { page: number; pageSize: number }
 
-export type AdminStockPageResult = { items: AdminVariantStockRow[]; total: number }
+// Una fila por PRODUCTO (camiseta, gorra o combo), no por variante — ver
+// getAdminStockProductsPage. on_hand/reserved/available son la SUMA de
+// todas las variantes gestionadas de ese producto (null si ninguna está
+// gestionada todavía, mismo criterio "sin dato = sin inventar un número"
+// que AdminVariantStockRow); is_out_of_stock/is_low_stock se recalculan
+// sobre esa suma con el mismo umbral global (stock_reservation_settings).
+// Para 'combo', estos cinco campos se derivan de get_combo_availability en
+// vez de sumar variant_stock (un Combo no tiene inventario propio) — ver
+// aggregateComboAvailability en stock_service.ts.
+export type AdminStockProductRow = {
+  product_type: AdminStockProductType
+  product_id: string
+  product_name: string
+  product_reference: string
+  price: number
+  image_url: string | null
+  on_hand: number | null
+  reserved: number | null
+  available: number | null
+  is_managed: boolean
+  is_out_of_stock: boolean
+  is_low_stock: boolean
+}
+
+export type AdminStockProductsPageResult = { items: AdminStockProductRow[]; total: number }
 
 // Resultado compartido de admin_set_tshirt_variant_stock /
 // admin_set_cap_variant_stock — misma forma exacta en ambas RPCs (ver

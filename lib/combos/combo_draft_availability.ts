@@ -1,7 +1,7 @@
 import type { TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 import { UNIVERSAL_COMBO_SIZE, comboSizeKeys } from './combo_stock_status'
 
-// "Combos disponibles" en NUEVO COMBO / EDITAR COMBO (ComboForm.tsx vía
+// "Combos Armables" en NUEVO COMBO / EDITAR COMBO (ComboForm.tsx vía
 // ComboProductsPicker.tsx): el mismo cálculo que get_combo_availability
 // (ver 20260913010000_combo_derived_stock_availability.sql — mínimo entre
 // FLOOR(stock_componente / cantidad) de todos los componentes), pero
@@ -78,7 +78,7 @@ function combineLimits(limits: (number | null)[]): number | null {
 // muestra el PEOR CASO (mínimo entre todas): un único número no puede
 // representar tallas con distinta disponibilidad, y mostrar el peor caso es
 // el criterio menos engañoso para el Admin (decisión de negocio, ver tarea
-// "Combos disponibles").
+// "Combos Armables").
 export function computeDraftComboAvailability(
   tshirtItems: DraftComboComponent[],
   capItems: DraftComboComponent[],
@@ -113,4 +113,40 @@ export function formatDraftComboAvailability(result: DraftComboAvailability): st
 
 export function isDraftComboOutOfStock(result: DraftComboAvailability): boolean {
   return result.status === 'limited' && result.count === 0
+}
+
+// Suma de unidades físicas RAW disponibles de un grupo de componentes del
+// mismo tipo (sin dividir por cantidad) — usado por el resumen informativo
+// "Camisetas"/"Gorras" del modal de Combos en Admin -> Stock (ver
+// getComboStockSummaryAction en admin_stock_actions.ts): una lectura
+// distinta de "Combos Armables" (que sí divide por cantidad y busca el
+// mínimo): acá se responde "cuántas unidades físicas quedan en total para
+// estos componentes", no "cuántos combos completos se pueden armar".
+//
+// `sizes`: para camisetas, las tallas del Combo (combo.sizes) — solo se
+// suman las variantes de esas tallas, mismo criterio de "color+talla real"
+// que tshirtComponentLimit (color sin elegir o talla inexistente para ese
+// color = 0 unidades para ese componente, nunca ilimitado). Para gorras,
+// `null` — no aplica ninguna talla, se usa directamente `inventory[0]`
+// (su única variante), igual que capComponentLimit.
+//
+// null si CUALQUIER fila relevante no está gestionada todavía (mismo
+// criterio "sin límite conocido, nunca se inventa un número" del resto de
+// este archivo) — un total parcial que ignorara esa fila sería engañoso.
+export function sumRawComponentAvailability(
+  components: { color: string | null; inventory: TshirtVariantInventoryRow[] }[],
+  sizes: string[] | null
+): number | null {
+  let total = 0
+
+  for (const component of components) {
+    if (sizes !== null && !component.color) continue
+
+    const rows = sizes === null ? component.inventory : component.inventory.filter((row) => row.color === component.color && sizes.includes(row.size))
+
+    if (rows.some((row) => row.available === null)) return null
+    total += rows.reduce((sum, row) => sum + (row.available ?? 0), 0)
+  }
+
+  return total
 }

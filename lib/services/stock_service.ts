@@ -1,11 +1,20 @@
 import { createClient } from '@/lib/supabase/server'
 import { handleError } from '@/lib/errors/app_error'
+import { getAdminTshirtsPage } from '@/lib/services/tshirts_service'
+import { getAdminCapsPage } from '@/lib/services/caps_service'
+import { getAdminCombosPage } from '@/lib/services/combos_service'
+import { getComboAvailability } from '@/lib/services/stock_availability_service'
+import { comboSizeKeys, isComboFullyOutOfStock } from '@/lib/combos/combo_stock_status'
+import { aggregateVariantStock, type AggregatedVariantStock } from '@/lib/stock/variant_stock_aggregate'
 import type {
   AdminStockFilters,
   AdminStockPageParams,
-  AdminStockPageResult,
+  AdminStockProductsPageResult,
+  AdminStockProductRow,
   AdminVariantStockRow,
   AdminSetVariantStockResult,
+  AdminStockProductType,
+  ComboAvailability,
   InventoryMovement,
   Size,
   StockProductType,
@@ -25,51 +34,224 @@ const DEFAULT_PAGE_SIZE = 20
 // reciente sin construir un segundo listado paginado completo.
 const MOVEMENTS_LIMIT = 50
 
-// Mismo criterio de escape que buildNameOrReferenceFilter
-// (tshirts_datasource_impl.ts) / buildOrdersSearchFilter (orders_service.ts):
-// `.or()` usa la coma como separador de condiciones a nivel de PostgREST, así
-// que un término con coma sin escapar cortaría el filtro en dos condiciones
-// inválidas en vez de buscarse literalmente.
-function buildStockSearchFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
-  return `product_name.ilike.%${term}%,product_reference.ilike.%${term}%`
-}
+// Todas las filas de admin_variant_stock (una por variante real) de UN
+// conjunto de productos del mismo tipo — reutilizada tanto para agregar el
+// inventario de Admin -> Stock a nivel de PRODUCTO (ver
+// getAdminStockProductsPage, que la llama con todos los ids filtrados de
+// una vez) como para poblar el modal "Actualizar Stock" de un producto
+// puntual (ver getAdminVariantStockRowsForProduct, que la llama con un
+// único id) — una sola consulta, nunca dos implementaciones distintas de
+// "traer las variantes de un producto".
+export async function getAdminVariantStockRowsForProducts(
+  productType: StockProductType,
+  productIds: string[]
+): Promise<AdminVariantStockRow[]> {
+  if (productIds.length === 0) return []
 
-// Listado de Admin -> Stock: una fila por variante (producto+color+talla),
-// camiseta o gorra. available=NULL (is_managed=false) = variante sin fila
-// en tshirt_variant_stock/cap_variant_stock todavía ("no gestionada") —
-// partición completa de los 4 filtros posibles de disponibilidad, ver
-// AdminStockAvailabilityFilter en types/database.ts. productType (Fase 4A)
-// es un filtro independiente, combinado con AND.
-export async function getAdminStockPage(
-  filters: AdminStockFilters,
-  params: Partial<AdminStockPageParams> = {}
-): Promise<AdminStockPageResult> {
   const supabase = await createClient()
-  const page = params.page ?? 1
-  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE
-  const from = (page - 1) * pageSize
-  const to = from + pageSize - 1
-
-  let query = supabase.from(VIEW).select('*', { count: 'exact' })
-
-  if (filters.search) query = query.or(buildStockSearchFilter(filters.search))
-  if (filters.availability === 'available') query = query.gt('available', 0).eq('is_low_stock', false)
-  if (filters.availability === 'low_stock') query = query.eq('is_low_stock', true)
-  if (filters.availability === 'out_of_stock') query = query.eq('is_out_of_stock', true)
-  if (filters.availability === 'not_managed') query = query.eq('is_managed', false)
-  if (filters.productType && filters.productType !== 'all') query = query.eq('product_type', filters.productType)
-
-  const { data, error, count } = await query
-    .order('product_type', { ascending: true })
-    .order('product_name', { ascending: true })
-    .order('color', { ascending: true })
-    .order('size', { ascending: true })
-    .range(from, to)
+  const { data, error } = await supabase.from(VIEW).select('*').eq('product_type', productType).in('product_id', productIds)
 
   handleError(error)
 
-  return { items: (data ?? []) as AdminVariantStockRow[], total: count ?? 0 }
+  return (data ?? []) as AdminVariantStockRow[]
+}
+
+// Variantes reales (con su inventario) de UN producto puntual — usado por
+// el modal "Actualizar Stock" (ver ProductStockAdjustModal.tsx) para
+// mostrar/editar únicamente las tallas/colores que ya existen de esa
+// camiseta o gorra, ordenadas igual que el resto de la grilla de variantes
+// (color, luego talla) para que la agrupación por color quede estable.
+export async function getAdminVariantStockRowsForProduct(
+  productType: StockProductType,
+  productId: string
+): Promise<AdminVariantStockRow[]> {
+  const rows = await getAdminVariantStockRowsForProducts(productType, [productId])
+  return [...rows].sort((a, b) => a.color.localeCompare(b.color) || a.size.localeCompare(b.size))
+}
+
+// Disponibilidad agregada de un Combo (Admin -> Stock lo lista como
+// producto más, ver getAdminStockProductsPage) traducida al mismo contrato
+// AggregatedVariantStock que usan camisetas/gorras — un Combo nunca tiene
+// inventario propio (on_hand/reserved siempre null acá, se derivan de sus
+// componentes, ver get_combo_availability/combo_draft_availability.ts), así
+// que solo `available`/is_managed/is_out_of_stock/is_low_stock tienen
+// sentido. `available` = la disponibilidad más baja entre las tallas del
+// Combo (mismo criterio "peor caso" que ya usa
+// computeDraftComboAvailability en creación/edición); is_out_of_stock
+// reutiliza isComboFullyOutOfStock TAL CUAL (mismo criterio que ya usa el
+// storefront, ver combo_stock_status.ts) — sin reimplementar esa regla acá.
+function aggregateComboAvailability(sizes: string[], availabilityBySize: Map<string, ComboAvailability>): AggregatedVariantStock {
+  const rows = comboSizeKeys(sizes).map((size) => availabilityBySize.get(size))
+  const managedRows = rows.filter((row): row is ComboAvailability => row !== undefined && row.available !== null)
+
+  if (managedRows.length === 0) {
+    return { on_hand: null, reserved: null, available: null, is_managed: false, is_out_of_stock: false, is_low_stock: false }
+  }
+
+  const outOfStock = isComboFullyOutOfStock(sizes, availabilityBySize)
+
+  return {
+    on_hand: null,
+    reserved: null,
+    available: Math.min(...managedRows.map((row) => row.available as number)),
+    is_managed: true,
+    is_out_of_stock: outOfStock,
+    is_low_stock: !outOfStock && managedRows.some((row) => row.is_low_stock),
+  }
+}
+
+const MAX_PRODUCTS_PER_TYPE = 1000
+
+// Filas de Admin -> Stock (una por CAMISETA, ver getAdminStockProductsPage)
+// — reutiliza getAdminTshirtsPage (mismo filtro de búsqueda/género/
+// colección/etiqueta que ya usa /admin/camisetas, ver AdminTshirtFilters)
+// en vez de reimplementar esas consultas de género/colección/etiqueta acá.
+// pageSize generoso (MAX_PRODUCTS_PER_TYPE): a la escala de este catálogo,
+// traer todas las camisetas filtradas de una vez y paginar el resultado ya
+// unificado (tshirt+cap+combo) en memoria es más simple y confiable que
+// intentar paginar en la base de datos una UNIÓN de tres tablas con
+// esquemas de filtro distintos — mismo criterio que ya usa
+// getFullTshirtOrderIds (reordenar necesita el catálogo completo).
+async function buildTshirtStockRows(filters: AdminStockFilters, lowStockThreshold: number): Promise<AdminStockProductRow[]> {
+  const { items } = await getAdminTshirtsPage(
+    {
+      search: filters.search,
+      genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
+      categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
+      tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
+    },
+    { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
+  )
+  if (items.length === 0) return []
+
+  const stockRows = await getAdminVariantStockRowsForProducts('tshirt', items.map((t) => t.id))
+  const rowsByProduct = new Map<string, AdminVariantStockRow[]>()
+  for (const row of stockRows) rowsByProduct.set(row.product_id, [...(rowsByProduct.get(row.product_id) ?? []), row])
+
+  return items.map((t) => ({
+    product_type: 'tshirt',
+    product_id: t.id,
+    product_name: t.name,
+    product_reference: t.reference,
+    price: t.price,
+    image_url: t.image[0]?.url ?? null,
+    ...aggregateVariantStock(rowsByProduct.get(t.id) ?? [], lowStockThreshold),
+  }))
+}
+
+// Copia exacta de buildTshirtStockRows, para GORRAS (getAdminCapsPage).
+async function buildCapStockRows(filters: AdminStockFilters, lowStockThreshold: number): Promise<AdminStockProductRow[]> {
+  const { items } = await getAdminCapsPage(
+    {
+      search: filters.search,
+      genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
+      categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
+      tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
+    },
+    { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
+  )
+  if (items.length === 0) return []
+
+  const stockRows = await getAdminVariantStockRowsForProducts('cap', items.map((c) => c.id))
+  const rowsByProduct = new Map<string, AdminVariantStockRow[]>()
+  for (const row of stockRows) rowsByProduct.set(row.product_id, [...(rowsByProduct.get(row.product_id) ?? []), row])
+
+  return items.map((c) => ({
+    product_type: 'cap',
+    product_id: c.id,
+    product_name: c.name,
+    product_reference: c.reference,
+    price: c.price,
+    image_url: c.cap_images[0]?.url ?? null,
+    ...aggregateVariantStock(rowsByProduct.get(c.id) ?? [], lowStockThreshold),
+  }))
+}
+
+// Copia del mismo criterio para COMBOS (getAdminCombosPage +
+// getComboAvailability, ver aggregateComboAvailability) — a diferencia de
+// camisetas/gorras, un Combo no tiene variant_stock propio, así que su
+// agregado sale de get_combo_availability en vez de sumar filas.
+// `lowStockThreshold` no se recibe: ya viene aplicado dentro de
+// get_combo_availability (mismo umbral global, ver esa función SQL).
+async function buildComboStockRows(filters: AdminStockFilters): Promise<AdminStockProductRow[]> {
+  const { items } = await getAdminCombosPage(
+    {
+      search: filters.search,
+      genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
+      categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
+      tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
+    },
+    { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
+  )
+  if (items.length === 0) return []
+
+  const availabilityByCombo = await getComboAvailability(items.map((c) => c.id))
+
+  return items.map((combo) => ({
+    product_type: 'combo',
+    product_id: combo.id,
+    product_name: combo.name,
+    product_reference: combo.reference,
+    price: combo.price,
+    image_url: combo.combo_images[0]?.url ?? null,
+    ...aggregateComboAvailability(combo.sizes, availabilityByCombo.get(combo.id) ?? new Map()),
+  }))
+}
+
+// Mismo criterio/partición exacta que la vieja getAdminStockPage (por
+// variante), aplicado ahora a una fila por PRODUCTO — ver
+// AdminStockAvailabilityFilter en types/database.ts.
+function matchesAvailability(row: AdminStockProductRow, filter: Exclude<AdminStockFilters['availability'], undefined | 'all'>): boolean {
+  switch (filter) {
+    case 'available':
+      return row.is_managed && !row.is_out_of_stock && !row.is_low_stock
+    case 'low_stock':
+      return row.is_managed && row.is_low_stock
+    case 'out_of_stock':
+      return row.is_managed && row.is_out_of_stock
+    case 'not_managed':
+      return !row.is_managed
+  }
+}
+
+// Listado de Admin -> Stock (ver tarea "Stock por producto"): una fila por
+// PRODUCTO (camiseta, gorra o Combo), no por variante — reemplaza a la
+// antigua getAdminStockPage (una fila por variante). Búsqueda/género/
+// colección/etiqueta se delegan por completo en getAdminTshirtsPage/
+// getAdminCapsPage/getAdminCombosPage (cada una ya sabe filtrar su propio
+// tipo, ver build*StockRows); acá solo se combinan los tres resultados, se
+// aplica el filtro de disponibilidad (que sí necesita el agregado ya
+// calculado) y se pagina en memoria. `productType` decide qué tipos
+// consultar — 'all' consulta los tres en paralelo.
+export async function getAdminStockProductsPage(
+  filters: AdminStockFilters,
+  params: Partial<AdminStockPageParams> = {}
+): Promise<AdminStockProductsPageResult> {
+  const page = params.page ?? 1
+  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE
+
+  const wantType = (type: AdminStockProductType) => !filters.productType || filters.productType === 'all' || filters.productType === type
+
+  const lowStockThreshold = await getLowStockThreshold()
+
+  const [tshirtRows, capRows, comboRows] = await Promise.all([
+    wantType('tshirt') ? buildTshirtStockRows(filters, lowStockThreshold) : Promise.resolve([]),
+    wantType('cap') ? buildCapStockRows(filters, lowStockThreshold) : Promise.resolve([]),
+    wantType('combo') ? buildComboStockRows(filters) : Promise.resolve([]),
+  ])
+
+  let items = [...tshirtRows, ...capRows, ...comboRows]
+
+  if (filters.availability && filters.availability !== 'all') {
+    items = items.filter((row) => matchesAvailability(row, filters.availability as Exclude<AdminStockFilters['availability'], undefined | 'all'>))
+  }
+
+  items.sort((a, b) => a.product_name.localeCompare(b.product_name))
+
+  const total = items.length
+  const from = (page - 1) * pageSize
+
+  return { items: items.slice(from, from + pageSize), total }
 }
 
 // Única forma de modificar on_hand de una camiseta: delega TODA la
@@ -151,8 +333,8 @@ export async function getVariantStockMap(
 // mostrar, de solo lectura, "Inventario disponible" del color elegido en
 // Nuevo/Editar Combo, y para calcular ahí mismo la intersección de tallas
 // entre las camisetas del combo (ver tarea "Inventario para combos"). Misma
-// vista admin_variant_stock que ya usa getAdminStockPage/getVariantStockMap
-// — no es una fuente de verdad nueva, solo otra proyección de sus filas.
+// vista admin_variant_stock que ya usa Admin -> Stock/getVariantStockMap —
+// no es una fuente de verdad nueva, solo otra proyección de sus filas.
 // Una fila por tshirt_variants existente (JOIN interno en la vista): que una
 // talla aparezca acá es la señal de "esta talla existe para este color",
 // independiente de si `available` es 0 o no gestionado (`isManaged=false`,
@@ -182,7 +364,7 @@ export async function getTshirtVariantInventory(tshirtId: string): Promise<Tshir
 // única variante (size='U', ver cap_variants_cap_id_size_key), así que esto
 // devuelve como mucho una fila, pero se mantiene la misma forma que la de
 // camisetas para poder reutilizar exactamente el mismo cálculo de
-// "Combos disponibles" (ver lib/combos/combo_draft_availability.ts) sin
+// "Combos Armables" (ver lib/combos/combo_draft_availability.ts) sin
 // distinguir tipos de producto en esa capa.
 export async function getCapVariantInventory(capId: string): Promise<TshirtVariantInventoryRow[]> {
   const supabase = await createClient()
@@ -216,6 +398,26 @@ export async function getVariantInventoryMovements(productType: StockProductType
   handleError(error)
 
   return (data ?? []) as InventoryMovement[]
+}
+
+// Historial de movimientos de TODAS las variantes de un producto — el modal
+// "Actualizar Stock" ahora es por producto, no por variante (ver tarea
+// "Stock por producto"), así que su historial también debe serlo. Reutiliza
+// getVariantInventoryMovements (ya trae hasta MOVEMENTS_LIMIT por variante,
+// ordenados) en vez de reimplementar la consulta a inventory_movements: se
+// pide el historial de cada variante en paralelo, se combinan y se vuelve a
+// recortar a MOVEMENTS_LIMIT — mismo límite/orden ("últimos N, sin
+// paginación propia") aplicado ahora al conjunto del producto.
+export async function getProductInventoryMovements(productType: StockProductType, productId: string): Promise<InventoryMovement[]> {
+  const rows = await getAdminVariantStockRowsForProducts(productType, [productId])
+  if (rows.length === 0) return []
+
+  const perVariant = await Promise.all(rows.map((row) => getVariantInventoryMovements(productType, row.variant_id)))
+
+  return perVariant
+    .flat()
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .slice(0, MOVEMENTS_LIMIT)
 }
 
 // Umbral de "últimas unidades" (Fase 3, compartido por camisetas y gorras

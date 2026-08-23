@@ -1,20 +1,28 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/lib/errors/app_error'
-import type { AdminSetVariantStockResult, InventoryMovement } from '@/types/database'
+import type { AdminSetVariantStockResult, AdminVariantStockRow, Combo, InventoryMovement } from '@/types/database'
 
 const {
   requireAdminMock,
   setTshirtVariantStockMock,
   setCapVariantStockMock,
-  getVariantInventoryMovementsMock,
+  getAdminVariantStockRowsForProductMock,
+  getProductInventoryMovementsMock,
+  getTshirtVariantInventoryMock,
+  getCapVariantInventoryMock,
   setLowStockThresholdMock,
+  getComboMock,
   revalidatePathMock,
 } = vi.hoisted(() => ({
   requireAdminMock: vi.fn(),
   setTshirtVariantStockMock: vi.fn(),
   setCapVariantStockMock: vi.fn(),
-  getVariantInventoryMovementsMock: vi.fn(),
+  getAdminVariantStockRowsForProductMock: vi.fn(),
+  getProductInventoryMovementsMock: vi.fn(),
+  getTshirtVariantInventoryMock: vi.fn(),
+  getCapVariantInventoryMock: vi.fn(),
   setLowStockThresholdMock: vi.fn(),
+  getComboMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }))
 
@@ -22,13 +30,23 @@ vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
 vi.mock('@/lib/services/stock_service', () => ({
   setTshirtVariantStock: setTshirtVariantStockMock,
   setCapVariantStock: setCapVariantStockMock,
-  getVariantInventoryMovements: getVariantInventoryMovementsMock,
+  getAdminVariantStockRowsForProduct: getAdminVariantStockRowsForProductMock,
+  getProductInventoryMovements: getProductInventoryMovementsMock,
+  getTshirtVariantInventory: getTshirtVariantInventoryMock,
+  getCapVariantInventory: getCapVariantInventoryMock,
   setLowStockThreshold: setLowStockThresholdMock,
 }))
+vi.mock('@/lib/services/combos_service', () => ({ getCombo: getComboMock }))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
-const { setTshirtVariantStockAction, setCapVariantStockAction, getVariantInventoryMovementsAction, setLowStockThresholdAction } =
-  await import('./admin_stock_actions')
+const {
+  setTshirtVariantStockAction,
+  setCapVariantStockAction,
+  getAdminVariantStockRowsForProductAction,
+  getProductInventoryMovementsAction,
+  setLowStockThresholdAction,
+  getComboStockSummaryAction,
+} = await import('./admin_stock_actions')
 
 // Estas Server Actions son la única puerta de escritura/lectura de
 // inventario alcanzable desde el navegador (ver admin_set_tshirt_variant_stock
@@ -162,7 +180,11 @@ describe('setCapVariantStockAction', () => {
   })
 })
 
-describe('getVariantInventoryMovementsAction', () => {
+// Puebla la grilla de variantes del modal "Actualizar Stock" — ahora por
+// PRODUCTO (todas sus variantes), no por una única variante (ver
+// StockAdjustModal.tsx/StockMovementsDrawer.tsx, eliminados en la tarea
+// "Stock por producto").
+describe('getAdminVariantStockRowsForProductAction', () => {
   afterEach(() => {
     vi.clearAllMocks()
   })
@@ -170,13 +192,57 @@ describe('getVariantInventoryMovementsAction', () => {
   it('rechaza la consulta si el usuario no es administrador', async () => {
     requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
 
-    const result = await getVariantInventoryMovementsAction('tshirt', 'variant-1')
+    const result = await getAdminVariantStockRowsForProductAction('tshirt', 'tshirt-1')
 
     expect(result.error).toBe('No autorizado')
-    expect(getVariantInventoryMovementsMock).not.toHaveBeenCalled()
+    expect(getAdminVariantStockRowsForProductMock).not.toHaveBeenCalled()
   })
 
-  it('devuelve el historial de movimientos de una camiseta para un administrador', async () => {
+  it('devuelve las variantes de un producto para un administrador', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const rows: AdminVariantStockRow[] = [
+      {
+        product_type: 'tshirt',
+        variant_id: 'variant-1',
+        product_id: 'tshirt-1',
+        product_name: 'Oversize',
+        product_reference: 'MDC-0001',
+        color: 'Negro',
+        size: 'M',
+        image_url: null,
+        on_hand: 5,
+        reserved: 1,
+        available: 4,
+        is_managed: true,
+        stock_updated_at: '2026-08-20T10:00:00Z',
+        is_out_of_stock: false,
+        is_low_stock: false,
+      },
+    ]
+    getAdminVariantStockRowsForProductMock.mockResolvedValue(rows)
+
+    const result = await getAdminVariantStockRowsForProductAction('tshirt', 'tshirt-1')
+
+    expect(getAdminVariantStockRowsForProductMock).toHaveBeenCalledWith('tshirt', 'tshirt-1')
+    expect(result).toEqual({ data: rows })
+  })
+})
+
+describe('getProductInventoryMovementsAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza la consulta si el usuario no es administrador', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    const result = await getProductInventoryMovementsAction('tshirt', 'tshirt-1')
+
+    expect(result.error).toBe('No autorizado')
+    expect(getProductInventoryMovementsMock).not.toHaveBeenCalled()
+  })
+
+  it('devuelve el historial combinado de todas las variantes del producto para un administrador', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     const movements: InventoryMovement[] = [
       {
@@ -192,36 +258,92 @@ describe('getVariantInventoryMovementsAction', () => {
         created_at: '2026-08-20T10:00:00Z',
       },
     ]
-    getVariantInventoryMovementsMock.mockResolvedValue(movements)
+    getProductInventoryMovementsMock.mockResolvedValue(movements)
 
-    const result = await getVariantInventoryMovementsAction('tshirt', 'variant-1')
+    const result = await getProductInventoryMovementsAction('tshirt', 'tshirt-1')
 
-    expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('tshirt', 'variant-1')
+    expect(getProductInventoryMovementsMock).toHaveBeenCalledWith('tshirt', 'tshirt-1')
     expect(result).toEqual({ data: movements })
   })
+})
 
-  it('devuelve el historial de movimientos de una gorra para un administrador (Fase 4A)', async () => {
+// "Armables"/"Camisetas"/"Gorras" del modal informativo de un Combo en
+// Admin -> Stock (ver ComboStockModal.tsx) — "Armables" debe coincidir con
+// la MISMA lógica que ya usa creación/edición de Combos
+// (computeDraftComboAvailability, sin mockear: es código puro, se ejecuta
+// tal cual para verificar que el resultado real coincide).
+describe('getComboStockSummaryAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  function makeCombo(overrides: Partial<Combo> = {}): Combo {
+    return {
+      id: 'combo-1',
+      name: 'Combo Verano',
+      slug: 'combo-verano',
+      reference: 'MDCC-0001',
+      price: 100000,
+      description: '',
+      created_at: '2026-08-20T10:00:00Z',
+      is_visible: true,
+      meta_title: null,
+      meta_description: null,
+      seo_auto: true,
+      display_order: 0,
+      sizes: ['S'],
+      gender_id: 'gender-1',
+      genders: { id: 'gender-1', name: 'Hombre', slug: 'hombre', display_order: 0 },
+      categories: [],
+      tags: [],
+      combo_images: [],
+      combo_tshirt_items: [],
+      combo_cap_items: [],
+      ...overrides,
+    }
+  }
+
+  it('rechaza la consulta si el usuario no es administrador', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    const result = await getComboStockSummaryAction('combo-1')
+
+    expect(result.error).toBe('No autorizado')
+    expect(getComboMock).not.toHaveBeenCalled()
+  })
+
+  it('devuelve error si el combo ya no existe', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
-    const movements: InventoryMovement[] = [
-      {
-        id: 'movement-2',
-        variant_id: 'cap-variant-1',
-        product_type: 'cap',
-        movement_type: 'restock',
-        quantity_delta: 6,
-        order_id: null,
-        reservation_id: null,
-        created_by: 'admin-1',
-        note: 'Carga inicial',
-        created_at: '2026-08-20T10:00:00Z',
-      },
-    ]
-    getVariantInventoryMovementsMock.mockResolvedValue(movements)
+    getComboMock.mockResolvedValue(null)
 
-    const result = await getVariantInventoryMovementsAction('cap', 'cap-variant-1')
+    const result = await getComboStockSummaryAction('combo-1')
 
-    expect(getVariantInventoryMovementsMock).toHaveBeenCalledWith('cap', 'cap-variant-1')
-    expect(result).toEqual({ data: movements })
+    expect(result.error).toBe('El combo ya no existe')
+  })
+
+  it('reutiliza computeDraftComboAvailability: una gorra con 1 unidad limita "Armables" a 1 aunque las camisetas alcancen para más', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getComboMock.mockResolvedValue(
+      makeCombo({
+        sizes: ['S'],
+        combo_tshirt_items: [
+          { id: 'item-1', combo_id: 'combo-1', tshirt_id: 'tshirt-1', quantity: 1, color: 'Negro', tshirt: { reference: 'MDC-0001', name: 'Oversize' } },
+        ],
+        combo_cap_items: [{ id: 'item-2', combo_id: 'combo-1', cap_id: 'cap-1', quantity: 1, cap: { reference: 'MDCG-0001', name: 'Snapback', color: 'Rojo', color_hex: '#ff0000' } }],
+      })
+    )
+    getTshirtVariantInventoryMock.mockResolvedValue([{ color: 'Negro', size: 'S', available: 5, isManaged: true }])
+    getCapVariantInventoryMock.mockResolvedValue([{ color: 'Rojo', size: 'U', available: 1, isManaged: true }])
+
+    const result = await getComboStockSummaryAction('combo-1')
+
+    expect(result.data).toEqual({
+      comboName: 'Combo Verano',
+      comboReference: 'MDCC-0001',
+      tshirtsAvailable: 5,
+      capsAvailable: 1,
+      armable: { status: 'limited', count: 1 },
+    })
   })
 })
 

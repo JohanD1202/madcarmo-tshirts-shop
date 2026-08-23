@@ -64,7 +64,7 @@ type ComboProductsPickerProps = {
   // lib/utils/combo_description.ts) sin tener que reconstruir acá la
   // lógica de resolución de useReferenceSlots.
   onItemsChange?: (tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => void
-  // Notifica en vivo el resultado de "Combos disponibles" (ver
+  // Notifica en vivo el resultado de "Combos Armables" (ver
   // lib/combos/combo_draft_availability.ts) — el campo de solo lectura vive
   // en ComboForm.tsx (justo antes de Descripción), no acá, así que se
   // reporta hacia arriba igual que onItemsChange.
@@ -327,7 +327,7 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
     onItemsChange(validTshirts, validCaps)
   }, [tshirtSlots.slots, capSlots.slots, onItemsChange])
 
-  // "Combos disponibles" (ver lib/combos/combo_draft_availability.ts):
+  // "Combos Armables" (ver lib/combos/combo_draft_availability.ts):
   // recalculado a partir de los mismos `resolvedItems` que ya usa
   // getData() más abajo (id/color/inventario/estado de carga por
   // camiseta/gorra) y de `selectedSizes` (tallas del combo efectivamente

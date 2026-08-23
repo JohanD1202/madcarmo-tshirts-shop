@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { computeDraftComboAvailability, formatDraftComboAvailability, isDraftComboOutOfStock, type DraftComboComponent } from './combo_draft_availability'
+import {
+  computeDraftComboAvailability,
+  formatDraftComboAvailability,
+  isDraftComboOutOfStock,
+  sumRawComponentAvailability,
+  type DraftComboComponent,
+} from './combo_draft_availability'
 import type { TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 
 // `size` se tipa como `string` acá (no `Size`) porque las filas de gorra
@@ -97,5 +103,55 @@ describe('isDraftComboOutOfStock', () => {
     expect(isDraftComboOutOfStock({ status: 'limited', count: 1 })).toBe(false)
     expect(isDraftComboOutOfStock({ status: 'loading' })).toBe(false)
     expect(isDraftComboOutOfStock({ status: 'unlimited' })).toBe(false)
+  })
+})
+
+// Usado por el resumen "Camisetas"/"Gorras" del modal de Combos en
+// Admin -> Stock (ver getComboStockSummaryAction) — a diferencia de
+// computeDraftComboAvailability, NO divide por cantidad ni busca el mínimo
+// entre componentes: es la suma RAW de unidades físicas de un mismo tipo.
+describe('sumRawComponentAvailability', () => {
+  it('camisetas: suma solo las variantes de las tallas del combo, del color fijado por cada item', () => {
+    const tshirtA = tshirtComponent({ color: 'Negro', inventory: [row({ color: 'Negro', size: 'S', available: 5 })] })
+    const tshirtB = tshirtComponent({ color: 'Blanco', inventory: [row({ color: 'Blanco', size: 'S', available: 3 })] })
+
+    expect(sumRawComponentAvailability([tshirtA, tshirtB], ['S'])).toBe(8)
+  })
+
+  it('camisetas: ignora unidades de tallas que el combo no vende', () => {
+    const tshirt = tshirtComponent({
+      color: 'Negro',
+      inventory: [row({ color: 'Negro', size: 'S', available: 5 }), row({ color: 'Negro', size: 'M', available: 10 })],
+    })
+
+    expect(sumRawComponentAvailability([tshirt], ['S'])).toBe(5)
+  })
+
+  it('camiseta sin color elegido todavía: cuenta como 0, no bloquea la suma de las demás', () => {
+    const withoutColor = tshirtComponent({ color: null })
+    const withColor = tshirtComponent({ color: 'Negro', inventory: [row({ color: 'Negro', size: 'S', available: 4 })] })
+
+    expect(sumRawComponentAvailability([withoutColor, withColor], ['S'])).toBe(4)
+  })
+
+  it('gorras: suma su única variante (sizes=null, ignora combo.sizes)', () => {
+    const capA = capComponent({ inventory: [row({ size: 'U', available: 2 })] })
+    const capB = capComponent({ inventory: [row({ size: 'U', available: 1 })] })
+
+    expect(sumRawComponentAvailability([capA, capB], null)).toBe(3)
+  })
+
+  it('cualquier fila relevante sin gestionar (available=null) hace que el total sea null, no un parcial', () => {
+    const managed = tshirtComponent({ color: 'Negro', inventory: [row({ color: 'Negro', size: 'S', available: 4 })] })
+    const unmanaged = tshirtComponent({
+      color: 'Blanco',
+      inventory: [row({ color: 'Blanco', size: 'S', available: null, isManaged: false })],
+    })
+
+    expect(sumRawComponentAvailability([managed, unmanaged], ['S'])).toBeNull()
+  })
+
+  it('sin componentes: 0', () => {
+    expect(sumRawComponentAvailability([], ['S'])).toBe(0)
   })
 })
