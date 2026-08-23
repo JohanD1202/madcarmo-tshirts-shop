@@ -8,12 +8,12 @@ import {
   setLowStockThreshold,
   getAdminVariantStockRowsForProduct,
   getProductInventoryMovements,
-  getTshirtVariantInventory,
-  getCapVariantInventory,
 } from '@/lib/services/stock_service'
 import { getCombo } from '@/lib/services/combos_service'
-import { computeDraftComboAvailability, sumRawComponentAvailability, type DraftComboAvailability } from '@/lib/combos/combo_draft_availability'
-import type { AdminSetVariantStockResult, AdminVariantStockRow, InventoryMovement, StockProductType } from '@/types/database'
+import { computeDraftComboAvailability, sumRawComponentAvailability, type DraftComboAvailability, type DraftComboComponent } from '@/lib/combos/combo_draft_availability'
+import { SIZE_ORDER } from '@/lib/constants/size_order'
+import { getColorValue } from '@/lib/constants/color_map'
+import type { AdminSetVariantStockResult, AdminVariantStockRow, InventoryMovement, Size, StockProductType } from '@/types/database'
 import { errorMessage } from './action_state'
 
 export type SetVariantStockActionResult = {
@@ -146,51 +146,113 @@ export async function setLowStockThresholdAction(threshold: number): Promise<Set
   }
 }
 
-// Resumen informativo de un Combo para su modal en Admin -> Stock (ver
-// ComboStockModal.tsx) — "Camisetas"/"Gorras"/"Armables", los tres
-// solo-lectura (un Combo nunca tiene inventario propio, no hay nada que
-// actualizar acá). "Armables" reutiliza computeDraftComboAvailability TAL
-// CUAL — la MISMA función que ya calcula "Combos Armables" en
-// creación/edición (ComboForm.tsx vía ComboProductsPicker.tsx), nunca una
-// fórmula distinta. "Camisetas"/"Gorras" son la suma de unidades físicas
-// disponibles de esos componentes (sumRawComponentAvailability, ver
-// combo_draft_availability.ts) — una lectura distinta y complementaria
-// ("cuánta materia prima queda"), no otra forma de calcular "Armables".
-export type ComboStockSummary = {
+// Una camiseta o gorra incluida en un Combo, con las variantes reales
+// (mismas AdminVariantStockRow que ya usa ProductStockAdjustModal, con
+// variant_id/on_hand/reserved/is_managed) RELEVANTES para este Combo —
+// nunca todo el catálogo de esa camiseta: para camisetas, solo el color que
+// el Combo fijó (combo_tshirt_items.color) y las tallas que el Combo
+// realmente vende (combo.sizes, mismo criterio exacto que
+// sumRawComponentAvailability); para gorras, su única variante (siempre
+// llega como mucho 1 fila). Editar estas filas es EXACTAMENTE lo mismo que
+// editarlas desde ProductStockAdjustModal (misma Server Action de
+// escritura, ver setTshirtVariantStockAction/setCapVariantStockAction) —
+// solo cambia cuáles variantes se muestran juntas en un mismo modal.
+export type ComboVariantStockItem = {
+  itemId: string
+  productId: string
+  name: string
+  reference: string
+  color: string | null
+  colorHex: string
+  variants: AdminVariantStockRow[]
+}
+
+// Detalle completo del modal "Actualizar Stock" de un Combo (ver
+// ComboStockModal.tsx): las variantes editables de cada camiseta/gorra
+// incluida (`tshirts`/`caps`) + el resumen "Total Armables"/"Total
+// Camisetas"/"Total Gorras" — "Total Armables" reutiliza
+// computeDraftComboAvailability TAL CUAL (la MISMA función que ya calcula
+// "Combos Armables" en creación/edición, ver ComboForm.tsx vía
+// ComboProductsPicker.tsx); "Total Camisetas"/"Total Gorras" son la suma de
+// unidades físicas de esos componentes (sumRawComponentAvailability) — una
+// lectura distinta y complementaria, nunca otra forma de calcular
+// "Armables". Ambos cálculos se recomputan enteros cada vez que se abre
+// este modal (incluida una reapertura tras guardar cambios), así que
+// siempre reflejan el inventario real más reciente.
+export type ComboStockDetail = {
   comboName: string
   comboReference: string
+  tshirts: ComboVariantStockItem[]
+  caps: ComboVariantStockItem[]
   tshirtsAvailable: number | null
   capsAvailable: number | null
   armable: DraftComboAvailability
 }
 
-export type GetComboStockSummaryActionResult = {
+export type GetComboStockDetailActionResult = {
   error?: string
-  data?: ComboStockSummary
+  data?: ComboStockDetail
 }
 
-export async function getComboStockSummaryAction(comboId: string): Promise<GetComboStockSummaryActionResult> {
+// Adapta una AdminVariantStockRow (fila real, con variant_id/on_hand/
+// reserved) al contrato que espera computeDraftComboAvailability/
+// sumRawComponentAvailability (TshirtVariantInventoryRow: solo color/size/
+// available/isManaged) — misma fila, dos formas de leerla: una para
+// EDITAR (variant_id, on_hand), otra para CALCULAR (available, isManaged).
+// Nunca se vuelve a consultar el inventario dos veces para esto.
+function toInventoryRow(row: AdminVariantStockRow): { color: string; size: Size; available: number | null; isManaged: boolean } {
+  return { color: row.color, size: row.size as Size, available: row.available, isManaged: row.is_managed }
+}
+
+export async function getComboStockDetailAction(comboId: string): Promise<GetComboStockDetailActionResult> {
   try {
     await requireAdmin()
 
     const combo = await getCombo(comboId)
     if (!combo) return { error: 'El combo ya no existe' }
 
-    const [tshirtInventories, capInventories] = await Promise.all([
-      Promise.all(combo.combo_tshirt_items.map((item) => getTshirtVariantInventory(item.tshirt_id))),
-      Promise.all(combo.combo_cap_items.map((item) => getCapVariantInventory(item.cap_id))),
+    // Una sola consulta por camiseta/gorra incluida (misma función que ya
+    // usa ProductStockAdjustModal para poblar su grilla editable) — se
+    // reutiliza tanto para mostrar/editar las variantes como para calcular
+    // los totales, en vez de consultar el inventario por separado para cada
+    // cosa (ver toInventoryRow).
+    const [tshirtRowsByItem, capRowsByItem] = await Promise.all([
+      Promise.all(combo.combo_tshirt_items.map((item) => getAdminVariantStockRowsForProduct('tshirt', item.tshirt_id))),
+      Promise.all(combo.combo_cap_items.map((item) => getAdminVariantStockRowsForProduct('cap', item.cap_id))),
     ])
 
-    const tshirtComponents = combo.combo_tshirt_items.map((item, index) => ({
+    const tshirts: ComboVariantStockItem[] = combo.combo_tshirt_items.map((item, index) => ({
+      itemId: item.id,
+      productId: item.tshirt_id,
+      name: item.tshirt.name,
+      reference: item.tshirt.reference,
+      color: item.color,
+      colorHex: getColorValue(item.color ?? ''),
+      variants: tshirtRowsByItem[index]
+        .filter((row) => row.color === item.color && combo.sizes.includes(row.size as Size))
+        .sort((a, b) => SIZE_ORDER.indexOf(a.size as (typeof SIZE_ORDER)[number]) - SIZE_ORDER.indexOf(b.size as (typeof SIZE_ORDER)[number])),
+    }))
+
+    const caps: ComboVariantStockItem[] = combo.combo_cap_items.map((item, index) => ({
+      itemId: item.id,
+      productId: item.cap_id,
+      name: item.cap.name,
+      reference: item.cap.reference,
+      color: item.cap.color,
+      colorHex: item.cap.color_hex,
+      variants: capRowsByItem[index],
+    }))
+
+    const tshirtComponents: DraftComboComponent[] = combo.combo_tshirt_items.map((item, index) => ({
       quantity: item.quantity,
       color: item.color,
-      inventory: tshirtInventories[index],
+      inventory: tshirtRowsByItem[index].map(toInventoryRow),
       loading: false,
     }))
-    const capComponents = combo.combo_cap_items.map((item, index) => ({
+    const capComponents: DraftComboComponent[] = combo.combo_cap_items.map((item, index) => ({
       quantity: item.quantity,
       color: null,
-      inventory: capInventories[index],
+      inventory: capRowsByItem[index].map(toInventoryRow),
       loading: false,
     }))
 
@@ -198,6 +260,8 @@ export async function getComboStockSummaryAction(comboId: string): Promise<GetCo
       data: {
         comboName: combo.name,
         comboReference: combo.reference,
+        tshirts,
+        caps,
         tshirtsAvailable: sumRawComponentAvailability(tshirtComponents, combo.sizes),
         capsAvailable: sumRawComponentAvailability(capComponents, null),
         armable: computeDraftComboAvailability(tshirtComponents, capComponents, combo.sizes),

@@ -107,7 +107,7 @@ describe('isDraftComboOutOfStock', () => {
 })
 
 // Usado por el resumen "Camisetas"/"Gorras" del modal de Combos en
-// Admin -> Stock (ver getComboStockSummaryAction) — a diferencia de
+// Admin -> Stock (ver getComboStockDetailAction) — a diferencia de
 // computeDraftComboAvailability, NO divide por cantidad ni busca el mínimo
 // entre componentes: es la suma RAW de unidades físicas de un mismo tipo.
 describe('sumRawComponentAvailability', () => {

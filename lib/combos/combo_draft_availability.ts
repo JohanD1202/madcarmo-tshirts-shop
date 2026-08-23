@@ -118,7 +118,7 @@ export function isDraftComboOutOfStock(result: DraftComboAvailability): boolean 
 // Suma de unidades físicas RAW disponibles de un grupo de componentes del
 // mismo tipo (sin dividir por cantidad) — usado por el resumen informativo
 // "Camisetas"/"Gorras" del modal de Combos en Admin -> Stock (ver
-// getComboStockSummaryAction en admin_stock_actions.ts): una lectura
+// getComboStockDetailAction en admin_stock_actions.ts): una lectura
 // distinta de "Combos Armables" (que sí divide por cantidad y busca el
 // mínimo): acá se responde "cuántas unidades físicas quedan en total para
 // estos componentes", no "cuántos combos completos se pueden armar".

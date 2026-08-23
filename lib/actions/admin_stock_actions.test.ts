@@ -8,8 +8,6 @@ const {
   setCapVariantStockMock,
   getAdminVariantStockRowsForProductMock,
   getProductInventoryMovementsMock,
-  getTshirtVariantInventoryMock,
-  getCapVariantInventoryMock,
   setLowStockThresholdMock,
   getComboMock,
   revalidatePathMock,
@@ -19,8 +17,6 @@ const {
   setCapVariantStockMock: vi.fn(),
   getAdminVariantStockRowsForProductMock: vi.fn(),
   getProductInventoryMovementsMock: vi.fn(),
-  getTshirtVariantInventoryMock: vi.fn(),
-  getCapVariantInventoryMock: vi.fn(),
   setLowStockThresholdMock: vi.fn(),
   getComboMock: vi.fn(),
   revalidatePathMock: vi.fn(),
@@ -32,8 +28,6 @@ vi.mock('@/lib/services/stock_service', () => ({
   setCapVariantStock: setCapVariantStockMock,
   getAdminVariantStockRowsForProduct: getAdminVariantStockRowsForProductMock,
   getProductInventoryMovements: getProductInventoryMovementsMock,
-  getTshirtVariantInventory: getTshirtVariantInventoryMock,
-  getCapVariantInventory: getCapVariantInventoryMock,
   setLowStockThreshold: setLowStockThresholdMock,
 }))
 vi.mock('@/lib/services/combos_service', () => ({ getCombo: getComboMock }))
@@ -45,7 +39,7 @@ const {
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
   setLowStockThresholdAction,
-  getComboStockSummaryAction,
+  getComboStockDetailAction,
 } = await import('./admin_stock_actions')
 
 // Estas Server Actions son la única puerta de escritura/lectura de
@@ -267,12 +261,15 @@ describe('getProductInventoryMovementsAction', () => {
   })
 })
 
-// "Armables"/"Camisetas"/"Gorras" del modal informativo de un Combo en
-// Admin -> Stock (ver ComboStockModal.tsx) — "Armables" debe coincidir con
-// la MISMA lógica que ya usa creación/edición de Combos
-// (computeDraftComboAvailability, sin mockear: es código puro, se ejecuta
-// tal cual para verificar que el resultado real coincide).
-describe('getComboStockSummaryAction', () => {
+// Detalle editable + "Total Armables"/"Total Camisetas"/"Total Gorras" del
+// modal de un Combo en Admin -> Stock (ver ComboStockModal.tsx) —
+// "Armables" debe coincidir con la MISMA lógica que ya usa creación/edición
+// de Combos (computeDraftComboAvailability, sin mockear: es código puro, se
+// ejecuta tal cual para verificar que el resultado real coincide). Las
+// variantes de cada camiseta/gorra vienen de la MISMA función que ya usa
+// ProductStockAdjustModal (getAdminVariantStockRowsForProduct), nunca de un
+// origen de datos paralelo.
+describe('getComboStockDetailAction', () => {
   afterEach(() => {
     vi.clearAllMocks()
   })
@@ -303,10 +300,31 @@ describe('getComboStockSummaryAction', () => {
     }
   }
 
+  function makeVariantRow(overrides: Partial<AdminVariantStockRow> = {}): AdminVariantStockRow {
+    return {
+      product_type: 'tshirt',
+      variant_id: 'variant-1',
+      product_id: 'product-1',
+      product_name: 'Oversize',
+      product_reference: 'MDC-0001',
+      color: 'Negro',
+      size: 'S',
+      image_url: null,
+      on_hand: 6,
+      reserved: 1,
+      available: 5,
+      is_managed: true,
+      stock_updated_at: '2026-08-20T10:00:00Z',
+      is_out_of_stock: false,
+      is_low_stock: false,
+      ...overrides,
+    }
+  }
+
   it('rechaza la consulta si el usuario no es administrador', async () => {
     requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
 
-    const result = await getComboStockSummaryAction('combo-1')
+    const result = await getComboStockDetailAction('combo-1')
 
     expect(result.error).toBe('No autorizado')
     expect(getComboMock).not.toHaveBeenCalled()
@@ -316,12 +334,12 @@ describe('getComboStockSummaryAction', () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getComboMock.mockResolvedValue(null)
 
-    const result = await getComboStockSummaryAction('combo-1')
+    const result = await getComboStockDetailAction('combo-1')
 
     expect(result.error).toBe('El combo ya no existe')
   })
 
-  it('reutiliza computeDraftComboAvailability: una gorra con 1 unidad limita "Armables" a 1 aunque las camisetas alcancen para más', async () => {
+  it('reutiliza getAdminVariantStockRowsForProduct + computeDraftComboAvailability: una gorra con 1 unidad limita "Armables" a 1 aunque las camisetas alcancen para más', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getComboMock.mockResolvedValue(
       makeCombo({
@@ -329,21 +347,90 @@ describe('getComboStockSummaryAction', () => {
         combo_tshirt_items: [
           { id: 'item-1', combo_id: 'combo-1', tshirt_id: 'tshirt-1', quantity: 1, color: 'Negro', tshirt: { reference: 'MDC-0001', name: 'Oversize' } },
         ],
-        combo_cap_items: [{ id: 'item-2', combo_id: 'combo-1', cap_id: 'cap-1', quantity: 1, cap: { reference: 'MDCG-0001', name: 'Snapback', color: 'Rojo', color_hex: '#ff0000' } }],
+        combo_cap_items: [
+          { id: 'item-2', combo_id: 'combo-1', cap_id: 'cap-1', quantity: 1, cap: { reference: 'MDCG-0001', name: 'Snapback', color: 'Rojo', color_hex: '#ff0000' } },
+        ],
       })
     )
-    getTshirtVariantInventoryMock.mockResolvedValue([{ color: 'Negro', size: 'S', available: 5, isManaged: true }])
-    getCapVariantInventoryMock.mockResolvedValue([{ color: 'Rojo', size: 'U', available: 1, isManaged: true }])
+    const tshirtVariant = makeVariantRow({
+      product_type: 'tshirt',
+      variant_id: 'tshirt-variant-1',
+      product_id: 'tshirt-1',
+      color: 'Negro',
+      size: 'S',
+      on_hand: 6,
+      reserved: 1,
+      available: 5,
+    })
+    const capVariant = makeVariantRow({
+      product_type: 'cap',
+      variant_id: 'cap-variant-1',
+      product_id: 'cap-1',
+      color: 'Rojo',
+      size: 'U',
+      on_hand: 1,
+      reserved: 0,
+      available: 1,
+    })
+    getAdminVariantStockRowsForProductMock.mockImplementation(async (productType: string, productId: string) => {
+      if (productType === 'tshirt' && productId === 'tshirt-1') return [tshirtVariant]
+      if (productType === 'cap' && productId === 'cap-1') return [capVariant]
+      return []
+    })
 
-    const result = await getComboStockSummaryAction('combo-1')
+    const result = await getComboStockDetailAction('combo-1')
 
+    expect(getAdminVariantStockRowsForProductMock).toHaveBeenCalledWith('tshirt', 'tshirt-1')
+    expect(getAdminVariantStockRowsForProductMock).toHaveBeenCalledWith('cap', 'cap-1')
     expect(result.data).toEqual({
       comboName: 'Combo Verano',
       comboReference: 'MDCC-0001',
+      tshirts: [
+        {
+          itemId: 'item-1',
+          productId: 'tshirt-1',
+          name: 'Oversize',
+          reference: 'MDC-0001',
+          color: 'Negro',
+          colorHex: '#000000',
+          variants: [tshirtVariant],
+        },
+      ],
+      caps: [
+        {
+          itemId: 'item-2',
+          productId: 'cap-1',
+          name: 'Snapback',
+          reference: 'MDCG-0001',
+          color: 'Rojo',
+          colorHex: '#ff0000',
+          variants: [capVariant],
+        },
+      ],
       tshirtsAvailable: 5,
       capsAvailable: 1,
       armable: { status: 'limited', count: 1 },
     })
+  })
+
+  it('excluye del detalle editable las variantes de tallas/colores que este Combo no vende', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getComboMock.mockResolvedValue(
+      makeCombo({
+        sizes: ['S'],
+        combo_tshirt_items: [
+          { id: 'item-1', combo_id: 'combo-1', tshirt_id: 'tshirt-1', quantity: 1, color: 'Negro', tshirt: { reference: 'MDC-0001', name: 'Oversize' } },
+        ],
+      })
+    )
+    const relevant = makeVariantRow({ variant_id: 'v-relevant', product_id: 'tshirt-1', color: 'Negro', size: 'S', available: 5 })
+    const otherSize = makeVariantRow({ variant_id: 'v-other-size', product_id: 'tshirt-1', color: 'Negro', size: 'M', available: 9 })
+    const otherColor = makeVariantRow({ variant_id: 'v-other-color', product_id: 'tshirt-1', color: 'Blanco', size: 'S', available: 3 })
+    getAdminVariantStockRowsForProductMock.mockResolvedValue([relevant, otherSize, otherColor])
+
+    const result = await getComboStockDetailAction('combo-1')
+
+    expect(result.data?.tshirts[0].variants).toEqual([relevant])
   })
 })
 

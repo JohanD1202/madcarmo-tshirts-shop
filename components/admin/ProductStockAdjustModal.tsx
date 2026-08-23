@@ -9,7 +9,7 @@ import {
   setTshirtVariantStockAction,
   setCapVariantStockAction,
 } from '@/lib/actions/admin_stock_actions'
-import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
+import { parseVariantStockInput } from '@/lib/stock/variant_stock_input'
 import { buildColorGroups } from '@/lib/utils/tshirt_variant_groups'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
@@ -18,6 +18,7 @@ import { useToast } from '@/contexts/ToastContext'
 import type { AdminStockProductRow, AdminVariantStockRow, InventoryMovement, StockProductType } from '@/types/database'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
 
 type ProductStockAdjustModalProps = {
   open: boolean
@@ -25,9 +26,8 @@ type ProductStockAdjustModalProps = {
   onClose: () => void
 }
 
-const FIELD_LABEL_CLASS = 'block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1'
-const FIELD_INPUT_CLASS =
-  'w-full border dark:border-gray-700 rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black dark:bg-gray-900 dark:text-gray-100 dark:focus:ring-gray-400'
+const FIELD_LABEL_CLASS = STOCK_FIELD_LABEL_CLASS
+const FIELD_INPUT_CLASS = STOCK_FIELD_INPUT_CLASS
 
 type PendingChange = { variant: AdminVariantStockRow; newValue: number }
 
@@ -71,21 +71,14 @@ function VariantStockGrid({
               .filter((size) => group.sizes[size])
               .map((size) => {
                 const variant = group.sizes[size]!
-                const value = draft[variant.variant_id] ?? ''
-                const invalid = value !== '' && parseVariantStockInput(value) === null
                 return (
-                  <div key={size}>
-                    <label className={FIELD_LABEL_CLASS}>Inventario {size}</label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={value}
-                      onChange={(e) => onChange(variant.variant_id, e.target.value)}
-                      placeholder={variant.is_managed ? String(variant.on_hand) : '0'}
-                      className={FIELD_INPUT_CLASS}
-                    />
-                    {invalid && <p className="text-xs text-red-600 dark:text-red-400 mt-1">{INVALID_STOCK_ERROR}</p>}
-                  </div>
+                  <VariantStockInput
+                    key={size}
+                    label={`Inventario ${size}`}
+                    value={draft[variant.variant_id] ?? ''}
+                    placeholder={variant.is_managed ? String(variant.on_hand) : '0'}
+                    onChange={(value) => onChange(variant.variant_id, value)}
+                  />
                 )
               })}
           </div>
