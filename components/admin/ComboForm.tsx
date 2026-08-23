@@ -9,6 +9,7 @@ import { uploadComboImage } from '@/lib/storage/combo_images_client'
 import { useToast } from '@/contexts/ToastContext'
 import { visibleTagsForProductType } from '@/lib/utils/product_type_filter'
 import { generateComboDescription, type ComboDescriptionItem } from '@/lib/utils/combo_description'
+import { formatDraftComboAvailability, isDraftComboOutOfStock, type DraftComboAvailability } from '@/lib/combos/combo_draft_availability'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
 import { escapePlainTextToHtml, sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
@@ -136,6 +137,16 @@ export default function ComboForm(props: ComboFormProps) {
   // porque ComboForm volvió a renderizar (evita un loop de efectos).
   const handleItemsChange = useCallback((tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => {
     setProductDescItems({ tshirts, caps })
+  }, [])
+
+  // "Combos disponibles" (ver lib/combos/combo_draft_availability.ts):
+  // calculado por ComboProductsPicker (tiene acceso al inventario real de
+  // cada camiseta/gorra incluida) y reportado acá para renderizarse justo
+  // antes de Descripción — mismo puente que productDescItems/
+  // handleItemsChange más arriba.
+  const [draftAvailability, setDraftAvailability] = useState<DraftComboAvailability>({ status: 'loading' })
+  const handleAvailabilityChange = useCallback((result: DraftComboAvailability) => {
+    setDraftAvailability(result)
   }, [])
   // generateComboDescription sigue devolviendo texto plano (con \n) — se
   // convierte a HTML (escapado + \n → <br>) para viajar por el mismo canal
@@ -421,7 +432,24 @@ export default function ComboForm(props: ComboFormProps) {
             initialSizes={initial?.sizes ?? []}
             comboId={initial?.id}
             onItemsChange={handleItemsChange}
+            onAvailabilityChange={handleAvailabilityChange}
           />
+        </div>
+
+        <div>
+          <label className="block text-sm font-medium mb-2">Combos disponibles</label>
+          <input
+            type="text"
+            readOnly
+            disabled
+            value={formatDraftComboAvailability(draftAvailability)}
+            className="w-full border rounded-lg px-4 py-3 text-sm bg-gray-50 dark:bg-gray-800 dark:border-gray-700 dark:text-gray-400 cursor-not-allowed"
+          />
+          {isDraftComboOutOfStock(draftAvailability) && (
+            <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+              Agotado — no hay unidades suficientes de alguno de los productos incluidos para armar un combo completo con la talla seleccionada.
+            </p>
+          )}
         </div>
 
         <div>

@@ -1,7 +1,11 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { resolveProductReferenceAction, getTshirtVariantInventoryAction } from '@/lib/actions/admin_combos_actions'
+import {
+  resolveProductReferenceAction,
+  getTshirtVariantInventoryAction,
+  getCapVariantInventoryAction,
+} from '@/lib/actions/admin_combos_actions'
 import type { TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 
 export type ReferenceSlotStatus = 'empty' | 'pending' | 'valid' | 'invalid' | 'duplicate'
@@ -33,16 +37,22 @@ export type ReferenceSlot = {
   // nunca se autoselecciona en silencio salvo que `colors` tenga exactamente
   // una opción (ver resolveColor más abajo).
   selectedColor: string | null
-  // true mientras se resuelven los colores de un item YA existente al
+  // true mientras se resuelve el inventario de un item YA existente al
   // editar un Combo (ver el useEffect de montaje más abajo) — distinto de
   // status==='pending' (que es la resolución de la referencia en sí).
+  // Aplica tanto a camisetas (colores+tallas) como a gorras (su única
+  // variante) desde que "Combos disponibles" (ver
+  // lib/combos/combo_draft_availability.ts) también necesita el inventario
+  // real de las gorras, no solo el de las camisetas.
   colorsLoading: boolean
-  // Inventario real (talla + color + disponible) de esta camiseta — [] para
-  // gorras y mientras no se haya resuelto todavía (colorsLoading=true o
+  // Inventario real (talla + color + disponible) de este producto — para
+  // camisetas, todas sus variantes; para gorras, su única variante (size
+  // 'U'). [] mientras no se haya resuelto todavía (colorsLoading=true o
   // status !== 'valid'). Usado por ComboProductsPicker.tsx para mostrar
-  // "Inventario disponible" del color elegido y para calcular la
-  // intersección de "Tallas del Combo" entre todas las camisetas incluidas
-  // (ver tarea "Inventario para combos").
+  // "Inventario disponible" del color elegido, calcular la intersección de
+  // "Tallas del Combo" entre todas las camisetas incluidas, y calcular
+  // "Combos disponibles" (camisetas y gorras) — ver
+  // lib/combos/combo_draft_availability.ts.
   inventory: TshirtVariantInventoryRow[]
   // Color fijo de la gorra (cap.color) — null para camisetas, y para gorras
   // mientras el slot no está 'valid' todavía. Puramente informativo (ver
@@ -120,7 +130,10 @@ export function useReferenceSlots(
           // contra tshirt_variants) — así el selector no parpadea a "sin
           // elegir" mientras carga.
           selectedColor: item.color ?? null,
-          colorsLoading: productType === 'tshirt',
+          // Se resuelve para ambos tipos (ver useEffect de montaje más
+          // abajo): camisetas necesitan sus colores reales, gorras
+          // necesitan su inventario real para "Combos disponibles".
+          colorsLoading: true,
           inventory: [],
           // Una gorra tiene un único color fijo a nivel de producto, ya
           // embebido en el item inicial (ver ComboForm.tsx: initialCapItems
@@ -136,25 +149,25 @@ export function useReferenceSlots(
   // demás (ver "cada input funciona independientemente" en la tarea).
   const timers = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map())
 
-  // Inventario (colores + tallas + disponible) de los items YA existentes
-  // (edición de un Combo): se resuelve una sola vez al montar, en paralelo,
-  // sin bloquear el resto del picker — reutiliza getTshirtVariantInventoryAction
+  // Inventario (colores + tallas + disponible, o para gorras su única
+  // variante) de los items YA existentes (edición de un Combo): se resuelve
+  // una sola vez al montar, en paralelo, sin bloquear el resto del picker —
+  // reutiliza getTshirtVariantInventoryAction/getCapVariantInventoryAction
   // en vez de volver a pasar por resolveProductReferenceAction (que además
   // recalcularía belongsToCombos, innecesario para un item que ya está
-  // confirmado en este combo). No aplica a gorras (color ya viene embebido
-  // en el item inicial, ver más arriba — sin inventario de tallas que
-  // consultar para ellas).
+  // confirmado en este combo). El color de una gorra ya viene embebido en
+  // el item inicial (ver más arriba, `capColor`) — este efecto solo trae su
+  // inventario real, necesario para "Combos disponibles" (ver
+  // lib/combos/combo_draft_availability.ts).
   const initialItemsRef = useRef(initialItems)
   useEffect(() => {
-    if (productType !== 'tshirt') return
     const items = initialItemsRef.current
     if (items.length === 0) return
 
     let cancelled = false
+    const fetchInventory = productType === 'tshirt' ? getTshirtVariantInventoryAction : getCapVariantInventoryAction
 
-    void Promise.all(
-      items.map((item) => getTshirtVariantInventoryAction(item.id).then((inventory) => ({ id: item.id, inventory })))
-    ).then((results) => {
+    void Promise.all(items.map((item) => fetchInventory(item.id).then((inventory) => ({ id: item.id, inventory })))).then((results) => {
       if (cancelled) return
       const inventoryById = new Map(results.map((r) => [r.id, r.inventory]))
 
@@ -162,6 +175,10 @@ export function useReferenceSlots(
         prev.map((slot) => {
           if (!slot.resolvedId || !inventoryById.has(slot.resolvedId)) return slot
           const inventory = inventoryById.get(slot.resolvedId) as TshirtVariantInventoryRow[]
+          // Para gorras, `colors`/`selectedColor` no aplican (su color fijo
+          // ya está en `capColor`, poblado desde el montaje) — solo se
+          // actualiza el inventario.
+          if (productType !== 'tshirt') return { ...slot, inventory, colorsLoading: false }
           const colors = Array.from(new Set(inventory.map((row) => row.color)))
           return { ...slot, colors, inventory, colorsLoading: false, selectedColor: resolveColor(slot.selectedColor, colors) }
         })
@@ -325,7 +342,18 @@ export function useReferenceSlots(
     () =>
       slots
         .filter((slot): slot is ReferenceSlot & { resolvedId: string } => slot.status === 'valid' && slot.resolvedId !== null)
-        .map((slot) => ({ id: slot.resolvedId, quantity: 1, color: slot.selectedColor, colors: slot.colors, colorsLoading: slot.colorsLoading })),
+        .map((slot) => ({
+          id: slot.resolvedId,
+          quantity: 1,
+          color: slot.selectedColor,
+          colors: slot.colors,
+          colorsLoading: slot.colorsLoading,
+          // Expuesto para que ComboProductsPicker.tsx pueda calcular "Combos
+          // disponibles" (ver lib/combos/combo_draft_availability.ts) sin
+          // volver a resolverlo — mismo inventario que ya usa
+          // TshirtColorInventory/sizesForSlotColor.
+          inventory: slot.inventory,
+        })),
     [slots]
   )
 

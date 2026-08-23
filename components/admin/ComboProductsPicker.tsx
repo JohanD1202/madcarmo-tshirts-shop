@@ -6,6 +6,7 @@ import { SIZE_ORDER } from '@/lib/constants/size_order'
 import SizeSelector from '@/components/ui/SizeSelector'
 import ColorSelector from '@/components/ui/ColorSelector'
 import { useReferenceSlots, type ReferenceSlot } from '@/lib/hooks/useReferenceSlots'
+import { computeDraftComboAvailability, type DraftComboAvailability } from '@/lib/combos/combo_draft_availability'
 
 // Tallas reales (existencia, no solo stock > 0) de una camiseta ya resuelta
 // para un color puntual — [] si el color todavía no se eligió, o si el
@@ -63,6 +64,11 @@ type ComboProductsPickerProps = {
   // lib/utils/combo_description.ts) sin tener que reconstruir acá la
   // lógica de resolución de useReferenceSlots.
   onItemsChange?: (tshirts: ComboProductsPickerResolvedItem[], caps: ComboProductsPickerResolvedItem[]) => void
+  // Notifica en vivo el resultado de "Combos disponibles" (ver
+  // lib/combos/combo_draft_availability.ts) — el campo de solo lectura vive
+  // en ComboForm.tsx (justo antes de Descripción), no acá, así que se
+  // reporta hacia arriba igual que onItemsChange.
+  onAvailabilityChange?: (result: DraftComboAvailability) => void
 }
 
 const MAX_SLOTS = 5
@@ -228,7 +234,7 @@ function CapColorInfo({ slot }: { slot: ReferenceSlot }) {
 // patrón que BulkVariantsPicker) para las 1..N tallas del combo, que solo
 // tienen sentido si hay al menos una camiseta incluida.
 const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsPickerProps>(function ComboProductsPicker(
-  { initialTshirtItems, initialCapItems, initialSizes, comboId, onItemsChange },
+  { initialTshirtItems, initialCapItems, initialSizes, comboId, onItemsChange, onAvailabilityChange },
   ref
 ) {
   const tshirtSlots = useReferenceSlots('tshirt', initialTshirtItems, MAX_SLOTS, comboId)
@@ -266,7 +272,13 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
   // `eligibleSizes` es `null` (inventario todavía cargando) no se muestra
   // ninguna como seleccionada — evita un parpadeo "seleccionada" -> "no
   // elegible" apenas termina de cargar.
-  const selectedSizes = eligibleSizes === null ? [] : sizes.filter((s) => eligibleSizes.includes(s))
+  // Envuelto en useMemo (además del motivo de arriba) para que
+  // draftAvailability (ver más abajo) tenga una dependencia estable en vez
+  // de un array nuevo en cada render.
+  const selectedSizes = useMemo(
+    () => (eligibleSizes === null ? [] : sizes.filter((s) => eligibleSizes.includes(s))),
+    [sizes, eligibleSizes]
+  )
 
   // Avisa a ComboForm (autogeneración de Descripción, ver
   // lib/utils/combo_description.ts) cada vez que cambia qué productos
@@ -285,6 +297,38 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
 
     onItemsChange(validTshirts, validCaps)
   }, [tshirtSlots.slots, capSlots.slots, onItemsChange])
+
+  // "Combos disponibles" (ver lib/combos/combo_draft_availability.ts):
+  // recalculado a partir de los mismos `resolvedItems` que ya usa
+  // getData() más abajo (id/color/inventario/estado de carga por
+  // camiseta/gorra) y de `selectedSizes` (tallas del combo efectivamente
+  // elegidas) — reacciona solo a esas dependencias, así que se actualiza
+  // ante cualquiera de los disparadores pedidos (agregar/quitar
+  // camiseta/gorra, cambiar color, cambiar talla del combo, o que termine
+  // de cargar el inventario real de algún componente).
+  const draftAvailability = useMemo(
+    () =>
+      computeDraftComboAvailability(
+        tshirtSlots.resolvedItems.map((item) => ({
+          quantity: item.quantity,
+          color: item.color,
+          inventory: item.inventory,
+          loading: item.colorsLoading,
+        })),
+        capSlots.resolvedItems.map((item) => ({
+          quantity: item.quantity,
+          color: null,
+          inventory: item.inventory,
+          loading: item.colorsLoading,
+        })),
+        selectedSizes
+      ),
+    [tshirtSlots.resolvedItems, capSlots.resolvedItems, selectedSizes]
+  )
+
+  useEffect(() => {
+    onAvailabilityChange?.(draftAvailability)
+  }, [draftAvailability, onAvailabilityChange])
 
   useImperativeHandle(ref, () => ({
     getData(): ComboProductsPickerData {

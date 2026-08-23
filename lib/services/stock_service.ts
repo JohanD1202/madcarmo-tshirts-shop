@@ -177,6 +177,31 @@ export async function getTshirtVariantInventory(tshirtId: string): Promise<Tshir
   }))
 }
 
+// Copia exacta de getTshirtVariantInventory para gorras (product_type='cap'
+// en la misma vista admin_variant_stock) — una gorra siempre tiene una
+// única variante (size='U', ver cap_variants_cap_id_size_key), así que esto
+// devuelve como mucho una fila, pero se mantiene la misma forma que la de
+// camisetas para poder reutilizar exactamente el mismo cálculo de
+// "Combos disponibles" (ver lib/combos/combo_draft_availability.ts) sin
+// distinguir tipos de producto en esa capa.
+export async function getCapVariantInventory(capId: string): Promise<TshirtVariantInventoryRow[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from(VIEW)
+    .select('color, size, available, is_managed')
+    .eq('product_type', 'cap')
+    .eq('product_id', capId)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => ({
+    color: row.color as string,
+    size: row.size as Size,
+    available: row.available as number | null,
+    isManaged: row.is_managed as boolean,
+  }))
+}
+
 export async function getVariantInventoryMovements(productType: StockProductType, variantId: string): Promise<InventoryMovement[]> {
   const supabase = await createClient()
 

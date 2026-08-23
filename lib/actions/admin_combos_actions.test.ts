@@ -19,6 +19,7 @@ const {
   getTshirtByReferenceMock,
   getTshirtVariantColorsMock,
   getTshirtVariantInventoryMock,
+  getCapVariantInventoryMock,
   getCapByReferenceMock,
   revalidatePathMock,
 } = vi.hoisted(() => ({
@@ -39,6 +40,7 @@ const {
   getTshirtByReferenceMock: vi.fn(),
   getTshirtVariantColorsMock: vi.fn(),
   getTshirtVariantInventoryMock: vi.fn(),
+  getCapVariantInventoryMock: vi.fn(),
   getCapByReferenceMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }))
@@ -63,7 +65,10 @@ vi.mock('@/lib/services/tshirts_service', () => ({
   getTshirtByReference: getTshirtByReferenceMock,
   getTshirtVariantColors: getTshirtVariantColorsMock,
 }))
-vi.mock('@/lib/services/stock_service', () => ({ getTshirtVariantInventory: getTshirtVariantInventoryMock }))
+vi.mock('@/lib/services/stock_service', () => ({
+  getTshirtVariantInventory: getTshirtVariantInventoryMock,
+  getCapVariantInventory: getCapVariantInventoryMock,
+}))
 vi.mock('@/lib/services/caps_service', () => ({ getCapByReference: getCapByReferenceMock }))
 vi.mock('@/lib/storage/tshirt_images', () => ({ deleteStorageObjectByUrl: vi.fn() }))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
@@ -312,17 +317,20 @@ describe('resolveProductReferenceAction — colores por tipo de producto', () =>
     expect(result!.capColor).toBeNull()
   })
 
-  it('para una gorra, nunca consulta inventario/colores de camiseta y devuelve su color fijo', async () => {
+  it('para una gorra, nunca consulta inventario/colores de camiseta y devuelve su color fijo junto con su inventario real', async () => {
     requireAdminMock.mockResolvedValue({ id: 'admin-1' })
     getCapByReferenceMock.mockResolvedValue({ id: 'cap-1', name: 'Snapback', reference: 'MDCG-0001', color: 'negro' })
     getCombosContainingCapMock.mockResolvedValue([])
+    const capInventory = [{ color: 'negro', size: 'U', available: 3, isManaged: true }]
+    getCapVariantInventoryMock.mockResolvedValue(capInventory)
 
     const result = await resolveProductReferenceAction('mdcg-0001', 'cap')
 
     expect(result).not.toBeNull()
     expect(result!.colors).toEqual([])
-    expect(result!.inventory).toEqual([])
+    expect(result!.inventory).toEqual(capInventory)
     expect(result!.capColor).toBe('negro')
+    expect(getCapVariantInventoryMock).toHaveBeenCalledWith('cap-1')
     expect(getTshirtVariantColorsMock).not.toHaveBeenCalled()
     expect(getTshirtVariantInventoryMock).not.toHaveBeenCalled()
   })

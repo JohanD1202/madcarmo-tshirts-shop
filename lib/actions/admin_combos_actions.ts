@@ -20,7 +20,7 @@ import {
 } from '@/lib/services/combos_service'
 import { applyPromotionToCombo } from '@/lib/services/promotions_service'
 import { getTshirtByReference, getTshirtVariantColors } from '@/lib/services/tshirts_service'
-import { getTshirtVariantInventory, type TshirtVariantInventoryRow } from '@/lib/services/stock_service'
+import { getTshirtVariantInventory, getCapVariantInventory, type TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 import { getCapByReference } from '@/lib/services/caps_service'
 import type { ComboTshirtItemInput, ComboCapItemInput, Size } from '@/types/database'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
@@ -247,8 +247,13 @@ export async function resolveProductReferenceAction(
   if (!product) return null
 
   const belongsToCombos = await getCombosContainingCap(product.id, excludeComboId)
+  // Inventario real de la única variante de esta gorra — usado por
+  // ComboProductsPicker.tsx (vía useReferenceSlots) para calcular "Combos
+  // disponibles" (ver lib/combos/combo_draft_availability.ts), igual que ya
+  // hace con `inventory` para camisetas.
+  const inventory = await getCapVariantInventory(product.id)
 
-  return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors: [], inventory: [], capColor: product.color }
+  return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors: [], inventory, capColor: product.color }
 }
 
 // Colores reales de una camiseta ya resuelta — usado por ComboProductsPicker
@@ -274,6 +279,16 @@ export async function getTshirtVariantInventoryAction(tshirtId: string): Promise
   await requireAdmin()
 
   return getTshirtVariantInventory(tshirtId)
+}
+
+// Copia exacta de getTshirtVariantInventoryAction para gorras — mismo
+// propósito (poblar un item YA existente al editar un Combo, sin volver a
+// pasar por resolveProductReferenceAction), usado por useReferenceSlots.ts
+// para gorras igual que ya hace para camisetas.
+export async function getCapVariantInventoryAction(capId: string): Promise<TshirtVariantInventoryRow[]> {
+  await requireAdmin()
+
+  return getCapVariantInventory(capId)
 }
 
 // Creación de una sola pantalla: nombre/descripción/precio/género/
