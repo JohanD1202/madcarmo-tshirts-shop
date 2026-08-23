@@ -17,6 +17,7 @@ import { INVENTORY_MOVEMENT_TYPE_LABELS, INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES }
 import { useToast } from '@/contexts/ToastContext'
 import type { AdminStockProductRow, AdminVariantStockRow, InventoryMovement, StockProductType } from '@/types/database'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import VariantDisplay from '@/components/ui/VariantDisplay'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
@@ -94,7 +95,13 @@ function VariantStockGrid({
 // historial ahora vive dentro de este mismo modal, ver tarea "Actualizar
 // Stock" punto "mantener el historial de movimientos dentro del mismo
 // modal"), sin el ícono de reloj que mostraba el botón que lo abría aparte.
-function MovementsHistory({ movements }: { movements: InventoryMovement[] | null }) {
+function MovementsHistory({
+  movements,
+  variantsById,
+}: {
+  movements: InventoryMovement[] | null
+  variantsById: Map<string, AdminVariantStockRow>
+}) {
   if (movements === null) {
     return (
       <div className="flex items-center justify-center py-8 text-gray-400 dark:text-gray-500">
@@ -109,24 +116,28 @@ function MovementsHistory({ movements }: { movements: InventoryMovement[] | null
 
   return (
     <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto">
-      {movements.map((movement) => (
-        <div key={movement.id} className="border dark:border-gray-800 rounded-lg p-3 flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES[movement.movement_type]}`}>
-              {INVENTORY_MOVEMENT_TYPE_LABELS[movement.movement_type]}
-            </span>
-            <span className={`text-sm font-semibold ${movement.quantity_delta < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>
-              {movement.quantity_delta > 0 ? '+' : ''}
-              {movement.quantity_delta}
-            </span>
+      {movements.map((movement) => {
+        const variant = variantsById.get(movement.variant_id)
+        return (
+          <div key={movement.id} className="border dark:border-gray-800 rounded-lg p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className={`text-xs px-2 py-1 rounded-full whitespace-nowrap ${INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES[movement.movement_type]}`}>
+                {INVENTORY_MOVEMENT_TYPE_LABELS[movement.movement_type]}
+              </span>
+              <span className={`text-sm font-semibold ${movement.quantity_delta < 0 ? 'text-red-600 dark:text-red-400' : 'text-green-700 dark:text-green-400'}`}>
+                {movement.quantity_delta > 0 ? '+' : ''}
+                {movement.quantity_delta}
+              </span>
+            </div>
+            <VariantDisplay color={variant?.color} size={variant?.size} layout="inline" displaySize="sm" />
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              {formatOrderDate(movement.created_at)} · {formatOrderTime(movement.created_at)} ·{' '}
+              {movement.created_by ? 'Administrador' : 'Sistema (venta)'}
+            </p>
+            {movement.note && <p className="text-sm text-gray-700 dark:text-gray-300">{movement.note}</p>}
           </div>
-          <p className="text-xs text-gray-400 dark:text-gray-500">
-            {formatOrderDate(movement.created_at)} · {formatOrderTime(movement.created_at)} ·{' '}
-            {movement.created_by ? 'Administrador' : 'Sistema (venta)'}
-          </p>
-          {movement.note && <p className="text-sm text-gray-700 dark:text-gray-300">{movement.note}</p>}
-        </div>
-      ))}
+        )
+      })}
     </div>
   )
 }
@@ -208,6 +219,11 @@ function ProductStockAdjustModalContent({
     }),
     [variants, draft]
   )
+
+  // Para resolver color/talla de cada movimiento del historial (InventoryMovement
+  // solo trae variant_id, ver types/database.ts) contra las variantes ya
+  // cargadas del mismo producto — evita otra consulta.
+  const variantsById = useMemo(() => new Map((variants ?? []).map((v) => [v.variant_id, v])), [variants])
 
   function resetAndClose() {
     setDraft({})
@@ -324,7 +340,7 @@ function ProductStockAdjustModalContent({
 
           <div>
             <h3 className="text-sm font-semibold mb-3">Historial de movimientos</h3>
-            <MovementsHistory movements={movements} />
+            <MovementsHistory movements={movements} variantsById={variantsById} />
           </div>
         </div>
       </Modal>
