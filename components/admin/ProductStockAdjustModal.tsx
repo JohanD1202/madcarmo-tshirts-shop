@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useId, useMemo, useState, useTransition } from 'react'
+import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import {
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
@@ -20,7 +20,6 @@ import type { AdminStockProductRow, AdminVariantStockRow, InventoryMovement, Sto
 import type { AssociatedCombo } from '@/lib/services/combos_service'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
-import ComboComposition from '@/components/ui/ComboComposition'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
@@ -145,65 +144,16 @@ function MovementsHistory({
   )
 }
 
-// Un Combo asociado, colapsado por defecto — mismo patrón de expandir/
-// contraer que ya usa ComboCompositionToggle.tsx (useState propio por
-// instancia: al mapear un array de estos, cada elemento tiene su PROPIO
-// estado gracias a `key`, así que abrir uno nunca afecta a los demás), y el
-// mismo ícono chevron (ChevronDown/ChevronUp de lucide-react). El
-// desglose de "qué incluye" reutiliza ComboComposition.tsx TAL CUAL (círculo
-// de color + nombre + Talla, mismo componente que ya usa Admin -> Pedidos,
-// /rastrear-pedido, el carrito y el checkout) — ningún formato nuevo. Solo
-// lectura: no hay ningún input ni botón de guardar acá, `combo.sizes` es
-// meramente informativo (la(s) talla(s) que el propio Combo tiene
-// configuradas — combo_tshirt_items no guarda una talla por camiseta, ver
-// combos_service.ts) y nunca se pasa como `tshirtSize` a ComboComposition
-// (eso fijaría "Talla: X" en cada camiseta como si el Combo tuviera una
-// única talla elegida, que no es el caso acá — ver mismo criterio que ya
-// usa app/combos/[slug]/page.tsx, que tampoco pasa talla por ítem).
-//
-// El encabezado NO es un único <button> envolviendo todo: TshirtReferenceBadge
-// renderiza su propio <button> interno (para copiar la referencia), y HTML
-// no permite <button> dentro de <button> (error de hydration). En su lugar,
-// el toggle expandir/contraer es un <button> que envuelve solo el nombre +
-// chevron (ancho completo, mismo área clickeable que antes salvo la línea
-// de la referencia), y TshirtReferenceBadge queda como hermano independiente
-// debajo — mismo patrón visual/estructural que ya usa StockTable.tsx (nombre
-// arriba, referencia debajo, nunca uno dentro del botón del otro).
+// Un Combo asociado — puramente informativo: nombre + referencia (con su
+// botón de copiar existente, TshirtReferenceBadge.tsx, sin tocar). Sin
+// accordion ni desglose de composición: ver getCombosAssociatedWithTshirt/
+// getCombosAssociatedWithCap (combos_service.ts) para el detalle completo
+// que ya se resuelve en el servidor, simplemente no se renderiza acá.
 function AssociatedComboEntry({ combo }: { combo: AssociatedCombo }) {
-  const [isOpen, setIsOpen] = useState(false)
-  const contentId = useId()
-  const hasTshirts = combo.composition.tshirtItems.length > 0
-
   return (
-    <div className="bg-gray-50 dark:bg-gray-800 rounded-xl overflow-hidden">
-      <div className="p-4 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition">
-        <button
-          type="button"
-          onClick={() => setIsOpen((value) => !value)}
-          aria-expanded={isOpen}
-          aria-controls={contentId}
-          className="w-full flex items-center justify-between gap-3 text-left"
-        >
-          <p className="min-w-0 text-sm font-medium truncate">{combo.name}</p>
-          {isOpen ? (
-            <ChevronUp size={16} className="shrink-0 text-gray-400 dark:text-gray-500" />
-          ) : (
-            <ChevronDown size={16} className="shrink-0 text-gray-400 dark:text-gray-500" />
-          )}
-        </button>
-        <TshirtReferenceBadge reference={combo.reference} size="sm" className="mt-0.5" />
-      </div>
-
-      {isOpen && (
-        <div id={contentId} className="px-4 pb-4">
-          {hasTshirts && (
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
-              Talla{combo.sizes.length === 1 ? '' : 's'}: {combo.sizes.join(', ')}
-            </p>
-          )}
-          <ComboComposition combo={combo.composition} itemLayout="stacked" />
-        </div>
-      )}
+    <div className="bg-gray-50 dark:bg-gray-800 rounded-xl p-4">
+      <p className="min-w-0 text-sm font-medium truncate">{combo.name}</p>
+      <TshirtReferenceBadge reference={combo.reference} size="sm" className="mt-0.5" />
     </div>
   )
 }
