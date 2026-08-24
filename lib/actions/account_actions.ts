@@ -6,12 +6,11 @@ import { createClient } from '@/lib/supabase/server'
 import { type ActionState, errorMessage } from './action_state'
 import { createAddress, deleteAddress, setDefaultAddress } from '@/lib/services/addresses_service'
 import { handleError, AppError } from '@/lib/errors/app_error'
+import { isValidDocumentType, isValidDocumentNumber } from '@/lib/utils/document_validation'
 import type { ProfileUpdate, DocumentType, AddressInsert } from '@/types/database'
 
 const NAME_REGEX = /^[A-Za-zÀ-ÿ\s]{2,}$/
 const PHONE_REGEX = /^[0-9+()\s-]{7,20}$/
-const DOCUMENT_NUMBER_REGEX = /^[A-Za-z0-9-]{4,15}$/
-const DOCUMENT_TYPES: DocumentType[] = ['CC', 'CE', 'NIT', 'PPT', 'PA']
 
 // 23505 = unique_violation en Postgres. profiles.document_number es UNIQUE
 // (ver checkout_profile_sync.ts, mismo caso).
@@ -34,11 +33,18 @@ export async function updatePersonalDataAction(_prevState: ActionState, formData
     if (secondName && !NAME_REGEX.test(secondName)) return { error: 'Ingresa un segundo nombre válido' }
     if (!NAME_REGEX.test(lastName)) return { error: 'Ingresa un primer apellido válido' }
     if (secondLastName && !NAME_REGEX.test(secondLastName)) return { error: 'Ingresa un segundo apellido válido' }
-    if (documentType && !DOCUMENT_TYPES.includes(documentType as DocumentType)) {
+    if (documentType && !isValidDocumentType(documentType)) {
       return { error: 'Selecciona un tipo de documento válido' }
     }
-    if (documentNumber && !DOCUMENT_NUMBER_REGEX.test(documentNumber)) {
-      return { error: 'Ingresa un número de documento válido (sin espacios ni caracteres especiales)' }
+    // Un número sin tipo no se puede validar (cada tipo tiene su propia
+    // clase de caracteres, ver document_validation.ts) — a diferencia del
+    // checkout, acá ambos siguen siendo opcionales SI se dejan los dos
+    // vacíos, pero uno solo no alcanza.
+    if (documentNumber && !documentType) {
+      return { error: 'Selecciona el tipo de documento correspondiente' }
+    }
+    if (documentNumber && documentType && !isValidDocumentNumber(documentType, documentNumber)) {
+      return { error: 'Ingresa un número de documento válido para el tipo seleccionado' }
     }
     if (phone && (!PHONE_REGEX.test(phone) || phone.replace(/\D/g, '').length < 7)) {
       return { error: 'Ingresa un teléfono válido' }

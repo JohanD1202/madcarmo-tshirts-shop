@@ -90,12 +90,18 @@ describe('renderItemsTable', () => {
     expect(html).toContain('Incluye:')
     expect(html).toContain('Camisetas:')
     expect(html).toContain('1 Camiseta Urban (Referencia: MDC-0008)')
-    expect(html).toContain('Talla: L') // talla del propio item de pedido, aplicada a la camiseta del combo
     expect(html).toContain('Gorras:')
     expect(html).toContain('1 Gorra Classic (Referencia: MDCG-0003)')
-    expect(html).toContain('Talla: U') // las gorras de un combo siempre son talla universal U
 
-    // El Combo en sí no debe mostrar un color/talla propios (no tiene color de producto)
+    // La Talla del Combo (item.size = 'L') se muestra UNA sola vez, junto
+    // al Combo en sí — nunca repetida dentro de "Camisetas:" (ver
+    // requisito "eliminar la línea Talla que aparece dentro de cada
+    // camiseta del Combo").
+    expect((html.match(/Talla: L/g) ?? []).length).toBe(1)
+    // Las gorras de un combo siempre son talla universal U, en su propia línea.
+    expect(html).toContain('Talla: U')
+
+    // El Combo en sí no debe mostrar un color propio (no tiene color de producto)
     expect(html).not.toMatch(/Color: <\/span>/)
   })
 

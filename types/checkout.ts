@@ -36,8 +36,12 @@ export type CheckoutAddress = {
 // del nombre completo del comprador (ver checkout_utils.ts), pero el
 // usuario puede sobrescribirlo manualmente; editedManually evita que ese
 // valor manual se vuelva a pisar con el auto-cálculo. documentType/
-// documentNumber NO se auto-completan desde el comprador (a propósito: no
-// se puede asumir que el destinatario es la misma persona que compra).
+// documentNumber se autocompletan UNA sola vez con los del comprador al
+// continuar del paso 2 al 3 (mismo criterio "pristine, solo si sigue
+// vacío" que ya usa el teléfono de envío, ver handleContinueBuyerInfo en
+// app/carrito/page.tsx) — el destinatario puede no ser quien compra, así
+// que ambos campos siguen siendo editables después de autocompletarse, y
+// son obligatorios (ver validateCheckoutShipping).
 export type CheckoutRecipient = {
   name: string
   editedManually: boolean

@@ -34,11 +34,12 @@ function totalComboItemCount(combo: AdminOrderItemCombo): number {
 // con el layout 'inline' (el de Admin/rastreo) en el ancho más angosto del
 // checkout.
 //
-// tshirtSize NUNCA se pasa acá (a diferencia de OrderItemRow): la talla de
-// las camisetas del combo ya se muestra una vez en la línea principal del
-// item (VariantDisplay de CartItemRow/CheckoutSummaryItem) — repetirla por
-// cada camiseta sería redundante. Las gorras sí muestran su talla universal
-// 'U' (ComboComposition ya la fija sola, sin necesitar que se la pasen).
+// Las camisetas del combo nunca muestran su propia Talla (ComboComposition
+// ya no la recibe como prop): la talla del combo ya se muestra una vez en
+// la línea principal del item (VariantDisplay de CartItemRow/
+// CheckoutSummaryItem) — repetirla por cada camiseta sería redundante. Las
+// gorras sí muestran su talla universal 'U' (ComboComposition ya la fija
+// sola).
 export default function ComboCompositionToggle({ combo, className = '' }: ComboCompositionToggleProps) {
   const [isOpen, setIsOpen] = useState(false)
   const count = totalComboItemCount(combo)

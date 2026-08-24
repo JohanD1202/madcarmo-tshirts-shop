@@ -18,7 +18,7 @@ import {
 } from '@/lib/checkout/checkout_address_intent_storage'
 import { addAddressAction } from '@/lib/actions/account_actions'
 import type { Address } from '@/types/database'
-import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
+import type { CheckoutDeliveryMethod, CheckoutDocumentType, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
 import Accordion from '@/components/ui/Accordion'
 import CheckoutStepCard from '@/components/checkout/CheckoutStepCard'
@@ -262,6 +262,19 @@ export default function CarritoPage() {
       if (!buyerInfo.data.shippingAddress.phone) {
         buyerInfo.setAddressField('phone', buyerInfo.data.customer.phone)
       }
+
+      // Mismo criterio "pristine, una sola vez" que el teléfono de envío de
+      // arriba, ahora para el documento del destinatario (ver requisito
+      // "autocompletado con el documento del cliente, pero editable" —
+      // CheckoutRecipient.documentType/documentNumber en types/checkout.ts).
+      // UNA sola llamada (nunca dos setters separados: se pisarían entre sí,
+      // ver autofillRecipientDocument en useCheckoutBuyerInfo.ts). isValid ya
+      // garantizó que buyerInfo.data.customer.documentType es un
+      // CheckoutDocumentType real (nunca ''), de ahí el cast.
+      buyerInfo.autofillRecipientDocument(
+        buyerInfo.data.customer.documentType as CheckoutDocumentType,
+        buyerInfo.data.customer.documentNumber
+      )
 
       setCurrentStep(3)
     }

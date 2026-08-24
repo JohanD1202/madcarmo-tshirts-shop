@@ -3,13 +3,6 @@ import VariantDisplay from './VariantDisplay'
 
 type ComboCompositionProps = {
   combo: AdminOrderItemCombo
-  // Talla del propio item de pedido/carrito, aplicada a TODAS las camisetas
-  // del combo — combo_tshirt_items no tiene columna de talla propia (ver
-  // COMMENT ON TABLE combo_tshirt_items en 20260829000000_combos.sql). Las
-  // gorras del combo siempre usan la talla universal 'U' (mismo criterio,
-  // ver comentario de combo.size en esa misma migración) — nunca se recibe
-  // por prop, se fija acá.
-  tshirtSize?: string | null
   // 'inline' (default, sin cambios): nombre/referencia y círculo+color
   // comparten fila (se envuelve solo si no cabe) — layout ya usado en
   // Admin → Pedidos y /rastrear-pedido (OrderItemRow.tsx), sin tocar.
@@ -30,7 +23,19 @@ type ComboCompositionProps = {
 // CheckoutSummaryItem.tsx, vía ComboCompositionToggle.tsx) — MISMA
 // presentación en los cuatro lugares donde se muestra el contenido de un
 // Combo ya elegido, nunca una segunda implementación de este desglose.
-export default function ComboComposition({ combo, tshirtSize, itemLayout = 'inline', className = '' }: ComboCompositionProps) {
+// Las camisetas del Combo NUNCA muestran su propia "Talla" acá: la talla
+// del Combo (una sola, aplicada a todas sus camisetas — combo_tshirt_items
+// no tiene columna de talla propia, ver COMMENT ON TABLE
+// combo_tshirt_items en 20260829000000_combos.sql) ya se muestra UNA vez
+// más arriba, junto al item principal del Combo (ver VariantDisplay en
+// OrderItemRow.tsx / renderVariantLines en layout.ts) — repetirla acá por
+// cada camiseta era el bug que este componente corregía (ver requisito
+// "eliminar la línea Talla que aparece dentro de cada camiseta del
+// Combo"). Las gorras del Combo sí siguen mostrando su propia "Talla: U"
+// (talla universal fija, ver comentario de combo.size en esa misma
+// migración), en su propia línea (nunca junto a "Color" — ver
+// VariantDisplay, que ya separa color y talla en líneas distintas).
+export default function ComboComposition({ combo, itemLayout = 'inline', className = '' }: ComboCompositionProps) {
   if (combo.tshirtItems.length === 0 && combo.capItems.length === 0) return null
 
   const itemRowClassName = itemLayout === 'stacked' ? 'flex flex-col gap-1' : 'flex flex-wrap items-center gap-x-2 gap-y-1'
@@ -45,9 +50,7 @@ export default function ComboComposition({ combo, tshirtSize, itemLayout = 'inli
               <span>
                 {tshirtItem.quantity} {tshirtItem.name} (Referencia: {tshirtItem.reference})
               </span>
-              {tshirtItem.color && (
-                <VariantDisplay color={tshirtItem.color} size={tshirtSize} layout="inline" displaySize="sm" />
-              )}
+              {tshirtItem.color && <VariantDisplay color={tshirtItem.color} layout="inline" displaySize="sm" />}
             </div>
           ))}
         </div>

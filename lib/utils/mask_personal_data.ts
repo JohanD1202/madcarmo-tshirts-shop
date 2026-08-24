@@ -43,6 +43,42 @@ export function maskDocument(document: string | null): string | null {
   return `${'*'.repeat(value.length - 4)}${last4}`
 }
 
+// "3009998877" -> "300*******" (primeros 3 dígitos visibles, TODO el resto
+// oculto — a diferencia de maskPhone, nunca revela los últimos dígitos).
+// Usado específicamente para el teléfono del COMPRADOR en /rastrear-pedido
+// (Card "Cliente", ver requisito "mostrar los primeros 3 dígitos, ocultar
+// los restantes"): el teléfono de ENTREGA (shipping_phone) sigue
+// enmascarándose con maskPhone, sin cambios — son dos personas y dos
+// criterios de ocultamiento distintos pedidos para esta tarea, no el mismo
+// dato mostrado dos veces.
+export function maskPhonePrefixOnly(phone: string | null): string | null {
+  if (!phone) return phone
+
+  const value = phone.trim()
+  if (value.length <= 3) return '*'.repeat(value.length)
+
+  return `${value.slice(0, 3)}${'*'.repeat(value.length - 3)}`
+}
+
+// "1234567890" -> "1234****90" (primeros 4 + últimos 2 visibles, medio
+// oculto) — distinto de maskDocument (que solo revela los últimos 4).
+// Usado específicamente para el documento del COMPRADOR en /rastrear-pedido
+// (Card "Cliente", ver requisito "primeros 4 ... últimos 2 ... ocultar lo
+// que queda en medio"): el documento del DESTINATARIO sigue
+// enmascarándose con maskDocument, sin cambios. Longitud <= 6 no deja
+// ningún carácter intermedio por ocultar (4 + 2 = 6), así que se enmascara
+// completo en vez de revelarlo entero.
+export function maskDocumentMiddle(document: string | null): string | null {
+  if (!document) return document
+
+  const value = document.trim()
+  if (value.length <= 6) return '*'.repeat(value.length)
+
+  const first = value.slice(0, 4)
+  const last = value.slice(-2)
+  return `${first}${'*'.repeat(value.length - 6)}${last}`
+}
+
 // "Barrio Victoria" -> "Bar**** Vic****" (cada palabra por separado:
 // primeras 3 letras + sufijo fijo de 4 asteriscos). Palabras de 3
 // caracteres o menos muestran solo su primera letra, mismo criterio que

@@ -27,6 +27,16 @@ type DownloadTrackingPdfButtonProps = { order: PublicOrderDetail }
 // complemento (get_order_tracking nunca los expone) — downloadOrderPdf ya
 // omite esos campos solo cuando vienen ausentes, sin necesitar ningún caso
 // especial acá.
+//
+// customer_name/customer_email/customer_document/customer_phone se pasan
+// explícitamente en `undefined`: PublicOrderDetail SÍ los trae desde
+// 20260917000000_public_order_tracking_customer_info.sql (para la Card
+// "Cliente" nueva de esta misma página, ver OrderTrackingResult.tsx), pero
+// el requisito de esa tarea es "únicamente la representación visual en
+// /rastrear-pedido" — el PDF descargable de este flujo debe seguir
+// exactamente igual que antes (sin sección "Información del cliente", ver
+// downloadOrderPdf), así que se blanquean acá en vez de dejar que el
+// `...order` de abajo los arrastre sin enmascarar.
 export default function DownloadTrackingPdfButton({ order }: DownloadTrackingPdfButtonProps) {
   const [generating, setGenerating] = useState(false)
 
@@ -36,6 +46,10 @@ export default function DownloadTrackingPdfButton({ order }: DownloadTrackingPdf
     try {
       await downloadOrderPdf({
         ...order,
+        customer_name: undefined,
+        customer_email: undefined,
+        customer_document: undefined,
+        customer_phone: undefined,
         recipient_name: maskFullName(order.recipient_name),
         recipient_document_number: maskDocument(order.recipient_document_number),
         shipping_phone: maskPhone(order.shipping_phone) ?? order.shipping_phone,

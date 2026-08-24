@@ -44,6 +44,7 @@ type UseCheckoutBuyerInfoResult = {
   setRecipientName: (value: string) => void
   setRecipientDocumentType: (value: CheckoutDocumentType) => void
   setRecipientDocumentNumber: (value: string) => void
+  autofillRecipientDocument: (documentType: CheckoutDocumentType, documentNumber: string) => void
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
@@ -116,6 +117,26 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
 
   function setRecipientDocumentNumber(value: string) {
     setCheckoutBuyerInfo({ ...data, recipient: { ...data.recipient, documentNumber: value } })
+  }
+
+  // Autocompleta AMBOS campos del documento del destinatario en una sola
+  // actualización de estado — a diferencia de llamar
+  // setRecipientDocumentType() y setRecipientDocumentNumber() por
+  // separado, que en la práctica se pisarían entre sí: las dos leen el
+  // mismo `data` cerrado en este render (el segundo `setCheckoutBuyerInfo`
+  // partiría de `data.recipient` SIN el cambio que acaba de hacer el
+  // primero, perdiéndolo). El chequeo "pristine, solo si sigue vacío" vive
+  // ACÁ (por campo, no uno solo para los dos) para que autocompletar el
+  // tipo nunca dependa de si el número también estaba vacío, y viceversa.
+  function autofillRecipientDocument(documentType: CheckoutDocumentType, documentNumber: string) {
+    setCheckoutBuyerInfo({
+      ...data,
+      recipient: {
+        ...data.recipient,
+        documentType: data.recipient.documentType || documentType,
+        documentNumber: data.recipient.documentNumber || documentNumber,
+      },
+    })
   }
 
   function setNotes(value: string) {
@@ -229,6 +250,7 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setRecipientName,
     setRecipientDocumentType,
     setRecipientDocumentNumber,
+    autofillRecipientDocument,
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,

@@ -295,33 +295,38 @@ export default function DeliveryMethodStep({
               showError={shouldShow('recipientName')}
               onChange={setRecipientName}
               onBlur={() => handleBlur('recipientName')}
-              placeholder="Nombre de quien recibe el pedido"
+              placeholder="Nombre completo de quien recibe el pedido"
             />
             <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
               Se completa automáticamente con tu nombre; puedes editarlo si el pedido lo recibirá otra persona.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-            <Select
-              label="Tipo de documento del destinatario"
-              value={recipient.documentType}
-              options={DOCUMENT_TYPE_OPTIONS}
-              placeholder="Selecciona un tipo (opcional)"
-              required={false}
-              showError={false}
-              onChange={(v) => setRecipientDocumentType(v as CheckoutDocumentType)}
-            />
-            <Field
-              label="Documento del destinatario"
-              value={recipient.documentNumber}
-              error={errors.recipientDocumentNumber}
-              showError={shouldShow('recipientDocumentNumber')}
-              onChange={setRecipientDocumentNumber}
-              onBlur={() => handleBlur('recipientDocumentNumber')}
-              placeholder="Ej: 1020304050 (opcional)"
-              required={false}
-            />
+          <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+              <Select
+                label="Tipo de documento del destinatario"
+                value={recipient.documentType}
+                options={DOCUMENT_TYPE_OPTIONS}
+                placeholder="Selecciona un tipo"
+                error={errors.recipientDocumentType}
+                showError={shouldShow('recipientDocumentType')}
+                onChange={(v) => setRecipientDocumentType(v as CheckoutDocumentType)}
+                onBlur={() => handleBlur('recipientDocumentType')}
+              />
+              <Field
+                label="Documento del destinatario"
+                value={recipient.documentNumber}
+                error={errors.recipientDocumentNumber}
+                showError={shouldShow('recipientDocumentNumber')}
+                onChange={setRecipientDocumentNumber}
+                onBlur={() => handleBlur('recipientDocumentNumber')}
+                placeholder="Ej: 1020304050"
+              />
+            </div>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+              Se completa automáticamente con tu documento; puedes editarlo si el pedido lo recibirá otra persona.
+            </p>
           </div>
 
           <div>

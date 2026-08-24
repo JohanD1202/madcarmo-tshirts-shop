@@ -41,7 +41,7 @@ export default function OrderItemRow({ item }: { item: AdminOrderItem }) {
         </div>
 
         {item.product_type === 'combo' && item.combo && (
-          <ComboComposition combo={item.combo} tshirtSize={item.size} className="mt-2" />
+          <ComboComposition combo={item.combo} className="mt-2" />
         )}
       </div>
 

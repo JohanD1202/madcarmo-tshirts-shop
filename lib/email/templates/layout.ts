@@ -103,18 +103,23 @@ function renderVariantLines(color: string | null, size: string | null, colorHex?
 // y misma información (cantidad + nombre + referencia + color/talla) que
 // ComboComposition.tsx (Admin → Pedidos, /rastrear-pedido, carrito,
 // checkout): ningún segundo criterio de qué mostrar por componente, solo
-// traducido a HTML con estilos inline en vez de JSX. `tshirtSize` es la
-// talla del propio item de pedido (combo_tshirt_items no tiene columna de
-// talla propia — la talla es una sola por Combo, ver
-// 20260829000000_combos.sql), aplicada a TODAS sus camisetas; las gorras
-// del Combo siempre usan la talla universal 'U'.
-function renderComboComposition(combo: AdminOrderItemCombo, tshirtSize: string | null): string {
+// traducido a HTML con estilos inline en vez de JSX. Las camisetas NUNCA
+// muestran su propia "Talla" acá: la talla del Combo (una sola,
+// combo_tshirt_items no tiene columna de talla propia — ver
+// 20260829000000_combos.sql) ya se muestra UNA vez más arriba, junto al
+// item principal del Combo (ver renderItemsTable) — repetirla por cada
+// camiseta era el bug que esta función corregía (ver requisito "eliminar
+// la línea Talla que aparece dentro de cada camiseta del Combo"). Las
+// gorras del Combo siguen mostrando su propia "Talla: U" (talla universal
+// fija), en su propia línea (renderVariantLines ya separa color y talla
+// con <br/>, nunca en la misma línea).
+function renderComboComposition(combo: AdminOrderItemCombo): string {
   if (combo.tshirtItems.length === 0 && combo.capItems.length === 0) return ''
 
   const tshirtRows = combo.tshirtItems
     .map(
       (item) =>
-        `<div style="margin:4px 0 0; font-size:12px; color:#374151;">${item.quantity} ${escapeHtml(item.name)} (Referencia: ${escapeHtml(item.reference)})${renderVariantLines(item.color, tshirtSize)}</div>`
+        `<div style="margin:4px 0 0; font-size:12px; color:#374151;">${item.quantity} ${escapeHtml(item.name)} (Referencia: ${escapeHtml(item.reference)})${renderVariantLines(item.color, null)}</div>`
     )
     .join('')
 
@@ -157,16 +162,14 @@ export function renderItemsTable(
       const referenceLine = item.product_reference
         ? `<br /><span style="color:#6b7280; font-size:12px;">Referencia: ${escapeHtml(item.product_reference)}</span>`
         : ''
-      // Los Combos muestran su propio desglose de componentes (Incluye:) en
-      // vez de un único color/talla — un Combo no tiene un color propio, la
-      // variante que sí aplica es la de cada componente (ver
-      // renderComboComposition). Para tshirt/cap sigue siendo color/talla
-      // del propio item, sin cambios.
+      // Los Combos muestran su propia Talla (la del Combo, una sola vez —
+      // reutiliza renderVariantLines con color null, ya que un Combo no
+      // tiene color propio) seguida de su desglose de componentes
+      // (Incluye:, ver renderComboComposition). Para tshirt/cap sigue
+      // siendo color/talla del propio item, sin cambios.
       const variantOrComboLines =
         item.product_type === 'combo'
-          ? item.combo
-            ? renderComboComposition(item.combo, item.size)
-            : ''
+          ? renderVariantLines(null, item.size) + (item.combo ? renderComboComposition(item.combo) : '')
           : renderVariantLines(item.color, item.size)
 
       return `<tr>

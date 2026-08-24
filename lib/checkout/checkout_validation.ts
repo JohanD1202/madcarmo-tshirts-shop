@@ -1,5 +1,5 @@
 import type { CheckoutBuyerInfo } from '@/types/checkout'
-import { DOCUMENT_TYPE_OPTIONS } from './checkout_constants'
+import { isValidDocumentType, isValidDocumentNumber } from '@/lib/utils/document_validation'
 
 export type CheckoutBuyerInfoField =
   | 'firstName'
@@ -18,6 +18,7 @@ export type CheckoutBuyerInfoField =
   | 'neighborhood'
   | 'recipientName'
   | 'shippingPhone'
+  | 'recipientDocumentType'
   | 'recipientDocumentNumber'
 
 export type CheckoutBuyerInfoErrors = Partial<Record<CheckoutBuyerInfoField, string>>
@@ -25,10 +26,6 @@ export type CheckoutBuyerInfoErrors = Partial<Record<CheckoutBuyerInfoField, str
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 const PHONE_REGEX = /^[0-9+()\s-]{7,20}$/
 const NAME_REGEX = /^[A-Za-zÀ-ÿ\s]{2,}$/
-// Solo letras, números y guion (NIT usa dígito de verificación con guion);
-// sin espacios, ni al inicio/fin ni en medio del número.
-const DOCUMENT_NUMBER_REGEX = /^[A-Za-z0-9-]{4,15}$/
-const DOCUMENT_TYPES = new Set(DOCUMENT_TYPE_OPTIONS.map((option) => option.value))
 
 // Validación del "Información del comprador": nombre, documento, contacto
 // y las dos declaraciones legales. No incluye dirección de envío ni
@@ -63,15 +60,15 @@ export function validateCheckoutBuyerInfo(data: CheckoutBuyerInfo): CheckoutBuye
     errors.phone = 'Ingresa un teléfono válido'
   }
 
-  if (!DOCUMENT_TYPES.has(customer.documentType as (typeof DOCUMENT_TYPE_OPTIONS)[number]['value'])) {
+  if (!isValidDocumentType(customer.documentType)) {
     errors.documentType = 'Selecciona un tipo de documento'
   }
 
   const documentNumber = customer.documentNumber.trim()
   if (!documentNumber) {
     errors.documentNumber = 'El número de documento es requerido'
-  } else if (documentNumber.includes(' ') || !DOCUMENT_NUMBER_REGEX.test(documentNumber)) {
-    errors.documentNumber = 'Ingresa un número de documento válido (sin espacios ni caracteres especiales)'
+  } else if (!isValidDocumentNumber(customer.documentType, documentNumber)) {
+    errors.documentNumber = 'Ingresa un número de documento válido para el tipo seleccionado'
   }
 
   if (!data.ageConfirmed) {
@@ -87,9 +84,13 @@ export function validateCheckoutBuyerInfo(data: CheckoutBuyerInfo): CheckoutBuye
 
 // Validación del paso "Método de entrega": datos de envío y destinatario.
 // Se evalúa aparte porque solo aplica una vez que el usuario seleccionó el
-// método de entrega. El documento del destinatario es opcional (igual que
-// en la base de datos: recipient_document_type/number son nullable) —
-// solo se valida el formato si el usuario lo llena.
+// método de entrega. El documento del destinatario es obligatorio (aunque
+// recipient_document_type/number sigan siendo nullable en la base de
+// datos — la restricción es solo de la capa de aplicación, mismo criterio
+// que ya usa el resto del checkout): se autocompleta una vez desde el
+// documento del comprador (ver handleContinueBuyerInfo en
+// app/carrito/page.tsx) precisamente para que completarlo no sea trabajo
+// extra, pero el campo en sí ya no acepta quedar vacío.
 export function validateCheckoutShipping(data: CheckoutBuyerInfo): CheckoutBuyerInfoErrors {
   const errors: CheckoutBuyerInfoErrors = {}
   const { shippingAddress, recipient } = data
@@ -98,9 +99,15 @@ export function validateCheckoutShipping(data: CheckoutBuyerInfo): CheckoutBuyer
     errors.recipientName = 'Ingresa un nombre de destinatario válido'
   }
 
+  if (!isValidDocumentType(recipient.documentType)) {
+    errors.recipientDocumentType = 'Selecciona un tipo de documento'
+  }
+
   const recipientDocumentNumber = recipient.documentNumber.trim()
-  if (recipientDocumentNumber && !DOCUMENT_NUMBER_REGEX.test(recipientDocumentNumber)) {
-    errors.recipientDocumentNumber = 'Ingresa un número de documento válido (sin espacios ni caracteres especiales)'
+  if (!recipientDocumentNumber) {
+    errors.recipientDocumentNumber = 'El número de documento del destinatario es requerido'
+  } else if (!isValidDocumentNumber(recipient.documentType, recipientDocumentNumber)) {
+    errors.recipientDocumentNumber = 'Ingresa un número de documento válido para el tipo seleccionado'
   }
 
   const shippingPhoneDigits = shippingAddress.phone.replace(/\D/g, '')

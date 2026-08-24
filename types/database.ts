@@ -1048,19 +1048,21 @@ export type AdminOrderPayment = {
 }
 
 // Ficha pública de /rastrear-pedido (ver get_order_tracking en
-// 20260805020000_orders_add_shipping_neighborhood.sql). Requiere
+// 20260805020000_orders_add_shipping_neighborhood.sql /
+// 20260917000000_public_order_tracking_customer_info.sql). Requiere
 // referencia + customer_document coincidiendo, validados en una única
 // consulta dentro de la RPC. Deliberadamente más angosto que
-// AdminOrderDetail: sin id/profile_id, sin customer_* (el documento del
-// comprador es solo un parámetro de búsqueda, nunca se devuelve), sin
-// payment y sin shipping_address/shipping_complement/shipping_notes — la
-// RPC que la alimenta jamás selecciona esas columnas, así que este tipo
-// nunca podría rellenarlas aunque quisiera. recipient_name/
-// recipient_document_number/shipping_phone/shipping_neighborhood viajan
-// completos hasta el server component para poder enmascararse de forma
-// consistente en la UI (ver lib/utils/mask_personal_data.ts) — nunca se
-// renderizan tal cual. items reutiliza AdminOrderItem: la RPC devuelve las
-// mismas columnas por producto.
+// AdminOrderDetail: sin id/profile_id, sin payment y sin
+// shipping_address/shipping_complement/shipping_notes — la RPC que la
+// alimenta jamás selecciona esas columnas, así que este tipo nunca podría
+// rellenarlas aunque quisiera. customer_name/customer_email/
+// customer_document/customer_phone (Card "Cliente" de /rastrear-pedido) y
+// recipient_name/recipient_document_number/shipping_phone/
+// shipping_neighborhood viajan completos hasta el server component para
+// poder enmascararse de forma consistente en la UI (ver
+// lib/utils/mask_personal_data.ts) — nunca se renderizan tal cual, salvo
+// customer_email (el requisito pide mostrarlo completo). items reutiliza
+// AdminOrderItem: la RPC devuelve las mismas columnas por producto.
 export type PublicOrderDetail = {
   reference: string
   created_at: string
@@ -1070,6 +1072,10 @@ export type PublicOrderDetail = {
   discount: number
   shipping_cost: number | null
   total: number
+  customer_name: string | null
+  customer_email: string | null
+  customer_document: string | null
+  customer_phone: string | null
   recipient_name: string | null
   recipient_document_type: DocumentType | null
   recipient_document_number: string | null
