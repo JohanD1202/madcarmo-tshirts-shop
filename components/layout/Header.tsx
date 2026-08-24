@@ -11,7 +11,7 @@ import AnnouncementBar from './AnnouncementBar'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
-import type { HeaderNavGender } from '@/lib/services/header_nav_service'
+import type { HeaderNavGender, HeaderNavProductType } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import { CAMPAIGN_TYPE_DECORATION, type CampaignDecorationImage } from '@/lib/constants/campaign_theme'
 import ThemeToggle from '@/components/ui/ThemeToggle'
@@ -37,10 +37,32 @@ type HeaderProps = {
   newsletterDiscountPercentage: number
 }
 
-// Dropdown de 2 niveles (categorías -> etiquetas) para un género, mismo
-// patrón CSS-only group/group-hover ya usado para el menú de usuario más
-// abajo en este archivo — sin estado JS nuevo. Solo desktop (hover), igual
-// que el resto de esta barra hoy (sin variante móvil).
+// Base path del primer nivel (tipo de producto) del dropdown. Camisetas
+// tiene ruta propia por género (/hombre, /mujer...); Gorras y Combos son
+// una única página pública filtrable por género vía ?genero= (ver
+// app/gorras/page.tsx y app/combos/page.tsx) — mismo patrón que ya usa
+// CategoryFilterBar para esos dos tipos.
+function productTypeBasePath(type: HeaderNavProductType['type'], genderSlug: string, genderBasePath: string): string {
+  if (type === 'tshirt') return genderBasePath
+  return `/${type === 'cap' ? 'gorras' : 'combos'}?genero=${genderSlug}`
+}
+
+// Href del segundo nivel (colección), agregando ?categoria= sobre el base
+// path del tipo de producto correspondiente — mismo query param
+// (`categoria`) que ya consumen las 4 páginas de género y /gorras|/combos.
+function collectionHref(type: HeaderNavProductType['type'], genderSlug: string, genderBasePath: string, collectionSlug: string): string {
+  const basePath = productTypeBasePath(type, genderSlug, genderBasePath)
+  const separator = basePath.includes('?') ? '&' : '?'
+  return `${basePath}${separator}categoria=${collectionSlug}`
+}
+
+// Dropdown de 2 niveles (tipo de producto -> colecciones) para un género,
+// mismo patrón CSS-only group/group-hover ya usado para el menú de usuario
+// más abajo en este archivo — sin estado JS nuevo. Solo desktop (hover),
+// igual que el resto de esta barra hoy (sin variante móvil). Los tipos de
+// producto y sus colecciones ya llegan filtrados por género+visibilidad
+// desde getHeaderNavData (ver header_nav_service.ts) — este componente solo
+// arma los hrefs, sin lógica de negocio propia.
 function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
   const basePath = GENDER_BASE_PATHS[gender.slug] ?? `/${gender.slug}`
 
@@ -54,35 +76,28 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
         {gender.name}
       </Link>
 
-      {gender.categories.length > 0 && (
+      {gender.productTypes.length > 0 && (
         <div className="absolute left-0 top-full pt-2 hidden group-hover/gender:block z-50">
           <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
-            <Link
-              href={basePath}
-              className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-            >
-              Camisetas
-            </Link>
-            <div className="my-2 border-t border-gray-100 dark:border-gray-800" />
-            {gender.categories.map((category) => (
-              <div key={category.id} className="relative group/cat">
+            {gender.productTypes.map((productType) => (
+              <div key={productType.type} className="relative group/type">
                 <Link
-                  href={`${basePath}?categoria=${category.slug}`}
-                  className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+                  href={productTypeBasePath(productType.type, gender.slug, basePath)}
+                  className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                 >
-                  {category.name}
+                  {productType.label}
                 </Link>
 
-                {category.tags.length > 0 && (
-                  <div className="absolute left-full top-0 pl-2 hidden group-hover/cat:block">
+                {productType.collections.length > 0 && (
+                  <div className="absolute left-full top-0 pl-2 hidden group-hover/type:block">
                     <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[160px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
-                      {category.tags.map((tag) => (
+                      {productType.collections.map((collection) => (
                         <Link
-                          key={tag.id}
-                          href={`${basePath}?categoria=${category.slug}&tag=${tag.slug}`}
+                          key={collection.id}
+                          href={collectionHref(productType.type, gender.slug, basePath, collection.slug)}
                           className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                         >
-                          {tag.name}
+                          {collection.name}
                         </Link>
                       ))}
                     </div>

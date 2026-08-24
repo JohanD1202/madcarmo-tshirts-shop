@@ -21,26 +21,30 @@ const BENEFITS = [
 
 type FooterCollection = { slug: string; name: string; href: string }
 
-// "Colecciones" del footer = las mismas categorías que ya arma
-// getHeaderNavData para el menú del Header (género -> categorías), sin
-// volver a consultar Supabase: se deriva de la prop `navData`, que
-// app/layout.tsx ya calcula una vez por request para el Header. Una
-// categoría puede aparecer bajo más de un género (no tiene un género fijo
-// en el modelo, ver categories_service.ts), así que se deduplica por slug y
-// enlaza al primer género bajo el que aparece — mismo patrón de URL
-// (`${basePath}?categoria=${slug}`) que ya usa GenderNavLink en el Header,
-// así que el link siempre lleva a una página real con esos productos.
+// "Colecciones" del footer = las colecciones de Camisetas que ya arma
+// getHeaderNavData para el menú del Header (género -> tipo de producto ->
+// colecciones), sin volver a consultar Supabase: se deriva de la prop
+// `navData`, que app/layout.tsx ya calcula una vez por request para el
+// Header. Solo el tipo "tshirt" (Gorras/Combos quedaron fuera de este
+// listado desde antes de que existiera esa distinción, ver historial de
+// este archivo) — una colección puede aparecer bajo más de un género (no
+// tiene un género fijo en el modelo, ver categories_service.ts), así que se
+// deduplica por slug y enlaza al primer género bajo el que aparece — mismo
+// patrón de URL (`${basePath}?categoria=${slug}`) que ya usa GenderNavLink
+// en el Header, así que el link siempre lleva a una página real con esos
+// productos.
 function getFooterCollections(navData: HeaderNavGender[]): FooterCollection[] {
   const bySlug = new Map<string, FooterCollection>()
 
   for (const gender of navData) {
     const basePath = GENDER_BASE_PATHS[gender.slug] ?? `/${gender.slug}`
-    for (const category of gender.categories) {
-      if (bySlug.has(category.slug)) continue
-      bySlug.set(category.slug, {
-        slug: category.slug,
-        name: category.name,
-        href: `${basePath}?categoria=${category.slug}`,
+    const tshirtCollections = gender.productTypes.find((productType) => productType.type === 'tshirt')?.collections ?? []
+    for (const collection of tshirtCollections) {
+      if (bySlug.has(collection.slug)) continue
+      bySlug.set(collection.slug, {
+        slug: collection.slug,
+        name: collection.name,
+        href: `${basePath}?categoria=${collection.slug}`,
       })
     }
   }

@@ -65,3 +65,40 @@ export const getVisibleTshirtIdsForGender = cache(async (genderId: string): Prom
 
   return (visibleRows ?? []).map((row) => row.id as string)
 })
+
+// Ids de gorras visibles con género `genderId`. A diferencia de
+// getVisibleTshirtIdsForGender, `cap.gender_id` es una FK directa NOT NULL
+// (ver 20260827000000_caps_product_type.sql) — no many-to-many como
+// tshirt_genders — así que un único query a `cap` basta, sin el paso
+// intermedio por una tabla puente de género. Cacheada por request: mismo
+// criterio que getVisibleTshirtIdsForGender (header nav, ver
+// header_nav_service.ts, y categories_service.ts la resuelven para el
+// MISMO genderId dentro del mismo request).
+export const getVisibleCapIdsForGender = cache(async (genderId: string): Promise<string[]> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('cap')
+    .select('id')
+    .eq('gender_id', genderId)
+    .eq('is_visible', true)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.id as string)
+})
+
+// Mismo contrato que getVisibleCapIdsForGender, sobre `combo` (gender_id
+// también es FK directa NOT NULL, ver
+// 20260830000000_combo_gender_categories_tags.sql).
+export const getVisibleComboIdsForGender = cache(async (genderId: string): Promise<string[]> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('combo')
+    .select('id')
+    .eq('gender_id', genderId)
+    .eq('is_visible', true)
+
+  handleError(error)
+
+  return (data ?? []).map((row) => row.id as string)
+})

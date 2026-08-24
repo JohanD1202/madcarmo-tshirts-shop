@@ -4,7 +4,12 @@ import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
 import { generateCategorySeoText } from '@/lib/seo/seo_generator'
-import { getGenderId, getVisibleTshirtIdsForGender } from '@/lib/services/genders_service'
+import {
+  getGenderId,
+  getVisibleTshirtIdsForGender,
+  getVisibleCapIdsForGender,
+  getVisibleComboIdsForGender,
+} from '@/lib/services/genders_service'
 import type { Category, CategoryInsert, CategoryUpdate, ProductType } from '@/types/database'
 
 // product_types ya no es una columna propia: viene de category_product_types
@@ -188,6 +193,81 @@ export const getCategoriesForGender = cache(async (genderSlug: string): Promise<
   const [categories, categoryIds] = await Promise.all([
     getCategories(),
     getCategoryIdsWithVisibleTshirts(genderId),
+  ])
+
+  return categories.filter((category) => category.active && categoryIds.has(category.id))
+})
+
+// Ids de categorías con al menos una gorra visible de género `genderId`
+// dentro de una categoría activa. Mismo camino en dos pasos que
+// getCategoryIdsWithVisibleTshirts (ids visibles -> tabla puente ->
+// categorías activas, sin filtros dotted-path multi-nivel de PostgREST
+// sobre relaciones anidadas) — más corto acá porque cap.gender_id ya es una
+// FK directa (ver getVisibleCapIdsForGender), sin el paso intermedio
+// tshirt_genders.
+async function getCategoryIdsWithVisibleCaps(genderId: string): Promise<Set<string>> {
+  const supabase = await createClient()
+
+  const visibleIds = await getVisibleCapIdsForGender(genderId)
+  if (visibleIds.length === 0) return new Set()
+
+  const { data, error } = await supabase
+    .from('cap_categories')
+    .select('category_id, categories!inner(active)')
+    .in('cap_id', visibleIds)
+    .eq('categories.active', true)
+
+  handleError(error)
+
+  const rows = (data ?? []) as unknown as { category_id: string }[]
+  return new Set(rows.map((row) => row.category_id))
+}
+
+// Categorías activas con al menos una gorra visible para el género de slug
+// `genderSlug` — mismo contrato y mismo criterio de cacheo por request que
+// getCategoriesForGender, para el nivel "Gorras" del dropdown del header
+// (ver header_nav_service.ts).
+export const getCategoriesWithVisibleCapsForGender = cache(async (genderSlug: string): Promise<Category[]> => {
+  const genderId = await getGenderId(genderSlug)
+
+  const [categories, categoryIds] = await Promise.all([
+    getCategories(),
+    getCategoryIdsWithVisibleCaps(genderId),
+  ])
+
+  return categories.filter((category) => category.active && categoryIds.has(category.id))
+})
+
+// Mismo camino que getCategoryIdsWithVisibleCaps, sobre combo_categories/
+// combo (combo.gender_id también es FK directa, ver
+// 20260830000000_combo_gender_categories_tags.sql).
+async function getCategoryIdsWithVisibleCombos(genderId: string): Promise<Set<string>> {
+  const supabase = await createClient()
+
+  const visibleIds = await getVisibleComboIdsForGender(genderId)
+  if (visibleIds.length === 0) return new Set()
+
+  const { data, error } = await supabase
+    .from('combo_categories')
+    .select('category_id, categories!inner(active)')
+    .in('combo_id', visibleIds)
+    .eq('categories.active', true)
+
+  handleError(error)
+
+  const rows = (data ?? []) as unknown as { category_id: string }[]
+  return new Set(rows.map((row) => row.category_id))
+}
+
+// Categorías activas con al menos un combo visible para el género de slug
+// `genderSlug` — mismo contrato que getCategoriesWithVisibleCapsForGender,
+// para el nivel "Combos" del dropdown del header.
+export const getCategoriesWithVisibleCombosForGender = cache(async (genderSlug: string): Promise<Category[]> => {
+  const genderId = await getGenderId(genderSlug)
+
+  const [categories, categoryIds] = await Promise.all([
+    getCategories(),
+    getCategoryIdsWithVisibleCombos(genderId),
   ])
 
   return categories.filter((category) => category.active && categoryIds.has(category.id))
