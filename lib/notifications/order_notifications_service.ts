@@ -8,12 +8,12 @@ import {
   sendOrderCancelledEmail,
 } from '@/lib/email/order_email_service'
 import type { SendResult } from '@/lib/email/resend_client'
+import { ITEM_COLUMNS, resolveOrderItemsDetail, type OrderItemRow } from '@/lib/services/orders_service'
 import type { OrderNotificationData, OrderNotificationItem, OrderStatusChangeEmailData, OrderStatus } from '@/types/database'
 
 const STATUS_CHANGE_ORDER_COLUMNS = 'id, reference, customer_name, customer_email, tracking_number, carrier_info'
 
 const ORDER_COLUMNS = 'id, reference, customer_name, customer_email, subtotal, discount, total, created_at'
-const ITEM_COLUMNS = 'product_name, color, size, quantity, unit_price'
 
 // Orquesta ambos correos de un pedido nuevo (comprador + administradores,
 // ver AGENTS.md / requisito del feature). Usa el cliente service_role
@@ -53,7 +53,14 @@ export async function sendOrderCreatedNotifications(orderId: string): Promise<vo
   if (itemsError) throw new Error(`No se pudieron cargar los productos del pedido ${orderId}: ${itemsError.message}`)
   if (adminEmailsError) throw new Error(`No se pudieron cargar los correos de administradores: ${adminEmailsError.message}`)
 
-  const typedItems = (items ?? []) as OrderNotificationItem[]
+  // resolveOrderItemsDetail (orders_service.ts): MISMA resolución de
+  // referencia/composición de Combo que ya usan Admin → Pedidos y
+  // /rastrear-pedido — nunca un segundo mapeo solo para los correos. Sus
+  // propias sub-consultas (fallback de referencia legacy, composición de
+  // Combo) leen tablas de catálogo con RLS pública ("anyone can view..."),
+  // así que funcionan igual sin importar que este flujo corra sin sesión
+  // (webhook de Wompi).
+  const typedItems = (await resolveOrderItemsDetail((items ?? []) as OrderItemRow[])) as OrderNotificationItem[]
   const adminRecipients = ((adminEmails ?? []) as { email: string }[]).map((row) => row.email)
 
   const sends: Promise<void>[] = []

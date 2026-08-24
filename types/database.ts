@@ -1150,13 +1150,21 @@ export type OrderNotificationData = {
 
 // Item de order_items para las plantillas de correo — mismas columnas que
 // AdminOrderItem, sin id/image_url (las plantillas de correo no muestran
-// imágenes de producto).
+// imágenes de producto). product_reference/product_type/combo (mismo
+// contrato que AdminOrderItem) permiten que el correo muestre referencia y
+// el desglose completo de un Combo, no solo nombre/color/talla — ver
+// resolveOrderItemsDetail en orders_service.ts, ÚNICA función que resuelve
+// esto (Admin → Pedidos, /rastrear-pedido y ahora también los correos
+// automáticos reutilizan la misma).
 export type OrderNotificationItem = {
   product_name: string | null
   color: string | null
   size: string | null
   quantity: number
   unit_price: number
+  product_reference?: string | null
+  product_type?: 'tshirt' | 'cap' | 'combo'
+  combo?: AdminOrderItemCombo | null
 }
 
 // Fila devuelta por el "claim" atómico sobre order_status_history.notified_at

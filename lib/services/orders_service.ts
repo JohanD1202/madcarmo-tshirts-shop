@@ -3,12 +3,11 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES, ORDER_STATUS_LABELS } from '@/lib/constants/order_status'
 import { isValidOrderStatusTransition, validateOrderStatusChangeFields } from '@/lib/orders/order_status_rules'
-import { getComboComposition } from '@/lib/services/combos_service'
+import { getComboCompositions } from '@/lib/services/combos_service'
 import type {
   AdminOrderListItem,
   AdminOrderDetail,
   AdminOrderItem,
-  AdminOrderItemCombo,
   OrderStatus,
   OrderPaymentStatus,
   PublicOrderDetail,
@@ -144,7 +143,10 @@ const DETAIL_COLUMNS = `
 // apuntar también a cap.id). Todo pedido con product_reference NULL es,
 // por construcción, anterior a que Gorras existiera en el checkout — así
 // que el fallback solo necesita mirar `tshirt`, nunca `cap`.
-const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id, product_type'
+// Exportada: order_notifications_service.ts la reutiliza tal cual para
+// pedir exactamente las mismas columnas al armar los correos automáticos de
+// pedido, en vez de mantener una segunda lista de columnas por su cuenta.
+export const ITEM_COLUMNS = 'id, product_name, color, size, image_url, quantity, unit_price, product_reference, product_id, product_type'
 
 async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<string, string>> {
   if (productIds.length === 0) return new Map()
@@ -157,45 +159,32 @@ async function resolveLegacyTshirtReferences(productIds: string[]): Promise<Map<
   return new Map((data ?? []).map((row) => [row.id as string, row.reference as string]))
 }
 
-// Composición REAL y ACTUAL de cada Combo comprado, resuelta en vivo (ver
-// AdminOrderItemCombo en types/database.ts) — un item de order_items con
-// product_type='combo' congela el nombre/referencia/precio del propio
-// Combo (como cualquier otro item), pero nunca su composición, así que se
-// resuelve acá contra `combo` por product_id (= combo.id para una línea de
-// Combo). Reutiliza getComboComposition (combos_service.ts) — MISMO mapeo
-// que ya usa el carrito/checkout (ver lib/actions/combo_actions.ts), nunca
-// un segundo mapeo de combo_tshirt_items/combo_cap_items. Deduplicado por
-// id (un pedido con varias líneas del mismo Combo, o un Combo repetido
-// entre líneas, solo se resuelve una vez); Promise.all porque cada
-// getComboComposition es independiente. Combo eliminado tras la compra ->
-// null (nunca lanza, el resto del pedido se sigue mostrando).
-async function resolveOrderComboDetails(comboIds: string[]): Promise<Map<string, AdminOrderItemCombo | null>> {
-  const uniqueIds = Array.from(new Set(comboIds))
-  if (uniqueIds.length === 0) return new Map()
-
-  const compositions = await Promise.all(uniqueIds.map((comboId) => getComboComposition(comboId)))
-
-  return new Map(uniqueIds.map((comboId, index) => [comboId, compositions[index]]))
-}
-
 const PAYMENT_COLUMNS = `
   id, status, provider, method, amount, currency, provider_transaction_id,
   external_reference, payment_method_detail, failure_reason, provider_fee,
   net_amount, checkout_session_id, payment_date, refunded_at
 `
 
-type OrderItemRow = AdminOrderItem & { product_id: string | null }
+// Exportado junto con ITEM_COLUMNS/resolveOrderItemsDetail: la forma cruda
+// que devuelve PostgREST al seleccionar exactamente ITEM_COLUMNS.
+export type OrderItemRow = AdminOrderItem & { product_id: string | null }
 
 // Resuelve un lote de order_items "crudos" (tal como los devuelve
 // PostgREST o la RPC get_order_tracking) al mismo AdminOrderItem[]
 // enriquecido — fallback de referencia legacy + composición real de Combo
-// (ver resolveLegacyTshirtReferences/resolveOrderComboDetails más abajo).
-// ÚNICA función que hace esta resolución: tanto getAdminOrder (panel admin)
-// como getOrderTracking (/rastrear-pedido, público) la reutilizan tal
-// cual — ninguna reimplementa el fallback de referencia ni la composición
-// de Combo por su cuenta. `product_id` es de uso interno acá (nunca se
-// filtra al resultado final: AdminOrderItem no tiene ese campo).
-async function resolveOrderItemsDetail(rawItems: OrderItemRow[]): Promise<AdminOrderItem[]> {
+// (ver resolveLegacyTshirtReferences arriba / getComboCompositions en
+// combos_service.ts, MISMO mapeo que ya usa el carrito/checkout, nunca un
+// segundo mapeo de combo_tshirt_items/combo_cap_items — composición
+// resuelta EN VIVO contra `combo`, no un snapshot histórico: un Combo
+// eliminado o modificado después de la compra se refleja como está ahora,
+// mismo criterio ya aceptado en todo el proyecto). ÚNICA función que hace
+// esta resolución: tanto getAdminOrder (panel admin) como getOrderTracking
+// (/rastrear-pedido, público) y los correos automáticos de pedido (ver
+// order_notifications_service.ts) la reutilizan tal cual — ninguna
+// reimplementa el fallback de referencia ni la composición de Combo por su
+// cuenta. `product_id` es de uso interno acá (nunca se filtra al resultado
+// final: AdminOrderItem no tiene ese campo).
+export async function resolveOrderItemsDetail(rawItems: OrderItemRow[]): Promise<AdminOrderItem[]> {
   const legacyProductIds = rawItems
     .filter((row) => !row.product_reference && row.product_id)
     .map((row) => row.product_id as string)
@@ -204,7 +193,7 @@ async function resolveOrderItemsDetail(rawItems: OrderItemRow[]): Promise<AdminO
   const comboProductIds = rawItems
     .filter((row) => row.product_type === 'combo' && row.product_id)
     .map((row) => row.product_id as string)
-  const comboDetailsById = await resolveOrderComboDetails(comboProductIds)
+  const comboDetailsById = await getComboCompositions(comboProductIds)
 
   return rawItems.map((row) => ({
     id: row.id,

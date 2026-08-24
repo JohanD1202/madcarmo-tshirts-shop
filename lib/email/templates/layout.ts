@@ -8,6 +8,7 @@
 // rounded-full negros, ver PaymentMethodStep/CheckoutSuccess).
 import { getColorValue } from '@/lib/constants/color_map'
 import { formatColorName } from '@/lib/utils/format_color_name'
+import type { AdminOrderItemCombo } from '@/types/database'
 
 const FONT_STACK = "'Helvetica Neue', Helvetica, Arial, sans-serif"
 
@@ -81,30 +82,99 @@ export function renderUnsubscribeFooter(unsubscribeUrl: string): string {
   </p>`
 }
 
+// Círculo relleno (span con border-radius:50%, mismo hex que getColorValue)
+// + "Color: Nombre", "Talla: X" debajo — misma presentación que
+// VariantDisplay.tsx (UI) y order_pdf.ts (PDF), nunca "Color / Talla" en una
+// sola línea (ver requisito de unificación de color+talla en pedidos).
+// colorHex opcional (mismo criterio que VariantDisplay): cuando viene, pinta
+// el círculo con ESE valor en vez de resolverlo por nombre contra
+// getColorValue (gorras ya traen su propio cap.color_hex congelado).
+function renderVariantLines(color: string | null, size: string | null, colorHex?: string | null): string {
+  const colorLine = color
+    ? `<br /><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background-color:${colorHex || getColorValue(color)}; border:1px solid #d1d5db; vertical-align:middle; margin-right:4px;"></span><span style="color:#6b7280; font-size:12px; font-weight:600; vertical-align:middle;">Color: ${escapeHtml(formatColorName(color))}</span>`
+    : ''
+  const sizeLine = size
+    ? `<br /><span style="color:#6b7280; font-size:12px; font-weight:600;">Talla: ${escapeHtml(size)}</span>`
+    : ''
+  return `${colorLine}${sizeLine}`
+}
+
+// Desglose "Camisetas: / Gorras:" de un Combo comprado — mismo agrupamiento
+// y misma información (cantidad + nombre + referencia + color/talla) que
+// ComboComposition.tsx (Admin → Pedidos, /rastrear-pedido, carrito,
+// checkout): ningún segundo criterio de qué mostrar por componente, solo
+// traducido a HTML con estilos inline en vez de JSX. `tshirtSize` es la
+// talla del propio item de pedido (combo_tshirt_items no tiene columna de
+// talla propia — la talla es una sola por Combo, ver
+// 20260829000000_combos.sql), aplicada a TODAS sus camisetas; las gorras
+// del Combo siempre usan la talla universal 'U'.
+function renderComboComposition(combo: AdminOrderItemCombo, tshirtSize: string | null): string {
+  if (combo.tshirtItems.length === 0 && combo.capItems.length === 0) return ''
+
+  const tshirtRows = combo.tshirtItems
+    .map(
+      (item) =>
+        `<div style="margin:4px 0 0; font-size:12px; color:#374151;">${item.quantity} ${escapeHtml(item.name)} (Referencia: ${escapeHtml(item.reference)})${renderVariantLines(item.color, tshirtSize)}</div>`
+    )
+    .join('')
+
+  const capRows = combo.capItems
+    .map(
+      (item) =>
+        `<div style="margin:4px 0 0; font-size:12px; color:#374151;">${item.quantity} ${escapeHtml(item.name)} (Referencia: ${escapeHtml(item.reference)})${renderVariantLines(item.color, 'U', item.color_hex)}</div>`
+    )
+    .join('')
+
+  const tshirtBlock = combo.tshirtItems.length > 0
+    ? `<div style="margin-top:8px;"><span style="font-size:12px; font-weight:700; color:#000000;">Camisetas:</span>${tshirtRows}</div>`
+    : ''
+  const capBlock = combo.capItems.length > 0
+    ? `<div style="margin-top:8px;"><span style="font-size:12px; font-weight:700; color:#000000;">Gorras:</span>${capRows}</div>`
+    : ''
+
+  return `<div style="margin-top:8px; padding-top:8px; border-top:1px dashed #e5e5e5;">
+    <span style="font-size:12px; font-weight:700; color:#000000;">Incluye:</span>
+    ${tshirtBlock}${capBlock}
+  </div>`
+}
+
 export function renderItemsTable(
-  items: Array<{ product_name: string | null; color: string | null; size: string | null; quantity: number; unit_price: number }>,
+  items: Array<{
+    product_name: string | null
+    product_reference?: string | null
+    product_type?: 'tshirt' | 'cap' | 'combo'
+    color: string | null
+    size: string | null
+    quantity: number
+    unit_price: number
+    combo?: AdminOrderItemCombo | null
+  }>,
   formatMoney: (value: number) => string
 ): string {
   const rows = items
     .map((item) => {
       const lineTotal = item.quantity * item.unit_price
-      // Círculo relleno (span con border-radius:50%, mismo hex que
-      // getColorValue) + "Color: Nombre", "Talla: X" debajo — misma
-      // presentación que VariantDisplay.tsx (UI) y order_pdf.ts (PDF), nunca
-      // "Color / Talla" en una sola línea (ver requisito de unificación de
-      // color+talla en pedidos).
-      const colorLine = item.color
-        ? `<br /><span style="display:inline-block; width:10px; height:10px; border-radius:50%; background-color:${getColorValue(item.color)}; border:1px solid #d1d5db; vertical-align:middle; margin-right:4px;"></span><span style="color:#6b7280; font-size:12px; font-weight:600; vertical-align:middle;">Color: ${escapeHtml(formatColorName(item.color))}</span>`
+      const referenceLine = item.product_reference
+        ? `<br /><span style="color:#6b7280; font-size:12px;">Referencia: ${escapeHtml(item.product_reference)}</span>`
         : ''
-      const sizeLine = item.size
-        ? `<br /><span style="color:#6b7280; font-size:12px; font-weight:600;">Talla: ${escapeHtml(item.size)}</span>`
-        : ''
+      // Los Combos muestran su propio desglose de componentes (Incluye:) en
+      // vez de un único color/talla — un Combo no tiene un color propio, la
+      // variante que sí aplica es la de cada componente (ver
+      // renderComboComposition). Para tshirt/cap sigue siendo color/talla
+      // del propio item, sin cambios.
+      const variantOrComboLines =
+        item.product_type === 'combo'
+          ? item.combo
+            ? renderComboComposition(item.combo, item.size)
+            : ''
+          : renderVariantLines(item.color, item.size)
+
       return `<tr>
-        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000;">
-          ${escapeHtml(item.product_name ?? 'Producto')}${colorLine}${sizeLine}
+        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000; vertical-align:top;">
+          ${escapeHtml(item.product_name ?? 'Producto')}${referenceLine}${variantOrComboLines}
         </td>
-        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#6b7280; text-align:center;">x${item.quantity}</td>
-        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000; text-align:right;">${escapeHtml(formatMoney(lineTotal))}</td>
+        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#6b7280; text-align:center; vertical-align:top;">x${item.quantity}</td>
+        <td style="padding:10px 0; border-bottom:1px solid #eee; font-size:13px; color:#000000; text-align:right; vertical-align:top;">${escapeHtml(formatMoney(lineTotal))}</td>
       </tr>`
     })
     .join('')

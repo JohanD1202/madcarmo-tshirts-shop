@@ -158,6 +158,7 @@ export default function ProductCard({
       productId: id,
       variantId: variant.id,
       name,
+      slug,
       reference,
       color: variant.color,
       size: variant.size,

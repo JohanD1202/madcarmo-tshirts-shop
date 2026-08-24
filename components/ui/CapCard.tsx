@@ -96,6 +96,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
       productId: id,
       variantId: variant.id,
       name,
+      slug,
       reference,
       color,
       size: 'U',

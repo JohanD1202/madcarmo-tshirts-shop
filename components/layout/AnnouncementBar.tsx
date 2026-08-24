@@ -140,7 +140,7 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
   // tipo solo ocurre cuando `sliding` vuelve a false (la transición ya
   // terminó y `index` ya avanzó), así que nunca interrumpe una animación en
   // curso.
-  const wrapperClassName = 'block w-full bg-gray-300 text-left dark:bg-gray-900'
+  const wrapperClassName = 'block w-full bg-gray-300 text-left dark:bg-black'
 
   if (current.key === 'newsletter') {
     return (

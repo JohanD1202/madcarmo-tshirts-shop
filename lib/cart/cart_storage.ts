@@ -33,10 +33,22 @@ function isValidCartItem(value: unknown): value is Record<string, unknown> {
 // productos agregados — todo item legacy sin productType era, por
 // definición, una camiseta (Gorras no existía en el checkout antes de
 // este cambio), y su `tshirtId` legacy pasa a ser `productId`.
+//
+// BUG corregido acá: la versión anterior solo reconocía 'cap' como valor
+// válido de productType y forzaba cualquier otra cosa a 'tshirt' —
+// incluido 'combo', que SÍ es un productType real y vigente (ver
+// types/cart.ts). Como loadCart/normalizeCartItem corre en cada
+// hidratación del carrito (recarga de página, pestaña nueva), un Combo ya
+// agregado perdía su productType real al primer reload: quedaba como
+// 'tshirt', y CartItemRow.tsx entonces armaba el link de "Ver detalle"
+// contra /producto/{slug} en vez de /combos/{slug} — un 404, porque ese
+// slug no existe en la tabla tshirt. Ahora se preservan 'cap' y 'combo'
+// tal cual vengan; solo lo que no sea ninguno de los tres tipos conocidos
+// (carritos legacy sin el campo) cae al default 'tshirt'.
 function normalizeCartItem(item: Record<string, unknown>): CartItem {
   return {
     ...item,
-    productType: item.productType === 'cap' ? 'cap' : 'tshirt',
+    productType: item.productType === 'cap' || item.productType === 'combo' ? item.productType : 'tshirt',
     productId: typeof item.productId === 'string' ? item.productId : (item.tshirtId as string),
     originalPrice: typeof item.originalPrice === 'number' ? item.originalPrice : (item.price as number),
     freeShipping: typeof item.freeShipping === 'boolean' ? item.freeShipping : false,
