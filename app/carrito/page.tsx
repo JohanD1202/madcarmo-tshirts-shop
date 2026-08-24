@@ -276,7 +276,12 @@ export default function CarritoPage() {
     if (deliveryMethod === null || !buyerInfo.isShippingValid) return
 
     if (buyerInfo.data.saveAddressForFuture && !isAuthenticated) {
-      // Nunca guarda nada antes de autenticarse. Marca la intención en
+      // El checkbox que pone saveAddressForFuture en true ya no se muestra
+      // a invitados (ver showSaveAddressOption en el render de abajo), así
+      // que en una sesión nueva esta rama no se alcanza — se deja como
+      // guardia defensiva por si CheckoutBuyerInfo (localStorage) trae
+      // saveAddressForFuture=true de una sesión de checkout previa a este
+      // cambio. Nunca guarda nada antes de autenticarse. Marca la intención en
       // sessionStorage (ver checkout_address_intent_storage.ts) para que,
       // al volver YA autenticado, el efecto de arriba complete el guardado
       // sin necesidad de un segundo click en "Continuar" — y para que, si
@@ -388,11 +393,16 @@ export default function CarritoPage() {
                 // termina de resolver getUser() — evita un flash del aviso
                 // de login para alguien que sí tiene sesión mientras carga.
                 showLoginPrompt={!savedAddressesLoading && !isAuthenticated}
-                // Mismo gating que showLoginPrompt (evita el flash) —
-                // visible para invitados y para autenticados sin ninguna
-                // dirección guardada todavía (ver requisito "usuario
-                // autenticado sin direcciones guardadas").
-                showSaveAddressOption={!savedAddressesLoading && (!isAuthenticated || savedAddresses.length === 0)}
+                // Mismo gating que showLoginPrompt (evita el flash), pero
+                // solo para autenticados: reutiliza el mismo `isAuthenticated`
+                // de arriba (no una condición paralela) para exigir sesión —
+                // un invitado nunca ve este checkbox, sin importar
+                // saveAddressForFuture/savedAddresses. Entre autenticados,
+                // sigue viéndose solo sin ninguna dirección guardada todavía
+                // (ver requisito "usuario autenticado sin direcciones
+                // guardadas"): quien ya tiene direcciones las gestiona desde
+                // Mi Cuenta → Direcciones.
+                showSaveAddressOption={!savedAddressesLoading && isAuthenticated && savedAddresses.length === 0}
                 saveAddressForFuture={buyerInfo.data.saveAddressForFuture}
                 setSaveAddressForFuture={buyerInfo.setSaveAddressForFuture}
               />

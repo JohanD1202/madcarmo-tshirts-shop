@@ -178,13 +178,13 @@ type DeliveryMethodStepProps = {
   // true solo cuando ya se confirmó (vía useSavedAddresses/getUser) que no
   // hay sesión — nunca se infiere de navegador/IP/localStorage.
   showLoginPrompt: boolean
-  // Checkbox "Guarda esta dirección para futuras compras" — visible para
-  // invitados (para poder ofrecerles iniciar sesión y guardarla) y para
+  // Checkbox "Guarda esta dirección para futuras compras" — solo para
   // autenticados sin ninguna dirección guardada todavía (ver requisito
-  // "usuario autenticado sin direcciones guardadas"). Un autenticado que ya
-  // tiene direcciones las gestiona desde Mi Cuenta → Direcciones, así que
-  // acá no se le vuelve a ofrecer (evita pisar sin querer su predeterminada
-  // actual con "Dirección Guardada").
+  // "usuario autenticado sin direcciones guardadas"). Nunca para invitados
+  // (ver showSaveAddressOption en CarritoPage). Un autenticado que ya tiene
+  // direcciones las gestiona desde Mi Cuenta → Direcciones, así que acá no
+  // se le vuelve a ofrecer (evita pisar sin querer su predeterminada actual
+  // con "Dirección Guardada").
   showSaveAddressOption: boolean
   saveAddressForFuture: boolean
   setSaveAddressForFuture: (value: boolean) => void
@@ -404,14 +404,9 @@ export default function DeliveryMethodStep({
             />
           </div>
 
-          {/* Solo se ofrece a invitados (para poder autenticarlos y
-              guardarla) y a autenticados sin ninguna dirección guardada
-              todavía — ver showSaveAddressOption en CarritoPage. Un
-              invitado que la marca y continúa se envía a /login (nunca se
-              guarda nada antes de autenticarse, ver handleContinueDelivery)
-              conservando exactamente el estado del checkout (carrito,
-              paso, formulario) gracias a que CheckoutBuyerInfo ya persiste
-              en localStorage y el paso en sessionStorage. */}
+          {/* Solo para autenticados sin ninguna dirección guardada todavía
+              — nunca para invitados, ver showSaveAddressOption en
+              CarritoPage. */}
           {showSaveAddressOption && (
             <CheckboxField checked={saveAddressForFuture} onChange={setSaveAddressForFuture}>
               Guarda esta dirección para futuras compras

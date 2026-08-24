@@ -26,14 +26,17 @@ export type ProfileSyncResult =
   // tiene mensaje propio para mostrar en UI.
   | { status: 'error' }
 
-// Guarda nombre/documento del comprador en profiles cuando hay una sesión
-// activa. El checkout sigue funcionando sin cuenta (guest checkout): si no
-// hay usuario autenticado, no existe fila de profiles que actualizar y esta
-// función no hace nada. Ningún resultado de esta función bloquea el
+// Guarda nombre/documento/teléfono del comprador en profiles cuando hay una
+// sesión activa. El checkout sigue funcionando sin cuenta (guest checkout):
+// si no hay usuario autenticado, no existe fila de profiles que actualizar y
+// esta función no hace nada. Ningún resultado de esta función bloquea el
 // checkout: los datos que realmente usa el pedido (orders.customer_*)
 // salen del estado del checkout (CheckoutBuyerInfo), no de `profiles` —
 // ver lib/checkout/checkout_order_payload.ts. Sincronizar el perfil es
-// solo una comodidad para la próxima compra, nunca un requisito.
+// solo una comodidad para la próxima compra, nunca un requisito. `phone`
+// sigue el mismo criterio ("trim() || null") que ya usa
+// updatePersonalDataAction (ver account_actions.ts) para el mismo campo
+// desde Mi Cuenta.
 export async function syncBuyerInfoToProfile(customer: CheckoutCustomer): Promise<ProfileSyncResult> {
   const supabase = createClient()
   const { data: { user } } = await supabase.auth.getUser()
@@ -46,6 +49,7 @@ export async function syncBuyerInfoToProfile(customer: CheckoutCustomer): Promis
     second_last_name: customer.secondLastName.trim() || null,
     document_type: customer.documentType || null,
     document_number: customer.documentNumber.trim() || null,
+    phone: customer.phone.trim() || null,
   }
 
   const { error } = await supabase
