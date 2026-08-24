@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AppError } from '@/lib/errors/app_error'
 import type { AdminSetVariantStockResult, AdminVariantStockRow, Combo, InventoryMovement } from '@/types/database'
+import type { AssociatedCombo } from '@/lib/services/combos_service'
 
 const {
   requireAdminMock,
@@ -11,6 +12,8 @@ const {
   getProductInventoryMovementsMock,
   setLowStockThresholdMock,
   getComboMock,
+  getCombosAssociatedWithTshirtMock,
+  getCombosAssociatedWithCapMock,
   revalidatePathMock,
 } = vi.hoisted(() => ({
   requireAdminMock: vi.fn(),
@@ -21,6 +24,8 @@ const {
   getProductInventoryMovementsMock: vi.fn(),
   setLowStockThresholdMock: vi.fn(),
   getComboMock: vi.fn(),
+  getCombosAssociatedWithTshirtMock: vi.fn(),
+  getCombosAssociatedWithCapMock: vi.fn(),
   revalidatePathMock: vi.fn(),
 }))
 
@@ -33,7 +38,11 @@ vi.mock('@/lib/services/stock_service', () => ({
   getProductInventoryMovements: getProductInventoryMovementsMock,
   setLowStockThreshold: setLowStockThresholdMock,
 }))
-vi.mock('@/lib/services/combos_service', () => ({ getCombo: getComboMock }))
+vi.mock('@/lib/services/combos_service', () => ({
+  getCombo: getComboMock,
+  getCombosAssociatedWithTshirt: getCombosAssociatedWithTshirtMock,
+  getCombosAssociatedWithCap: getCombosAssociatedWithCapMock,
+}))
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 
 const {
@@ -41,6 +50,7 @@ const {
   setCapVariantStockAction,
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
+  getAssociatedCombosAction,
   setLowStockThresholdAction,
   getComboStockDetailAction,
 } = await import('./admin_stock_actions')
@@ -261,6 +271,94 @@ describe('getProductInventoryMovementsAction', () => {
 
     expect(getProductInventoryMovementsMock).toHaveBeenCalledWith('tshirt', 'tshirt-1')
     expect(result).toEqual({ data: movements })
+  })
+})
+
+// "Combos Asociados" (Admin -> Stock, ver ProductStockAdjustModal.tsx):
+// sección puramente informativa que lista, para una Camiseta/Gorra, los
+// Combos que la incluyen (getCombosAssociatedWithTshirt/Cap en
+// combos_service.ts). A nivel de Server Action solo importa: requireAdmin
+// como primera barrera, y que se invoque la función de servicio correcta
+// según productType (nunca ambas, nunca ninguna) — el contenido devuelto y
+// la ausencia de N+1 ya están cubiertos en combos_service.test.ts.
+describe('getAssociatedCombosAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('rechaza la consulta si el usuario no es administrador', async () => {
+    requireAdminMock.mockRejectedValue(new AppError('No autorizado', 'FORBIDDEN', 403))
+
+    const result = await getAssociatedCombosAction('tshirt', 'tshirt-1')
+
+    expect(result.error).toBe('No autorizado')
+    expect(getCombosAssociatedWithTshirtMock).not.toHaveBeenCalled()
+    expect(getCombosAssociatedWithCapMock).not.toHaveBeenCalled()
+  })
+
+  it('para una Camiseta, consulta getCombosAssociatedWithTshirt (y nunca la de Gorras)', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const combos: AssociatedCombo[] = [
+      {
+        id: 'combo-1',
+        name: 'Combo Street',
+        reference: 'COMBO-MDC-0001',
+        sizes: ['S', 'M'],
+        composition: {
+          tshirtItems: [{ id: 'cti-1', name: 'Camiseta Urban', reference: 'MDC-0008', quantity: 1, color: 'blanco' }],
+          capItems: [],
+        },
+      },
+    ]
+    getCombosAssociatedWithTshirtMock.mockResolvedValue(combos)
+
+    const result = await getAssociatedCombosAction('tshirt', 'tshirt-1')
+
+    expect(getCombosAssociatedWithTshirtMock).toHaveBeenCalledWith('tshirt-1')
+    expect(getCombosAssociatedWithCapMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ data: combos })
+  })
+
+  it('para una Gorra, consulta getCombosAssociatedWithCap (y nunca la de Camisetas)', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    const combos: AssociatedCombo[] = [
+      {
+        id: 'combo-1',
+        name: 'Combo Street',
+        reference: 'COMBO-MDC-0001',
+        sizes: [],
+        composition: {
+          tshirtItems: [],
+          capItems: [{ id: 'cci-1', name: 'Gorra Classic', reference: 'MDCG-0003', quantity: 1, color: 'negro', color_hex: '#000000' }],
+        },
+      },
+    ]
+    getCombosAssociatedWithCapMock.mockResolvedValue(combos)
+
+    const result = await getAssociatedCombosAction('cap', 'cap-1')
+
+    expect(getCombosAssociatedWithCapMock).toHaveBeenCalledWith('cap-1')
+    expect(getCombosAssociatedWithTshirtMock).not.toHaveBeenCalled()
+    expect(result).toEqual({ data: combos })
+  })
+
+  it('un producto sin Combos asociados devuelve data: []', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getCombosAssociatedWithTshirtMock.mockResolvedValue([])
+
+    const result = await getAssociatedCombosAction('tshirt', 'tshirt-1')
+
+    expect(result).toEqual({ data: [] })
+  })
+
+  it('si el servicio falla, devuelve un mensaje de error amigable en vez de propagar la excepción', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getCombosAssociatedWithTshirtMock.mockRejectedValue(new Error('boom'))
+
+    const result = await getAssociatedCombosAction('tshirt', 'tshirt-1')
+
+    expect(result.error).toBeTruthy()
+    expect(result.data).toBeUndefined()
   })
 })
 

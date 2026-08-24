@@ -10,7 +10,7 @@ import {
   getAdminVariantStockRowsForProducts,
   getProductInventoryMovements,
 } from '@/lib/services/stock_service'
-import { getCombo } from '@/lib/services/combos_service'
+import { getCombo, getCombosAssociatedWithTshirt, getCombosAssociatedWithCap, type AssociatedCombo } from '@/lib/services/combos_service'
 import { computeDraftComboAvailability, sumRawComponentAvailability, type DraftComboAvailability, type DraftComboComponent } from '@/lib/combos/combo_draft_availability'
 import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { getColorValue } from '@/lib/constants/color_map'
@@ -117,6 +117,34 @@ export async function getProductInventoryMovementsAction(
     return { data }
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al consultar el historial de movimientos') }
+  }
+}
+
+export type GetAssociatedCombosActionResult = {
+  error?: string
+  data?: AssociatedCombo[]
+}
+
+// Combos que incluyen esta camiseta/gorra, con su composición completa —
+// sección informativa "Combos Asociados" dentro de "Actualizar Stock" (ver
+// ProductStockAdjustModal.tsx). Solo lectura: nunca modifica stock,
+// reservas, ni la disponibilidad derivada del Combo — ver
+// getCombosAssociatedWithTshirt/getCombosAssociatedWithCap
+// (combos_service.ts), que hacen la consulta real. Nunca se llama para
+// product_type='combo' (un Combo no tiene otros Combos asociados dentro de
+// sí mismo; ese caso ni siquiera abre este modal, ver StockTable.tsx).
+export async function getAssociatedCombosAction(
+  productType: StockProductType,
+  productId: string
+): Promise<GetAssociatedCombosActionResult> {
+  try {
+    await requireAdmin()
+
+    const data = productType === 'cap' ? await getCombosAssociatedWithCap(productId) : await getCombosAssociatedWithTshirt(productId)
+
+    return { data }
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al consultar los combos asociados') }
   }
 }
 

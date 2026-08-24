@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect, useMemo, useState, useTransition } from 'react'
+import { useEffect, useId, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Loader2 } from 'lucide-react'
 import {
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
+  getAssociatedCombosAction,
   setTshirtVariantStockAction,
   setCapVariantStockAction,
 } from '@/lib/actions/admin_stock_actions'
@@ -16,8 +17,10 @@ import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { INVENTORY_MOVEMENT_TYPE_LABELS, INVENTORY_MOVEMENT_TYPE_BADGE_CLASSES } from '@/lib/constants/inventory_movements'
 import { useToast } from '@/contexts/ToastContext'
 import type { AdminStockProductRow, AdminVariantStockRow, InventoryMovement, StockProductType } from '@/types/database'
+import type { AssociatedCombo } from '@/lib/services/combos_service'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
+import ComboComposition from '@/components/ui/ComboComposition'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
@@ -142,6 +145,98 @@ function MovementsHistory({
   )
 }
 
+// Un Combo asociado, colapsado por defecto — mismo patrón de expandir/
+// contraer que ya usa ComboCompositionToggle.tsx (useState propio por
+// instancia: al mapear un array de estos, cada elemento tiene su PROPIO
+// estado gracias a `key`, así que abrir uno nunca afecta a los demás), y el
+// mismo ícono chevron (ChevronDown/ChevronUp de lucide-react). El
+// desglose de "qué incluye" reutiliza ComboComposition.tsx TAL CUAL (círculo
+// de color + nombre + Talla, mismo componente que ya usa Admin -> Pedidos,
+// /rastrear-pedido, el carrito y el checkout) — ningún formato nuevo. Solo
+// lectura: no hay ningún input ni botón de guardar acá, `combo.sizes` es
+// meramente informativo (la(s) talla(s) que el propio Combo tiene
+// configuradas — combo_tshirt_items no guarda una talla por camiseta, ver
+// combos_service.ts) y nunca se pasa como `tshirtSize` a ComboComposition
+// (eso fijaría "Talla: X" en cada camiseta como si el Combo tuviera una
+// única talla elegida, que no es el caso acá — ver mismo criterio que ya
+// usa app/combos/[slug]/page.tsx, que tampoco pasa talla por ítem).
+//
+// El encabezado NO es un único <button> envolviendo todo: TshirtReferenceBadge
+// renderiza su propio <button> interno (para copiar la referencia), y HTML
+// no permite <button> dentro de <button> (error de hydration). En su lugar,
+// el toggle expandir/contraer es un <button> que envuelve solo el nombre +
+// chevron (ancho completo, mismo área clickeable que antes salvo la línea
+// de la referencia), y TshirtReferenceBadge queda como hermano independiente
+// debajo — mismo patrón visual/estructural que ya usa StockTable.tsx (nombre
+// arriba, referencia debajo, nunca uno dentro del botón del otro).
+function AssociatedComboEntry({ combo }: { combo: AssociatedCombo }) {
+  const [isOpen, setIsOpen] = useState(false)
+  const contentId = useId()
+  const hasTshirts = combo.composition.tshirtItems.length > 0
+
+  return (
+    <div className="bg-gray-50 dark:bg-gray-800 rounded-xl overflow-hidden">
+      <div className="p-4 hover:bg-gray-100 dark:hover:bg-gray-700/50 transition">
+        <button
+          type="button"
+          onClick={() => setIsOpen((value) => !value)}
+          aria-expanded={isOpen}
+          aria-controls={contentId}
+          className="w-full flex items-center justify-between gap-3 text-left"
+        >
+          <p className="min-w-0 text-sm font-medium truncate">{combo.name}</p>
+          {isOpen ? (
+            <ChevronUp size={16} className="shrink-0 text-gray-400 dark:text-gray-500" />
+          ) : (
+            <ChevronDown size={16} className="shrink-0 text-gray-400 dark:text-gray-500" />
+          )}
+        </button>
+        <TshirtReferenceBadge reference={combo.reference} size="sm" className="mt-0.5" />
+      </div>
+
+      {isOpen && (
+        <div id={contentId} className="px-4 pb-4">
+          {hasTshirts && (
+            <p className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+              Talla{combo.sizes.length === 1 ? '' : 's'}: {combo.sizes.join(', ')}
+            </p>
+          )}
+          <ComboComposition combo={combo.composition} itemLayout="stacked" />
+        </div>
+      )}
+    </div>
+  )
+}
+
+// "Combos Asociados" — SOLO informativo (ver requisito): nunca modifica
+// stock, reservas, ni la disponibilidad derivada de ningún Combo. Muestra
+// cada Combo que incluye este producto (combo_tshirt_items/combo_cap_items,
+// ver getCombosAssociatedWithTshirt/getCombosAssociatedWithCap en
+// combos_service.ts), independientemente de si el propio producto tiene o
+// no inventario gestionado — la sección de arriba (VariantStockGrid) sigue
+// siendo la única forma de editar stock real en este modal.
+function AssociatedCombosSection({ combos }: { combos: AssociatedCombo[] | null }) {
+  if (combos === null) {
+    return (
+      <div className="flex items-center justify-center py-8 text-gray-400 dark:text-gray-500">
+        <Loader2 size={18} className="animate-spin" />
+      </div>
+    )
+  }
+
+  if (combos.length === 0) {
+    return <p className="text-sm text-gray-400 dark:text-gray-500 text-center py-6">No pertenece a ningún Combo.</p>
+  }
+
+  return (
+    <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto">
+      {combos.map((combo) => (
+        <AssociatedComboEntry key={combo.id} combo={combo} />
+      ))}
+    </div>
+  )
+}
+
 // Cuerpo separado y montado con key={product_type-product_id} (mismo
 // patrón que ya usaba StockMovementsDrawer.tsx): así cada producto distinto
 // arranca con `variants`/`movements` en null (estado "cargando") desde su
@@ -164,6 +259,7 @@ function ProductStockAdjustModalContent({
 
   const [variants, setVariants] = useState<AdminVariantStockRow[] | null>(null)
   const [movements, setMovements] = useState<InventoryMovement[] | null>(null)
+  const [associatedCombos, setAssociatedCombos] = useState<AssociatedCombo[] | null>(null)
   const [draft, setDraft] = useState<Record<string, string>>({})
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
@@ -175,7 +271,8 @@ function ProductStockAdjustModalContent({
     Promise.all([
       getAdminVariantStockRowsForProductAction(productType, row.product_id),
       getProductInventoryMovementsAction(productType, row.product_id),
-    ]).then(([variantsResult, movementsResult]) => {
+      getAssociatedCombosAction(productType, row.product_id),
+    ]).then(([variantsResult, movementsResult, associatedCombosResult]) => {
       if (cancelled) return
 
       if (variantsResult.error) {
@@ -189,6 +286,9 @@ function ProductStockAdjustModalContent({
 
       setMovements(movementsResult.error ? [] : (movementsResult.data ?? []))
       if (movementsResult.error) showToast(movementsResult.error, 'error')
+
+      setAssociatedCombos(associatedCombosResult.error ? [] : (associatedCombosResult.data ?? []))
+      if (associatedCombosResult.error) showToast(associatedCombosResult.error, 'error')
     })
 
     return () => {
@@ -341,6 +441,11 @@ function ProductStockAdjustModalContent({
           <div>
             <h3 className="text-sm font-semibold mb-3">Historial de movimientos</h3>
             <MovementsHistory movements={movements} variantsById={variantsById} />
+          </div>
+
+          <div>
+            <h3 className="text-sm font-semibold mb-3">Combos Asociados</h3>
+            <AssociatedCombosSection combos={associatedCombos} />
           </div>
         </div>
       </Modal>

@@ -5,7 +5,7 @@ import { handleError, AppError } from '@/lib/errors/app_error'
 import { CombosRepositoryImpl } from '@/lib/infrastructure/repositories/combos_repository_impl'
 import { CombosDatasourceImpl } from '@/lib/infrastructure/datasources/combos_datasource_impl'
 import type { CombosPageFilters, CombosPageParams, CombosPageResult } from '@/lib/infrastructure/datasources/combos_datasource'
-import type { AdminOrderItemCombo, ComboInsert, ComboUpdate } from '@/types/database'
+import type { AdminOrderItemCombo, Combo, ComboInsert, ComboUpdate, Size } from '@/types/database'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
@@ -30,18 +30,14 @@ export async function getCombo(id: string) {
   return repo.getCombo(id)
 }
 
-// Composición de un Combo ya resuelta al shape compartido con order_items
-// (AdminOrderItemCombo, ver types/database.ts) — ÚNICA función que mapea
-// combo_tshirt_items/combo_cap_items a "camisetas/gorras incluidas". La
-// reutilizan tanto orders_service.ts (resolveOrderComboDetails, para el
-// detalle de pedido en Admin/rastreo) como getComboCompositionAction
-// (lib/actions/combo_actions.ts, para el carrito/checkout) — nunca un
-// segundo mapeo. null si el Combo ya no existe (mismo criterio que
-// resolveOrderComboDetails: nunca lanza).
-export async function getComboComposition(id: string): Promise<AdminOrderItemCombo | null> {
-  const combo = await getCombo(id)
-  if (!combo) return null
-
+// Mapeo de un Combo YA cargado (con combo_tshirt_items/combo_cap_items
+// completos, ver getCombo) al shape compartido con order_items
+// (AdminOrderItemCombo, ver types/database.ts) — ÚNICA función que hace
+// este mapeo, reutilizada por getComboComposition (abajo, un combo por id)
+// y por getCombosAssociatedWith* (más abajo, "Combos Asociados" de
+// Admin -> Stock): nunca un segundo mapeo de combo_tshirt_items/
+// combo_cap_items a "camisetas/gorras incluidas".
+function mapComboToComposition(combo: Combo): AdminOrderItemCombo {
   return {
     tshirtItems: combo.combo_tshirt_items.map((item) => ({
       id: item.id,
@@ -59,6 +55,17 @@ export async function getComboComposition(id: string): Promise<AdminOrderItemCom
       color_hex: item.cap.color_hex,
     })),
   }
+}
+
+// Composición de un Combo ya resuelta (ver mapComboToComposition arriba) —
+// reutilizada tanto por orders_service.ts (resolveOrderItemsDetail, para el
+// detalle de pedido en Admin/rastreo/correos) como por
+// getComboCompositionsAction (lib/actions/stock_availability_actions.ts,
+// para el carrito/checkout) — nunca un segundo mapeo. null si el Combo ya
+// no existe (nunca lanza).
+export async function getComboComposition(id: string): Promise<AdminOrderItemCombo | null> {
+  const combo = await getCombo(id)
+  return combo ? mapComboToComposition(combo) : null
 }
 
 // Mismo mapeo que getComboComposition, para VARIOS combos a la vez — usado
@@ -308,6 +315,70 @@ export async function getCombosContainingCap(
   handleError(error)
 
   return (data ?? []).map((row) => row.combo as unknown as { name: string; reference: string })
+}
+
+// Combo asociado a una camiseta/gorra, con su composición COMPLETA (no solo
+// el componente que lo relaciona) — usado por "Combos Asociados" dentro de
+// "Actualizar Stock" (ver ProductStockAdjustModal.tsx / admin_stock_actions.ts):
+// solo informativo, nunca permite editar nada desde ahí. `sizes` es la
+// talla (o tallas) que el Combo tiene configuradas — combo_tshirt_items no
+// guarda una talla propia por camiseta (es una única talla, o varias, por
+// Combo, ver combo_sizes/20260829000000_combos.sql), así que se muestra acá
+// a nivel de Combo, no por componente.
+export type AssociatedCombo = {
+  id: string
+  name: string
+  reference: string
+  sizes: Size[]
+  composition: AdminOrderItemCombo
+}
+
+// Resuelve id/name/reference/sizes/composición de cada combo en `comboIds`
+// reutilizando getCombo (YA trae todo eso en una sola fila, ver
+// combos_datasource_impl.ts) — un solo fetch por Combo, nunca uno para los
+// metadatos y otro aparte para la composición. Promise.all porque cada
+// getCombo es independiente, mismo patrón que getComboCompositions arriba.
+async function getCombosAssociatedByIds(comboIds: string[]): Promise<AssociatedCombo[]> {
+  const uniqueIds = Array.from(new Set(comboIds))
+  if (uniqueIds.length === 0) return []
+
+  const combos = await Promise.all(uniqueIds.map((id) => getCombo(id)))
+
+  return combos
+    .filter((combo): combo is Combo => combo !== null)
+    .map((combo) => ({
+      id: combo.id,
+      name: combo.name,
+      reference: combo.reference,
+      sizes: combo.sizes,
+      composition: mapComboToComposition(combo),
+    }))
+}
+
+// Combos que incluyen esta camiseta — a diferencia de getCombosContainingTshirt
+// (solo name/reference, para el picker de "Camisetas incluidas"), acá se
+// trae la composición completa de cada Combo (todas sus camisetas Y gorras,
+// no solo la que lo relaciona), para el desglose desplegable de "Combos
+// Asociados". Una sola consulta liviana (solo combo_id) para saber A CUÁLES
+// combos pertenece, delegando la resolución completa en
+// getCombosAssociatedByIds — nunca una consulta por combo encontrado.
+export async function getCombosAssociatedWithTshirt(tshirtId: string): Promise<AssociatedCombo[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('combo_tshirt_items').select('combo_id').eq('tshirt_id', tshirtId)
+
+  handleError(error)
+
+  return getCombosAssociatedByIds((data ?? []).map((row) => row.combo_id as string))
+}
+
+// Copia exacta de getCombosAssociatedWithTshirt, para gorras (combo_cap_items).
+export async function getCombosAssociatedWithCap(capId: string): Promise<AssociatedCombo[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase.from('combo_cap_items').select('combo_id').eq('cap_id', capId)
+
+  handleError(error)
+
+  return getCombosAssociatedByIds((data ?? []).map((row) => row.combo_id as string))
 }
 
 export async function addComboImage(comboId: string, url: string, sequence: number) {
