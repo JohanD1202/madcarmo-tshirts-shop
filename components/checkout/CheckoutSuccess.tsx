@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { CheckCircle2, Clock, XCircle, HelpCircle } from 'lucide-react'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 export type CheckoutResultStatus = 'approved' | 'pending' | 'declined' | 'unknown'
 
@@ -55,9 +56,12 @@ export default function CheckoutSuccess({ status, orderReference }: CheckoutSucc
 
       <h2 className="text-xl font-semibold mb-2">{title}</h2>
       {orderReference && (
-        <p className="text-gray-500 dark:text-gray-400 mb-1 max-w-sm">
-          Referencia <span className="font-medium text-black dark:text-gray-100">{orderReference}</span>
-        </p>
+        <div className="flex items-center justify-center gap-1.5 mb-1 max-w-sm">
+          <p className="font-bold text-black dark:text-gray-100">
+            Referencia: {orderReference}
+          </p>
+          <CopyReferenceButton reference={orderReference} />
+        </div>
       )}
       <p className="text-gray-500 dark:text-gray-400 mb-8 max-w-sm">{description(orderReference)}</p>
 

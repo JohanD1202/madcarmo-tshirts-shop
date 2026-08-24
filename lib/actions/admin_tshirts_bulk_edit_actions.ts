@@ -6,7 +6,7 @@ import { SIZE_ORDER } from '@/lib/constants/size_order'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { type ActionState, errorMessage } from './action_state'
 import { type BulkEditInput } from './admin_tshirts_bulk_edit_types'
-import { getTshirt, updateTshirt, deleteTshirtVariant, addTshirtVariants } from '@/lib/services/tshirts_service'
+import { getTshirt, updateTshirt, deleteTshirtVariants, addTshirtVariants } from '@/lib/services/tshirts_service'
 import { setTshirtVariantStock } from '@/lib/services/stock_service'
 import { getPromotionsForTshirt, applyPromotionToTshirt, removePromotionTarget } from '@/lib/services/promotions_service'
 import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
@@ -145,7 +145,14 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
           if (!tshirt) return { error: `${label}: la camiseta ya no existe` }
 
           if (item.variants !== undefined) {
-            await Promise.all(tshirt.tshirt_variants.map((variant) => deleteTshirtVariant(variant.id)))
+            // deleteTshirtVariants (lote): valida TODAS las variantes contra
+            // historial de pedidos antes de borrar cualquiera (ver
+            // assertTshirtVariantsDeletable en tshirts_service.ts) — si una
+            // sola está protegida, ninguna se borra, en vez de un Promise.all
+            // de eliminaciones independientes que podía dejar esta camiseta a
+            // medias (algunas variantes viejas borradas, la protegida no,
+            // antes de insertar el set nuevo).
+            await deleteTshirtVariants(tshirt.tshirt_variants.map((variant) => variant.id))
             const insertedVariants = await addTshirtVariants(
               item.variants.map((variant) => ({
                 tshirt_id: item.tshirtId,

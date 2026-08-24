@@ -4,7 +4,13 @@ import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import { createTshirtAction, updateTshirtAction, addVariantAction, deleteVariantAction } from '@/lib/actions/admin_tshirts_actions'
+import {
+  createTshirtAction,
+  updateTshirtAction,
+  addVariantAction,
+  deleteVariantAction,
+  checkTshirtVariantsDeletableAction,
+} from '@/lib/actions/admin_tshirts_actions'
 import { setTshirtVariantStockAction } from '@/lib/actions/admin_stock_actions'
 import { uploadTshirtImage } from '@/lib/storage/tshirt_images_client'
 import { useToast } from '@/contexts/ToastContext'
@@ -308,6 +314,23 @@ export default function TshirtForm(props: TshirtFormProps) {
     }
 
     startTransition(async () => {
+      // Pre-chequeo ANTES de tocar nada: si alguna variante a quitar ya
+      // forma parte de un pedido, se aborta el envío completo acá —
+      // updateTshirtAction/addVariantAction/deleteVariantAction ni siquiera
+      // se llaman, así el guardado nunca queda a medias (nombre/precio
+      // actualizado pero una variante bloqueada, u otras variantes ya
+      // borradas mientras una se rechaza). Mismo guard que usa
+      // deleteVariantAction por su cuenta (ver assertTshirtVariantsDeletable
+      // en tshirts_service.ts) — defensa en profundidad, no un criterio
+      // distinto.
+      if (toRemove.length > 0) {
+        const guardResult = await checkTshirtVariantsDeletableAction(toRemove.map((v) => v.id))
+        if (guardResult.error) {
+          setState(guardResult)
+          return
+        }
+      }
+
       const [updateResult, ...variantResults] = await Promise.all([
         updateTshirtAction({}, formData),
         ...toRemove.map((v) => deleteVariantAction(v.id, editTshirtId)),

@@ -17,6 +17,7 @@ import {
   setMainCapImage,
   reorderCapsSubset,
   moveCapToPosition,
+  assertCapDeletable,
 } from '@/lib/services/caps_service'
 
 // Mismo criterio de invalidación que revalidateStorefront (tshirts): Gorras
@@ -321,6 +322,14 @@ export async function deleteCapAction(id: string): Promise<{ error?: string }> {
 
     const cap = await getCap(id)
     if (!cap) return { error: 'La gorra ya no existe' }
+
+    // Validación preventiva ANTES de tocar nada: si esta gorra pertenece a
+    // algún Combo (combo_cap_items.cap_id, ON DELETE RESTRICT) o si su
+    // variante ya forma parte de un pedido (order_items.cap_variant_id, que
+    // bloquearía el cascade cap -> cap_variants), se aborta acá con un
+    // mensaje amigable en vez de dejar que el DELETE reviente con un error
+    // crudo de Postgres a mitad de camino.
+    await assertCapDeletable(id)
 
     await Promise.all(cap.cap_images.map((image) => deleteStorageObjectByUrl(image.url)))
     await deleteCap(id)

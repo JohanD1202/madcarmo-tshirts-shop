@@ -5,9 +5,11 @@ import { useToast } from '@/contexts/ToastContext'
 
 type CopyReferenceButtonProps = {
   reference: string
-  // Tabla (icon-only, ahorra espacio) vs tarjeta móvil (icono + texto, hay
-  // más espacio disponible). Mismo componente, sin duplicar la lógica de
-  // copiado en dos archivos.
+  // 'icon': solo el ícono, ahorra espacio (tabla de Admin -> Pedidos,
+  // confirmación de pedido del cliente). 'label': ícono + texto, para
+  // contextos con más espacio disponible (tarjeta móvil de Admin ->
+  // Pedidos). Mismo componente en todos los casos, sin duplicar la lógica
+  // de copiado.
   variant?: 'icon' | 'label'
 }
 

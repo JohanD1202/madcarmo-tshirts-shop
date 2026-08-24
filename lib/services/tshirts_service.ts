@@ -361,6 +361,41 @@ export async function updateTshirtSeo(id: string, input: TshirtSeoInput) {
   return updateTshirt(id, payload)
 }
 
+// Nombres de los Combos que incluyen esta camiseta —
+// combo_tshirt_items.tshirt_id tiene ON DELETE RESTRICT hacia tshirt (ver
+// 20260829000000_combos.sql: "no se puede borrar una camiseta mientras
+// siga formando parte de algún Combo"). Se comprueba ACÁ, antes de
+// intentar el DELETE, para nunca dejar que ese RESTRICT reviente con un
+// error crudo de Postgres — ver assertTshirtDeletable más abajo.
+async function getCombosReferencingTshirt(tshirtId: string): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('combo_tshirt_items')
+    .select('combo(name)')
+    .eq('tshirt_id', tshirtId)
+
+  handleError(error)
+
+  return ((data ?? []) as unknown as { combo: { name: string } | null }[])
+    .map((row) => row.combo?.name)
+    .filter((name): name is string => Boolean(name))
+}
+
+// Validación preventiva (solo SELECT) antes de eliminar físicamente una
+// camiseta — usada por deleteTshirtAction (admin_tshirts_actions.ts). Si la
+// camiseta pertenece a algún Combo, lanza un AppError amigable en vez de
+// dejar que combo_tshirt_items_tshirt_id_fkey reviente el DELETE.
+export async function assertTshirtDeletable(tshirtId: string): Promise<void> {
+  const comboNames = await getCombosReferencingTshirt(tshirtId)
+  if (comboNames.length === 0) return
+
+  const plural = comboNames.length > 1
+  throw new AppError(
+    `No se puede eliminar esta camiseta porque pertenece a ${plural ? 'los siguientes Combos' : 'este Combo'}: ${comboNames.join(', ')}. Retírala de ${plural ? 'los Combos asociados' : 'ese Combo'} antes de eliminarla.`,
+    'TSHIRT_IN_COMBO'
+  )
+}
+
 export async function deleteTshirt(id: string) {
   return repo.deleteTshirt(id)
 }
@@ -393,10 +428,67 @@ export async function updateTshirtVariant(id: string, available: boolean) {
   return repo.updateVariant(id, { available })
 }
 
+export type OrderProtectedTshirtVariant = { id: string; color: string; size: string }
+
+// Variantes de `variantIds` que YA tienen algún order_items.tshirt_variant_id
+// apuntándolas — nunca pueden eliminarse físicamente sin romper el
+// historial de pedidos (order_items_tshirt_variant_id_fkey, ver
+// 20260912000000_order_items_variant_fk_per_product_type.sql). Devuelve las
+// filas completas (no solo ids) para poder armar un mensaje legible sin una
+// segunda consulta.
+async function getOrderProtectedTshirtVariants(variantIds: string[]): Promise<OrderProtectedTshirtVariant[]> {
+  if (variantIds.length === 0) return []
+
+  const supabase = await createClient()
+  const { data: refs, error: refsError } = await supabase
+    .from('order_items')
+    .select('tshirt_variant_id')
+    .in('tshirt_variant_id', variantIds)
+
+  handleError(refsError)
+
+  const referencedIds = Array.from(new Set((refs ?? []).map((row) => row.tshirt_variant_id as string)))
+  if (referencedIds.length === 0) return []
+
+  const { data: variants, error: variantsError } = await supabase
+    .from('tshirt_variants')
+    .select('id, color, size')
+    .in('id', referencedIds)
+
+  handleError(variantsError)
+
+  return (variants ?? []) as OrderProtectedTshirtVariant[]
+}
+
+function orderProtectedVariantsMessage(variants: OrderProtectedTshirtVariant[]): string {
+  const list = variants.map((v) => `${v.color} / ${v.size}`).join(', ')
+  if (variants.length > 1) {
+    return `No se pueden eliminar estos colores/tallas porque ya forman parte de uno o más pedidos: ${list}. Para conservar el historial de ventas, no pueden eliminarse.`
+  }
+  return `No se puede eliminar el color/talla "${list}" porque ya forma parte de uno o más pedidos. Para conservar el historial de ventas, esta variante no puede eliminarse.`
+}
+
+// Validación preventiva (solo SELECT) antes de eliminar físicamente una o
+// varias variantes — usada por deleteTshirtVariant/deleteTshirtVariants
+// (mismo criterio para ambas, nunca dos validaciones distintas de "esta
+// variante se puede borrar") y por checkTshirtVariantsDeletableAction
+// (admin_tshirts_actions.ts, pre-chequeo del submit de "Guardar cambios" en
+// TshirtForm.tsx, que puede intentar eliminar varias variantes a la vez).
+// Si CUALQUIERA de `variantIds` está protegida, lanza ANTES de borrar
+// ninguna — nunca deja una eliminación parcial.
+export async function assertTshirtVariantsDeletable(variantIds: string[]): Promise<void> {
+  const protectedVariants = await getOrderProtectedTshirtVariants(variantIds)
+  if (protectedVariants.length > 0) {
+    throw new AppError(orderProtectedVariantsMessage(protectedVariants), 'VARIANT_HAS_ORDERS')
+  }
+}
+
 export async function deleteTshirtVariant(id: string) {
+  await assertTshirtVariantsDeletable([id])
   return repo.deleteVariant(id)
 }
 
 export async function deleteTshirtVariants(ids: string[]) {
+  await assertTshirtVariantsDeletable(ids)
   return repo.deleteVariants(ids)
 }

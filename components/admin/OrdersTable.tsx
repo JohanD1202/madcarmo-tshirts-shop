@@ -4,7 +4,7 @@ import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
 import { formatPaymentProvider } from '@/lib/utils/format_payment_provider'
 import { OrderStatusBadge, PaymentStatusBadge } from './OrderStatusBadges'
-import CopyReferenceButton from './CopyReferenceButton'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 type OrdersTableProps = {
   orders: AdminOrderListItem[]

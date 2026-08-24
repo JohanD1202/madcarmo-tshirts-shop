@@ -28,6 +28,8 @@ import {
   deleteTshirtVariants,
   reorderTshirtsSubset,
   moveTshirtToPosition,
+  assertTshirtDeletable,
+  assertTshirtVariantsDeletable,
 } from '@/lib/services/tshirts_service'
 
 // Borrador de variantes que llega desde el selector de Variantes ya visible
@@ -369,6 +371,14 @@ export async function deleteTshirtAction(id: string): Promise<{ error?: string }
     const tshirt = await getTshirt(id)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
 
+    // Validación preventiva ANTES de tocar nada: si esta camiseta pertenece
+    // a algún Combo (combo_tshirt_items.tshirt_id, ON DELETE RESTRICT), se
+    // aborta acá con un mensaje amigable en vez de dejar que el DELETE
+    // reviente con un error crudo de Postgres a mitad de camino. La otra
+    // validación (variantes con historial de pedidos) la hace
+    // deleteTshirtVariants más abajo — mismo guard, sin repetirlo acá.
+    await assertTshirtDeletable(id)
+
     // Un DELETE por lote (`.in('id', ...)`) para variantes y otro para
     // imágenes, en vez de uno por fila — mismo resultado final, sin
     // round-trips proporcionales a la cantidad de variantes/imágenes.
@@ -519,5 +529,29 @@ export async function deleteVariantAction(variantId: string, tshirtId: string): 
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al eliminar la variante') }
+  }
+}
+
+// Pre-chequeo para el submit de "Guardar cambios" de TshirtForm.tsx: al
+// editar los colores/tallas de una camiseta, el borrador puede quitar
+// varias variantes a la vez (ver diffVariants/toRemove ahí), disparadas
+// luego todas en paralelo junto con la actualización del resto del
+// formulario. Si UNA de ellas está protegida por historial de pedidos
+// (mismo guard que deleteTshirtVariant/deleteTshirtVariants, ver
+// assertTshirtVariantsDeletable en tshirts_service.ts), TshirtForm debe
+// abortar el envío COMPLETO antes de llamar a ninguna Server Action —
+// nunca actualizar el resto de la camiseta ni borrar las demás variantes
+// mientras una queda bloqueada, que dejaría un guardado a medias.
+export async function checkTshirtVariantsDeletableAction(variantIds: string[]): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    if (variantIds.length > 0) {
+      await assertTshirtVariantsDeletable(variantIds)
+    }
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al verificar las variantes a eliminar') }
   }
 }

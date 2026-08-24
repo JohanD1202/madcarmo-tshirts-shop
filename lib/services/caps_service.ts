@@ -248,6 +248,79 @@ export async function updateCapSeo(id: string, input: CapSeoInput) {
   return updateCap(id, payload)
 }
 
+// Nombres de los Combos que incluyen esta gorra — combo_cap_items.cap_id
+// tiene ON DELETE RESTRICT hacia cap (ver 20260829000000_combos.sql: "no se
+// puede borrar una gorra mientras siga formando parte de algún Combo"). Se
+// comprueba ACÁ, antes de intentar el DELETE, para nunca dejar que ese
+// RESTRICT reviente con un error crudo de Postgres.
+async function getCombosReferencingCap(capId: string): Promise<string[]> {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('combo_cap_items')
+    .select('combo(name)')
+    .eq('cap_id', capId)
+
+  handleError(error)
+
+  return ((data ?? []) as unknown as { combo: { name: string } | null }[])
+    .map((row) => row.combo?.name)
+    .filter((name): name is string => Boolean(name))
+}
+
+// Una gorra tiene una única variante ('U', ver createCap) que se borra en
+// cascada junto con la gorra (cap_variants.cap_id ON DELETE CASCADE, ver
+// 20260827000000_caps_product_type.sql). Si esa variante ya fue comprada
+// alguna vez, order_items.cap_variant_id (FK real, sin ON DELETE, ver
+// 20260912000000_order_items_variant_fk_per_product_type.sql) bloquearía
+// ese CASCADE a mitad de camino con un error crudo de Postgres — se
+// comprueba ACÁ antes de intentar nada.
+async function capHasOrderedVariant(capId: string): Promise<boolean> {
+  const supabase = await createClient()
+
+  const { data: variants, error: variantsError } = await supabase
+    .from('cap_variants')
+    .select('id')
+    .eq('cap_id', capId)
+
+  handleError(variantsError)
+
+  const variantIds = (variants ?? []).map((row) => row.id as string)
+  if (variantIds.length === 0) return false
+
+  const { data: refs, error: refsError } = await supabase
+    .from('order_items')
+    .select('id')
+    .in('cap_variant_id', variantIds)
+    .limit(1)
+
+  handleError(refsError)
+
+  return (refs ?? []).length > 0
+}
+
+// Validación preventiva (solo SELECT) antes de eliminar físicamente una
+// gorra — usada por deleteCapAction (admin_caps_actions.ts). Ninguna de las
+// dos relaciones de abajo debe reventar el DELETE con un error crudo de
+// Postgres: se comprueban ambas y se lanza un AppError amigable si
+// corresponde.
+export async function assertCapDeletable(capId: string): Promise<void> {
+  const comboNames = await getCombosReferencingCap(capId)
+  if (comboNames.length > 0) {
+    const plural = comboNames.length > 1
+    throw new AppError(
+      `No se puede eliminar esta gorra porque pertenece a ${plural ? 'los siguientes Combos' : 'este Combo'}: ${comboNames.join(', ')}. Retírala de ${plural ? 'los Combos asociados' : 'ese Combo'} antes de eliminarla.`,
+      'CAP_IN_COMBO'
+    )
+  }
+
+  if (await capHasOrderedVariant(capId)) {
+    throw new AppError(
+      'No se puede eliminar esta gorra porque ya forma parte de uno o más pedidos. Para conservar el historial de ventas, esta gorra no puede eliminarse.',
+      'CAP_HAS_ORDERS'
+    )
+  }
+}
+
 export async function deleteCap(id: string) {
   return repo.deleteCap(id)
 }
