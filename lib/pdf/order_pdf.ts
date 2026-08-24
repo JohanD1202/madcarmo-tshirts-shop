@@ -255,10 +255,16 @@ export async function downloadOrderPdf(order: OrderPdfData): Promise<void> {
         ensureSpace(5)
         text('Camisetas:', marginX + 2, { size: 9.5, bold: true })
         y += 5
-        // Las camisetas de un Combo comparten la talla del propio item de
-        // pedido (combo_tshirt_items no tiene columna de talla propia — ver
-        // COMMENT ON TABLE combo_tshirt_items en 20260829000000_combos.sql).
-        for (const tshirtItem of item.combo.tshirtItems) comboComponentLine(tshirtItem, tshirtItem.color, item.size)
+        // Las camisetas de un Combo NUNCA muestran su propia "Talla": la
+        // talla del Combo (una sola, aplicada a todas sus camisetas —
+        // combo_tshirt_items no tiene columna de talla propia, ver COMMENT
+        // ON TABLE combo_tshirt_items en 20260829000000_combos.sql) ya se
+        // mostró UNA vez arriba, en el variantBlock del item principal del
+        // Combo (mismo criterio que ComboComposition.tsx/renderComboComposition
+        // en layout.ts — una única representación de "qué mostrar por
+        // componente de un Combo", solo traducida a las primitivas de
+        // jsPDF acá).
+        for (const tshirtItem of item.combo.tshirtItems) comboComponentLine(tshirtItem, tshirtItem.color, null)
       }
       if (item.combo.capItems.length > 0) {
         ensureSpace(5)

@@ -28,18 +28,14 @@ function totalComboItemCount(combo: AdminOrderItemCombo): number {
 // todavía está revisando antes de pagar — colapsado por defecto para no
 // alargar cada línea.
 //
-// itemLayout="stacked": nombre/referencia y círculo+color+talla en líneas
-// separadas (ver ComboComposition.tsx) — evita que la Talla de una gorra
-// quede pegada visualmente al nombre/referencia, que es justo lo que pasaba
-// con el layout 'inline' (el de Admin/rastreo) en el ancho más angosto del
-// checkout.
+// ComboComposition siempre pone nombre/referencia y círculo+color+talla en
+// líneas separadas (único layout que tiene, ver ComboComposition.tsx).
 //
-// Las camisetas del combo nunca muestran su propia Talla (ComboComposition
-// ya no la recibe como prop): la talla del combo ya se muestra una vez en
-// la línea principal del item (VariantDisplay de CartItemRow/
-// CheckoutSummaryItem) — repetirla por cada camiseta sería redundante. Las
-// gorras sí muestran su talla universal 'U' (ComboComposition ya la fija
-// sola).
+// Las camisetas del combo nunca muestran su propia Talla: la talla del
+// combo ya se muestra una vez en la línea principal del item
+// (VariantDisplay de CartItemRow/CheckoutSummaryItem) — repetirla por cada
+// camiseta sería redundante. Las gorras sí muestran su talla universal 'U'
+// (ComboComposition ya la fija sola).
 export default function ComboCompositionToggle({ combo, className = '' }: ComboCompositionToggleProps) {
   const [isOpen, setIsOpen] = useState(false)
   const count = totalComboItemCount(combo)
@@ -60,7 +56,7 @@ export default function ComboCompositionToggle({ combo, className = '' }: ComboC
         {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
       </button>
 
-      {isOpen && <ComboComposition combo={combo} itemLayout="stacked" className="mt-2" />}
+      {isOpen && <ComboComposition combo={combo} className="mt-2" />}
     </div>
   )
 }

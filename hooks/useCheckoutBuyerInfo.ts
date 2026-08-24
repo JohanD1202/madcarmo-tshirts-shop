@@ -44,7 +44,7 @@ type UseCheckoutBuyerInfoResult = {
   setRecipientName: (value: string) => void
   setRecipientDocumentType: (value: CheckoutDocumentType) => void
   setRecipientDocumentNumber: (value: string) => void
-  autofillRecipientDocument: (documentType: CheckoutDocumentType, documentNumber: string) => void
+  applyStep3Defaults: () => void
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
@@ -119,22 +119,37 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, recipient: { ...data.recipient, documentNumber: value } })
   }
 
-  // Autocompleta AMBOS campos del documento del destinatario en una sola
-  // actualización de estado — a diferencia de llamar
-  // setRecipientDocumentType() y setRecipientDocumentNumber() por
-  // separado, que en la práctica se pisarían entre sí: las dos leen el
-  // mismo `data` cerrado en este render (el segundo `setCheckoutBuyerInfo`
-  // partiría de `data.recipient` SIN el cambio que acaba de hacer el
-  // primero, perdiéndolo). El chequeo "pristine, solo si sigue vacío" vive
-  // ACÁ (por campo, no uno solo para los dos) para que autocompletar el
-  // tipo nunca dependa de si el número también estaba vacío, y viceversa.
-  function autofillRecipientDocument(documentType: CheckoutDocumentType, documentNumber: string) {
+  // Autocompleta, en UNA sola actualización de estado, todo lo que el
+  // paso 3 puede heredar del comprador ya capturado en el paso 2 —
+  // teléfono de envío Y documento del destinatario — cada campo con su
+  // propio criterio "pristine, solo si sigue vacío" (nunca pisa un valor
+  // que el comprador ya haya editado a mano). Llamada desde
+  // handleContinueBuyerInfo (ver app/carrito/page.tsx) al pasar del paso 2
+  // al 3.
+  //
+  // TIENE que ser una sola llamada a setCheckoutBuyerInfo, nunca varias
+  // seguidas (ni siquiera una función por campo): cada setter de este hook
+  // parte del mismo `data` cerrado en este render de useCheckoutBuyerInfo,
+  // así que dos `setCheckoutBuyerInfo` consecutivos se pisan entre sí — el
+  // segundo reconstruye su objeto desde el `data` VIEJO (sin el cambio que
+  // el primero acababa de aplicar), perdiéndolo. Esto es exactamente lo que
+  // le pasaba al teléfono de envío: `setAddressField('phone', ...)` seguido
+  // de un autocompletado aparte del documento del destinatario hacía que el
+  // segundo `setCheckoutBuyerInfo` reescribiera `shippingAddress` completo
+  // desde el `data` de antes del primer cambio, borrando el teléfono recién
+  // puesto. Todo lo que dependa del mismo `data.customer` en un mismo punto
+  // de transición debe ir en una sola llamada como esta.
+  function applyStep3Defaults() {
     setCheckoutBuyerInfo({
       ...data,
+      shippingAddress: {
+        ...data.shippingAddress,
+        phone: data.shippingAddress.phone || data.customer.phone,
+      },
       recipient: {
         ...data.recipient,
-        documentType: data.recipient.documentType || documentType,
-        documentNumber: data.recipient.documentNumber || documentNumber,
+        documentType: data.recipient.documentType || (data.customer.documentType as CheckoutDocumentType),
+        documentNumber: data.recipient.documentNumber || data.customer.documentNumber,
       },
     })
   }
@@ -250,7 +265,7 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setRecipientName,
     setRecipientDocumentType,
     setRecipientDocumentNumber,
-    autofillRecipientDocument,
+    applyStep3Defaults,
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,

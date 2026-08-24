@@ -18,7 +18,7 @@ import {
 } from '@/lib/checkout/checkout_address_intent_storage'
 import { addAddressAction } from '@/lib/actions/account_actions'
 import type { Address } from '@/types/database'
-import type { CheckoutDeliveryMethod, CheckoutDocumentType, CheckoutStepStatus } from '@/types/checkout'
+import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
 import Accordion from '@/components/ui/Accordion'
 import CheckoutStepCard from '@/components/checkout/CheckoutStepCard'
@@ -252,29 +252,22 @@ export default function CarritoPage() {
         }
       })
 
-      // Completa el "Teléfono de envío" del paso 3 con el ya escrito acá,
-      // una sola vez y solo si sigue vacío (pristine) — nunca pisa un valor
-      // que el comprador ya haya editado a mano si vuelve a este paso (ver
-      // mismo criterio "pristine" que el resto de los autocompletados de
-      // esta página). El campo sigue siendo editable/obligatorio en el
-      // paso 3 (ver DeliveryMethodStep.tsx), esto solo fija su valor
+      // Completa el paso 3 con lo que ya se capturó acá — "Teléfono de
+      // envío" y "Documento del destinatario" (tipo + número) — cada uno
+      // solo si sigue vacío (pristine, ver requisitos respectivos), nunca
+      // pisando un valor que el comprador ya haya editado a mano si vuelve
+      // a este paso. Ambos campos siguen siendo editables/obligatorios en
+      // el paso 3 (ver DeliveryMethodStep.tsx), esto solo fija su valor
       // inicial.
-      if (!buyerInfo.data.shippingAddress.phone) {
-        buyerInfo.setAddressField('phone', buyerInfo.data.customer.phone)
-      }
-
-      // Mismo criterio "pristine, una sola vez" que el teléfono de envío de
-      // arriba, ahora para el documento del destinatario (ver requisito
-      // "autocompletado con el documento del cliente, pero editable" —
-      // CheckoutRecipient.documentType/documentNumber en types/checkout.ts).
-      // UNA sola llamada (nunca dos setters separados: se pisarían entre sí,
-      // ver autofillRecipientDocument en useCheckoutBuyerInfo.ts). isValid ya
-      // garantizó que buyerInfo.data.customer.documentType es un
-      // CheckoutDocumentType real (nunca ''), de ahí el cast.
-      buyerInfo.autofillRecipientDocument(
-        buyerInfo.data.customer.documentType as CheckoutDocumentType,
-        buyerInfo.data.customer.documentNumber
-      )
+      //
+      // UNA sola llamada (applyStep3Defaults), nunca setters separados:
+      // dos `setCheckoutBuyerInfo` seguidos parten del mismo `data` cerrado
+      // en este render y se pisan entre sí — la segunda llamada reconstruye
+      // su rama del estado desde el `data` de ANTES del primer cambio,
+      // borrándolo. Esto era exactamente lo que le pasaba al teléfono de
+      // envío al combinarlo con el autocompletado del documento del
+      // destinatario (ver applyStep3Defaults en useCheckoutBuyerInfo.ts).
+      buyerInfo.applyStep3Defaults()
 
       setCurrentStep(3)
     }

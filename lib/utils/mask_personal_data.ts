@@ -20,6 +20,9 @@ export function maskFullName(fullName: string | null): string | null {
 // "3204567890" -> "320*****90" (primeros 3 dígitos + últimos 2, resto
 // enmascarado). Menos de 5 caracteres no alcanza para dejar un tramo
 // intermedio sin revelar casi todo el número, así que se enmascara completo.
+// Usado tanto para el teléfono del Destinatario (shipping_phone) como del
+// Cliente/comprador (customer_phone) en /rastrear-pedido — mismo criterio
+// de ocultamiento para las dos personas, sin una segunda función.
 export function maskPhone(phone: string | null): string | null {
   if (!phone) return phone
 
@@ -41,23 +44,6 @@ export function maskDocument(document: string | null): string | null {
 
   const last4 = value.slice(-4)
   return `${'*'.repeat(value.length - 4)}${last4}`
-}
-
-// "3009998877" -> "300*******" (primeros 3 dígitos visibles, TODO el resto
-// oculto — a diferencia de maskPhone, nunca revela los últimos dígitos).
-// Usado específicamente para el teléfono del COMPRADOR en /rastrear-pedido
-// (Card "Cliente", ver requisito "mostrar los primeros 3 dígitos, ocultar
-// los restantes"): el teléfono de ENTREGA (shipping_phone) sigue
-// enmascarándose con maskPhone, sin cambios — son dos personas y dos
-// criterios de ocultamiento distintos pedidos para esta tarea, no el mismo
-// dato mostrado dos veces.
-export function maskPhonePrefixOnly(phone: string | null): string | null {
-  if (!phone) return phone
-
-  const value = phone.trim()
-  if (value.length <= 3) return '*'.repeat(value.length)
-
-  return `${value.slice(0, 3)}${'*'.repeat(value.length - 3)}`
 }
 
 // "1234567890" -> "1234****90" (primeros 4 + últimos 2 visibles, medio

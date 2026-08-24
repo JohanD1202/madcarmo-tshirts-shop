@@ -1,14 +1,7 @@
 import type { PublicOrderDetail } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
-import {
-  maskFullName,
-  maskPhone,
-  maskPhonePrefixOnly,
-  maskDocument,
-  maskDocumentMiddle,
-  maskWithPrefix,
-} from '@/lib/utils/mask_personal_data'
+import { maskFullName, maskPhone, maskDocument, maskDocumentMiddle, maskWithPrefix } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
 import OrderItemRow from '@/components/admin/OrderItemRow'
@@ -30,7 +23,11 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div>
       <p className="text-xs text-gray-400 dark:text-gray-500">{label}</p>
-      <p className="text-sm mt-0.5">{value ?? '—'}</p>
+      {/* break-words: ningún valor (el correo es el caso real, pero cubre
+          cualquier otro dato largo sin espacios) puede desbordar su celda
+          del grid — sin esto, una palabra sin espacios se sale del ancho de
+          columna en vez de partirse, rompiendo el layout/el responsive. */}
+      <p className="text-sm mt-0.5 break-words">{value ?? '—'}</p>
     </div>
   )
 }
@@ -57,27 +54,31 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
       </Card>
 
       {/* Card "Cliente" (comprador) — mismo criterio de enmascarado que ya
-          usa la Card "Destinatario" de más abajo (mask_personal_data.ts),
-          pero con SUS PROPIAS reglas específicas para esta tarea:
-          maskFullName (sin cambios, ya coincidía con lo pedido),
-          maskPhonePrefixOnly (primeros 3, resto oculto — nunca revela el
-          final, a diferencia de maskPhone que sí usa la Card
-          "Destinatario") y maskDocumentMiddle (primeros 4 + últimos 2,
-          medio oculto — a diferencia de maskDocument, que solo revela los
-          últimos 4). El correo se muestra completo a propósito (ver
-          requisito "el correo electrónico sí puede mostrarse completo").
-          Solo la representación visual cambia: el dato en sí sigue
-          viajando completo desde get_order_tracking hasta acá (ver
-          PublicOrderDetail), nunca se altera cómo se almacena ni lo que ve
-          el administrador (Admin → Pedidos sigue mostrando
-          customer_name/email/document/phone tal cual, sin este
-          enmascarado). */}
+          usa la Card "Destinatario" de más abajo (mask_personal_data.ts):
+          maskFullName y maskPhone (mismo helper que el teléfono del
+          destinatario — primeros 3 + últimos 2 dígitos visibles, medio
+          oculto, ver requisito "deben mostrarse también los 2 últimos
+          números") y maskDocumentMiddle (primeros 4 + últimos 2, medio
+          oculto — a diferencia de maskDocument, que solo revela los
+          últimos 4, usado para el documento del destinatario). El correo
+          se muestra completo a propósito (ver requisito "el correo
+          electrónico sí puede mostrarse completo"), en su propia fila de
+          ancho completo (no comparte columna con el resto) para que nunca
+          le falte espacio horizontal — ver requisito "dar más espacio
+          horizontal al campo del correo". Solo la representación visual
+          cambia: el dato en sí sigue viajando completo desde
+          get_order_tracking hasta acá (ver PublicOrderDetail), nunca se
+          altera cómo se almacena ni lo que ve el administrador (Admin →
+          Pedidos sigue mostrando customer_name/email/document/phone tal
+          cual, sin este enmascarado). */}
       <Card title="Cliente">
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
           <Field label="Nombre" value={maskFullName(order.customer_name)} />
-          <Field label="Correo electrónico" value={order.customer_email} />
-          <Field label="Teléfono" value={maskPhonePrefixOnly(order.customer_phone)} />
+          <Field label="Teléfono" value={maskPhone(order.customer_phone)} />
           <Field label="Documento" value={maskDocumentMiddle(order.customer_document)} />
+        </div>
+        <div className="grid grid-cols-1 gap-4 mt-4">
+          <Field label="Correo electrónico" value={order.customer_email} />
         </div>
       </Card>
 
