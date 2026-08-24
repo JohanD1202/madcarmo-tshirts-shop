@@ -38,8 +38,11 @@ export const getGenderId = cache(async (slug: string): Promise<string> => {
 // ya usaba categories_service.ts::getCategoryIdsWithVisibleTshirts (los dos
 // primeros pasos: filtrar por género, luego por visibilidad) para
 // reutilizarla también desde tags_service.ts — es lógica pura de
-// género+visibilidad, sin dependencia de categorías ni de tags.
-export async function getVisibleTshirtIdsForGender(genderId: string): Promise<string[]> {
+// género+visibilidad, sin dependencia de categorías ni de tags. Cacheada por
+// request (mismo criterio que getGenderId): el layout raíz (header nav, ver
+// header_nav_service.ts) y la página de cada género (storefront_filters_
+// service.ts) la resuelven para el MISMO genderId dentro del mismo request.
+export const getVisibleTshirtIdsForGender = cache(async (genderId: string): Promise<string[]> => {
   const supabase = await createClient()
 
   const { data: genderRows, error: genderError } = await supabase
@@ -61,4 +64,4 @@ export async function getVisibleTshirtIdsForGender(genderId: string): Promise<st
   handleError(visibleError)
 
   return (visibleRows ?? []).map((row) => row.id as string)
-}
+})

@@ -1,4 +1,4 @@
-import { getPromotions, getPromotionTargets } from '@/lib/services/promotions_service'
+import { getPromotions, getPromotionTargetsForPromotions } from '@/lib/services/promotions_service'
 import { getCategories } from '@/lib/services/categories_service'
 import { getTags } from '@/lib/services/tags_service'
 import { getTshirtsLite } from '@/lib/services/tshirts_service'
@@ -20,10 +20,8 @@ export default async function AdminPromocionesPage() {
     getNewsletterDiscountPercentage(),
   ])
 
-  const targetsEntries = await Promise.all(
-    promotions.map(async (promotion) => [promotion.id, await getPromotionTargets(promotion.id)] as const)
-  )
-  const targetsByPromotion = Object.fromEntries(targetsEntries)
+  const targetsByPromotionMap = await getPromotionTargetsForPromotions(promotions.map((promotion) => promotion.id))
+  const targetsByPromotion = Object.fromEntries(targetsByPromotionMap)
 
   return (
     <PromotionList

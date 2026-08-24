@@ -66,6 +66,7 @@ export interface TshirtsDatasource {
 
   addImage(tshirtId: string, url: string, sequence: number): Promise<TshirtImage>
   deleteImage(imageId: string): Promise<void>
+  deleteImages(imageIds: string[]): Promise<void>
   getImagesByTshirtId(tshirtId: string): Promise<TshirtImage[]>
   updateImageSequence(imageId: string, sequence: number): Promise<void>
 
@@ -73,4 +74,5 @@ export interface TshirtsDatasource {
   addVariants(variants: TshirtVariantInsert[]): Promise<TshirtVariant[]>
   updateVariant(id: string, updates: Partial<Pick<TshirtVariant, 'available'>>): Promise<TshirtVariant>
   deleteVariant(id: string): Promise<void>
+  deleteVariants(ids: string[]): Promise<void>
 }

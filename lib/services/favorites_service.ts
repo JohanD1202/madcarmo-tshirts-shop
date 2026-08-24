@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { handleError } from '@/lib/errors/app_error'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
@@ -18,26 +19,48 @@ export type FavoriteCombo = {
   combo: Combo
 }
 
-// Ids favoritos del perfil para una columna de producto (tshirt_id/cap_id/
-// combo_id, ver 20260818010000_favorites_caps_combos.sql), más reciente
-// primero. RLS ("owner selects own favorites", ver
-// 20260818000000_favorites.sql) ya restringe esto a profile_id = auth.uid();
-// el filtro .eq es además explícito, mismo criterio que
-// addresses_service.ts. `.not(column, 'is', null)` descarta las filas de
-// favorites que son de otro tipo de producto (esa columna viene NULL, ver
-// CHECK favorites_exactly_one_product).
-async function getFavoriteProductIds(profileId: string, column: 'tshirt_id' | 'cap_id' | 'combo_id'): Promise<string[]> {
+type FavoriteIdsByType = { tshirt_id: string[]; cap_id: string[]; combo_id: string[] }
+
+// Ids favoritos del perfil, agrupados por tipo de producto (tshirt_id/
+// cap_id/combo_id, ver 20260818010000_favorites_caps_combos.sql), más
+// reciente primero dentro de cada tipo. Una sola consulta a `favorites` con
+// las 3 columnas (en vez de una consulta por columna): CHECK
+// favorites_exactly_one_product garantiza que cada fila trae exactamente
+// una de las tres no-NULL, así que separarlas en JS por tipo mientras se
+// recorre el resultado (ya ordenado por created_at desc) conserva el mismo
+// orden "más reciente primero" que antes tenía cada consulta individual,
+// sin tener que volver a ordenar por tipo. RLS ("owner selects own
+// favorites", ver 20260818000000_favorites.sql) ya restringe esto a
+// profile_id = auth.uid(); el filtro .eq es además explícito, mismo
+// criterio que addresses_service.ts.
+//
+// Envuelta en React cache(): getFavoriteTshirts/getFavoriteCaps/
+// getFavoriteCombos se llaman en paralelo para el MISMO profileId dentro
+// del mismo request (ver app/mi-cuenta/favoritos/page.tsx) — cache()
+// dedupe también llamadas concurrentes con los mismos argumentos, así que
+// las 3 comparten esta única consulta en vez de una por columna.
+const getFavoriteIdsByType = cache(async (profileId: string): Promise<FavoriteIdsByType> => {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('favorites')
-    .select(column)
+    .select('tshirt_id, cap_id, combo_id')
     .eq('profile_id', profileId)
-    .not(column, 'is', null)
     .order('created_at', { ascending: false })
 
   handleError(error)
 
-  return ((data ?? []) as unknown as Record<string, string>[]).map((row) => row[column])
+  const result: FavoriteIdsByType = { tshirt_id: [], cap_id: [], combo_id: [] }
+  for (const row of (data ?? []) as { tshirt_id: string | null; cap_id: string | null; combo_id: string | null }[]) {
+    if (row.tshirt_id) result.tshirt_id.push(row.tshirt_id)
+    else if (row.cap_id) result.cap_id.push(row.cap_id)
+    else if (row.combo_id) result.combo_id.push(row.combo_id)
+  }
+  return result
+})
+
+async function getFavoriteProductIds(profileId: string, column: 'tshirt_id' | 'cap_id' | 'combo_id'): Promise<string[]> {
+  const idsByType = await getFavoriteIdsByType(profileId)
+  return idsByType[column]
 }
 
 // Camisetas favoritas del perfil, listas para el mismo ProductGrid/

@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
@@ -94,16 +95,37 @@ export async function countCapsForTag(tagId: string): Promise<number> {
 }
 
 // Trae cada etiqueta junto a su cantidad de camisetas y gorras asociadas,
-// para la tabla de administración (mismo patrón que getCategoriesWithCounts).
+// para la tabla de administración. Dos consultas en total (una por tabla
+// puente, sin filtrar por etiqueta), contadas en memoria con un Map — no una
+// consulta de conteo por etiqueta (countTshirtsForTag/countCapsForTag, que
+// siguen usándose tal cual para el caso de UNA sola etiqueta, ver
+// app/admin/etiquetas/[id]/page.tsx), mismo criterio que
+// categories_service.getCategoriesWithCounts.
 export async function getTagsWithCounts(): Promise<Tag[]> {
+  const supabase = await createClient()
   const tags = await getTags()
 
-  const [tshirtCounts, capCounts] = await Promise.all([
-    Promise.all(tags.map((tag) => countTshirtsForTag(tag.id))),
-    Promise.all(tags.map((tag) => countCapsForTag(tag.id))),
+  const [tshirtRows, capRows] = await Promise.all([
+    supabase.from('tshirt_tags').select('tag_id'),
+    supabase.from('cap_tags').select('tag_id'),
   ])
 
-  return tags.map((tag, index) => ({ ...tag, tshirt_count: tshirtCounts[index], cap_count: capCounts[index] }))
+  handleError(tshirtRows.error)
+  handleError(capRows.error)
+
+  const tshirtCounts = new Map<string, number>()
+  for (const row of tshirtRows.data ?? []) {
+    const tagId = row.tag_id as string
+    tshirtCounts.set(tagId, (tshirtCounts.get(tagId) ?? 0) + 1)
+  }
+
+  const capCounts = new Map<string, number>()
+  for (const row of capRows.data ?? []) {
+    const tagId = row.tag_id as string
+    capCounts.set(tagId, (capCounts.get(tagId) ?? 0) + 1)
+  }
+
+  return tags.map((tag) => ({ ...tag, tshirt_count: tshirtCounts.get(tag.id) ?? 0, cap_count: capCounts.get(tag.id) ?? 0 }))
 }
 
 async function tagSlugExists(slug: string, excludeId?: string): Promise<boolean> {
@@ -289,7 +311,13 @@ export async function reorderTags(orderedIds: string[]): Promise<void> {
 //      esa etiqueta asignadas (evita enlaces "muertos" hacia un filtro sin
 //      resultados, mismo criterio que ya aplicaba esta función antes de
 //      category_tags).
-export async function getTagsByCategoryForGender(genderSlug: string): Promise<Map<string, Tag[]>> {
+// Cacheada por request: el layout raíz (header nav, ver header_nav_service.ts)
+// y la página del género (storefront_filters_service.getGenderFilterData) la
+// llaman con el mismo genderSlug dentro del mismo request — sin cache(),
+// cada llamada repite las 3 consultas en paralelo otra vez. Siempre
+// construye un Map nuevo, así que compartir el resultado cacheado entre
+// llamadores es seguro (nadie lo muta in-place).
+export const getTagsByCategoryForGender = cache(async (genderSlug: string): Promise<Map<string, Tag[]>> => {
   const genderId = await getGenderId(genderSlug)
   const visibleIds = await getVisibleTshirtIdsForGender(genderId)
   if (visibleIds.length === 0) return new Map()
@@ -348,7 +376,7 @@ export async function getTagsByCategoryForGender(genderSlug: string): Promise<Ma
   }
 
   return result
-}
+})
 
 // Etiquetas con al menos una camiseta visible en el género `genderSlug`, sin
 // importar la categoría — unión de todos los valores de

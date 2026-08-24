@@ -7,6 +7,7 @@ const {
   setTshirtVariantStockMock,
   setCapVariantStockMock,
   getAdminVariantStockRowsForProductMock,
+  getAdminVariantStockRowsForProductsMock,
   getProductInventoryMovementsMock,
   setLowStockThresholdMock,
   getComboMock,
@@ -16,6 +17,7 @@ const {
   setTshirtVariantStockMock: vi.fn(),
   setCapVariantStockMock: vi.fn(),
   getAdminVariantStockRowsForProductMock: vi.fn(),
+  getAdminVariantStockRowsForProductsMock: vi.fn(),
   getProductInventoryMovementsMock: vi.fn(),
   setLowStockThresholdMock: vi.fn(),
   getComboMock: vi.fn(),
@@ -27,6 +29,7 @@ vi.mock('@/lib/services/stock_service', () => ({
   setTshirtVariantStock: setTshirtVariantStockMock,
   setCapVariantStock: setCapVariantStockMock,
   getAdminVariantStockRowsForProduct: getAdminVariantStockRowsForProductMock,
+  getAdminVariantStockRowsForProducts: getAdminVariantStockRowsForProductsMock,
   getProductInventoryMovements: getProductInventoryMovementsMock,
   setLowStockThreshold: setLowStockThresholdMock,
 }))
@@ -372,16 +375,16 @@ describe('getComboStockDetailAction', () => {
       reserved: 0,
       available: 1,
     })
-    getAdminVariantStockRowsForProductMock.mockImplementation(async (productType: string, productId: string) => {
-      if (productType === 'tshirt' && productId === 'tshirt-1') return [tshirtVariant]
-      if (productType === 'cap' && productId === 'cap-1') return [capVariant]
+    getAdminVariantStockRowsForProductsMock.mockImplementation(async (productType: string, productIds: string[]) => {
+      if (productType === 'tshirt' && productIds.includes('tshirt-1')) return [tshirtVariant]
+      if (productType === 'cap' && productIds.includes('cap-1')) return [capVariant]
       return []
     })
 
     const result = await getComboStockDetailAction('combo-1')
 
-    expect(getAdminVariantStockRowsForProductMock).toHaveBeenCalledWith('tshirt', 'tshirt-1')
-    expect(getAdminVariantStockRowsForProductMock).toHaveBeenCalledWith('cap', 'cap-1')
+    expect(getAdminVariantStockRowsForProductsMock).toHaveBeenCalledWith('tshirt', ['tshirt-1'])
+    expect(getAdminVariantStockRowsForProductsMock).toHaveBeenCalledWith('cap', ['cap-1'])
     expect(result.data).toEqual({
       comboName: 'Combo Verano',
       comboReference: 'MDCC-0001',
@@ -426,7 +429,7 @@ describe('getComboStockDetailAction', () => {
     const relevant = makeVariantRow({ variant_id: 'v-relevant', product_id: 'tshirt-1', color: 'Negro', size: 'S', available: 5 })
     const otherSize = makeVariantRow({ variant_id: 'v-other-size', product_id: 'tshirt-1', color: 'Negro', size: 'M', available: 9 })
     const otherColor = makeVariantRow({ variant_id: 'v-other-color', product_id: 'tshirt-1', color: 'Blanco', size: 'S', available: 3 })
-    getAdminVariantStockRowsForProductMock.mockResolvedValue([relevant, otherSize, otherColor])
+    getAdminVariantStockRowsForProductsMock.mockResolvedValue([relevant, otherSize, otherColor])
 
     const result = await getComboStockDetailAction('combo-1')
 

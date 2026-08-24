@@ -82,6 +82,9 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
   deleteImage(imageId: string): Promise<void> {
     return this.datasource.deleteImage(imageId)
   }
+  deleteImages(imageIds: string[]): Promise<void> {
+    return this.datasource.deleteImages(imageIds)
+  }
   async setMainImage(tshirtId: string, imageId: string): Promise<void> {
     const images = await this.datasource.getImagesByTshirtId(tshirtId)
     const rest = images.filter((image) => image.id !== imageId)
@@ -103,5 +106,8 @@ export class TshirtsRepositoryImpl implements TshirtsRepository {
   }
   deleteVariant(id: string): Promise<void> {
     return this.datasource.deleteVariant(id)
+  }
+  deleteVariants(ids: string[]): Promise<void> {
+    return this.datasource.deleteVariants(ids)
   }
 }

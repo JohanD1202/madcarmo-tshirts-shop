@@ -46,23 +46,27 @@ export default async function Home() {
     { title: 'Sale', subtitle: 'Descuentos por tiempo limitado', href: '/sale', products: sale.items },
   ]
 
-  // Una sola resolución de promociones para todas las secciones juntas, en
-  // vez de una llamada por sección — evita 5 round-trips separados a la
-  // misma tabla pequeña de promociones.
-  const allProducts = sections.flatMap((section) => section.products)
-  const promotionsByProduct = await getActivePromotionsForProducts(
-    allProducts.map((product) => ({
+  // Resolución de promociones para las secciones por género juntas (Sale ya
+  // trae la suya propia, calculada al ordenar por promoción dentro de
+  // getSaleTshirtsPage — reutilizarla evita recalcularla una segunda vez
+  // para los mismos productos, ver sale.promotionsByProduct) — evita
+  // round-trips separados a la misma tabla pequeña de promociones.
+  const genderSectionProducts = [...hombre.items, ...mujer.items, ...ninos.items, ...unisex.items]
+  const promotionsForGenderSections = await getActivePromotionsForProducts(
+    genderSectionProducts.map((product) => ({
       id: product.id,
       categoryIds: product.categories.map((category) => category.id),
       tagIds: product.tags.map((tag) => tag.id),
       genderIds: product.genders.map((gender) => gender.id),
     }))
   )
+  const promotionsByProduct = new Map([...promotionsForGenderSections, ...sale.promotionsByProduct])
 
   // Corrección "límite de cantidad de camisetas" (mismo patrón que
   // app/gorras/page.tsx): disponibilidad real para todas las variantes de
-  // todos los productos listados en todas las secciones, resuelta una sola
-  // vez (mismo criterio que promotionsByProduct arriba).
+  // todos los productos listados en TODAS las secciones (incluida Sale, a
+  // diferencia de promotionsForGenderSections arriba) resuelta una sola vez.
+  const allProducts = sections.flatMap((section) => section.products)
   const availabilityByVariantId = await getVariantAvailability(
     allProducts.flatMap((product) => product.tshirt_variants?.map((v) => v.id) ?? [])
   )

@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import type { Promotion, PromotionInsert, PromotionUpdate } from '@/types/database'
@@ -40,7 +41,14 @@ export type PromotionForCombo = Promotion & {
   inEffect: boolean
 }
 
-export async function getPromotions(): Promise<Promotion[]> {
+// Cacheada por request: dentro de un mismo render de Home, getSaleTshirtsPage
+// (vía getTshirtIdsOnSale) y la resolución de promociones para las demás
+// secciones (vía getActivePromotionsForProducts) llaman esto por separado —
+// sin cache(), cada una repetía el mismo SELECT completo de `promotions`.
+// Siempre devuelve el array crudo de Supabase (nunca mutado in-place por
+// ningún llamador de este archivo), así que compartir la misma referencia
+// cacheada entre ellos es seguro.
+export const getPromotions = cache(async (): Promise<Promotion[]> => {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('promotions')
@@ -50,7 +58,7 @@ export async function getPromotions(): Promise<Promotion[]> {
   handleError(error)
 
   return data ?? []
-}
+})
 
 export async function getPromotion(id: string): Promise<Promotion | null> {
   const supabase = await createClient()
@@ -218,6 +226,87 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
     }
     return { id: row.id, type: 'gender' as const, refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
   })
+}
+
+// Mismo criterio que getPromotionTargets (targets + nombre resuelto), pero
+// para VARIAS promociones a la vez — usado por /admin/promociones para
+// resolver los targets de TODAS las promociones listadas en como máximo 6
+// consultas en total (1 sobre promotion_products + hasta 5 de nombres) en
+// vez de hasta 6 por promoción, mismo criterio "nunca una consulta por
+// fila" que ya usa getActivePromotionsForProducts en este archivo.
+export async function getPromotionTargetsForPromotions(promotionIds: string[]): Promise<Map<string, PromotionTargetView[]>> {
+  const result = new Map<string, PromotionTargetView[]>()
+  if (promotionIds.length === 0) return result
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('id, promotion_id, tshirt_id, category_id, tag_id, gender_id, combo_id')
+    .in('promotion_id', promotionIds)
+
+  handleError(error)
+
+  const rows = targets ?? []
+  const tshirtIds = rows.filter((t) => t.tshirt_id).map((t) => t.tshirt_id as string)
+  const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
+  const tagIds = rows.filter((t) => t.tag_id).map((t) => t.tag_id as string)
+  const genderIds = rows.filter((t) => t.gender_id).map((t) => t.gender_id as string)
+  const comboIds = rows.filter((t) => t.combo_id).map((t) => t.combo_id as string)
+
+  const [tshirtsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
+    tshirtIds.length
+      ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
+      : Promise.resolve({ data: [], error: null }),
+    categoryIds.length
+      ? supabase.from('categories').select('id, name').in('id', categoryIds)
+      : Promise.resolve({ data: [], error: null }),
+    tagIds.length
+      ? supabase.from('tags').select('id, name').in('id', tagIds)
+      : Promise.resolve({ data: [], error: null }),
+    genderIds.length
+      ? supabase.from('genders').select('id, name').in('id', genderIds)
+      : Promise.resolve({ data: [], error: null }),
+    comboIds.length
+      ? supabase.from('combo').select('id, name').in('id', comboIds)
+      : Promise.resolve({ data: [], error: null }),
+  ])
+
+  handleError(tshirtsResult.error)
+  handleError(categoriesResult.error)
+  handleError(tagsResult.error)
+  handleError(gendersResult.error)
+  handleError(combosResult.error)
+
+  const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
+  const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
+  const comboNames = new Map((combosResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
+
+  for (const row of rows) {
+    const view: PromotionTargetView = row.tshirt_id
+      ? { id: row.id, type: 'tshirt', refId: row.tshirt_id, name: tshirtNames.get(row.tshirt_id) ?? 'Camiseta eliminada' }
+      : row.category_id
+        ? { id: row.id, type: 'category', refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
+        : row.tag_id
+          ? { id: row.id, type: 'tag', refId: row.tag_id, name: tagNames.get(row.tag_id) ?? 'Etiqueta eliminada' }
+          : row.combo_id
+            ? { id: row.id, type: 'combo', refId: row.combo_id, name: comboNames.get(row.combo_id) ?? 'Combo eliminado' }
+            : { id: row.id, type: 'gender', refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
+
+    const promotionId = row.promotion_id as string
+    result.set(promotionId, [...(result.get(promotionId) ?? []), view])
+  }
+
+  // Promociones sin ningún target todavía deben seguir en el Map con array
+  // vacío (mismo resultado que getPromotionTargets para una promoción sin
+  // filas) — sin esto, targetsByPromotion[id] sería undefined en vez de []
+  // para una promoción recién creada.
+  for (const promotionId of promotionIds) {
+    if (!result.has(promotionId)) result.set(promotionId, [])
+  }
+
+  return result
 }
 
 async function assertPromotionExists(promotionId: string): Promise<void> {

@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
@@ -105,22 +106,41 @@ async function countCapsInCategory(categoryId: string): Promise<number> {
 
 // Trae cada categoría junto a su cantidad de camisetas y gorras asociadas,
 // para la tabla de administración (habilita/bloquea el botón de eliminar).
-// Se resuelve con una query de conteo por categoría en vez de un embed
-// PostgREST: el catálogo de categorías es pequeño (decenas, no cientos) y
-// esto no depende de que exista una FK declarada tshirt.category_id ->
-// categories.id en el esquema vivo (drift, nunca versionado).
+// Dos consultas en total (una por tabla puente, sin filtrar por categoría),
+// contadas en memoria con un Map — no una consulta de conteo por categoría
+// (countTshirtsInCategory/countCapsInCategory, que sí siguen usándose tal
+// cual para el caso de UNA sola categoría, ver deleteCategory): a la escala
+// de "cientos de productos" que puede alcanzar tshirt_categories/
+// cap_categories, sigue siendo más barato traer todas las filas una vez que
+// pagar 2×N round-trips de conteo.
 export async function getCategoriesWithCounts(): Promise<Category[]> {
+  const supabase = await createClient()
   const categories = await getCategories()
 
-  const [tshirtCounts, capCounts] = await Promise.all([
-    Promise.all(categories.map((category) => countTshirtsInCategory(category.id))),
-    Promise.all(categories.map((category) => countCapsInCategory(category.id))),
+  const [tshirtRows, capRows] = await Promise.all([
+    supabase.from('tshirt_categories').select('category_id'),
+    supabase.from('cap_categories').select('category_id'),
   ])
 
-  return categories.map((category, index) => ({
+  handleError(tshirtRows.error)
+  handleError(capRows.error)
+
+  const tshirtCounts = new Map<string, number>()
+  for (const row of tshirtRows.data ?? []) {
+    const categoryId = row.category_id as string
+    tshirtCounts.set(categoryId, (tshirtCounts.get(categoryId) ?? 0) + 1)
+  }
+
+  const capCounts = new Map<string, number>()
+  for (const row of capRows.data ?? []) {
+    const categoryId = row.category_id as string
+    capCounts.set(categoryId, (capCounts.get(categoryId) ?? 0) + 1)
+  }
+
+  return categories.map((category) => ({
     ...category,
-    tshirt_count: tshirtCounts[index],
-    cap_count: capCounts[index],
+    tshirt_count: tshirtCounts.get(category.id) ?? 0,
+    cap_count: capCounts.get(category.id) ?? 0,
   }))
 }
 
@@ -156,7 +176,13 @@ async function getCategoryIdsWithVisibleTshirts(genderId: string): Promise<Set<s
 // —o desactivar una categoría— se refleja de inmediato, sin mantenimiento
 // manual. `genderSlug` sigue siendo string (no un id) porque las 4 rutas de
 // género siguen hardcodeadas por slug ('hombre', 'mujer', 'niños', 'unisex').
-export async function getCategoriesForGender(genderSlug: string): Promise<Category[]> {
+// Cacheada por request: el layout raíz (header nav, ver header_nav_service.ts)
+// y la página del género (storefront_filters_service.getGenderFilterData) la
+// llaman con el mismo genderSlug dentro del mismo request — sin cache(),
+// cada llamada repite getCategoryIdsWithVisibleTshirts entero. Siempre
+// devuelve un array nuevo (`.filter()`), así que compartir el resultado
+// cacheado entre llamadores es seguro (nadie muta el array in-place).
+export const getCategoriesForGender = cache(async (genderSlug: string): Promise<Category[]> => {
   const genderId = await getGenderId(genderSlug)
 
   const [categories, categoryIds] = await Promise.all([
@@ -165,7 +191,7 @@ export async function getCategoriesForGender(genderSlug: string): Promise<Catego
   ])
 
   return categories.filter((category) => category.active && categoryIds.has(category.id))
-}
+})
 
 async function categorySlugExists(slug: string, excludeId?: string): Promise<boolean> {
   const supabase = await createClient()

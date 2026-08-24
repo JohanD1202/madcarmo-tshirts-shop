@@ -1,5 +1,5 @@
 import { getCategoriesForGender, getCategories } from '@/lib/services/categories_service'
-import { getTagsForGender, getTagsByCategoryForGender, getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
+import { getTagsByCategoryForGender, getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import { getGenders } from '@/lib/services/genders_service'
 import type { Category, Gender, Tag } from '@/types/database'
 
@@ -11,11 +11,13 @@ export type GenderFilterData = {
 
 // Datos para los chips de colección/etiqueta de un género (CategoryFilterBar)
 // — extraído de la lógica que antes se repetía igual en /hombre, /mujer,
-// /ninos y /unisex.
+// /ninos y /unisex. `tags` (lista plana) se deriva acá del mismo
+// tagsByCategoryId ya resuelto (unión de todos sus valores, mismo criterio
+// que tags_service.getTagsForGender) en vez de volver a llamar a
+// getTagsByCategoryForGender una segunda vez para lo mismo.
 export async function getGenderFilterData(genderSlug: string): Promise<GenderFilterData> {
-  const [categories, tags, tagsByCategoryId] = await Promise.all([
+  const [categories, tagsByCategoryId] = await Promise.all([
     getCategoriesForGender(genderSlug),
-    getTagsForGender(genderSlug),
     getTagsByCategoryForGender(genderSlug),
   ])
 
@@ -23,6 +25,12 @@ export async function getGenderFilterData(genderSlug: string): Promise<GenderFil
   for (const category of categories) {
     tagsByCategorySlug[category.slug] = tagsByCategoryId.get(category.id) ?? []
   }
+
+  const uniqueTags = new Map<string, Tag>()
+  for (const tags of tagsByCategoryId.values()) {
+    for (const tag of tags) uniqueTags.set(tag.id, tag)
+  }
+  const tags = Array.from(uniqueTags.values()).sort((a, b) => a.display_order - b.display_order)
 
   return { categories, tags, tagsByCategorySlug }
 }

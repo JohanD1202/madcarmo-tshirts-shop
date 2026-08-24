@@ -402,22 +402,28 @@ export async function getVariantInventoryMovements(productType: StockProductType
 
 // Historial de movimientos de TODAS las variantes de un producto — el modal
 // "Actualizar Stock" ahora es por producto, no por variante (ver tarea
-// "Stock por producto"), así que su historial también debe serlo. Reutiliza
-// getVariantInventoryMovements (ya trae hasta MOVEMENTS_LIMIT por variante,
-// ordenados) en vez de reimplementar la consulta a inventory_movements: se
-// pide el historial de cada variante en paralelo, se combinan y se vuelve a
-// recortar a MOVEMENTS_LIMIT — mismo límite/orden ("últimos N, sin
-// paginación propia") aplicado ahora al conjunto del producto.
+// "Stock por producto"), así que su historial también debe serlo. Una sola
+// consulta a inventory_movements con `.in('variant_id', ...)` (en vez de una
+// por variante, ver getVariantInventoryMovements) trae directamente los
+// últimos MOVEMENTS_LIMIT movimientos de TODAS las variantes del producto ya
+// ordenados — mismo resultado que combinar el top-50 de cada variante y
+// recortar a 50, sin el round-trip extra por variante.
 export async function getProductInventoryMovements(productType: StockProductType, productId: string): Promise<InventoryMovement[]> {
-  const rows = await getAdminVariantStockRowsForProducts(productType, [productId])
+  const rows = await getAdminVariantStockRowsForProducts(productType, productId ? [productId] : [])
   if (rows.length === 0) return []
 
-  const perVariant = await Promise.all(rows.map((row) => getVariantInventoryMovements(productType, row.variant_id)))
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('inventory_movements')
+    .select('*')
+    .eq('product_type', productType)
+    .in('variant_id', rows.map((row) => row.variant_id))
+    .order('created_at', { ascending: false })
+    .limit(MOVEMENTS_LIMIT)
 
-  return perVariant
-    .flat()
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))
-    .slice(0, MOVEMENTS_LIMIT)
+  handleError(error)
+
+  return (data ?? []) as InventoryMovement[]
 }
 
 // Umbral de "últimas unidades" (Fase 3, compartido por camisetas y gorras

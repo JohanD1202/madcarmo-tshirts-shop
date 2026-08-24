@@ -373,6 +373,10 @@ export async function deleteTshirtImage(imageId: string) {
   return repo.deleteImage(imageId)
 }
 
+export async function deleteTshirtImages(imageIds: string[]) {
+  return repo.deleteImages(imageIds)
+}
+
 export async function setMainTshirtImage(tshirtId: string, imageId: string) {
   return repo.setMainImage(tshirtId, imageId)
 }
@@ -391,4 +395,8 @@ export async function updateTshirtVariant(id: string, available: boolean) {
 
 export async function deleteTshirtVariant(id: string) {
   return repo.deleteVariant(id)
+}
+
+export async function deleteTshirtVariants(ids: string[]) {
+  return repo.deleteVariants(ids)
 }

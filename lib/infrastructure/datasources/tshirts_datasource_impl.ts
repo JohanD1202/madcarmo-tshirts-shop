@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Category, Gender, Tag } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
@@ -50,6 +51,27 @@ function mapTshirtRow(row: RawTshirtRow): Tshirt {
   } as Tshirt
 }
 
+// Camisetas con AL MENOS UNA categoría activa (semántica OR, ver comentario
+// original más abajo) — a nivel de MÓDULO (no de instancia) y envuelta en
+// React cache(): Home (4 secciones de género + Sale), search_service, y
+// cualquier getPublicTshirtsPage/getTshirtBySlug con onlyPublic:true la
+// resuelven varias veces dentro del MISMO request (cada servicio instancia
+// su propio TshirtsDatasourceImpl, pero todos importan este mismo módulo,
+// así que comparten esta única función cacheada) — sin esto, cada llamada
+// disparaba la misma consulta a tshirt_categories otra vez. Deduplicación
+// por request (React cache()), nunca entre requests/usuarios distintos.
+const getActiveCategoryTshirtIds = cache(async (): Promise<string[]> => {
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from(CATEGORIES_JUNCTION)
+    .select('tshirt_id, categories!inner(active)')
+    .eq('categories.active', true)
+
+  handleError(error)
+
+  return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+})
+
 export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
   // Ids de camisetas cuya tabla puente tshirt_categories contiene alguna de
@@ -95,17 +117,11 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
   // Camisetas con AL MENOS UNA categoría activa (semántica OR: agregar una
   // segunda categoría inactiva a un producto nunca lo oculta si la otra
   // sigue activa). Reemplaza el antiguo join `categories!inner(active)`
-  // directo sobre tshirt.category_id.
-  private async tshirtIdsWithActiveCategory(): Promise<string[]> {
-    const supabase = await createClient()
-    const { data, error } = await supabase
-      .from(CATEGORIES_JUNCTION)
-      .select('tshirt_id, categories!inner(active)')
-      .eq('categories.active', true)
-
-    handleError(error)
-
-    return Array.from(new Set((data ?? []).map((row) => row.tshirt_id as string)))
+  // directo sobre tshirt.category_id. Delega en la función de módulo
+  // cacheada de arriba (getActiveCategoryTshirtIds) en vez de repetir la
+  // consulta acá.
+  private tshirtIdsWithActiveCategory(): Promise<string[]> {
+    return getActiveCategoryTshirtIds()
   }
 
   // Intersecta todos los criterios de id aplicables (ids explícitos, filtro
@@ -436,6 +452,20 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     handleError(error)
   }
 
+  // Un solo DELETE con `.in('id', ...)` en vez de uno por imagen (ver
+  // deleteTshirtAction) — mismo efecto final, sin round-trips por fila.
+  async deleteImages(imageIds: string[]): Promise<void> {
+    if (imageIds.length === 0) return
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from(IMAGE_TABLE)
+      .delete()
+      .in('id', imageIds)
+
+    handleError(error)
+  }
+
   async getImagesByTshirtId(tshirtId: string): Promise<TshirtImage[]> {
     const supabase = await createClient()
     const { data, error } = await supabase
@@ -504,6 +534,20 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(VARIANTS_TABLE)
       .delete()
       .eq('id', id)
+
+    handleError(error)
+  }
+
+  // Un solo DELETE con `.in('id', ...)` en vez de uno por variante (ver
+  // deleteTshirtAction) — mismo efecto final, sin round-trips por fila.
+  async deleteVariants(ids: string[]): Promise<void> {
+    if (ids.length === 0) return
+
+    const supabase = await createClient()
+    const { error } = await supabase
+      .from(VARIANTS_TABLE)
+      .delete()
+      .in('id', ids)
 
     handleError(error)
   }

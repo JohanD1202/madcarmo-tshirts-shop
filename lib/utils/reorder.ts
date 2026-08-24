@@ -20,22 +20,28 @@ const TEMP_OFFSET = 1_000_000
 // temporal elimina cualquier solapamiento posible entre el estado viejo y
 // el nuevo. Se usa el mismo helper para `categories` (que hoy no tiene esa
 // restricción UNIQUE) por simplicidad y para no duplicar la lógica.
+//
+// Cada fase es UN solo upsert por lotes (`ON CONFLICT (id) DO UPDATE`, RLS
+// ya lo permite: el admin ya inserta filas en las 5 tablas vía este mismo
+// cliente en create*), no un UPDATE por fila — con catálogos de cientos de
+// productos, un loop de updates individuales (el comportamiento anterior)
+// escalaba linealmente en round-trips por cada creación/reordenamiento.
+// Mismo resultado final fila por fila, solo agrupado en 2 requests en vez
+// de 2×N.
 export async function persistDisplayOrder(
   supabase: SupabaseServerClient,
   table: 'tags' | 'categories' | 'tshirt' | 'cap' | 'combo',
   orderedIds: string[]
 ): Promise<void> {
-  const tempResults = await Promise.all(
-    orderedIds.map((id, index) =>
-      supabase.from(table).update({ display_order: -(TEMP_OFFSET + index) }).eq('id', id)
-    )
-  )
-  tempResults.forEach((result) => handleError(result.error))
+  if (orderedIds.length === 0) return
 
-  const finalResults = await Promise.all(
-    orderedIds.map((id, index) => supabase.from(table).update({ display_order: index + 1 }).eq('id', id))
-  )
-  finalResults.forEach((result) => handleError(result.error))
+  const tempRows = orderedIds.map((id, index) => ({ id, display_order: -(TEMP_OFFSET + index) }))
+  const { error: tempError } = await supabase.from(table).upsert(tempRows, { onConflict: 'id' })
+  handleError(tempError)
+
+  const finalRows = orderedIds.map((id, index) => ({ id, display_order: index + 1 }))
+  const { error: finalError } = await supabase.from(table).upsert(finalRows, { onConflict: 'id' })
+  handleError(finalError)
 }
 
 // display_order para una fila nueva: al final del listado actual (máximo

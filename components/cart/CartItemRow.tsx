@@ -1,12 +1,10 @@
 'use client'
 
-import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import { Minus, Plus, Trash2 } from 'lucide-react'
 import type { CartItem } from '@/types/cart'
-import type { AdminOrderItemCombo } from '@/types/database'
-import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
+import { useCart } from '@/contexts/CartContext'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 import ComboCompositionToggle from '@/components/ui/ComboCompositionToggle'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
@@ -52,23 +50,15 @@ type CartItemRowProps = {
 export default function CartItemRow({ item, onChangeQuantity, onRemove, onNavigate }: CartItemRowProps) {
   const subtotal = item.price * item.quantity
 
-  // Composición del Combo (camisetas/gorras incluidas) — resuelta client-side
-  // porque CartItem no la trae (ver types/cart.ts: solo guarda comboId, el
-  // color de cada camiseta es interno y lo resuelve el servidor). Mismo
-  // dato/mapeo que ya ve Admin → Pedidos y /rastrear-pedido (ver
-  // getComboCompositionAction). undefined mientras carga o para líneas que
-  // no son Combo — ComboComposition simplemente no se renderiza en ese caso.
-  const [combo, setCombo] = useState<AdminOrderItemCombo | null | undefined>(undefined)
-  useEffect(() => {
-    if (item.productType !== 'combo') return
-    let cancelled = false
-    getComboCompositionAction(item.productId).then((result) => {
-      if (!cancelled) setCombo(result)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [item.productType, item.productId])
+  // Composición del Combo (camisetas/gorras incluidas) — resuelta por
+  // CartProvider para TODOS los combos del carrito a la vez (ver
+  // contexts/CartContext.tsx, comboCompositions), nunca por esta fila
+  // individualmente: CartDrawer y el checkout muestran el mismo carrito al
+  // mismo tiempo, así que una consulta por fila repetiría el mismo comboId.
+  // undefined mientras carga o para líneas que no son Combo — ComboComposition
+  // simplemente no se renderiza en ese caso.
+  const { comboCompositions } = useCart()
+  const combo = item.productType === 'combo' ? comboCompositions.get(item.productId) : undefined
   // Carritos guardados en localStorage antes de que `slug` existiera no lo
   // tienen (mismo criterio que item.reference, ver types/cart.ts) — sin
   // slug no hay a dónde enlazar, así que la fila se degrada a la

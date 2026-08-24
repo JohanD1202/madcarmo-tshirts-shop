@@ -7,6 +7,7 @@ import {
   setCapVariantStock,
   setLowStockThreshold,
   getAdminVariantStockRowsForProduct,
+  getAdminVariantStockRowsForProducts,
   getProductInventoryMovements,
 } from '@/lib/services/stock_service'
 import { getCombo } from '@/lib/services/combos_service'
@@ -211,15 +212,31 @@ export async function getComboStockDetailAction(comboId: string): Promise<GetCom
     const combo = await getCombo(comboId)
     if (!combo) return { error: 'El combo ya no existe' }
 
-    // Una sola consulta por camiseta/gorra incluida (misma función que ya
-    // usa ProductStockAdjustModal para poblar su grilla editable) — se
-    // reutiliza tanto para mostrar/editar las variantes como para calcular
-    // los totales, en vez de consultar el inventario por separado para cada
-    // cosa (ver toInventoryRow).
-    const [tshirtRowsByItem, capRowsByItem] = await Promise.all([
-      Promise.all(combo.combo_tshirt_items.map((item) => getAdminVariantStockRowsForProduct('tshirt', item.tshirt_id))),
-      Promise.all(combo.combo_cap_items.map((item) => getAdminVariantStockRowsForProduct('cap', item.cap_id))),
+    // Dos consultas en total (una por tipo), no una por ítem del combo —
+    // misma función batched que ya usa Admin -> Stock para agregar el
+    // inventario de N productos a la vez (ver buildTshirtStockRows/
+    // buildCapStockRows en stock_service.ts), agrupada acá por product_id
+    // para reconstruir "las filas de este ítem" sin volver a consultar el
+    // inventario por separado para cada cosa (ver toInventoryRow). Varios
+    // ítems del mismo combo pueden compartir tshirt_id/cap_id (mismo
+    // producto en dos colores distintos): el Set deduplica el id en la
+    // consulta, y cada ítem sigue filtrando después por su propio color.
+    const tshirtIds = Array.from(new Set(combo.combo_tshirt_items.map((item) => item.tshirt_id)))
+    const capIds = Array.from(new Set(combo.combo_cap_items.map((item) => item.cap_id)))
+
+    const [tshirtRows, capRows] = await Promise.all([
+      getAdminVariantStockRowsForProducts('tshirt', tshirtIds),
+      getAdminVariantStockRowsForProducts('cap', capIds),
     ])
+
+    const tshirtRowsByProduct = new Map<string, AdminVariantStockRow[]>()
+    for (const row of tshirtRows) tshirtRowsByProduct.set(row.product_id, [...(tshirtRowsByProduct.get(row.product_id) ?? []), row])
+
+    const capRowsByProduct = new Map<string, AdminVariantStockRow[]>()
+    for (const row of capRows) capRowsByProduct.set(row.product_id, [...(capRowsByProduct.get(row.product_id) ?? []), row])
+
+    const tshirtRowsByItem = combo.combo_tshirt_items.map((item) => tshirtRowsByProduct.get(item.tshirt_id) ?? [])
+    const capRowsByItem = combo.combo_cap_items.map((item) => capRowsByProduct.get(item.cap_id) ?? [])
 
     const tshirts: ComboVariantStockItem[] = combo.combo_tshirt_items.map((item, index) => ({
       itemId: item.id,

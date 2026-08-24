@@ -1,7 +1,7 @@
 'use server'
 
 import { getVariantAvailability, getComboAvailability } from '@/lib/services/stock_availability_service'
-import { getComboComposition } from '@/lib/services/combos_service'
+import { getComboCompositions } from '@/lib/services/combos_service'
 import type { VariantAvailability, ComboAvailability, AdminOrderItemCombo } from '@/types/database'
 
 // Puente para client components (CartProvider, PaymentMethodStep) que
@@ -36,13 +36,23 @@ export async function getComboAvailabilityAction(comboIds: string[]): Promise<Co
 }
 
 // Puente para el drawer del carrito y el checkout (CartItemRow.tsx /
-// CheckoutSummaryItem.tsx), que necesitan mostrar qué camisetas/gorras
-// incluye un Combo ya agregado al carrito — mismo dato/mapeo que ya
-// resuelve orders_service.ts (resolveOrderComboDetails) para Admin →
-// Pedidos y /rastrear-pedido, vía getComboComposition (combos_service.ts):
-// nunca un segundo mapeo. Sin requireAdmin: es la misma información ya
-// pública en la ficha del propio Combo (ver app/combos/[slug]/page.tsx).
-// null si el Combo ya no existe.
-export async function getComboCompositionAction(comboId: string): Promise<AdminOrderItemCombo | null> {
-  return getComboComposition(comboId)
+// CheckoutSummaryItem.tsx, vía CartProvider — ver contexts/CartContext.tsx),
+// que necesitan mostrar qué camisetas/gorras incluye cada Combo ya agregado
+// al carrito — mismo dato/mapeo que ya resuelve orders_service.ts
+// (resolveOrderComboDetails) para Admin → Pedidos y /rastrear-pedido, vía
+// getComboComposition/getComboCompositions (combos_service.ts): nunca un
+// segundo mapeo. Resuelve TODOS los combos distintos del carrito en una
+// sola invocación (compartida por el drawer y el checkout, que muestran el
+// mismo carrito a la vez) en vez de una invocación por línea de combo. Sin
+// requireAdmin: es la misma información ya pública en la ficha del propio
+// Combo (ver app/combos/[slug]/page.tsx). Devuelve un arreglo (no un Map)
+// por el mismo motivo que getVariantAvailabilityAction/getComboAvailabilityAction:
+// es lo que cruza limpio el límite de serialización de una Server Action.
+export async function getComboCompositionsAction(
+  comboIds: string[]
+): Promise<{ comboId: string; composition: AdminOrderItemCombo | null }[]> {
+  if (comboIds.length === 0) return []
+
+  const compositionsById = await getComboCompositions(comboIds)
+  return Array.from(compositionsById.entries()).map(([comboId, composition]) => ({ comboId, composition }))
 }

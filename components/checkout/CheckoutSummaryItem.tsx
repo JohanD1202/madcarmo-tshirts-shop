@@ -1,8 +1,6 @@
-import { useEffect, useState } from 'react'
 import Image from 'next/image'
 import type { CartItem } from '@/types/cart'
-import type { AdminOrderItemCombo } from '@/types/database'
-import { getComboCompositionAction } from '@/lib/actions/stock_availability_actions'
+import { useCart } from '@/contexts/CartContext'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 import ComboCompositionToggle from '@/components/ui/ComboCompositionToggle'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
@@ -14,20 +12,14 @@ type CheckoutSummaryItemProps = {
 export default function CheckoutSummaryItem({ item }: CheckoutSummaryItemProps) {
   const subtotal = item.price * item.quantity
 
-  // Mismo criterio que CartItemRow.tsx: CartItem no trae la composición del
-  // Combo, así que se resuelve client-side vía getComboCompositionAction
-  // (mismo dato/mapeo que Admin → Pedidos y /rastrear-pedido).
-  const [combo, setCombo] = useState<AdminOrderItemCombo | null | undefined>(undefined)
-  useEffect(() => {
-    if (item.productType !== 'combo') return
-    let cancelled = false
-    getComboCompositionAction(item.productId).then((result) => {
-      if (!cancelled) setCombo(result)
-    })
-    return () => {
-      cancelled = true
-    }
-  }, [item.productType, item.productId])
+  // Mismo criterio que CartItemRow.tsx: la composición del Combo la resuelve
+  // CartProvider para TODOS los combos del carrito a la vez (ver
+  // contexts/CartContext.tsx, comboCompositions), no esta fila
+  // individualmente — este mismo carrito también se muestra en
+  // OrderSummarySidebar al mismo tiempo, así que una consulta por fila
+  // repetiría el mismo comboId dos veces.
+  const { comboCompositions } = useCart()
+  const combo = item.productType === 'combo' ? comboCompositions.get(item.productId) : undefined
 
   return (
     <div className="flex gap-3 py-4 border-b border-gray-100 dark:border-gray-800 last:border-b-0">

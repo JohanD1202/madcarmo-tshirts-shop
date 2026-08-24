@@ -15,7 +15,7 @@ import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser, getProfileByUserId } from '@/lib/auth/get_current_user'
 import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
 import './globals.css'
 
@@ -38,8 +38,6 @@ export default async function RootLayout({
 }: {
   children: React.ReactNode
 }) {
-  const supabase = await createClient()
-
   // Mismo check que app/mi-cuenta/layout.tsx: profiles.role === 'admin' vía
   // el cliente de sesión del servidor — solo decide si el link "Panel
   // Admin" se muestra en el Header, la autorización real sigue viviendo en
@@ -47,16 +45,20 @@ export default async function RootLayout({
   // getActiveCampaign() se resuelve acá (server-side, sin queries nuevas
   // desde el cliente) para alimentar la barra de contador y la decoración
   // del logo en TODO el sitio (ver Header.tsx) — no solo el Home.
-  const [navData, activeCampaign, { data: { user } }] = await Promise.all([
+  // getCurrentUser()/getProfileByUserId() están cacheadas por request (ver
+  // get_current_user.ts): en una vista de /mi-cuenta/*, este layout raíz y
+  // los layouts/páginas anidados comparten el mismo resultado en vez de
+  // repetir auth.getUser()/profiles por separado.
+  const [navData, activeCampaign, user] = await Promise.all([
     getHeaderNavData(),
     getActiveCampaign(),
-    supabase.auth.getUser(),
+    getCurrentUser(),
   ])
   // getNewsletterPromoConfig necesita el email de `user` (para resolver
   // NewsletterPromoConfig.subscribed) — por eso corre después, no dentro del
   // Promise.all de arriba. Sigue en paralelo con la consulta de profile.role.
   const [{ data: profile }, newsletterPromoConfig] = await Promise.all([
-    user ? supabase.from('profiles').select('role').eq('id', user.id).single() : Promise.resolve({ data: null }),
+    user ? getProfileByUserId(user.id) : Promise.resolve({ data: null }),
     getNewsletterPromoConfig(user?.email ?? null),
   ])
   const isAdmin = profile?.role === 'admin'

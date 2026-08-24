@@ -61,6 +61,20 @@ export async function getComboComposition(id: string): Promise<AdminOrderItemCom
   }
 }
 
+// Mismo mapeo que getComboComposition, para VARIOS combos a la vez — usado
+// por getComboCompositionsAction (carrito/checkout, ver
+// lib/actions/stock_availability_actions.ts) para resolver todos los
+// combos distintos del carrito en UNA invocación de Server Action en vez de
+// una por línea de combo (varias filas del carrito, y varios componentes
+// que muestran el mismo carrito a la vez — drawer, resumen del checkout —
+// podían disparar la misma consulta repetida para el mismo comboId). Mismo
+// patrón Promise.all por id que ya usa orders_service.resolveOrderComboDetails.
+export async function getComboCompositions(ids: string[]): Promise<Map<string, AdminOrderItemCombo | null>> {
+  const uniqueIds = Array.from(new Set(ids))
+  const compositions = await Promise.all(uniqueIds.map((id) => getComboComposition(id)))
+  return new Map(uniqueIds.map((id, index) => [id, compositions[index]]))
+}
+
 // Lista liviana {id, name} para selects (ver getTshirtsLite en
 // tshirts_service.ts) — usada por el picker "Aplicar a combo" de
 // Promociones (PromotionTargetPicker).

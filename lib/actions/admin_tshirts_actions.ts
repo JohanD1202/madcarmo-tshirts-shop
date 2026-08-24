@@ -19,11 +19,13 @@ import {
   deleteTshirt,
   addTshirtImage,
   deleteTshirtImage,
+  deleteTshirtImages,
   setMainTshirtImage,
   addTshirtVariant,
   addTshirtVariants,
   updateTshirtVariant,
   deleteTshirtVariant,
+  deleteTshirtVariants,
   reorderTshirtsSubset,
   moveTshirtToPosition,
 } from '@/lib/services/tshirts_service'
@@ -367,8 +369,11 @@ export async function deleteTshirtAction(id: string): Promise<{ error?: string }
     const tshirt = await getTshirt(id)
     if (!tshirt) return { error: 'La camiseta ya no existe' }
 
-    await Promise.all(tshirt.tshirt_variants.map((variant) => deleteTshirtVariant(variant.id)))
-    await Promise.all(tshirt.image.map((image) => deleteTshirtImage(image.id)))
+    // Un DELETE por lote (`.in('id', ...)`) para variantes y otro para
+    // imágenes, en vez de uno por fila — mismo resultado final, sin
+    // round-trips proporcionales a la cantidad de variantes/imágenes.
+    await deleteTshirtVariants(tshirt.tshirt_variants.map((variant) => variant.id))
+    await deleteTshirtImages(tshirt.image.map((image) => image.id))
     await Promise.all(tshirt.image.map((image) => deleteStorageObjectByUrl(image.url)))
     await deleteTshirt(id)
 

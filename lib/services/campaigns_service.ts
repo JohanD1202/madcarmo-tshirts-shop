@@ -1,3 +1,4 @@
+import { cache } from 'react'
 import type { PostgrestError } from '@supabase/supabase-js'
 import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
@@ -63,7 +64,12 @@ export async function getCampaign(id: string): Promise<Campaign | null> {
 // parcial campaigns_normal_single_active garantiza como mucho una fila
 // "normal" con is_active = TRUE; limit(1) es un respaldo defensivo
 // adicional, mismo patrón que el query de arriba.
-export async function getActiveCampaign(): Promise<Campaign | null> {
+// Envuelta en React cache(): el layout raíz (header/countdown bar) y Home
+// (hero de campaña) la llaman por separado dentro del mismo request — con
+// cache() se resuelve con una sola consulta en vez de repetirla, mismo
+// patrón que ya usa tshirts_service.getTshirtBySlug. Deduplicación dentro
+// de UN request, nunca entre requests/usuarios (sin TTL, sin revalidate).
+export const getActiveCampaign = cache(async (): Promise<Campaign | null> => {
   const supabase = await createClient()
   const nowIso = new Date().toISOString()
 
@@ -96,7 +102,7 @@ export async function getActiveCampaign(): Promise<Campaign | null> {
   handleError(normalError)
 
   return normalCampaign
-}
+})
 
 function handleCampaignError(error: PostgrestError | null): void {
   if (!error) return

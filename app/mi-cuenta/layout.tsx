@@ -1,17 +1,18 @@
 import Link from 'next/link'
 import { ShieldCheck } from 'lucide-react'
-import { createClient } from '@/lib/supabase/server'
+import { getCurrentUser, getProfileByUserId } from '@/lib/auth/get_current_user'
 import AccountNavigation from '@/components/account/AccountNavigation'
 import SignOutButton from '@/components/account/SignOutButton'
 
 export default async function MiCuentaLayout({ children }: { children: React.ReactNode }) {
-  const supabase = await createClient()
   // proxy.ts ya redirige a /login si no hay sesión antes de llegar aquí;
   // esta consulta solo determina si se muestra el botón "Panel Admin".
-  const { data: { user } } = await supabase.auth.getUser()
-  const { data: profile } = user
-    ? await supabase.from('profiles').select('role').eq('id', user.id).single()
-    : { data: null }
+  // getCurrentUser()/getProfileByUserId() están cacheadas por request (ver
+  // get_current_user.ts): el layout raíz y la página bajo /mi-cuenta que
+  // Next.js renderiza junto a este layout reutilizan el mismo resultado en
+  // vez de repetir auth.getUser()/profiles por separado.
+  const user = await getCurrentUser()
+  const { data: profile } = user ? await getProfileByUserId(user.id) : { data: null }
   const isAdmin = profile?.role === 'admin'
 
   return (
