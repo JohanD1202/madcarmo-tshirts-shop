@@ -98,9 +98,10 @@ function buildCreateFormData(overrides: {
   tshirtItems?: unknown[]
   capItems?: unknown[]
   sizes?: string[]
+  name?: string
 }): FormData {
   const formData = new FormData()
-  formData.set('name', 'Combo de prueba')
+  formData.set('name', overrides.name ?? 'Combo de prueba')
   formData.set('description', 'Descripción')
   formData.set('price', '129900')
   formData.set('gender_id', 'gender-1')
@@ -224,6 +225,68 @@ describe('createComboAction — color de camisetas incluidas', () => {
         tshirt_items: [],
         cap_items: [{ cap_id: 'cap-1', quantity: 1 }],
         sizes: [],
+      })
+    )
+  })
+})
+
+// Regresión: "null value in column \"name\" of relation \"combo\" violates
+// not-null constraint" al crear un Combo con una camiseta Y una gorra a la
+// vez (ver causa real en lib/utils/reorder.ts — persistDisplayOrder usaba
+// upsert() con un payload parcial, ver reorder.test.ts). Estos tests
+// cubren el contrato de createComboAction en sí: el nombre siempre llega
+// completo a createCombo cuando el usuario lo proporcionó, y nunca se
+// intenta crear el combo cuando falta.
+describe('createComboAction — nombre del combo', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('nombre vacío -> bloqueado con mensaje amigable, sin llamar a createCombo', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+
+    const formData = buildCreateFormData({ name: '' })
+
+    const result = await createComboAction({}, formData)
+
+    expect(result.error).toBe('El nombre es requerido')
+    expect(createComboMock).not.toHaveBeenCalled()
+  })
+
+  it('nombre con solo espacios -> bloqueado igual que vacío (trim), sin llamar a createCombo', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+
+    const formData = buildCreateFormData({ name: '   ' })
+
+    const result = await createComboAction({}, formData)
+
+    expect(result.error).toBe('El nombre es requerido')
+    expect(createComboMock).not.toHaveBeenCalled()
+  })
+
+  it('nombre válido + camiseta + gorra a la vez -> crea correctamente, con el nombre completo llegando a createCombo (caso reportado: MDC-0040 talla S + MDCG-0009)', async () => {
+    requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+    getTshirtVariantColorsMock.mockResolvedValue(['blanco'])
+    getTshirtVariantInventoryMock.mockResolvedValue([defaultInventoryRow('blanco', 'S')])
+    createComboMock.mockResolvedValue({ id: 'combo-new-1', reference: 'COMBO-MDC-0040' })
+
+    const formData = buildCreateFormData({
+      name: 'Combo Urban',
+      tshirtItems: [{ id: 'tshirt-mdc-0040', quantity: 1, color: 'blanco' }],
+      capItems: [{ id: 'cap-mdcg-0009', quantity: 1 }],
+      sizes: ['S'],
+    })
+
+    const result = await createComboAction({}, formData)
+
+    expect(result.error).toBeUndefined()
+    expect(result.success).toMatch(/COMBO-MDC-0040/)
+    expect(createComboMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Combo Urban',
+        tshirt_items: [{ tshirt_id: 'tshirt-mdc-0040', quantity: 1, color: 'blanco' }],
+        cap_items: [{ cap_id: 'cap-mdcg-0009', quantity: 1 }],
+        sizes: ['S'],
       })
     )
   })

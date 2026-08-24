@@ -1,6 +1,6 @@
 import { createClient } from '@/lib/supabase/server'
 import type { Combo, ComboImage, ComboInsert, ComboUpdate, Category, Tag, Size } from '@/types/database'
-import { handleError } from '@/lib/errors/app_error'
+import { handleError, AppError } from '@/lib/errors/app_error'
 import { compareSizes } from '@/lib/constants/size_order'
 import type { CombosDatasource, CombosPageFilters, CombosPageParams, CombosPageResult } from './combos_datasource'
 
@@ -266,6 +266,20 @@ export class CombosDatasourceImpl implements CombosDatasource {
       .select('id')
       .single()
 
+    // Red de seguridad (nunca la validación principal, ver name en
+    // admin_combos_actions.ts/ComboForm.tsx): si por cualquier motivo llega
+    // hasta acá un valor NULL para una columna NOT NULL de `combo` (23502 =
+    // not_null_violation), se traduce a un mensaje legible en vez de dejar
+    // pasar el texto crudo de Postgres ("null value in column ... violates
+    // not-null constraint") hasta el admin.
+    if (error?.code === '23502') {
+      throw new AppError(
+        error.message.includes('"name"')
+          ? 'No se pudo crear el combo porque falta el nombre. Verifica los datos e inténtalo nuevamente.'
+          : 'No se pudo crear el combo porque faltan datos obligatorios. Verifica los datos e inténtalo nuevamente.',
+        'COMBO_MISSING_REQUIRED_FIELD'
+      )
+    }
     handleError(error)
 
     const newId = (data as { id: string }).id

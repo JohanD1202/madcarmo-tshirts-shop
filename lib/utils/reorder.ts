@@ -21,27 +21,38 @@ const TEMP_OFFSET = 1_000_000
 // el nuevo. Se usa el mismo helper para `categories` (que hoy no tiene esa
 // restricción UNIQUE) por simplicidad y para no duplicar la lógica.
 //
-// Cada fase es UN solo upsert por lotes (`ON CONFLICT (id) DO UPDATE`, RLS
-// ya lo permite: el admin ya inserta filas en las 5 tablas vía este mismo
-// cliente en create*), no un UPDATE por fila — con catálogos de cientos de
-// productos, un loop de updates individuales (el comportamiento anterior)
-// escalaba linealmente en round-trips por cada creación/reordenamiento.
-// Mismo resultado final fila por fila, solo agrupado en 2 requests en vez
-// de 2×N.
+// UPDATE fila por fila a propósito, NO upsert por lotes: una versión
+// anterior de esta función usaba `.upsert(rows, { onConflict: 'id' })` con
+// SOLO {id, display_order} para reducir round-trips, pero eso rompía la
+// creación de camisetas/gorras/Combos en producción — confirmado contra la
+// base real: `INSERT ... ON CONFLICT (id) DO UPDATE` construye la fila
+// candidata completa (con NULL para toda columna NOT NULL que no venga en
+// el payload, ej. combo.name/tshirt.name) y Postgres valida esas
+// restricciones ANTES de resolver el conflicto — incluso cuando la fila YA
+// EXISTE y el resultado final iba a ser un UPDATE normal. Eso disparaba
+// "null value in column "name" of relation "combo" violates not-null
+// constraint" en createCombo -> moveComboToPosition -> persistDisplayOrder,
+// cada vez que se creaba un Combo (y, por el mismo motivo, cada vez que se
+// creaba una camiseta o gorra, o se arrastraba cualquier listado). Un
+// UPDATE real (no upsert) nunca reconstruye la fila completa: solo toca las
+// columnas indicadas, así que no puede violar un NOT NULL de una columna
+// que ni siquiera está en este UPDATE.
 export async function persistDisplayOrder(
   supabase: SupabaseServerClient,
   table: 'tags' | 'categories' | 'tshirt' | 'cap' | 'combo',
   orderedIds: string[]
 ): Promise<void> {
-  if (orderedIds.length === 0) return
+  const tempResults = await Promise.all(
+    orderedIds.map((id, index) =>
+      supabase.from(table).update({ display_order: -(TEMP_OFFSET + index) }).eq('id', id)
+    )
+  )
+  tempResults.forEach((result) => handleError(result.error))
 
-  const tempRows = orderedIds.map((id, index) => ({ id, display_order: -(TEMP_OFFSET + index) }))
-  const { error: tempError } = await supabase.from(table).upsert(tempRows, { onConflict: 'id' })
-  handleError(tempError)
-
-  const finalRows = orderedIds.map((id, index) => ({ id, display_order: index + 1 }))
-  const { error: finalError } = await supabase.from(table).upsert(finalRows, { onConflict: 'id' })
-  handleError(finalError)
+  const finalResults = await Promise.all(
+    orderedIds.map((id, index) => supabase.from(table).update({ display_order: index + 1 }).eq('id', id))
+  )
+  finalResults.forEach((result) => handleError(result.error))
 }
 
 // display_order para una fila nueva: al final del listado actual (máximo
