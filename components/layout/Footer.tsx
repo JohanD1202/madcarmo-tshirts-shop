@@ -21,22 +21,25 @@ const BENEFITS = [
 ]
 
 // Assets existentes en public/images/footer/ (ver requisito "usar esos
-// assets existentes", sin renombrarlos ni generarlos). width/height son las
-// dimensiones intrínsecas reales de cada archivo (necesarias para
-// next/image sin `fill`) — cada logo trae su propio recorte/padding interno
-// (ej. visa.webp es un lienzo 3840x2160, su_mas_pay.webp uno cuadrado de
-// 187x187), así que solo fijar la altura del contenedor y dejar el ancho en
-// automático (object-contain) mantiene la proporción original de cada uno
-// sin deformarlos ni recortarlos de forma pareja artificial.
+// assets existentes", sin renombrarlos ni generarlos). Orden fijo exigido
+// por la guía de marca: Visa, Mastercard, American Express, Bancolombia,
+// Nequi, DaviPlata, PSE, Su+Pay, Wompi — no reordenar. width/height son las
+// dimensiones intrínsecas reales de cada archivo (verificadas con sharp;
+// necesarias para next/image sin `fill`), usadas solo para que el navegador
+// calcule el ancho automático a partir de la relación de aspecto real —
+// heightClass fija la altura visual de cada logo (jerarquía: Mastercard
+// como referencia principal a 24px, el resto a un tamaño secundario más
+// discreto) sin deformarlo ni recortarlo.
 const PAYMENT_METHODS = [
-  { name: 'Mastercard', src: '/images/footer/mastercard.webp', width: 1280, height: 995 },
-  { name: 'Visa', src: '/images/footer/visa.webp', width: 3840, height: 2160 },
-  { name: 'American Express', src: '/images/footer/am_ex.webp', width: 512, height: 512 },
-  { name: 'Nequi', src: '/images/footer/nequi.webp', width: 1280, height: 407 },
-  { name: 'DaviPlata', src: '/images/footer/daviplata.webp', width: 2026, height: 1668 },
-  { name: 'Bancolombia', src: '/images/footer/bancolombia.webp', width: 500, height: 500 },
-  { name: 'PSE', src: '/images/footer/pse.webp', width: 300, height: 300 },
-  { name: 'Su+Pay', src: '/images/footer/su_mas_pay.webp', width: 187, height: 187 },
+  { name: 'Visa', src: '/images/footer/visa.svg', width: 38, height: 24, heightClass: 'h-4' },
+  { name: 'Mastercard', src: '/images/footer/mastercard.svg', width: 38, height: 24, heightClass: 'h-4' },
+  { name: 'American Express', src: '/images/footer/american_express.svg', width: 38, height: 24, heightClass: 'h-4' },
+  { name: 'Bancolombia', src: '/images/footer/bancolombia.svg', width: 38, height: 24, heightClass: 'h-4' },
+  { name: 'Nequi', src: '/images/footer/nequi.svg', width: 38, height: 12, heightClass: 'h-4' },
+  { name: 'DaviPlata', src: '/images/footer/daviplata.svg', width: 38, height: 31, heightClass: 'h-4' },
+  { name: 'PSE', src: '/images/footer/pse.svg', width: 38, height: 24, heightClass: 'h-4' },
+  { name: 'Su+Pay', src: '/images/footer/su_mas_pay.svg', width: 38, height: 38, heightClass: 'h-4' },
+  { name: 'Wompi', src: '/images/footer/wompi.svg', width: 38, height: 11, heightClass: 'h-4' },
 ]
 
 type FooterCollection = { slug: string; name: string; href: string }
@@ -151,29 +154,28 @@ export default function Footer({ navData }: FooterProps) {
         </div>
       </div>
 
-      {/* Medios de pago — justo antes del último divider (ver requisito).
-          Tarjeta blanca fija por logo, independiente del tema: varios de
-          estos assets traen su wordmark en negro fijo dentro del propio
-          archivo (mastercard, nequi) — sin un fondo claro propio quedarían
-          invisibles sobre el fondo negro del Footer en modo oscuro. El
-          resto (Amex, PSE, Su+Pay) ya trae su propio color de marca de
-          sobra; la tarjeta blanca solo les agrega un margen mínimo
-          consistente con los demás, sin alterar ningún archivo. */}
+      {/* Medios de pago — justo antes del último divider. Sin tarjeta ni
+          fondo blanco por logo (los assets se muestran tal cual, sobre el
+          fondo del footer): cada Image se renderiza a la altura visual fija
+          de heightClass (jerarquía: Mastercard a 24px como referencia, el
+          resto a un tamaño secundario más discreto) con ancho automático
+          (el navegador lo calcula a partir del width/height intrínseco de
+          cada archivo), así se preserva la proporción original de cada
+          logo sin deformarlo ni recortarlo. gap-x/gap-y uniformes evitan
+          que los logos se toquen, también con flex-wrap en pantallas
+          angostas — el orden de PAYMENT_METHODS nunca cambia entre
+          breakpoints. */}
       <div className="px-6 py-8">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-3">
-          {PAYMENT_METHODS.map(({ name, src, width, height }) => (
-            <div
+        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3 sm:gap-x-6">
+          {PAYMENT_METHODS.map(({ name, src, width, height, heightClass }) => (
+            <Image
               key={name}
-              className="flex h-11 w-16 shrink-0 items-center justify-center rounded-lg bg-white p-2 sm:h-12 sm:w-20"
-            >
-              <Image
-                src={src}
-                alt={name}
-                width={width}
-                height={height}
-                className="h-full w-full object-contain"
-              />
-            </div>
+              src={src}
+              alt={name}
+              width={width}
+              height={height}
+              className={`${heightClass} w-auto shrink-0`}
+            />
           ))}
         </div>
       </div>
