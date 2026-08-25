@@ -149,13 +149,22 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
   }, [])
 
   return (
-    <div className="flex flex-col w-full">
+    <>
 
       {/* 🔸 Barra superior: contador de campaña activa, o el banner
           promocional rotativo por defecto. "normal" (base permanente de la
           tienda) nunca tiene contador — se trata igual que "sin campaña
           activa" acá, aunque activeCampaign sí exista (para decoración,
-          Hero, etc.), ver getActiveCampaign en campaigns_service.ts. */}
+          Hero, etc.), ver getActiveCampaign en campaigns_service.ts.
+          Hermana (no envuelta junto a) la fila del navbar de abajo a
+          propósito: si compartieran un wrapper `flex flex-col`, ese wrapper
+          solo mediría el alto de sus dos hijos (~110px) y el navbar sticky
+          dejaría de pegarse apenas ese wrapper saliera de pantalla — la
+          "containing block" de un elemento sticky no puede ser más alta que
+          su padre. Como hermanos directos dentro de <body> (ver
+          app/layout.tsx), el padre real del navbar sticky es <body>, que
+          mide el alto de toda la página, así que el sticky se mantiene
+          pegado durante todo el scroll. */}
       {activeCampaign && activeCampaign.campaign_type !== 'normal' ? (
         <CampaignCountdownBar campaign={activeCampaign} />
       ) : (
@@ -166,8 +175,21 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           panel Admin (ver app/admin/layout.tsx: aside/cards) para su
           superficie oscura elevada, reutilizado acá para que el Header no
           se vea negro puro (heredaría --background: #0a0a0a de body) sino
-          ese mismo azul oscuro ya establecido en el resto de la app. */}
-      <div className="relative flex items-center justify-between py-4 px-6 dark:bg-gray-900">
+          ese mismo azul oscuro ya establecido en el resto de la app.
+          `sticky top-0 z-50` la deja fija en la parte superior durante el
+          scroll (la AnnouncementBar/CampaignCountdownBar de arriba NO es
+          sticky, así que se desplaza normalmente y esta fila queda pegada
+          apenas sale de pantalla). `bg-white` explícito (antes implícito
+          por heredar el fondo del body) es necesario ahora que hay
+          contenido de la página desplazándose por debajo: sin fondo opaco
+          propio se vería transparente. z-50 iguala al de los dropdowns
+          internos (GenderNavLink, menú de usuario) y queda por encima del
+          Hero de la Home (que es `position: relative` sin z-index propio),
+          evitando que el video/Hero se pinte sobre el Header al hacer scroll.
+          Sin `relative` aparte: `sticky` ya es un valor de `position` que
+          funciona como contenedor de posicionamiento para los hijos
+          `absolute` (dropdowns de género/usuario más abajo). */}
+      <div className="sticky top-0 z-50 flex items-center justify-between py-4 px-6 bg-white dark:bg-gray-900">
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">
@@ -344,6 +366,6 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
 
         </div>
       </div>
-    </div>
+    </>
   )
 }
