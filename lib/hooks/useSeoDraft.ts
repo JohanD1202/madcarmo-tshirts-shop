@@ -23,6 +23,7 @@ export function useSeoDraft(name: string, generateAuto: (name: string) => Genera
   useEffect(() => {
     if (!draft.seoAuto) return
     const auto = generateAuto(name)
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sincroniza el borrador con `name` (una prop externa, no derivable en el render porque el toggle seoAuto debe poder "congelar" el último valor calculado) — mismo patrón documentado en la guía de React para "adjusting state when a prop changes".
     setDraft({ seoAuto: true, slug: slugify(name), metaTitle: auto.metaTitle, metaDescription: auto.metaDescription })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe recalcular por cambios de `name` o al reactivar seoAuto, no por `generateAuto` (estable por tipo de producto, pero no memoizado por el caller).
   }, [name, draft.seoAuto])

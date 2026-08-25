@@ -1,0 +1,67 @@
+name: CI
+
+# En cada push (cualquier rama) y en cada pull_request cuya rama base sea
+# main — valida el código ANTES de fusionar, sin depender de que alguien se
+# acuerde de correr los checks localmente.
+on:
+  push:
+  pull_request:
+    branches:
+      - main
+
+# Mínimo privilegio real para este workflow: solo necesita leer el repo
+# (checkout). No publica nada, no comenta en el PR, no escribe en el
+# repositorio.
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Typecheck, lint, test & build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Node 24: satisface el "engines.node >= 20.9.0" de Next.js 16 (ver
+      # node_modules/next/package.json) y es la misma versión mayor usada en
+      # desarrollo — evita divergencias entre el entorno local y CI.
+      # cache: 'npm' usa el mecanismo estándar de actions/setup-node (cachea
+      # ~/.npm según package-lock.json), sin nada manual.
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      # Usa el lockfile tal cual está commiteado (falla si package.json y
+      # package-lock.json quedaran desincronizados) — nunca `npm install`.
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Sin --noEmit no hace falta ningún script nuevo en package.json: el
+      # proyecto no emite nada vía tsc (Next.js hace su propia compilación).
+      - name: TypeScript
+        run: npx tsc --noEmit
+
+      - name: ESLint
+        run: npm run lint
+
+      # Suite completa de Vitest — la misma que corre en local (358 tests a
+      # la fecha de este workflow). Sin variables de entorno: ni los tests
+      # ni el build de este proyecto las necesitan (mocks de Supabase/Wompi/
+      # Resend en el límite, nunca credenciales reales — confirmado
+      # ejecutando la suite completa con .env ausente antes de escribir este
+      # workflow).
+      - name: Tests (Vitest)
+        run: npm test
+
+      # Todas las rutas de la app son dinámicas (ƒ) — next build no
+      # pre-renderiza con datos reales de Supabase/Wompi/Resend, así que no
+      # necesita ninguna variable de entorno para completarse (confirmado
+      # corriendo `next build` con .env ausente). Si en el futuro alguna
+      # página pasa a generarse estáticamente con datos reales, ahí sí haría
+      # falta configurar NEXT_PUBLIC_SUPABASE_URL/NEXT_PUBLIC_SUPABASE_ANON_KEY
+      # como variables (no secretas) de este repositorio/entorno.
+      - name: Build (Next.js)
+        run: npm run build

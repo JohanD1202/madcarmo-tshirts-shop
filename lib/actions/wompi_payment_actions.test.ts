@@ -1,7 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WompiTransaction } from '@/lib/payments/wompi_client'
+import type { CheckoutBuyerInfo } from '@/types/checkout'
+import type { CartItem } from '@/types/cart'
 
-const { rpcResultMock, maybeSingleMock, rpcMock, createClientMock, fetchWompiTransactionMock, processWompiTransactionUpdateMock } = vi.hoisted(() => {
+const {
+  rpcResultMock,
+  maybeSingleMock,
+  rpcMock,
+  createClientMock,
+  fetchWompiTransactionMock,
+  processWompiTransactionUpdateMock,
+  buildWompiCheckoutUrlMock,
+  prepareWompiPaymentMock,
+} = vi.hoisted(() => {
   const maybeSingleMock = vi.fn()
   const rpcMock = vi.fn(() => ({ maybeSingle: maybeSingleMock }))
   return {
@@ -11,19 +22,115 @@ const { rpcResultMock, maybeSingleMock, rpcMock, createClientMock, fetchWompiTra
     createClientMock: vi.fn(async () => ({ rpc: rpcMock })),
     fetchWompiTransactionMock: vi.fn(),
     processWompiTransactionUpdateMock: vi.fn(),
+    buildWompiCheckoutUrlMock: vi.fn(),
+    prepareWompiPaymentMock: vi.fn(),
   }
 })
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: createClientMock }))
 vi.mock('@/lib/payments/wompi_client', () => ({
-  buildWompiCheckoutUrl: vi.fn(),
+  buildWompiCheckoutUrl: buildWompiCheckoutUrlMock,
   fetchWompiTransaction: fetchWompiTransactionMock,
 }))
 vi.mock('@/lib/payments/wompi_payment_service', () => ({
   processWompiTransactionUpdate: processWompiTransactionUpdateMock,
 }))
+vi.mock('@/lib/checkout/checkout_order', () => ({
+  prepareWompiPayment: prepareWompiPaymentMock,
+}))
 
-const { getWompiReturnStatusAction } = await import('./wompi_payment_actions')
+const { getWompiReturnStatusAction, startWompiPaymentAction } = await import('./wompi_payment_actions')
+
+function makeBuyerInfo(): CheckoutBuyerInfo {
+  return {
+    customer: {
+      firstName: 'Ana',
+      secondName: '',
+      lastName: 'Gómez',
+      secondLastName: '',
+      email: 'ana@example.com',
+      phone: '3001234567',
+      documentType: 'CC',
+      documentNumber: '123456789',
+    },
+    shippingAddress: {
+      department: 'Antioquia',
+      city: 'Medellín',
+      address: 'Calle falsa 123',
+      neighborhood: 'El Poblado',
+      complement: '',
+      phone: '3001234567',
+    },
+    recipient: { name: 'Ana Gómez', editedManually: false, documentType: 'CC', documentNumber: '123456789' },
+    notes: '',
+    ageConfirmed: true,
+    habeasDataAccepted: true,
+    saveAddressForFuture: false,
+  }
+}
+
+function makeItem(): CartItem {
+  return {
+    productType: 'tshirt',
+    productId: 'tshirt-1',
+    variantId: 'variant-m-negro',
+    name: 'Camiseta X',
+    reference: 'MDC-0001',
+    color: 'Negro',
+    size: 'M',
+    price: 50000,
+    originalPrice: 50000,
+    freeShipping: false,
+    image: '/image.png',
+    quantity: 1,
+    stock: 10,
+  }
+}
+
+// startWompiPaymentAction es el ÚNICO punto de entrada real del checkout
+// hacia Wompi (llamado por PaymentMethodStep): compone prepareWompiPayment
+// (ya cubierto en checkout_order.test.ts) + buildWompiCheckoutUrl (ya
+// cubierto en wompi_client.test.ts) — acá se prueba solo lo que es propio
+// de esta acción: que arma la URL de retorno con la referencia, y que un
+// fallo de prepareWompiPayment (carrito vacío, sin stock, RPC caída) nunca
+// se propaga como excepción cruzando el límite server/client, sino como
+// { ok: false, error }.
+describe('startWompiPaymentAction', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('camino feliz: arma la URL de retorno con la referencia y devuelve { ok: true, checkoutUrl }', async () => {
+    prepareWompiPaymentMock.mockResolvedValue({
+      attemptId: 'attempt-1',
+      reference: 'PAY-abc123',
+      amountInCents: 5000000,
+      currency: 'COP',
+    })
+    buildWompiCheckoutUrlMock.mockReturnValue('https://checkout.wompi.co/p/abc')
+
+    const result = await startWompiPaymentAction(makeBuyerInfo(), [makeItem()])
+
+    expect(result).toEqual({ ok: true, checkoutUrl: 'https://checkout.wompi.co/p/abc' })
+    expect(buildWompiCheckoutUrlMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        reference: 'PAY-abc123',
+        amountInCents: 5000000,
+        currency: 'COP',
+        redirectUrl: expect.stringContaining('ref=PAY-abc123'),
+      })
+    )
+  })
+
+  it('si prepareWompiPayment falla (ej. sin stock, carrito vacío, RPC caída), devuelve { ok: false, error } en vez de lanzar', async () => {
+    prepareWompiPaymentMock.mockRejectedValue(new Error('No hay suficiente stock para completar tu pedido.'))
+
+    const result = await startWompiPaymentAction(makeBuyerInfo(), [makeItem()])
+
+    expect(result).toEqual({ ok: false, error: 'No hay suficiente stock para completar tu pedido.' })
+    expect(buildWompiCheckoutUrlMock).not.toHaveBeenCalled()
+  })
+})
 
 // getWompiReturnStatusAction es la única puerta por la que la página de
 // retorno (pública, sin sesión requerida) puede disparar la finalización
