@@ -1,18 +1,12 @@
 import WhatsAppIcon from '@/components/icons/WhatsAppIcon'
-import FacebookIcon from '@/components/icons/FacebookIcon'
-import TikTokIcon from '@/components/icons/TikTokIcon'
+import InstagramIcon from '@/components/icons/InstagramIcon'
 import { getWhatsAppLink } from '@/lib/utils/whatsapp'
 
-// Facebook y TikTok todavía no tienen cuenta real de Madcarmo: URLs
-// placeholder, listas para reemplazar por las definitivas cuando existan
-// (ver requisito "pueden quedar preparados con URLs placeholder").
-const FACEBOOK_URL = 'https://www.facebook.com/madcarmo'
-const TIKTOK_URL = 'https://www.tiktok.com/@madcarmo'
+const INSTAGRAM_URL = 'https://www.instagram.com/madcarmo_col?igsi=eGpwdWs3bHg3N2c1'
 
 const SOCIAL_LINKS = [
   { label: 'WhatsApp', href: getWhatsAppLink(), Icon: WhatsAppIcon },
-  { label: 'Facebook', href: FACEBOOK_URL, Icon: FacebookIcon },
-  { label: 'TikTok', href: TIKTOK_URL, Icon: TikTokIcon },
+  { label: 'Instagram', href: INSTAGRAM_URL, Icon: InstagramIcon },
 ]
 
 export default function SocialLinks() {
@@ -25,7 +19,7 @@ export default function SocialLinks() {
           target="_blank"
           rel="noopener noreferrer"
           aria-label={label}
-          className="flex h-11 w-11 items-center justify-center rounded-full border border-white/20 text-white transition hover:bg-white hover:text-black"
+          className="flex h-11 w-11 items-center justify-center rounded-full border border-gray-300 text-black transition hover:bg-black hover:text-white dark:border-white/20 dark:text-white dark:hover:bg-white dark:hover:text-black"
         >
           <Icon size={20} />
         </a>

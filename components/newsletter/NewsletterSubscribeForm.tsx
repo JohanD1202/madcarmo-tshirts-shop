@@ -30,16 +30,16 @@ const VARIANT_CLASSES: Record<
   }
 > = {
   footer: {
-    label: 'text-sm text-gray-300',
+    label: 'text-sm text-gray-600 dark:text-gray-300',
     input:
-      'flex-1 min-w-0 rounded-full bg-white text-black placeholder-gray-500 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-white/60',
+      'flex-1 min-w-0 rounded-full border border-gray-300 bg-white text-black placeholder-gray-500 px-4 py-2.5 text-sm outline-none focus:ring-2 focus:ring-black/60 dark:border-transparent dark:focus:ring-white/60',
     button:
-      'rounded-full bg-white text-black font-semibold px-6 py-2.5 text-sm hover:bg-gray-200 transition disabled:opacity-50 shrink-0',
-    linkText: 'underline hover:text-white transition',
-    placeholderLink: 'underline decoration-dotted text-gray-400 cursor-default',
-    checkbox: 'mt-0.5 accent-white shrink-0',
-    resendButton: 'text-sm text-gray-300 hover:text-white underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed',
-    errorText: 'text-xs text-red-400',
+      'rounded-full bg-black text-white font-semibold px-6 py-2.5 text-sm hover:bg-gray-800 transition disabled:opacity-50 shrink-0 dark:bg-white dark:text-black dark:hover:bg-gray-200',
+    linkText: 'underline hover:text-black dark:hover:text-white transition',
+    placeholderLink: 'underline decoration-dotted text-gray-500 dark:text-gray-400 cursor-default',
+    checkbox: 'mt-0.5 accent-black dark:accent-white shrink-0',
+    resendButton: 'text-sm text-gray-600 hover:text-black dark:text-gray-300 dark:hover:text-white underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed',
+    errorText: 'text-xs text-red-600 dark:text-red-400',
   },
   account: {
     label: 'text-sm text-gray-700 dark:text-gray-200',

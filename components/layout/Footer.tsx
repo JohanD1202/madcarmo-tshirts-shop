@@ -15,7 +15,7 @@ type FooterProps = {
 
 const BENEFITS = [
   { Icon: ShieldCheck, label: 'Compra 100% Segura.' },
-  { Icon: Wallet, label: 'Paga en línea o efectivo' },
+  { Icon: Wallet, label: 'Paga en línea' },
   { Icon: Truck, label: 'Envío gratis desde $250.000.' },
 ]
 
@@ -66,19 +66,19 @@ export default function Footer({ navData }: FooterProps) {
   }
 
   return (
-    <footer className="mt-auto bg-black text-white">
+    <footer className="mt-auto bg-white text-black dark:bg-black dark:text-white">
       {/* Redes sociales */}
-      <div className="border-b border-white/10 px-6 py-8">
+      <div className="border-b border-gray-200 px-6 py-8 dark:border-white/10">
         <SocialLinks />
       </div>
 
       {/* Beneficios de compra */}
-      <div className="border-b border-white/10 px-6 py-8">
+      <div className="border-b border-gray-200 px-6 py-8 dark:border-white/10">
         <div className="mx-auto flex max-w-5xl flex-col items-center gap-6 sm:flex-row sm:items-stretch sm:justify-center sm:gap-12">
           {BENEFITS.map(({ Icon, label }) => (
             <div key={label} className="flex items-center gap-3 text-center sm:text-left">
-              <Icon size={22} className="shrink-0 text-white/80" />
-              <span className="text-sm text-gray-200">{label}</span>
+              <Icon size={22} className="shrink-0 text-black/70 dark:text-white/80" />
+              <span className="text-sm text-gray-600 dark:text-gray-200">{label}</span>
             </div>
           ))}
         </div>
@@ -93,7 +93,7 @@ export default function Footer({ navData }: FooterProps) {
       <div className="px-6 py-8 md:py-10">
         <div className="mx-auto flex max-w-5xl flex-col gap-10 md:flex-row md:items-start md:gap-10">
           <div className="md:max-w-sm md:shrink-0">
-            <h3 className="text-xl sm:text-xl font-medium tracking-tight text-white mb-4">
+            <h3 className="text-xl sm:text-xl font-medium tracking-tight text-black dark:text-white mb-4">
               SUSCRÍBETE A NUESTRO NEWSLETTER
             </h3>
             <NewsletterSubscribeForm variant="footer" />
@@ -101,8 +101,8 @@ export default function Footer({ navData }: FooterProps) {
 
           <div className="grid grid-cols-1 md:grid-cols-4 md:gap-8 md:flex-1">
             <FooterAccordion title="Centro de ayuda" isOpen={openSection === 'ayuda'} onToggle={() => toggle('ayuda')}>
-              <Link href="/rastrear-pedido" className="hover:text-white transition">Rastrea tu pedido</Link>
-              <Link href="/mi-cuenta" className="hover:text-white transition">Mi Cuenta</Link>
+              <Link href="/rastrear-pedido" className="hover:text-black dark:hover:text-white transition">Rastrea tu pedido</Link>
+              <Link href="/mi-cuenta" className="hover:text-black dark:hover:text-white transition">Mi Cuenta</Link>
             </FooterAccordion>
 
             <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
@@ -115,7 +115,7 @@ export default function Footer({ navData }: FooterProps) {
             <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>
               {collections.length > 0 ? (
                 collections.map((collection) => (
-                  <Link key={collection.slug} href={collection.href} className="hover:text-white transition">
+                  <Link key={collection.slug} href={collection.href} className="hover:text-black dark:hover:text-white transition">
                     {collection.name}
                   </Link>
                 ))
@@ -125,13 +125,13 @@ export default function Footer({ navData }: FooterProps) {
             </FooterAccordion>
 
             <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
-              <Link href="/politicas#tratamiento-datos" className="hover:text-white transition">Tratamiento de datos</Link>
+              <Link href="/politicas#tratamiento-datos" className="hover:text-black dark:hover:text-white transition">Tratamiento de datos</Link>
             </FooterAccordion>
           </div>
         </div>
       </div>
 
-      <div className="border-t border-white/10 px-6 py-6 text-center text-xs text-gray-500">
+      <div className="border-t border-gray-200 px-6 py-6 text-center text-xs text-gray-500 dark:border-white/10">
         © {new Date().getFullYear()} Madcarmo. Todos los derechos reservados.
       </div>
     </footer>

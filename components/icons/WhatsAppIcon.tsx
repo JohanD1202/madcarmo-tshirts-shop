@@ -1,8 +1,7 @@
 // Ícono oficial de WhatsApp (glifo de la app, no un ícono genérico de chat).
 // lucide-react (única librería de íconos del proyecto) no incluye
-// logos/íconos de marca, así que este y sus pares (FacebookIcon,
-// TikTokIcon) van como SVG inline — sin agregar una dependencia nueva solo
-// para 3 glifos estáticos.
+// logos/íconos de marca, así que este y su par (InstagramIcon) van como SVG
+// inline — sin agregar una dependencia nueva solo para 2 glifos estáticos.
 export default function WhatsAppIcon({ size = 24, className }: { size?: number; className?: string }) {
   return (
     <svg
