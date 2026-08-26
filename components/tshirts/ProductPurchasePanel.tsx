@@ -157,20 +157,25 @@ export default function ProductPurchasePanel({
     }
   }
 
-  function handleAddToCart() {
+  // Validación + armado de la línea de carrito, compartido entre "Agregar
+  // al carrito" y "Comprar ahora" (ver requisito "reutilizar exactamente
+  // las mismas validaciones, no duplicar la lógica"): único punto de
+  // verdad que valida color/talla/stock y devuelve el CartItem listo para
+  // addItem, o null tras fijar `error` cuando algo falta.
+  function buildCartItem() {
     if (colors.length > 0 && !selectedColor) {
       setError('Selecciona un color')
-      return
+      return null
     }
 
     if (selectedColorOutOfStock) {
       setError('Existencias agotadas en este color')
-      return
+      return null
     }
 
     if (sizes.length > 0 && !selectedSize) {
       setError('Selecciona una talla')
-      return
+      return null
     }
 
     const variant = variants.find(
@@ -179,24 +184,24 @@ export default function ProductPurchasePanel({
 
     if (!variant) {
       setError('Esta combinación de color y talla no está disponible')
-      return
+      return null
     }
 
     if (quantity < 1) {
       setError('Selecciona una cantidad válida')
-      return
+      return null
     }
 
     const variantAvailability = availabilityByVariantId.get(variant.id)
     if (variantAvailability && quantity > variantAvailability.available) {
       setError(`Solo quedan ${variantAvailability.available} unidad(es) disponibles de esta variante`)
-      return
+      return null
     }
 
     setError(null)
 
-    addItem({
-      productType: 'tshirt',
+    return {
+      productType: 'tshirt' as const,
       productId: tshirtId,
       variantId: variant.id,
       name,
@@ -211,11 +216,32 @@ export default function ProductPurchasePanel({
       quantity,
       stock: variantAvailability?.available ?? DEFAULT_VARIANT_STOCK,
       lowStock: variantAvailability?.is_low_stock,
-    })
+    }
+  }
 
+  function handleAddToCart() {
+    const item = buildCartItem()
+    if (!item) return
+
+    addItem(item)
     showToast(`${name} se agregó al carrito`)
     openCartDrawer()
     setQuantity(1)
+  }
+
+  // "Comprar ahora": misma validación y misma línea de carrito que
+  // "Agregar al carrito" (buildCartItem) — nada de un segundo sistema de
+  // carrito. En vez de abrir el drawer, redirige directo al checkout
+  // (/carrito); el item ya quedó agregado al store compartido (useCart),
+  // así que si el comprador abandona el checkout sin completarlo, el
+  // producto permanece en el carrito exactamente igual que si se hubiera
+  // usado "Agregar al carrito".
+  function handleBuyNow() {
+    const item = buildCartItem()
+    if (!item) return
+
+    addItem(item)
+    router.push('/carrito')
   }
 
   if (productFullyOutOfStock) {
@@ -334,24 +360,35 @@ export default function ProductPurchasePanel({
 
       <FormAlert error={error ?? undefined} />
 
-      <div className="flex gap-3">
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={blockPurchase}
+            className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+          >
+            <ShoppingCart size={18} />
+            AGREGAR AL CARRITO
+          </button>
+
+          <FavoriteButton
+            productType="tshirt"
+            productId={tshirtId}
+            size={18}
+            authRedirectPath={pathname}
+            className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+          />
+        </div>
+
         <button
           type="button"
-          onClick={handleAddToCart}
+          onClick={handleBuyNow}
           disabled={blockPurchase}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+          className="w-full bg-red-600 text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-red-700 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-600"
         >
-          <ShoppingCart size={18} />
-          AGREGAR AL CARRITO
+          COMPRAR AHORA
         </button>
-
-        <FavoriteButton
-          productType="tshirt"
-          productId={tshirtId}
-          size={18}
-          authRedirectPath={pathname}
-          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
-        />
       </div>
 
     </div>

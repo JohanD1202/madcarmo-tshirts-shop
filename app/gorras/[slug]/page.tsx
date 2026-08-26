@@ -5,6 +5,8 @@ import ProductGallery from '@/components/tshirts/ProductGallery'
 import CapPurchasePanel from '@/components/caps/CapPurchasePanel'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import FooterBenefits from '@/components/layout/FooterBenefits'
+import PaymentMethodsRow from '@/components/layout/PaymentMethodsRow'
 import type { TshirtImage } from '@/types/database'
 import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
@@ -83,6 +85,16 @@ export default async function GorraPage({ params }: GorraPageProps) {
           variant={variant}
           availability={variant ? availabilityByVariantId.get(variant.id) : undefined}
         />
+
+        {/* Debajo de AGREGAR AL CARRITO / COMPRAR AHORA (ver
+            CapPurchasePanel): los mismos 3 mensajes del footer
+            (FooterBenefits, mismo orden y componente, con un gap más
+            compacto para esta columna angosta) y el mismo row de medios de
+            pago del footer (PaymentMethodsRow) — ambos reutilizados tal
+            cual, ver components/layout/Footer.tsx. */}
+        <FooterBenefits gapClassName="gap-4 sm:gap-8" />
+
+        <PaymentMethodsRow />
 
         {cap.description && (
           <Accordion title="Detalles del producto">

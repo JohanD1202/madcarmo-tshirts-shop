@@ -122,36 +122,40 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
     }
   }
 
-  function handleAddToCart() {
+  // Validación + armado de la línea de carrito, compartido entre "Agregar
+  // al carrito" y "Comprar ahora" (mismo patrón que
+  // ProductPurchasePanel.tsx — ver ese archivo): único punto de verdad, o
+  // null tras fijar `error` cuando algo falta.
+  function buildCartItem() {
     if (hasSizeChoice && !selectedSize) {
       setError('Selecciona una talla')
-      return
+      return null
     }
 
     if (!selectedSize) {
       setError('Selecciona una talla')
-      return
+      return null
     }
 
     if (!isVariantPurchasable(true, selectedAvailability)) {
       setError('Esta talla está agotada')
-      return
+      return null
     }
 
     if (quantity < 1) {
       setError('Selecciona una cantidad válida')
-      return
+      return null
     }
 
     if (selectedAvailability && selectedAvailability.available !== null && quantity > selectedAvailability.available) {
       setError(`Solo quedan ${selectedAvailability.available} unidad(es) disponibles de esta talla`)
-      return
+      return null
     }
 
     setError(null)
 
-    addItem({
-      productType: 'combo',
+    return {
+      productType: 'combo' as const,
       productId: comboId,
       // Sin tabla de variantes propia: el id del combo hace de variantId
       // (ver types/cart.ts) — `size` desambigua líneas de distinta talla
@@ -172,11 +176,28 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
       quantity,
       stock: selectedAvailability?.available ?? DEFAULT_VARIANT_STOCK,
       lowStock: selectedAvailability?.is_low_stock,
-    })
+    }
+  }
 
+  function handleAddToCart() {
+    const item = buildCartItem()
+    if (!item) return
+
+    addItem(item)
     showToast(`${name} se agregó al carrito`)
     openCartDrawer()
     setQuantity(1)
+  }
+
+  // "Comprar ahora": misma validación y misma línea de carrito que
+  // "Agregar al carrito" (ver ProductPurchasePanel.tsx para el
+  // razonamiento completo) — agrega y redirige directo al checkout.
+  function handleBuyNow() {
+    const item = buildCartItem()
+    if (!item) return
+
+    addItem(item)
+    router.push('/carrito')
   }
 
   if (comboFullyOutOfStock) {
@@ -270,24 +291,35 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
 
       <FormAlert error={error ?? undefined} />
 
-      <div className="flex gap-3">
+      <div className="flex flex-col gap-3">
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={selectedOutOfStock}
+            className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+          >
+            <ShoppingCart size={18} />
+            AGREGAR AL CARRITO
+          </button>
+
+          <FavoriteButton
+            productType="combo"
+            productId={comboId}
+            size={18}
+            authRedirectPath={pathname}
+            className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
+          />
+        </div>
+
         <button
           type="button"
-          onClick={handleAddToCart}
+          onClick={handleBuyNow}
           disabled={selectedOutOfStock}
-          className="flex-1 bg-black text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-gray-800 dark:bg-black dark:text-white dark:hover:bg-gray-800 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-black"
+          className="w-full bg-red-600 text-white py-4 rounded-full flex items-center justify-center gap-2 text-sm font-medium tracking-wide hover:bg-red-700 transition disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-red-600"
         >
-          <ShoppingCart size={18} />
-          AGREGAR AL CARRITO
+          COMPRAR AHORA
         </button>
-
-        <FavoriteButton
-          productType="combo"
-          productId={comboId}
-          size={18}
-          authRedirectPath={pathname}
-          className="w-14 h-14 shrink-0 rounded-full border border-gray-300 dark:border-gray-700 flex items-center justify-center hover:border-black dark:hover:border-gray-300 transition"
-        />
       </div>
 
     </div>

@@ -2,12 +2,16 @@ import type { Metadata } from 'next'
 import { getTshirtBySlug } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { getVariantAvailability } from '@/lib/services/stock_availability_service'
+import { getRecommendedTshirtsForProduct } from '@/lib/services/tshirt_recommendations_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ProductPurchasePanel from '@/components/tshirts/ProductPurchasePanel'
+import RecommendedProductsCarousel from '@/components/tshirts/RecommendedProductsCarousel'
 import PriceDisplay from '@/components/ui/PriceDisplay'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import FooterBenefits from '@/components/layout/FooterBenefits'
+import PaymentMethodsRow from '@/components/layout/PaymentMethodsRow'
 import { sanitizeDescriptionHtml, descriptionHtmlToPlainText } from '@/lib/utils/rich_description'
 
 type ProductoPageProps = {
@@ -46,7 +50,28 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
     (product.tshirt_variants ?? []).map((variant) => variant.id)
   )
 
+  // "Productos recomendados" (ver lib/services/tshirt_recommendations_service.ts
+  // para el algoritmo de prioridad): mismo patrón de batching que
+  // app/page.tsx (Home) — promociones y disponibilidad de TODAS las
+  // recomendadas resueltas en una sola llamada cada una, nunca una consulta
+  // por tarjeta.
+  const recommendedTshirts = await getRecommendedTshirtsForProduct(product)
+  const recommendedPromotionsByProduct = recommendedTshirts.length > 0
+    ? await getActivePromotionsForProducts(
+        recommendedTshirts.map((item) => ({
+          id: item.id,
+          categoryIds: item.categories.map((category) => category.id),
+          tagIds: item.tags.map((tag) => tag.id),
+          genderIds: item.genders.map((gender) => gender.id),
+        }))
+      )
+    : new Map()
+  const recommendedAvailabilityByVariantId = await getVariantAvailability(
+    recommendedTshirts.flatMap((item) => (item.tshirt_variants ?? []).map((variant) => variant.id))
+  )
+
   return (
+    <>
     <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
 
       <ProductGallery images={product.image} name={product.name} />
@@ -75,6 +100,17 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           availability={Array.from(availabilityByVariantId.values())}
         />
 
+        {/* Debajo de AGREGAR AL CARRITO / COMPRAR AHORA (ver
+            ProductPurchasePanel): los mismos 3 mensajes del footer
+            (FooterBenefits, mismo orden y componente, con un gap más
+            compacto para esta columna angosta) y el mismo row de medios de
+            pago del footer (PaymentMethodsRow) — ambos reutilizados tal
+            cual, sin duplicar logos ni componentes, ver
+            components/layout/Footer.tsx. */}
+        <FooterBenefits gapClassName="gap-4 sm:gap-8" />
+
+        <PaymentMethodsRow />
+
         {product.description && (
           <Accordion title="Detalles del producto">
             <div className="whitespace-pre-wrap" dangerouslySetInnerHTML={{ __html: sanitizeDescriptionHtml(product.description) }} />
@@ -83,5 +119,22 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
       </div>
 
     </div>
+
+    {/* Debajo de la descripción/detalles del producto, a todo el ancho de
+        la página (no dentro de la columna angosta de arriba) — ver
+        requisito "Productos recomendados". Si el algoritmo no encuentra
+        ningún candidato (ej. catálogo con una sola camiseta pública), la
+        sección entera se omite en vez de mostrar un carrusel vacío. */}
+    {recommendedTshirts.length > 0 && (
+      <div className="max-w-6xl mx-auto px-6 pb-16">
+        <h2 className="text-2xl font-semibold tracking-tight mb-8">PRODUCTOS RECOMENDADOS</h2>
+        <RecommendedProductsCarousel
+          products={recommendedTshirts}
+          promotionsByProduct={recommendedPromotionsByProduct}
+          availabilityByVariantId={recommendedAvailabilityByVariantId}
+        />
+      </div>
+    )}
+    </>
   )
 }

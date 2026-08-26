@@ -1,11 +1,11 @@
 'use client'
 
 import Link from 'next/link'
-import Image from 'next/image'
 import { useState } from 'react'
-import { ShieldCheck, Wallet, Truck } from 'lucide-react'
 import SocialLinks from './SocialLinks'
 import FooterAccordion from './FooterAccordion'
+import FooterBenefits from './FooterBenefits'
+import PaymentMethodsRow from './PaymentMethodsRow'
 import NewsletterSubscribeForm from '@/components/newsletter/NewsletterSubscribeForm'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
@@ -13,34 +13,6 @@ import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 type FooterProps = {
   navData: HeaderNavGender[]
 }
-
-const BENEFITS = [
-  { Icon: ShieldCheck, label: 'Compra 100% Segura.' },
-  { Icon: Wallet, label: 'Paga en línea' },
-  { Icon: Truck, label: 'Envío gratis desde $250.000.' },
-]
-
-// Assets existentes en public/images/footer/ (ver requisito "usar esos
-// assets existentes", sin renombrarlos ni generarlos). Orden fijo exigido
-// por la guía de marca: Visa, Mastercard, American Express, Bancolombia,
-// Nequi, DaviPlata, PSE, Su+Pay, Wompi — no reordenar. width/height son las
-// dimensiones intrínsecas reales de cada archivo (verificadas con sharp;
-// necesarias para next/image sin `fill`), usadas solo para que el navegador
-// calcule el ancho automático a partir de la relación de aspecto real —
-// heightClass fija la altura visual de cada logo (jerarquía: Mastercard
-// como referencia principal a 24px, el resto a un tamaño secundario más
-// discreto) sin deformarlo ni recortarlo.
-const PAYMENT_METHODS = [
-  { name: 'Visa', src: '/images/footer/visa.svg', width: 38, height: 24, heightClass: 'h-4' },
-  { name: 'Mastercard', src: '/images/footer/mastercard.svg', width: 38, height: 24, heightClass: 'h-4' },
-  { name: 'American Express', src: '/images/footer/american_express.svg', width: 38, height: 24, heightClass: 'h-4' },
-  { name: 'Bancolombia', src: '/images/footer/bancolombia.svg', width: 38, height: 24, heightClass: 'h-4' },
-  { name: 'Nequi', src: '/images/footer/nequi.svg', width: 38, height: 12, heightClass: 'h-4' },
-  { name: 'DaviPlata', src: '/images/footer/daviplata.svg', width: 38, height: 31, heightClass: 'h-4' },
-  { name: 'PSE', src: '/images/footer/pse.svg', width: 38, height: 24, heightClass: 'h-4' },
-  { name: 'Su+Pay', src: '/images/footer/su_mas_pay.svg', width: 38, height: 38, heightClass: 'h-4' },
-  { name: 'Wompi', src: '/images/footer/wompi.svg', width: 38, height: 11, heightClass: 'h-4' },
-]
 
 type FooterCollection = { slug: string; name: string; href: string }
 
@@ -97,14 +69,7 @@ export default function Footer({ navData }: FooterProps) {
 
       {/* Beneficios de compra */}
       <div className="border-b border-gray-200 px-6 py-8 dark:border-white/10">
-        <div className="mx-auto flex max-w-5xl flex-col items-center gap-6 sm:flex-row sm:items-stretch sm:justify-center sm:gap-12">
-          {BENEFITS.map(({ Icon, label }) => (
-            <div key={label} className="flex items-center gap-3 text-center sm:text-left">
-              <Icon size={22} className="shrink-0 text-black/70 dark:text-white/80" />
-              <span className="text-sm text-gray-600 dark:text-gray-200">{label}</span>
-            </div>
-          ))}
-        </div>
+        <FooterBenefits />
       </div>
 
       {/* Newsletter + menú desplegable — Newsletter vive a la izquierda de
@@ -154,34 +119,24 @@ export default function Footer({ navData }: FooterProps) {
         </div>
       </div>
 
-      {/* Medios de pago — justo antes del último divider. Sin tarjeta ni
-          fondo blanco por logo (los assets se muestran tal cual, sobre el
-          fondo del footer): cada Image se renderiza a la altura visual fija
-          de heightClass (jerarquía: Mastercard a 24px como referencia, el
-          resto a un tamaño secundario más discreto) con ancho automático
-          (el navegador lo calcula a partir del width/height intrínseco de
-          cada archivo), así se preserva la proporción original de cada
-          logo sin deformarlo ni recortarlo. gap-x/gap-y uniformes evitan
-          que los logos se toquen, también con flex-wrap en pantallas
-          angostas — el orden de PAYMENT_METHODS nunca cambia entre
-          breakpoints. */}
-      <div className="px-6 py-8">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-center gap-x-5 gap-y-3 sm:gap-x-6">
-          {PAYMENT_METHODS.map(({ name, src, width, height, heightClass }) => (
-            <Image
-              key={name}
-              src={src}
-              alt={name}
-              width={width}
-              height={height}
-              className={`${heightClass} w-auto shrink-0`}
-            />
-          ))}
+      {/* Medios de pago + copyright — mismo comportamiento de tema que el
+          resto del footer (border-t + dark:border-white/10 como los demás
+          dividers de esta página, sin bg-white fijo): el fondo lo sigue
+          dando el <footer> (bg-white dark:bg-black, ver arriba). Legibilidad
+          de Nequi/DaviPlata/Wompi en modo oscuro se resuelve dentro de
+          PaymentMethodsRow (fondo blanco ajustado solo a esos tres logos,
+          ver ese componente), no en este contenedor. PaymentMethodsRow es
+          el mismo componente reutilizado en el detalle de producto (ver
+          components/layout/PaymentMethodsRow.tsx): mismos logos, mismo
+          orden, mismos tamaños, sin duplicarlos. */}
+      <div className="border-t border-gray-200 dark:border-white/10">
+        <div className="px-6 py-8">
+          <PaymentMethodsRow />
         </div>
-      </div>
 
-      <div className="border-t border-gray-200 px-6 py-6 text-center text-xs text-gray-500 dark:border-white/10">
-        © {new Date().getFullYear()} Madcarmo. Todos los derechos reservados.
+        <div className="border-t border-gray-200 px-6 py-6 text-center text-xs text-gray-500 dark:border-white/10">
+          © {new Date().getFullYear()} Madcarmo. Todos los derechos reservados.
+        </div>
       </div>
     </footer>
   )
