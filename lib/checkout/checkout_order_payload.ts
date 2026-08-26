@@ -26,8 +26,13 @@ function buildOrderItemsPayload(items: CartItem[]): CheckoutOrderItemPayload[] {
   }))
 }
 
-export function buildPrepareWompiPaymentParams(buyerInfo: CheckoutBuyerInfo, items: CartItem[]): PrepareWompiPaymentParams {
+export function buildPrepareWompiPaymentParams(
+  buyerInfo: CheckoutBuyerInfo,
+  items: CartItem[],
+  discountCode?: string | null
+): PrepareWompiPaymentParams {
   const { customer, shippingAddress, recipient, notes } = buyerInfo
+  const trimmedDiscountCode = discountCode?.trim() || null
 
   return {
     p_recipient_name: recipient.name.trim(),
@@ -45,5 +50,10 @@ export function buildPrepareWompiPaymentParams(buyerInfo: CheckoutBuyerInfo, ite
     p_customer_document: customer.documentNumber.trim(),
     p_customer_phone: customer.phone.trim(),
     p_items: buildOrderItemsPayload(items),
+    // Se envía tal cual (ya normalizado a mayúsculas por el input del
+    // checkout, ver hooks/useDiscountCode.ts) — prepare_wompi_payment
+    // vuelve a validarlo de forma autoritativa, nunca se confía en el %
+    // que esta vista previa haya mostrado.
+    ...(trimmedDiscountCode ? { p_discount_code: trimmedDiscountCode } : {}),
   }
 }

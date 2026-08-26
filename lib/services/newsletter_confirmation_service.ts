@@ -2,6 +2,7 @@ import { randomBytes, createHash } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AppError } from '@/lib/errors/app_error'
 import { confirmNewsletterSubscription, cancelNewsletterSubscription, getNewsletterSubscriptionStatus } from '@/lib/services/newsletter_service'
+import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
 
 // newsletter_confirmation_tokens (ver 20260819000000_newsletter_subscribers.sql
 // y 20260820000000_newsletter_confirmation_tokens_purpose.sql) tiene RLS
@@ -187,6 +188,19 @@ export async function consumeNewsletterConfirmationToken(token: string): Promise
   if (consumeError) throw new AppError('No se pudo confirmar la suscripción', consumeError.code)
 
   await confirmNewsletterSubscription(current.email)
+
+  // Recién AQUÍ (clic válido sobre el enlace, no al pedirlo) se sincroniza
+  // con MailerLite: solo entra a la automatización de bienvenida (correo
+  // con MADCARMO10) un email ya verificado como propio, nunca uno recién
+  // tecleado en el formulario. Best-effort — un fallo de MailerLite (red,
+  // credencial, etc.) nunca debe impedir que la confirmación en Madcarmo
+  // se complete: el registro en newsletter_subscribers ya es la fuente de
+  // verdad de "está suscrito"; MailerLite es responsable únicamente del
+  // envío del correo de bienvenida, no de esta confirmación.
+  const mailerliteResult = await syncNewsletterSubscriberToMailerLite(current.email)
+  if (!mailerliteResult.ok) {
+    console.error(`Error sincronizando ${current.email} con MailerLite tras confirmar el Newsletter:`, mailerliteResult.error)
+  }
 
   return 'confirmed'
 }

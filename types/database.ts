@@ -856,8 +856,21 @@ export type WompiCheckoutPayload = {
   customer_phone: string
   subtotal: number
   discount: number
+  // SIEMPRE 0/NULL para intentos nuevos (ver
+  // 20260918020000_prepare_wompi_payment_discount_code.sql): el auto-
+  // descuento de "primera compra Newsletter" fue reemplazado por el cupón
+  // MADCARMO10. Los campos se mantienen para no romper pedidos históricos
+  // que sí lo tienen.
   newsletter_discount: number
   newsletter_discount_percentage: number | null
+  // Cupón de descuento aplicado (ver discount_codes/discount_code_redemptions,
+  // 20260918000000_discount_codes.sql). discount_code_id es NULL cuando no
+  // se aplicó ningún cupón — en ese caso discount_code_amount es 0 y los
+  // demás campos son NULL.
+  discount_code_id: string | null
+  discount_code: string | null
+  discount_code_percentage: number | null
+  discount_code_amount: number
   shipping_cost: number
   total: number
   items: WompiCheckoutPayloadItem[]
@@ -886,6 +899,12 @@ export type PrepareWompiPaymentParams = {
   p_customer_document: string
   p_customer_phone: string
   p_items: CheckoutOrderItemPayload[]
+  // Cupón de descuento opcional (ej. "MADCARMO10"). Se envía tal cual lo
+  // tecleó el comprador (ya normalizado a mayúsculas en el cliente, ver
+  // hooks/useDiscountCode.ts) — prepare_wompi_payment vuelve a validarlo
+  // de forma autoritativa (evaluate_discount_code) y nunca confía en un %
+  // calculado en el cliente. undefined/null cuando no se aplicó ninguno.
+  p_discount_code?: string | null
 }
 
 export type PrepareWompiPaymentResult = {
@@ -893,6 +912,27 @@ export type PrepareWompiPaymentResult = {
   reference: string
   amount_in_cents: number
   currency: string
+}
+
+// ============================================================
+// Cupones de descuento (ver supabase/migrations/20260918000000_discount_codes.sql)
+// ============================================================
+
+// Motivo por el que validate_discount_code/evaluate_discount_code
+// consideran un código inválido — usado por discount_code_actions.ts para
+// traducir a un mensaje amigable (ver requisito "estados claros": vacío,
+// formato inválido, código inexistente, ya redimido, error inesperado).
+export type DiscountCodeInvalidReason = 'empty' | 'invalid_email' | 'not_found' | 'already_redeemed'
+
+// Resultado de validate_discount_code — preview de solo lectura para el
+// botón "APLICAR" del checkout. Nunca redime ni reserva nada; la
+// verificación autoritativa vuelve a correr dentro de prepare_wompi_payment.
+export type ValidateDiscountCodeResult = {
+  is_valid: boolean
+  reason: 'ok' | DiscountCodeInvalidReason
+  code: string | null
+  discount_type: 'percentage' | 'fixed_amount' | null
+  discount_value: number | null
 }
 
 // Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus

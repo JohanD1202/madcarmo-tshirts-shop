@@ -26,9 +26,13 @@ export type StartWompiPaymentResult = { ok: true; checkoutUrl: string } | { ok: 
 // lib/actions/admin_orders_actions.ts) — acá interesa además preservar el
 // mensaje real de validación (carrito vacío, producto ya no disponible,
 // etc.), así que se captura todo dentro de la función.
-export async function startWompiPaymentAction(buyerInfo: CheckoutBuyerInfo, items: CartItem[]): Promise<StartWompiPaymentResult> {
+export async function startWompiPaymentAction(
+  buyerInfo: CheckoutBuyerInfo,
+  items: CartItem[],
+  discountCode?: string | null
+): Promise<StartWompiPaymentResult> {
   try {
-    const attempt = await prepareWompiPayment({ buyerInfo, items })
+    const attempt = await prepareWompiPayment({ buyerInfo, items, discountCode })
 
     const redirectUrl = siteUrl(`/carrito/retorno?ref=${encodeURIComponent(attempt.reference)}`)
     const checkoutUrl = buildWompiCheckoutUrl({

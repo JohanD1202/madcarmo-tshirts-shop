@@ -15,8 +15,6 @@ import {
 } from '@/lib/services/newsletter_confirmation_service'
 import { getNewsletterSubscriptionStatus, upsertPendingNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
 import { sendNewsletterConfirmationEmail } from '@/lib/email/newsletter_email_service'
-import { hasPaidOrderForEmail } from '@/lib/services/orders_service'
-import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 
 const GENERIC_SENT_MESSAGE = 'Te hemos enviado un correo de confirmación. Revisa tu bandeja de entrada y haz clic en el botón para confirmar tu suscripción.'
 
@@ -128,30 +126,6 @@ export async function unsubscribeNewsletterByTokenAction(token: string): Promise
   } catch {
     return { status: 'invalid', error: 'No pudimos procesar tu solicitud de desuscripción.' }
   }
-}
-
-export type NewsletterCheckoutBenefit = { eligible: boolean; percentage: number }
-
-// Vista previa del beneficio de primera compra del Newsletter para el
-// checkout (ver requisito 26: "si el usuario NO es elegible, no mostrar un
-// descuento ficticio"). Consulta real a Supabase (nunca un valor confiado
-// del cliente) para decidir qué mostrar ANTES de pagar, pero no es la
-// verificación definitiva: create_checkout_order (SECURITY DEFINER, ver
-// 20260821000000_newsletter_first_purchase_discount.sql) vuelve a calcular
-// todo desde cero al crear el pedido, sin importar lo que esta acción haya
-// devuelto. Sin requireUser(): el checkout de invitado debe poder mostrar
-// esta vista previa también, con el correo que el comprador está tipeando.
-export async function getNewsletterCheckoutBenefitAction(email: string): Promise<NewsletterCheckoutBenefit> {
-  const trimmedEmail = email.trim()
-  if (validateEmail(trimmedEmail)) return { eligible: false, percentage: 0 }
-
-  const [status, alreadyPurchased, percentage] = await Promise.all([
-    getNewsletterSubscriptionStatus(trimmedEmail),
-    hasPaidOrderForEmail(trimmedEmail),
-    getNewsletterDiscountPercentage(),
-  ])
-
-  return { eligible: status === 'confirmed' && !alreadyPurchased, percentage }
 }
 
 // Mi Cuenta -> desmarcar "Quiero recibir el boletín...". Requiere sesión

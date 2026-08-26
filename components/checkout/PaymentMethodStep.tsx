@@ -10,6 +10,11 @@ type PaymentMethodStepProps = {
   buyerInfo: CheckoutBuyerInfo
   items: CartItem[]
   onRedirecting: () => void
+  // Código de cupón ya aplicado en el checkout (ver useDiscountCode), o
+  // null si no se aplicó ninguno. Se reenvía tal cual a
+  // startWompiPaymentAction — prepare_wompi_payment lo vuelve a validar de
+  // forma autoritativa, nunca se confía en lo que esta vista previa mostró.
+  discountCode: string | null
 }
 
 // Prepara el intento de pago (Server Action, recalcula el precio real
@@ -27,7 +32,7 @@ type PaymentMethodStepProps = {
 // 20260908010000_prepare_wompi_payment_stock_error_detail.sql) — nunca se
 // redirige a Wompi en ese caso, y se refresca el carrito (Fase 3) para que
 // la cantidad/disponibilidad visibles queden correctas de inmediato.
-export default function PaymentMethodStep({ buyerInfo, items, onRedirecting }: PaymentMethodStepProps) {
+export default function PaymentMethodStep({ buyerInfo, items, onRedirecting, discountCode }: PaymentMethodStepProps) {
   const { refreshStock } = useCart()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -38,7 +43,7 @@ export default function PaymentMethodStep({ buyerInfo, items, onRedirecting }: P
     setLoading(true)
     setError(null)
 
-    const result = await startWompiPaymentAction(buyerInfo, items)
+    const result = await startWompiPaymentAction(buyerInfo, items, discountCode)
 
     if (!result.ok) {
       setError(result.error)
