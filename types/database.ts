@@ -632,6 +632,11 @@ export type NewsletterSubscriptionStatus = 'pending' | 'confirmed' | 'unsubscrib
 export type NewsletterSubscriber = {
   id: string
   email: string
+  // Nombre ingresado en el formulario (ver NewsletterSubscribeForm.tsx) —
+  // obligatorio para solicitudes nuevas, NULL solo en filas creadas antes
+  // de este campo (ver 20260919000000_newsletter_subscribers_name.sql).
+  // Es lo que se envía a MailerLite como fields.name al confirmar.
+  name: string | null
   // NULL para visitantes sin cuenta Madcarmo — vínculo best-effort, nunca
   // la clave de identidad de esta tabla (esa es email).
   profile_id: string | null

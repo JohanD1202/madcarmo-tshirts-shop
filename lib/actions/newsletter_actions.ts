@@ -53,10 +53,16 @@ export async function requestNewsletterSubscriptionAction(
   formData: FormData
 ): Promise<ActionState> {
   try {
+    const name = (formData.get('name') as string | null)?.trim() ?? ''
     const email = (formData.get('email') as string | null)?.trim() ?? ''
     const dataConsent = formData.get('dataConsent') === 'true'
     const termsConsent = formData.get('termsConsent') === 'true'
 
+    // Nunca se confía únicamente en la validación visual del modal (ver
+    // NewsletterSubscribeForm.tsx) — server-side es donde de verdad se
+    // decide si la solicitud puede completarse. Ninguna solicitud NUEVA
+    // puede registrarse sin nombre (ver 20260919000000_newsletter_subscribers_name.sql).
+    if (!name) return { error: 'El nombre es requerido' }
     const emailError = validateEmail(email)
     if (emailError) return { error: emailError }
     if (!dataConsent) return { error: 'Debes autorizar el tratamiento de tus datos personales para continuar.' }
@@ -68,7 +74,7 @@ export async function requestNewsletterSubscriptionAction(
     }
 
     const profileId = await getOptionalProfileId()
-    await upsertPendingNewsletterSubscription(email, profileId)
+    await upsertPendingNewsletterSubscription(email, name, profileId)
 
     const token = await issueNewsletterConfirmationToken(email)
 

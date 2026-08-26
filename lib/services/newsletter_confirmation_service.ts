@@ -187,17 +187,24 @@ export async function consumeNewsletterConfirmationToken(token: string): Promise
 
   if (consumeError) throw new AppError('No se pudo confirmar la suscripción', consumeError.code)
 
-  await confirmNewsletterSubscription(current.email)
+  // Orden estricto (ver requisito): 1) token ya validado arriba, 2) acá se
+  // marca confirmado, 3) el mismo UPDATE devuelve el nombre asociado (sin
+  // una segunda consulta), 4-5) se sincroniza con MailerLite (email + name
+  // + grupo) en una sola llamada, 6) MailerLite dispara su automatización
+  // ya configurada para ese grupo.
+  const subscriberName = await confirmNewsletterSubscription(current.email)
 
   // Recién AQUÍ (clic válido sobre el enlace, no al pedirlo) se sincroniza
   // con MailerLite: solo entra a la automatización de bienvenida (correo
-  // con MADCARMO10) un email ya verificado como propio, nunca uno recién
-  // tecleado en el formulario. Best-effort — un fallo de MailerLite (red,
-  // credencial, etc.) nunca debe impedir que la confirmación en Madcarmo
-  // se complete: el registro en newsletter_subscribers ya es la fuente de
-  // verdad de "está suscrito"; MailerLite es responsable únicamente del
-  // envío del correo de bienvenida, no de esta confirmación.
-  const mailerliteResult = await syncNewsletterSubscriberToMailerLite(current.email)
+  // con MADCARMO10, personalizado con $name) un email ya verificado como
+  // propio, nunca uno recién tecleado en el formulario. Best-effort — un
+  // fallo de MailerLite (red, credencial, etc.) nunca debe impedir que la
+  // confirmación en Madcarmo se complete: el registro en
+  // newsletter_subscribers ya es la fuente de verdad de "está suscrito";
+  // MailerLite es responsable únicamente del envío del correo de
+  // bienvenida (nunca se reintenta ese envío desde acá ni se manda un
+  // correo de reemplazo con Resend).
+  const mailerliteResult = await syncNewsletterSubscriberToMailerLite(current.email, subscriberName)
   if (!mailerliteResult.ok) {
     console.error(`Error sincronizando ${current.email} con MailerLite tras confirmar el Newsletter:`, mailerliteResult.error)
   }

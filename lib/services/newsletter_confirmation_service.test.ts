@@ -106,7 +106,7 @@ describe('consumeNewsletterConfirmationToken', () => {
     expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
   })
 
-  it('clic válido -> confirma la suscripción Y sincroniza el email con MailerLite', async () => {
+  it('clic válido -> confirma la suscripción Y sincroniza email+nombre con MailerLite, en ese orden', async () => {
     mockAdminClient()
     maybeSingleMock.mockResolvedValue({
       data: {
@@ -120,13 +120,44 @@ describe('consumeNewsletterConfirmationToken', () => {
       error: null,
     })
     updateEqMock.mockResolvedValue({ error: null })
+    confirmNewsletterSubscriptionMock.mockResolvedValue('Ana')
     syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
 
     const result = await consumeNewsletterConfirmationToken(TOKEN)
 
     expect(result).toBe('confirmed')
     expect(confirmNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com')
-    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com')
+    // El nombre que llega a MailerLite es el que devolvió
+    // confirmNewsletterSubscription (ya guardado en newsletter_subscribers
+    // al pedir el enlace) — nunca se vuelve a pedir aparte, y la
+    // sincronización ocurre DESPUÉS de confirmar (orden de llamadas).
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Ana')
+    expect(confirmNewsletterSubscriptionMock.mock.invocationCallOrder[0]).toBeLessThan(
+      syncNewsletterSubscriberToMailerLiteMock.mock.invocationCallOrder[0]
+    )
+  })
+
+  it('suscriptor sin nombre guardado (fila anterior a este campo) -> igual sincroniza, con nombre null', async () => {
+    mockAdminClient()
+    maybeSingleMock.mockResolvedValue({
+      data: {
+        id: 'token-1',
+        email: 'ana@example.com',
+        token_hash: 'hash',
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        used_at: null,
+        created_at: new Date().toISOString(),
+      },
+      error: null,
+    })
+    updateEqMock.mockResolvedValue({ error: null })
+    confirmNewsletterSubscriptionMock.mockResolvedValue(null)
+    syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
+
+    const result = await consumeNewsletterConfirmationToken(TOKEN)
+
+    expect(result).toBe('confirmed')
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', null)
   })
 
   it('MailerLite falla -> la confirmación en Madcarmo NO se ve afectada (best-effort)', async () => {
@@ -143,6 +174,7 @@ describe('consumeNewsletterConfirmationToken', () => {
       error: null,
     })
     updateEqMock.mockResolvedValue({ error: null })
+    confirmNewsletterSubscriptionMock.mockResolvedValue('Ana')
     syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: false, error: 'MailerLite respondió 500' })
 
     const result = await consumeNewsletterConfirmationToken(TOKEN)

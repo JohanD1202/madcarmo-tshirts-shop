@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useEffect, useId, useState, useTransition } from 'react'
 import Link from 'next/link'
 import { Mail } from 'lucide-react'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
@@ -69,12 +69,19 @@ type NewsletterSubscribeFormProps = {
 
 export default function NewsletterSubscribeForm({ variant, defaultEmail }: NewsletterSubscribeFormProps) {
   const classes = VARIANT_CLASSES[variant]
+  // Footer y el modal/Mi Cuenta (variant="account") pueden estar montados
+  // a la vez en la misma página (ej. NewsletterPromoModal sobre el Footer)
+  // — un id fijo duplicaría el atributo `id` en el DOM. useId() genera uno
+  // único por instancia, como pide React para este caso.
+  const nameInputId = useId()
 
   const [step, setStep] = useState<Step>('form')
+  const [name, setName] = useState('')
   const [email, setEmail] = useState(defaultEmail ?? '')
   const [dataConsent, setDataConsent] = useState(false)
   const [termsConsent, setTermsConsent] = useState(false)
 
+  const [nameError, setNameError] = useState<string | undefined>()
   const [emailError, setEmailError] = useState<string | undefined>()
   const [dataConsentError, setDataConsentError] = useState<string | undefined>()
   const [termsConsentError, setTermsConsentError] = useState<string | undefined>()
@@ -92,6 +99,7 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
     setAlert({})
     startSending(async () => {
       const formData = new FormData()
+      formData.set('name', name.trim())
       formData.set('email', email.trim())
       formData.set('dataConsent', String(dataConsent))
       formData.set('termsConsent', String(termsConsent))
@@ -110,16 +118,19 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
 
+    const trimmedName = name.trim()
     const trimmedEmail = email.trim()
+    const nameValidationError = trimmedName ? undefined : 'El nombre es requerido'
     const emailValidationError = validateEmail(trimmedEmail)
     const nextDataConsentError = dataConsent ? undefined : 'Debes autorizar el tratamiento de tus datos personales para continuar.'
     const nextTermsConsentError = termsConsent ? undefined : 'Debes certificar que conoces los términos y condiciones para continuar.'
 
+    setNameError(nameValidationError)
     setEmailError(emailValidationError ?? undefined)
     setDataConsentError(nextDataConsentError)
     setTermsConsentError(nextTermsConsentError)
 
-    if (emailValidationError || nextDataConsentError || nextTermsConsentError) return
+    if (nameValidationError || emailValidationError || nextDataConsentError || nextTermsConsentError) return
 
     sendConfirmationEmail()
   }
@@ -149,6 +160,25 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       {alert.error && <p className={classes.errorText}>{alert.error}</p>}
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor={nameInputId} className={classes.label}>
+          Nombre
+        </label>
+        <input
+          id={nameInputId}
+          type="text"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameError(undefined)
+          }}
+          placeholder="Nombre"
+          autoComplete="given-name"
+          className={`w-full ${classes.input}`}
+        />
+        {nameError && <p className={classes.errorText}>{nameError}</p>}
+      </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
         <input

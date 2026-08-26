@@ -100,19 +100,33 @@ export type SyncSubscriberResult = { ok: true } | { ok: false; error: string }
 // Registra/actualiza un suscriptor en MailerLite y lo agrega al grupo
 // "Newsletter Madcarmo" (o al configurado vía MAILERLITE_GROUP_ID/
 // MAILERLITE_GROUP_NAME) — MailerLite es quien dispara la automatización
-// de bienvenida (correo con MADCARMO10) al entrar a ese grupo; este cliente
-// nunca envía ningún correo por sí mismo. Idempotente: llamar dos veces
-// con el mismo email nunca crea un duplicado ni reenvía la bienvenida dos
+// de bienvenida (correo con MADCARMO10, personalizado con $name) al entrar
+// a ese grupo; este cliente nunca envía ningún correo por sí mismo, ni
+// siquiera como fallback si algo falla. Idempotente: llamar dos veces con
+// el mismo email nunca crea un duplicado ni reenvía la bienvenida dos
 // veces (eso lo decide la propia automatización de MailerLite, configurada
-// para disparar una sola vez por suscriptor).
-export async function syncNewsletterSubscriberToMailerLite(email: string): Promise<SyncSubscriberResult> {
+// para disparar una sola vez por suscriptor) — reintentar esta función
+// tras un fallo es seguro.
+//
+// `name` se envía dentro de `fields.name` — el campo ESTÁNDAR de
+// MailerLite (no un campo personalizado: la propia API lo documenta junto
+// a last_name/company/country/phone/etc. como parte del objeto `fields`
+// que ya trae cada suscriptor por defecto). Es ese mismo campo el que
+// alimenta la etiqueta de personalización $name dentro del editor de
+// MailerLite — nunca se envía literalmente el texto "$name" como valor,
+// eso lo resuelve MailerLite al momento de enviar. NULL/undefined/vacío
+// omite `fields` por completo (nunca se manda una cadena vacía) — cubre
+// suscriptores de antes de que este campo existiera en Madcarmo.
+export async function syncNewsletterSubscriberToMailerLite(email: string, name?: string | null): Promise<SyncSubscriberResult> {
   try {
     const groupId = await resolveGroupId()
+    const trimmedName = name?.trim() || null
 
     await mailerliteFetch('/subscribers', {
       method: 'POST',
       body: JSON.stringify({
         email,
+        ...(trimmedName ? { fields: { name: trimmedName } } : {}),
         ...(groupId ? { groups: [groupId] } : {}),
       }),
     })

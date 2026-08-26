@@ -128,4 +128,85 @@ describe('syncNewsletterSubscriberToMailerLite', () => {
 
     expect(result).toEqual({ ok: false, error: 'Falta configurar MAILERLITE_API_KEY' })
   })
+
+  // ---- Nombre -> fields.name (campo ESTÁNDAR de MailerLite, alimenta $name) ----
+  it('con nombre -> se envía dentro de fields.name (el campo estándar que MailerLite ya trae por defecto, no uno personalizado)', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: { id: 'sub-1' } }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    const result = await syncNewsletterSubscriberToMailerLite('ana@example.com', 'Johan')
+
+    expect(result).toEqual({ ok: true })
+    const [, init] = fetchMock.mock.calls[0]
+    const body = JSON.parse(init.body as string)
+    expect(body).toEqual({ email: 'ana@example.com', fields: { name: 'Johan' }, groups: ['group-123'] })
+    // Nunca se manda el texto literal "$name" como valor — eso lo resuelve
+    // MailerLite al renderizar, a partir de fields.name.
+    expect(JSON.stringify(body)).not.toContain('$name')
+  })
+
+  it('nombre con espacios sobrantes -> se recorta antes de enviarlo', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com', '  Johan  ')
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string).fields).toEqual({ name: 'Johan' })
+  })
+
+  it('sin nombre (undefined) -> nunca incluye `fields` en el payload, mismo comportamiento que antes de este campo', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com')
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('fields')
+  })
+
+  it('nombre null (fila de antes de este campo) -> tampoco incluye `fields`, nunca envía una cadena vacía', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com', null)
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('fields')
+  })
+
+  it('nombre en blanco ("   ") -> tratado igual que sin nombre', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com', '   ')
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string)).not.toHaveProperty('fields')
+  })
+
+  it('reintento con el mismo email+nombre -> mismo payload, sin crear un segundo subscriber (upsert nativo de MailerLite)', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { id: 'sub-1' } }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    const first = await syncNewsletterSubscriberToMailerLite('ana@example.com', 'Johan')
+    const second = await syncNewsletterSubscriberToMailerLite('ana@example.com', 'Johan')
+
+    expect(first).toEqual({ ok: true })
+    expect(second).toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(fetchMock.mock.calls[0][1].body).toEqual(fetchMock.mock.calls[1][1].body)
+  })
 })

@@ -39,8 +39,13 @@ export async function getNewsletterSubscriptionStatus(email: string): Promise<Ne
 // reutiliza la misma fila y la vuelve a poner en 'pending', nunca 'confirmed'
 // directamente. profileId se guarda solo si viene informado (sesión activa
 // al momento de pedir el enlace); nunca se sobreescribe a NULL un
-// profile_id ya guardado.
-export async function upsertPendingNewsletterSubscription(email: string, profileId: string | null): Promise<void> {
+// profile_id ya guardado. `name` sí se sobreescribe siempre con el valor
+// tecleado en ESTA solicitud (a diferencia de profileId): si alguien pide
+// el enlace de nuevo con un nombre distinto, la fila debe reflejar el
+// último nombre que escribió, no uno de una solicitud anterior — ver
+// 20260919000000_newsletter_subscribers_name.sql. requestNewsletterSubscriptionAction
+// ya garantiza que `name` nunca llegue vacío para una solicitud nueva.
+export async function upsertPendingNewsletterSubscription(email: string, name: string, profileId: string | null): Promise<void> {
   const admin = createAdminClient()
   const normalizedEmail = normalizeEmail(email)
 
@@ -49,6 +54,7 @@ export async function upsertPendingNewsletterSubscription(email: string, profile
     .upsert(
       {
         email: normalizedEmail,
+        name,
         profile_id: profileId,
         status: 'pending',
         subscribed_at: new Date().toISOString(),
@@ -70,16 +76,26 @@ export async function upsertPendingNewsletterSubscription(email: string, profile
 // si el email nunca pidió suscribirse, no crea una fila nueva. Solo a
 // partir de acá el email cuenta como suscriptor activo (ver
 // getConfirmedSubscriberEmails).
-export async function confirmNewsletterSubscription(email: string): Promise<void> {
+//
+// Devuelve el `name` ya guardado (RETURNING, en la misma llamada — sin una
+// segunda consulta aparte) para que consumeNewsletterConfirmationToken
+// pueda sincronizarlo con MailerLite (fields.name -> $name) sin volver a
+// tocar la base de datos. NULL si la fila es de antes de que este campo
+// existiera (ver 20260919000000_newsletter_subscribers_name.sql).
+export async function confirmNewsletterSubscription(email: string): Promise<string | null> {
   const admin = createAdminClient()
   const normalizedEmail = normalizeEmail(email)
 
-  const { error } = await admin
+  const { data, error } = await admin
     .from('newsletter_subscribers')
     .update({ status: 'confirmed', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
     .eq('email', normalizedEmail)
+    .select('name')
+    .single()
 
   if (error) throw new AppError('No se pudo confirmar la suscripción', error.code)
+
+  return (data?.name as string | null) ?? null
 }
 
 // Da de baja un email (Mi Cuenta -> desmarcar "Quiero recibir el boletín...").
