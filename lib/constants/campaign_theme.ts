@@ -37,60 +37,60 @@ export type CampaignDecoration = {
 
 export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> = {
   halloween: {
-    left: { src: '/images/halloween/bat.png', width: 662, height: 662 },
-    right: { src: '/images/halloween/pumpkin.png', width: 364, height: 364 },
+    left: { src: '/images/campaigns/halloween/bat.png', width: 662, height: 662 },
+    right: { src: '/images/campaigns/halloween/pumpkin.png', width: 364, height: 364 },
   },
   // Sin imagen #1: se eliminó (ver tarea de reposicionamiento) — solo queda
   // el árbol, pegado al buscador.
   navidad: {
     left: null,
-    right: { src: '/images/christmas/christmas_tree.png', width: 740, height: 740 },
+    right: { src: '/images/campaigns/christmas/christmas_tree.png', width: 740, height: 740 },
   },
   // Año Viejo y Año Nuevo: se eliminó new_year.jpg (antes imagen #2,
   // compartida entre ambas). La imagen que quedó de cada una (antes #1)
   // pasó al slot `right` porque ahora debe quedar pegada al buscador, no
   // junto al logo.
   ano_viejo: {
-    left: { src: '/images/new_year/2027.png', width: 645, height: 387 },
-    right: { src: '/images/new_years_eve/fireworks.png', width: 360, height: 360 },
+    left: { src: '/images/campaigns/new_year/2027.png', width: 645, height: 387 },
+    right: { src: '/images/campaigns/new_years_eve/fireworks.png', width: 360, height: 360 },
   },
   ano_nuevo: {
-    left: { src: '/images/new_year/2027.png', width: 645, height: 387 },
-    right: { src: '/images/new_year/cheers_ny.png', width: 800, height: 800 },
+    left: { src: '/images/campaigns/new_year/2027.png', width: 645, height: 387 },
+    right: { src: '/images/campaigns/new_year/cheers_ny.png', width: 800, height: 800 },
   },
   reyes_magos: {
     left: null,
-    right: { src: '/images/three_wise_men/wise_men.png', width: 740, height: 740 },
+    right: { src: '/images/campaigns/three_wise_men/wise_men.png', width: 740, height: 740 },
   },
   san_valentin: {
-    left: { src: '/images/valentines_day/kiss.png', width: 360, height: 360 },
-    right: { src: '/images/valentines_day/heart_love.png', width: 626, height: 626 },
+    left: { src: '/images/campaigns/valentines_day/kiss.png', width: 360, height: 360 },
+    right: { src: '/images/campaigns/valentines_day/heart_love.png', width: 626, height: 626 },
   },
   // Sin imagen #2: se eliminó (eggs.png) — la paloma se queda donde estaba.
   semana_santa: {
-    left: { src: '/images/easter_week/pigeon.png', width: 360, height: 360 },
+    left: { src: '/images/campaigns/easter_week/pigeon.png', width: 360, height: 360 },
     right: null,
   },
   dia_de_la_madre: {
-    left: { src: '/images/mothers_day/mother_rose.png', width: 740, height: 740 },
-    right: { src: '/images/valentines_day/heart_love.png', width: 626, height: 626 },
+    left: { src: '/images/campaigns/mothers_day/mother_rose.png', width: 740, height: 740 },
+    right: { src: '/images/campaigns/valentines_day/heart_love.png', width: 626, height: 626 },
   },
   dia_del_padre: {
     left: null,
     right: {
-      src: '/images/fathers_day/father.png',
-      srcDark: '/images/fathers_day/father_night.png',
+      src: '/images/campaigns/fathers_day/father.png',
+      srcDark: '/images/campaigns/fathers_day/father_night.png',
       width: 512,
       height: 512,
     },
   },
   colombia: {
-    left: { src: '/images/colombia/flag.png', width: 662, height: 662 },
+    left: { src: '/images/campaigns/colombia/flag.png', width: 662, height: 662 },
     right: null,
   },
   hot_sale: {
     left: null,
-    right: { src: '/images/hot_sale/red_tag_sale.png', width: 822, height: 414 },
+    right: { src: '/images/campaigns/hot_sale/red_tag_sale.png', width: 822, height: 414 },
   },
   // Antes en `left` (junto al logo, descentrándolo al no tener contraparte
   // — ver Header.tsx). Pasa a `right` (pegada al buscador): además de
@@ -101,8 +101,8 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
   black_friday: {
     left: null,
     right: {
-      src: '/images/black_friday/b_friday.png',
-      srcDark: '/images/black_friday/b_friday_night.png',
+      src: '/images/campaigns/black_friday/b_friday.png',
+      srcDark: '/images/campaigns/black_friday/b_friday_night.png',
       width: 740,
       height: 740,
     },
@@ -110,16 +110,16 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
   cyberlunes: {
     left: null,
     right: {
-      src: '/images/cyber_monday/c_monday.png',
-      srcDark: '/images/cyber_monday/c_monday_night.png',
+      src: '/images/campaigns/cyber_monday/c_monday.png',
+      srcDark: '/images/campaigns/cyber_monday/c_monday_night.png',
       width: 640,
       height: 640,
     },
   },
   night_sale: {
     left: {
-      src: '/images/night_sale/sale_tag.png',
-      srcDark: '/images/night_sale/sale_tag_night.png',
+      src: '/images/campaigns/night_sale/sale_tag.png',
+      srcDark: '/images/campaigns/night_sale/sale_tag_night.png',
       width: 512,
       height: 512,
     },
@@ -129,7 +129,7 @@ export const CAMPAIGN_TYPE_DECORATION: Record<CampaignType, CampaignDecoration> 
   // navidad/hot_sale/etc.).
   summer: {
     left: null,
-    right: { src: '/images/summer/beach.png', width: 980, height: 980 },
+    right: { src: '/images/campaigns/summer/beach.png', width: 980, height: 980 },
   },
   normal: { left: null, right: null },
 }

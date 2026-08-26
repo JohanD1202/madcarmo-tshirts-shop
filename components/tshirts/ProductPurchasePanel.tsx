@@ -17,6 +17,7 @@ import ColorSelector from '@/components/ui/ColorSelector'
 import SizeSelector from '@/components/ui/SizeSelector'
 import FavoriteButton from '@/components/ui/FavoriteButton'
 import QuantitySelector from './QuantitySelector'
+import SizeGuideLink from './SizeGuideLink'
 
 type ProductPurchasePanelProps = {
   tshirtId: string
@@ -35,6 +36,9 @@ type ProductPurchasePanelProps = {
   // gestionada" = comportamiento de siempre (disponibilidad ilimitada,
   // sin ningún indicador de stock).
   availability: VariantAvailability[]
+  // Slugs de género del producto (product.genders.map(g => g.slug)) — decide
+  // qué "Guía de Tallas" mostrar debajo de Talla (ver SizeGuideLink.tsx).
+  genderSlugs: string[]
 }
 
 export default function ProductPurchasePanel({
@@ -48,6 +52,7 @@ export default function ProductPurchasePanel({
   image,
   variants,
   availability,
+  genderSlugs,
 }: ProductPurchasePanelProps) {
   const colors = Array.from(new Set(variants.map((v) => v.color)))
   const sizes = Array.from(new Set(variants.map((v) => v.size))).sort(compareSizes)
@@ -311,7 +316,7 @@ export default function ProductPurchasePanel({
       )}
 
       {sizes.length > 0 && (
-        <div>
+        <div className="flex flex-col">
           <p className="text-sm font-medium mb-3">Talla</p>
           <SizeSelector
             sizes={sizes}
@@ -323,6 +328,7 @@ export default function ProductPurchasePanel({
               setError(null)
             }}
           />
+          <SizeGuideLink genderSlugs={genderSlugs} />
         </div>
       )}
 

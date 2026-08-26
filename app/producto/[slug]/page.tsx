@@ -98,6 +98,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           image={product.image[0]?.url ?? '/images/placeholder-product.png'}
           variants={product.tshirt_variants ?? []}
           availability={Array.from(availabilityByVariantId.values())}
+          genderSlugs={product.genders.map((gender) => gender.slug)}
         />
 
         {/* Debajo de AGREGAR AL CARRITO / COMPRAR AHORA (ver
