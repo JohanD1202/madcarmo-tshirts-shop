@@ -1,10 +1,12 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// upsertPendingNewsletterSubscription/confirmNewsletterSubscription son el
-// punto donde el nombre del formulario (ver NewsletterSubscribeForm.tsx)
-// entra y sale de newsletter_subscribers — estos tests prueban el código
-// REAL de newsletter_service.ts, mockeando `@/lib/supabase/admin` en el
-// límite (mismo criterio que checkout_profile_sync.test.ts).
+// upsertConfirmedNewsletterSubscription es el punto donde el nombre del
+// formulario (ver NewsletterSubscribeForm.tsx) entra a newsletter_subscribers
+// y donde el email queda registrado como suscrito de inmediato (ver
+// requisito "suscripción inmediata" — ya no existe un paso 'pending').
+// Estos tests prueban el código REAL de newsletter_service.ts, mockeando
+// `@/lib/supabase/admin` en el límite (mismo criterio que
+// checkout_profile_sync.test.ts).
 const { upsertMock, createAdminClientMock } = vi.hoisted(() => ({
   upsertMock: vi.fn(),
   createAdminClientMock: vi.fn(),
@@ -12,54 +14,51 @@ const { upsertMock, createAdminClientMock } = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: createAdminClientMock }))
 
-const { upsertPendingNewsletterSubscription, confirmNewsletterSubscription } = await import('./newsletter_service')
+const { upsertConfirmedNewsletterSubscription } = await import('./newsletter_service')
 
-describe('upsertPendingNewsletterSubscription', () => {
+describe('upsertConfirmedNewsletterSubscription', () => {
   afterEach(() => {
     vi.clearAllMocks()
   })
 
-  it('guarda el nombre junto con el email en el UPSERT (requisito: el nombre debe quedar disponible al confirmar)', async () => {
+  it('guarda el email como status=confirmed de inmediato, junto con el nombre (requisito: suscripción inmediata, sin paso pending)', async () => {
     upsertMock.mockResolvedValue({ error: null })
     createAdminClientMock.mockReturnValue({
       from: vi.fn(() => ({ upsert: upsertMock })),
     })
 
-    await upsertPendingNewsletterSubscription('Ana@Example.com', 'Ana Gómez', 'profile-1')
+    await upsertConfirmedNewsletterSubscription('Ana@Example.com', 'Ana Gómez', 'profile-1')
 
     expect(upsertMock).toHaveBeenCalledWith(
-      expect.objectContaining({ email: 'ana@example.com', name: 'Ana Gómez', profile_id: 'profile-1', status: 'pending' }),
+      expect.objectContaining({ email: 'ana@example.com', name: 'Ana Gómez', profile_id: 'profile-1', status: 'confirmed' }),
       { onConflict: 'email' }
     )
-  })
-})
-
-describe('confirmNewsletterSubscription', () => {
-  afterEach(() => {
-    vi.clearAllMocks()
+    const [payload] = upsertMock.mock.calls[0]
+    expect(payload.confirmed_at).toBeDefined()
   })
 
-  function mockUpdateChain(returned: { data: unknown; error: unknown }) {
-    const updateChain = { eq: vi.fn(() => updateChain), select: vi.fn(() => updateChain), single: vi.fn(() => Promise.resolve(returned)) }
+  it('email normalizado a minúsculas antes del UPSERT', async () => {
+    upsertMock.mockResolvedValue({ error: null })
     createAdminClientMock.mockReturnValue({
-      from: vi.fn(() => ({ update: vi.fn(() => updateChain) })),
+      from: vi.fn(() => ({ upsert: upsertMock })),
     })
-    return updateChain
-  }
 
-  it('devuelve el nombre ya guardado en la misma llamada (sin una segunda consulta) para que MailerLite lo reciba', async () => {
-    mockUpdateChain({ data: { name: 'Ana Gómez' }, error: null })
+    await upsertConfirmedNewsletterSubscription('Ana@EXAMPLE.com', 'Ana', null)
 
-    const result = await confirmNewsletterSubscription('ana@example.com')
-
-    expect(result).toBe('Ana Gómez')
+    expect(upsertMock).toHaveBeenCalledWith(expect.objectContaining({ email: 'ana@example.com' }), { onConflict: 'email' })
   })
 
-  it('fila sin nombre (anterior a este campo) -> devuelve null, nunca lanza', async () => {
-    mockUpdateChain({ data: { name: null }, error: null })
+  it('reintentar la misma solicitud (mismo email) -> mismo UPSERT, sin crear una segunda fila (onConflict: email)', async () => {
+    upsertMock.mockResolvedValue({ error: null })
+    createAdminClientMock.mockReturnValue({
+      from: vi.fn(() => ({ upsert: upsertMock })),
+    })
 
-    const result = await confirmNewsletterSubscription('ana@example.com')
+    await upsertConfirmedNewsletterSubscription('ana@example.com', 'Ana', null)
+    await upsertConfirmedNewsletterSubscription('ana@example.com', 'Ana', null)
 
-    expect(result).toBeNull()
+    expect(upsertMock).toHaveBeenCalledTimes(2)
+    expect(upsertMock.mock.calls[0][1]).toEqual({ onConflict: 'email' })
+    expect(upsertMock.mock.calls[1][1]).toEqual({ onConflict: 'email' })
   })
 })

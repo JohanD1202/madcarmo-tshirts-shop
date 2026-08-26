@@ -21,12 +21,12 @@ type NewsletterAccountSectionProps = {
 // tarea ("no basta con ocultar visualmente el formulario").
 //
 // isConfirmed se deriva únicamente de initialStatus (resuelto server-side en
-// cada carga de /mi-cuenta, ver app/mi-cuenta/page.tsx): la confirmación
-// real ahora ocurre al hacer clic en el enlace del correo (ver
-// app/newsletter/confirmar), casi nunca en esta misma pestaña, así que no
-// hay ningún callback de "recién confirmado" que escuchar acá — el usuario
-// simplemente ve el aviso de "revisa tu correo" (dentro de
-// NewsletterSubscribeForm) hasta que vuelva a cargar la página.
+// cada carga de /mi-cuenta, ver app/mi-cuenta/page.tsx). La suscripción
+// ahora es inmediata (ya no hay confirmación por correo/enlace) — al
+// enviar el formulario, NewsletterSubscribeForm ya queda registrado como
+// 'confirmed' y muestra su propio estado de éxito en esta misma pestaña,
+// aunque isConfirmed/checked de este componente solo se actualizan en la
+// próxima carga de la página (sin callback de "recién suscrito" acá).
 export default function NewsletterAccountSection({ email, initialStatus }: NewsletterAccountSectionProps) {
   const router = useRouter()
   const isConfirmed = initialStatus === 'confirmed'

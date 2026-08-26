@@ -32,22 +32,26 @@ export async function getNewsletterSubscriptionStatus(email: string): Promise<Ne
   return (data as SubscriberRow | null)?.status ?? null
 }
 
-// Registra que un email pidió (o volvió a pedir) el enlace de confirmación.
+// Registra un email como suscriptor CONFIRMADO de inmediato (ya no existe un
+// paso de confirmación por enlace — ver requisito "suscripción inmediata").
 // UPSERT sobre email (ver UNIQUE en 20260819010000_newsletter_subscribers_email_unique_constraint.sql):
 // un mismo correo nunca termina en dos filas, incluso si ya estuvo
-// 'unsubscribed' antes (ver requisito "volver a suscribirse") — simplemente
-// reutiliza la misma fila y la vuelve a poner en 'pending', nunca 'confirmed'
-// directamente. profileId se guarda solo si viene informado (sesión activa
-// al momento de pedir el enlace); nunca se sobreescribe a NULL un
-// profile_id ya guardado. `name` sí se sobreescribe siempre con el valor
-// tecleado en ESTA solicitud (a diferencia de profileId): si alguien pide
-// el enlace de nuevo con un nombre distinto, la fila debe reflejar el
-// último nombre que escribió, no uno de una solicitud anterior — ver
-// 20260919000000_newsletter_subscribers_name.sql. requestNewsletterSubscriptionAction
-// ya garantiza que `name` nunca llegue vacío para una solicitud nueva.
-export async function upsertPendingNewsletterSubscription(email: string, name: string, profileId: string | null): Promise<void> {
+// 'unsubscribed' antes (requisito "volver a suscribirse") o si ya estaba
+// 'confirmed' (reintento tras un fallo de MailerLite, o simplemente
+// volver a enviar el formulario) — siempre reutiliza la misma fila.
+// profileId se guarda solo si viene informado (sesión activa al momento de
+// suscribirse); nunca se sobreescribe a NULL un profile_id ya guardado.
+// `name` sí se sobreescribe siempre con el valor tecleado en ESTA solicitud
+// (a diferencia de profileId) — ver 20260919000000_newsletter_subscribers_name.sql.
+// requestNewsletterSubscriptionAction ya garantiza que `name` nunca llegue
+// vacío. Reutiliza el mismo valor status='confirmed' que ya usaban
+// create_checkout_order (descuento de primera compra, ver
+// 20260821000000_newsletter_first_purchase_discount.sql) y
+// getConfirmedSubscriberEmails — no requiere ninguna migración de esquema.
+export async function upsertConfirmedNewsletterSubscription(email: string, name: string, profileId: string | null): Promise<void> {
   const admin = createAdminClient()
   const normalizedEmail = normalizeEmail(email)
+  const now = new Date().toISOString()
 
   const { error } = await admin
     .from('newsletter_subscribers')
@@ -56,46 +60,15 @@ export async function upsertPendingNewsletterSubscription(email: string, name: s
         email: normalizedEmail,
         name,
         profile_id: profileId,
-        status: 'pending',
-        subscribed_at: new Date().toISOString(),
-        updated_at: new Date().toISOString(),
+        status: 'confirmed',
+        subscribed_at: now,
+        confirmed_at: now,
+        updated_at: now,
       },
       { onConflict: 'email' }
     )
 
   if (error) throw new AppError('No se pudo registrar la suscripción', error.code)
-}
-
-// Confirma la suscripción tras un clic válido sobre el enlace del correo
-// (consumeNewsletterConfirmationToken ya se llamó antes de esto). UPDATE, no
-// upsert: la fila ya existe siempre (la crea upsertPendingNewsletterSubscription
-// al pedir el enlace), y la confirmación casi nunca ocurre en la misma
-// sesión/dispositivo que la solicitó — un upsert con profile_id explícito
-// correría el riesgo de pisarlo con NULL si quien confirma no tiene sesión
-// iniciada. UPDATE deja profile_id intacto y es naturalmente idempotente:
-// si el email nunca pidió suscribirse, no crea una fila nueva. Solo a
-// partir de acá el email cuenta como suscriptor activo (ver
-// getConfirmedSubscriberEmails).
-//
-// Devuelve el `name` ya guardado (RETURNING, en la misma llamada — sin una
-// segunda consulta aparte) para que consumeNewsletterConfirmationToken
-// pueda sincronizarlo con MailerLite (fields.name -> $name) sin volver a
-// tocar la base de datos. NULL si la fila es de antes de que este campo
-// existiera (ver 20260919000000_newsletter_subscribers_name.sql).
-export async function confirmNewsletterSubscription(email: string): Promise<string | null> {
-  const admin = createAdminClient()
-  const normalizedEmail = normalizeEmail(email)
-
-  const { data, error } = await admin
-    .from('newsletter_subscribers')
-    .update({ status: 'confirmed', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-    .eq('email', normalizedEmail)
-    .select('name')
-    .single()
-
-  if (error) throw new AppError('No se pudo confirmar la suscripción', error.code)
-
-  return (data?.name as string | null) ?? null
 }
 
 // Da de baja un email (Mi Cuenta -> desmarcar "Quiero recibir el boletín...").

@@ -6,17 +6,12 @@ import { requireUser } from '@/lib/auth/require_user'
 import { AppError } from '@/lib/errors/app_error'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { type ActionState, errorMessage } from './action_state'
-import {
-  issueNewsletterConfirmationToken,
-  consumeNewsletterConfirmationToken,
-  consumeNewsletterUnsubscribeToken,
-  type ConfirmationResult,
-  type UnsubscribeResult,
-} from '@/lib/services/newsletter_confirmation_service'
-import { getNewsletterSubscriptionStatus, upsertPendingNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
-import { sendNewsletterConfirmationEmail } from '@/lib/email/newsletter_email_service'
+import { consumeNewsletterUnsubscribeToken, type UnsubscribeResult } from '@/lib/services/newsletter_confirmation_service'
+import { upsertConfirmedNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
+import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
 
-const GENERIC_SENT_MESSAGE = 'Te hemos enviado un correo de confirmación. Revisa tu bandeja de entrada y haz clic en el botón para confirmar tu suscripción.'
+const SUBSCRIBED_MESSAGE = '¡Te has suscrito al Newsletter de Madcarmo!'
+const MAILERLITE_ERROR_MESSAGE = 'No pudimos completar tu suscripción en este momento. Intenta nuevamente en unos minutos.'
 
 // Igual patrón que requireUser(), pero sin lanzar si no hay sesión: el
 // Newsletter (Footer y, opcionalmente, Mi Cuenta con sesión) funciona tanto
@@ -31,23 +26,28 @@ async function getOptionalProfileId(): Promise<string | null> {
   return user?.id ?? null
 }
 
-function buildConfirmationUrl(token: string): string {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
-  return `${siteUrl}/newsletter/confirmar?token=${token}`
-}
-
-// Dispara tanto el envío inicial ("SUSCRIBIRME") como "Reenviar correo de
-// confirmación": ambas son la misma operación (invalidar el token anterior
-// sin usar de ese email, generar uno nuevo, reiniciar expiración y cooldown
-// — ver issueNewsletterConfirmationToken). Nunca confía en los checkboxes
-// del cliente sin más: los revalida acá, server-side, antes de enviar
-// ningún correo.
+// Único punto de entrada del modal "SUSCRÍBETE" (Footer, Mi Cuenta y
+// cualquier otro caller de NewsletterSubscribeForm.tsx). Flujo definitivo
+// (ver requisito "cambio del funcionamiento del Newsletter" — YA NO existe
+// confirmación por enlace/Resend):
+//   1) valida nombre/email/consentimientos server-side (nunca confía solo
+//      en la validación visual del modal),
+//   2) registra al usuario como suscrito INMEDIATAMENTE en
+//      newsletter_subscribers (status='confirmed', sin paso 'pending' —
+//      ver upsertConfirmedNewsletterSubscription),
+//   3) sincroniza email+nombre con MailerLite, que agrega al suscriptor al
+//      grupo "Newsletter Madcarmo" (MAILERLITE_GROUP_ID) y dispara su
+//      automatización de bienvenida YA configurada (correo con
+//      MADCARMO10) — Madcarmo nunca envía ese correo ni ese código.
 //
-// Respuesta deliberadamente genérica en todos los casos (incluso si el
-// email ya estaba confirmado): revelar esa diferencia permitiría a
-// cualquier visitante enumerar qué correos ya están suscritos probando uno
-// por uno. Si el email ya está confirmado, simplemente no se genera token
-// ni se envía correo — la operación es idempotente y nunca crea duplicados.
+// Siempre reintenta la sincronización con MailerLite, incluso si el email
+// ya estaba 'confirmed' de una solicitud anterior (a diferencia del viejo
+// flujo, que no tenía motivo para reenumerar aquí): la operación entera es
+// idempotente (upsert por email + upsert nativo de MailerLite, ver
+// mailerlite_client.ts) así que repetir la solicitud con el mismo email
+// nunca duplica nada, solo actualiza el nombre y reintenta el envío a
+// MailerLite si la vez anterior falló (ver caso D del requisito "manejo de
+// errores").
 export async function requestNewsletterSubscriptionAction(
   _prevState: ActionState,
   formData: FormData
@@ -68,48 +68,26 @@ export async function requestNewsletterSubscriptionAction(
     if (!dataConsent) return { error: 'Debes autorizar el tratamiento de tus datos personales para continuar.' }
     if (!termsConsent) return { error: 'Debes certificar que conoces los términos y condiciones para continuar.' }
 
-    const existingStatus = await getNewsletterSubscriptionStatus(email)
-    if (existingStatus === 'confirmed') {
-      return { success: GENERIC_SENT_MESSAGE }
-    }
-
     const profileId = await getOptionalProfileId()
-    await upsertPendingNewsletterSubscription(email, name, profileId)
+    await upsertConfirmedNewsletterSubscription(email, name, profileId)
 
-    const token = await issueNewsletterConfirmationToken(email)
-
-    const result = await sendNewsletterConfirmationEmail(email, buildConfirmationUrl(token))
-    if (!result.ok) {
-      console.error(`Error enviando correo de confirmación de Newsletter a ${email}:`, result.error)
-      return { error: 'No pudimos enviar el correo de confirmación. Intenta nuevamente en unos minutos.' }
+    // MailerLite rechaza explícitamente la suscripción, o falla de forma
+    // transitoria (red/5xx) — en ambos casos se informa el error acá, NUNCA
+    // un éxito falso (ver requisito "manejo de errores", casos B y D). El
+    // registro local ya quedó guardado como 'confirmed' (idempotente:
+    // reintentar esta misma solicitud no crea una segunda fila ni un
+    // segundo suscriptor en MailerLite), así que reenviar el formulario
+    // simplemente reintenta la sincronización.
+    const mailerliteResult = await syncNewsletterSubscriberToMailerLite(email, name)
+    if (!mailerliteResult.ok) {
+      console.error(`Error sincronizando ${email} con MailerLite:`, mailerliteResult.error)
+      return { error: MAILERLITE_ERROR_MESSAGE }
     }
 
-    return { success: GENERIC_SENT_MESSAGE }
+    revalidatePath('/mi-cuenta')
+    return { success: SUBSCRIBED_MESSAGE }
   } catch (err) {
-    if (err instanceof AppError && err.code === 'COOLDOWN_ACTIVE') {
-      return { error: err.message }
-    }
-    return { error: errorMessage(err, 'No pudimos enviar el correo de confirmación. Intenta nuevamente en unos minutos.') }
-  }
-}
-
-export type ConfirmNewsletterTokenState = ActionState & { status: ConfirmationResult }
-
-// Procesa el clic sobre el botón del correo (ver app/newsletter/confirmar).
-// Nunca lanza por token expirado/inválido/ya usado — esos son resultados
-// esperados que la página debe poder mostrar de forma amigable, no errores.
-export async function confirmNewsletterSubscriptionTokenAction(token: string): Promise<ConfirmNewsletterTokenState> {
-  try {
-    const status = await consumeNewsletterConfirmationToken(token)
-
-    // Sin efecto si nadie está viendo /mi-cuenta ahora mismo (ej. alguien
-    // confirmando desde el enlace del Footer sin sesión) — revalidatePath es
-    // un no-op seguro para rutas que no están en caché.
-    if (status === 'confirmed') revalidatePath('/mi-cuenta')
-
-    return { status }
-  } catch {
-    return { status: 'invalid', error: 'No pudimos confirmar tu suscripción. Intenta nuevamente.' }
+    return { error: errorMessage(err, MAILERLITE_ERROR_MESSAGE) }
   }
 }
 

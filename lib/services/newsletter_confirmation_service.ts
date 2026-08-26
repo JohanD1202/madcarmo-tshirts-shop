@@ -1,8 +1,7 @@
 import { randomBytes, createHash } from 'crypto'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AppError } from '@/lib/errors/app_error'
-import { confirmNewsletterSubscription, cancelNewsletterSubscription, getNewsletterSubscriptionStatus } from '@/lib/services/newsletter_service'
-import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
+import { getNewsletterSubscriptionStatus, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
 
 // newsletter_confirmation_tokens (ver 20260819000000_newsletter_subscribers.sql
 // y 20260820000000_newsletter_confirmation_tokens_purpose.sql) tiene RLS
@@ -11,23 +10,21 @@ import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlit
 //
 // Deliberadamente SIN ninguna dependencia de lib/services/verification_code_core.ts
 // (el motor de códigos de 6 dígitos de autenticación): el Newsletter
-// confirma/desuscribe por enlace de un solo clic, no por código, así que
-// tiene su propia generación/hash de secreto acá — un cambio en el sistema
-// de OTP de auth nunca puede afectar este archivo, y viceversa.
+// desuscribe por enlace de un solo clic, no por código, así que tiene su
+// propia generación/hash de secreto acá — un cambio en el sistema de OTP de
+// auth nunca puede afectar este archivo, y viceversa.
 //
-// Una sola tabla, un solo mecanismo de generación/hash/consumo, dos
-// `purpose` ('confirm' | 'unsubscribe') — evita duplicar la infraestructura
-// de tokens para algo que ya existe y es igual de seguro para ambos casos.
-
-export const CONFIRMATION_TOKEN_EXPIRATION_MINUTES = 60
-// Los enlaces de "Desuscribirme" van al pie de CADA correo del Newsletter
-// (incluyendo futuras promociones) y deben seguir funcionando aunque el
-// destinatario los abra mucho después — a diferencia del token de
-// confirmación, este nunca se invalida al emitir uno nuevo (ver
-// issueNewsletterUnsubscribeToken). ~400 días: efectivamente permanente
-// para el uso real, sin dejar la columna expires_at sin valor.
+// IMPORTANTE — el flujo de confirmación por enlace (purpose='confirm') fue
+// ELIMINADO: la suscripción ahora queda 'confirmed' de inmediato al enviar
+// el formulario (ver requestNewsletterSubscriptionAction/
+// upsertConfirmedNewsletterSubscription en newsletter_service.ts), sin
+// email de Resend ni clic de por medio. Este archivo YA NO emite ni
+// consume tokens purpose='confirm' — la tabla conserva esas filas
+// históricas (no se borran, no rompen nada: el CHECK de la columna
+// `purpose` sigue permitiendo 'confirm' por compatibilidad hacia atrás) y
+// sigue existiendo únicamente para el purpose='unsubscribe' de abajo, que
+// no cambió.
 export const UNSUBSCRIBE_TOKEN_EXPIRATION_MINUTES = 400 * 24 * 60
-const RESEND_COOLDOWN_SECONDS = 60
 
 const TOKEN_COLUMNS = 'id, email, token_hash, expires_at, used_at, created_at'
 
@@ -40,9 +37,8 @@ type TokenRow = {
   created_at: string
 }
 
-type TokenPurpose = 'confirm' | 'unsubscribe'
+type TokenPurpose = 'unsubscribe'
 
-export type ConfirmationResult = 'confirmed' | 'already_confirmed' | 'expired' | 'invalid'
 export type UnsubscribeResult = 'unsubscribed' | 'already_unsubscribed' | 'expired' | 'invalid'
 
 function normalizeEmail(email: string): string {
@@ -61,23 +57,6 @@ function generateToken(): string {
 
 function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
-}
-
-async function getLatestUnusedTokenForEmail(email: string, purpose: TokenPurpose): Promise<TokenRow | null> {
-  const admin = createAdminClient()
-  const { data, error } = await admin
-    .from('newsletter_confirmation_tokens')
-    .select(TOKEN_COLUMNS)
-    .eq('email', normalizeEmail(email))
-    .eq('purpose', purpose)
-    .is('used_at', null)
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle()
-
-  if (error) throw new AppError('No se pudo consultar el enlace', error.code)
-
-  return data as TokenRow | null
 }
 
 // Busca un token por su hash, siempre acotado al purpose esperado: un token
@@ -114,102 +93,31 @@ async function insertToken(email: string, purpose: TokenPurpose, expirationMinut
   return token
 }
 
-// Genera, guarda y devuelve un nuevo token de confirmación para el email,
-// invalidando (marcando used_at) cualquier token de 'confirm' anterior sin
-// usar del mismo email — como mucho un enlace de confirmación vivo por
-// email a la vez. Respeta un cooldown de reenvío (misma protección
-// anti-abuso, mismo valor en segundos, sin reutilizar el módulo de auth).
-export async function issueNewsletterConfirmationToken(email: string): Promise<string> {
-  const admin = createAdminClient()
-  const normalizedEmail = normalizeEmail(email)
-
-  const previous = await getLatestUnusedTokenForEmail(normalizedEmail, 'confirm')
-  if (previous) {
-    const secondsSinceLastSend = (Date.now() - new Date(previous.created_at).getTime()) / 1000
-    if (secondsSinceLastSend < RESEND_COOLDOWN_SECONDS) {
-      throw new AppError('Espera unos segundos antes de solicitar un nuevo correo de confirmación.', 'COOLDOWN_ACTIVE')
-    }
-
-    const { error: invalidateError } = await admin
-      .from('newsletter_confirmation_tokens')
-      .update({ used_at: new Date().toISOString() })
-      .eq('id', previous.id)
-
-    if (invalidateError) throw new AppError('No se pudo generar el enlace de confirmación', invalidateError.code)
-  }
-
-  return insertToken(normalizedEmail, 'confirm', CONFIRMATION_TOKEN_EXPIRATION_MINUTES)
-}
-
-// Genera un token de desuscripción para el email. A diferencia del de
-// confirmación, NUNCA invalida tokens de 'unsubscribe' previos del mismo
-// email: cada correo enviado (confirmación, y en el futuro promociones)
-// lleva su propio enlace "Desuscribirme" en el pie, y todos deben seguir
-// siendo válidos de forma independiente — mandar un correo nuevo no puede
-// romper el enlace de uno anterior que el destinatario aún no abrió. Sin
+// Genera un token de desuscripción para el email. NUNCA invalida tokens de
+// 'unsubscribe' previos del mismo email: cada correo del Newsletter lleva
+// su propio enlace "Desuscribirme" en el pie, y todos deben seguir siendo
+// válidos de forma independiente — mandar un correo nuevo no puede romper
+// el enlace de uno anterior que el destinatario aún no abrió. Sin
 // cooldown: no es una acción que un visitante dispare repetidamente, se
-// genera automáticamente cada vez que se arma un correo del Newsletter.
+// genera automáticamente cada vez que se arma un correo.
+//
+// Sin caller en la app hoy (el único correo que lo usaba, la confirmación
+// por Resend, fue eliminado — ver cabecera del archivo): se deja exportado
+// a propósito, listo para cuando exista un envío de campañas desde Admin ->
+// Promociones (ver getConfirmedSubscriberEmails en newsletter_service.ts,
+// preparado con el mismo objetivo). El flujo actual (alta inmediata +
+// MailerLite) no lo necesita: MailerLite gestiona su propio enlace de baja
+// en los correos que él mismo envía.
 export async function issueNewsletterUnsubscribeToken(email: string): Promise<string> {
   return insertToken(email, 'unsubscribe', UNSUBSCRIBE_TOKEN_EXPIRATION_MINUTES)
 }
 
-// Helper reutilizable para armar el enlace "Desuscribirme" de cualquier
-// correo del Newsletter (confirmación hoy; promociones desde Admin en el
-// futuro, ver requisito) sin que cada plantilla tenga que construirlo a
-// mano.
+// Helper reutilizable para armar el enlace "Desuscribirme" de un futuro
+// correo de campaña (ver comentario arriba) sin que cada plantilla tenga
+// que construirlo a mano.
 export async function getNewsletterUnsubscribeUrl(email: string): Promise<string> {
   const token = await issueNewsletterUnsubscribeToken(email)
   return `${siteUrl()}/newsletter/desuscribir?token=${token}`
-}
-
-// Procesa el clic sobre el botón del correo. Idempotente por diseño (ver
-// requisito "evitar duplicados"): un token usado nunca vuelve a confirmar
-// nada por sí mismo, pero si el email detrás de ese token ya terminó
-// confirmado (por este mismo clic o por uno anterior), se informa como
-// 'already_confirmed' en vez de fallar — nunca crea una segunda fila ni un
-// segundo estado.
-export async function consumeNewsletterConfirmationToken(token: string): Promise<ConfirmationResult> {
-  const admin = createAdminClient()
-  const current = await getTokenByHash(token, 'confirm')
-  if (!current) return 'invalid'
-
-  if (current.used_at) {
-    const status = await getNewsletterSubscriptionStatus(current.email)
-    return status === 'confirmed' ? 'already_confirmed' : 'invalid'
-  }
-
-  if (new Date(current.expires_at).getTime() < Date.now()) return 'expired'
-
-  const { error: consumeError } = await admin
-    .from('newsletter_confirmation_tokens')
-    .update({ used_at: new Date().toISOString() })
-    .eq('id', current.id)
-
-  if (consumeError) throw new AppError('No se pudo confirmar la suscripción', consumeError.code)
-
-  // Orden estricto (ver requisito): 1) token ya validado arriba, 2) acá se
-  // marca confirmado, 3) el mismo UPDATE devuelve el nombre asociado (sin
-  // una segunda consulta), 4-5) se sincroniza con MailerLite (email + name
-  // + grupo) en una sola llamada, 6) MailerLite dispara su automatización
-  // ya configurada para ese grupo.
-  const subscriberName = await confirmNewsletterSubscription(current.email)
-
-  // Recién AQUÍ (clic válido sobre el enlace, no al pedirlo) se sincroniza
-  // con MailerLite: solo entra a la automatización de bienvenida (correo
-  // con MADCARMO10, personalizado con $name) un email ya verificado como
-  // propio, nunca uno recién tecleado en el formulario. Best-effort — un
-  // fallo de MailerLite (red, credencial, etc.) nunca debe impedir que la
-  // confirmación en Madcarmo se complete: el registro en
-  // newsletter_subscribers ya es la fuente de verdad de "está suscrito";
-  // MailerLite es responsable únicamente del envío del correo de
-  // bienvenida (nunca se reintenta ese envío desde acá ni se manda un
-  // correo de reemplazo con Resend).
-  const mailerliteResult = await syncNewsletterSubscriberToMailerLite(current.email, subscriberName)
-  if (!mailerliteResult.ok) {
-    console.error(`Error sincronizando ${current.email} con MailerLite tras confirmar el Newsletter:`, mailerliteResult.error)
-  }
-
-  return 'confirmed'
 }
 
 // Procesa el clic sobre "Desuscribirme". Igual patrón idempotente que la

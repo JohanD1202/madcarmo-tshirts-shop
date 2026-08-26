@@ -1,38 +1,32 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
-// consumeNewsletterConfirmationToken es el único lugar que dispara la
-// sincronización con MailerLite (ver lib/newsletter/mailerlite_client.ts):
-// recién cuando el clic sobre el enlace del correo confirma de verdad que
-// el email es del propio suscriptor, nunca al pedir el enlace (evita
-// registrar/disparar la bienvenida de MailerLite para un correo que nadie
-// verificó todavía). Estos tests ejercitan el código REAL de
-// newsletter_confirmation_service.ts, mockeando `@/lib/supabase/admin` en
-// el límite (mismo criterio que checkout_profile_sync.test.ts).
-const { maybeSingleMock, updateEqMock, createAdminClientMock, confirmNewsletterSubscriptionMock, getNewsletterSubscriptionStatusMock, syncNewsletterSubscriberToMailerLiteMock } =
-  vi.hoisted(() => ({
-    maybeSingleMock: vi.fn(),
-    updateEqMock: vi.fn(),
-    createAdminClientMock: vi.fn(),
-    confirmNewsletterSubscriptionMock: vi.fn(),
-    getNewsletterSubscriptionStatusMock: vi.fn(),
-    syncNewsletterSubscriberToMailerLiteMock: vi.fn(),
-  }))
+// El flujo de confirmación por enlace (purpose='confirm') fue ELIMINADO —
+// ver cabecera de newsletter_confirmation_service.ts: la suscripción ahora
+// queda 'confirmed' de inmediato en requestNewsletterSubscriptionAction, sin
+// token ni correo de Resend de por medio. Este archivo solo prueba lo que
+// sigue vigente: consumeNewsletterUnsubscribeToken (purpose='unsubscribe'),
+// que no cambió con este requisito. Mismo criterio de mockeo que el resto
+// de la suite: `@/lib/supabase/admin` en el límite (mismo criterio que
+// checkout_profile_sync.test.ts).
+const { maybeSingleMock, updateEqMock, createAdminClientMock, cancelNewsletterSubscriptionMock, getNewsletterSubscriptionStatusMock } = vi.hoisted(() => ({
+  maybeSingleMock: vi.fn(),
+  updateEqMock: vi.fn(),
+  createAdminClientMock: vi.fn(),
+  cancelNewsletterSubscriptionMock: vi.fn(),
+  getNewsletterSubscriptionStatusMock: vi.fn(),
+}))
 
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: createAdminClientMock,
 }))
 vi.mock('@/lib/services/newsletter_service', () => ({
-  confirmNewsletterSubscription: confirmNewsletterSubscriptionMock,
-  cancelNewsletterSubscription: vi.fn(),
+  cancelNewsletterSubscription: cancelNewsletterSubscriptionMock,
   getNewsletterSubscriptionStatus: getNewsletterSubscriptionStatusMock,
 }))
-vi.mock('@/lib/newsletter/mailerlite_client', () => ({
-  syncNewsletterSubscriberToMailerLite: syncNewsletterSubscriberToMailerLiteMock,
-}))
 
-const { consumeNewsletterConfirmationToken } = await import('./newsletter_confirmation_service')
+const { consumeNewsletterUnsubscribeToken } = await import('./newsletter_confirmation_service')
 
-const TOKEN = 'a-valid-token'
+const TOKEN = 'a-valid-unsubscribe-token'
 
 function mockAdminClient() {
   // Cadena de lectura: .from().select().eq().eq().maybeSingle()
@@ -48,23 +42,22 @@ function mockAdminClient() {
   })
 }
 
-describe('consumeNewsletterConfirmationToken', () => {
+describe('consumeNewsletterUnsubscribeToken', () => {
   afterEach(() => {
     vi.clearAllMocks()
   })
 
-  it('token inexistente -> "invalid", nunca sincroniza con MailerLite', async () => {
+  it('token inexistente -> "invalid", nunca desuscribe', async () => {
     mockAdminClient()
     maybeSingleMock.mockResolvedValue({ data: null, error: null })
 
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
+    const result = await consumeNewsletterUnsubscribeToken(TOKEN)
 
     expect(result).toBe('invalid')
-    expect(confirmNewsletterSubscriptionMock).not.toHaveBeenCalled()
-    expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
+    expect(cancelNewsletterSubscriptionMock).not.toHaveBeenCalled()
   })
 
-  it('token expirado -> "expired", nunca confirma ni sincroniza con MailerLite', async () => {
+  it('token expirado -> "expired", nunca desuscribe', async () => {
     mockAdminClient()
     maybeSingleMock.mockResolvedValue({
       data: {
@@ -78,14 +71,34 @@ describe('consumeNewsletterConfirmationToken', () => {
       error: null,
     })
 
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
+    const result = await consumeNewsletterUnsubscribeToken(TOKEN)
 
     expect(result).toBe('expired')
-    expect(confirmNewsletterSubscriptionMock).not.toHaveBeenCalled()
-    expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
+    expect(cancelNewsletterSubscriptionMock).not.toHaveBeenCalled()
   })
 
-  it('token ya usado + suscripción ya confirmada -> "already_confirmed", nunca vuelve a sincronizar con MailerLite', async () => {
+  it('token ya usado + email ya unsubscribed -> "already_unsubscribed"', async () => {
+    mockAdminClient()
+    maybeSingleMock.mockResolvedValue({
+      data: {
+        id: 'token-1',
+        email: 'ana@example.com',
+        token_hash: 'hash',
+        expires_at: new Date(Date.now() + 60_000).toISOString(),
+        used_at: new Date().toISOString(),
+        created_at: new Date().toISOString(),
+      },
+      error: null,
+    })
+    getNewsletterSubscriptionStatusMock.mockResolvedValue('unsubscribed')
+
+    const result = await consumeNewsletterUnsubscribeToken(TOKEN)
+
+    expect(result).toBe('already_unsubscribed')
+    expect(cancelNewsletterSubscriptionMock).not.toHaveBeenCalled()
+  })
+
+  it('token ya usado + email vuelto a suscribir después -> "invalid" (un enlace viejo nunca pisa una decisión más reciente)', async () => {
     mockAdminClient()
     maybeSingleMock.mockResolvedValue({
       data: {
@@ -100,13 +113,13 @@ describe('consumeNewsletterConfirmationToken', () => {
     })
     getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
 
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
+    const result = await consumeNewsletterUnsubscribeToken(TOKEN)
 
-    expect(result).toBe('already_confirmed')
-    expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
+    expect(result).toBe('invalid')
+    expect(cancelNewsletterSubscriptionMock).not.toHaveBeenCalled()
   })
 
-  it('clic válido -> confirma la suscripción Y sincroniza email+nombre con MailerLite, en ese orden', async () => {
+  it('clic válido -> marca el token usado y cancela la suscripción', async () => {
     mockAdminClient()
     maybeSingleMock.mockResolvedValue({
       data: {
@@ -120,66 +133,11 @@ describe('consumeNewsletterConfirmationToken', () => {
       error: null,
     })
     updateEqMock.mockResolvedValue({ error: null })
-    confirmNewsletterSubscriptionMock.mockResolvedValue('Ana')
-    syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
+    cancelNewsletterSubscriptionMock.mockResolvedValue(undefined)
 
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
+    const result = await consumeNewsletterUnsubscribeToken(TOKEN)
 
-    expect(result).toBe('confirmed')
-    expect(confirmNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com')
-    // El nombre que llega a MailerLite es el que devolvió
-    // confirmNewsletterSubscription (ya guardado en newsletter_subscribers
-    // al pedir el enlace) — nunca se vuelve a pedir aparte, y la
-    // sincronización ocurre DESPUÉS de confirmar (orden de llamadas).
-    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Ana')
-    expect(confirmNewsletterSubscriptionMock.mock.invocationCallOrder[0]).toBeLessThan(
-      syncNewsletterSubscriberToMailerLiteMock.mock.invocationCallOrder[0]
-    )
-  })
-
-  it('suscriptor sin nombre guardado (fila anterior a este campo) -> igual sincroniza, con nombre null', async () => {
-    mockAdminClient()
-    maybeSingleMock.mockResolvedValue({
-      data: {
-        id: 'token-1',
-        email: 'ana@example.com',
-        token_hash: 'hash',
-        expires_at: new Date(Date.now() + 60_000).toISOString(),
-        used_at: null,
-        created_at: new Date().toISOString(),
-      },
-      error: null,
-    })
-    updateEqMock.mockResolvedValue({ error: null })
-    confirmNewsletterSubscriptionMock.mockResolvedValue(null)
-    syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
-
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
-
-    expect(result).toBe('confirmed')
-    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', null)
-  })
-
-  it('MailerLite falla -> la confirmación en Madcarmo NO se ve afectada (best-effort)', async () => {
-    mockAdminClient()
-    maybeSingleMock.mockResolvedValue({
-      data: {
-        id: 'token-1',
-        email: 'ana@example.com',
-        token_hash: 'hash',
-        expires_at: new Date(Date.now() + 60_000).toISOString(),
-        used_at: null,
-        created_at: new Date().toISOString(),
-      },
-      error: null,
-    })
-    updateEqMock.mockResolvedValue({ error: null })
-    confirmNewsletterSubscriptionMock.mockResolvedValue('Ana')
-    syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: false, error: 'MailerLite respondió 500' })
-
-    const result = await consumeNewsletterConfirmationToken(TOKEN)
-
-    expect(result).toBe('confirmed')
-    expect(confirmNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com')
+    expect(result).toBe('unsubscribed')
+    expect(cancelNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com')
   })
 })

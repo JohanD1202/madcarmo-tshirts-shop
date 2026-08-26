@@ -37,11 +37,11 @@ const CONTENT: Record<Exclude<Status, 'loading'>, { icon: typeof CheckCircle2; i
 
 // Página a la que llega el usuario al hacer clic en "Desuscribirme" al pie
 // de un correo del Newsletter (ver lib/email/templates/layout.ts,
-// renderUnsubscribeFooter). Mismo patrón que NewsletterConfirmClient: la
-// desuscripción es una mutación (marca el token como usado, actualiza
-// newsletter_subscribers) — corre en una Server Action
-// (unsubscribeNewsletterByTokenAction, que sí puede llamar revalidatePath)
-// disparada al montar, no directamente en el Server Component de la página.
+// renderUnsubscribeFooter). La desuscripción es una mutación (marca el
+// token como usado, actualiza newsletter_subscribers) — corre en una
+// Server Action (unsubscribeNewsletterByTokenAction, que sí puede llamar
+// revalidatePath) disparada al montar, no directamente en el Server
+// Component de la página.
 export default function NewsletterUnsubscribeClient({ token }: { token: string | null }) {
   const [status, setStatus] = useState<Status>(token ? 'loading' : 'invalid')
   const [isPending, startTransition] = useTransition()
