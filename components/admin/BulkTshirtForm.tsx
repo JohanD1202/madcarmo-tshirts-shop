@@ -160,23 +160,47 @@ export default function BulkTshirtForm({
     }
     if (uploadingCount > 0) return setState({ error: 'Espera a que terminen de subirse las imágenes' })
 
+    // Reglas de obligatoriedad: NO cambian (precio, categoría, género y al
+    // menos una variante siguen siendo obligatorios por camiseta), pero de
+    // dónde puede venir el valor sí — "Configuración para todas las
+    // camisetas" es solo un FALLBACK: se exige que exista un valor
+    // FINAL por camiseta (override individual si lo tiene, si no la config
+    // global), nunca la config global de forma incondicional. Así, si TODAS
+    // las camisetas ya traen su propio override, la config global puede
+    // quedar vacía sin bloquear el envío; si al menos una camiseta depende
+    // de un campo global vacío, el error aparece señalando esa camiseta.
     for (const [index, card] of cards.entries()) {
       if (!card.name.trim()) return setState({ error: `Camiseta ${index + 1}: el nombre es requerido` })
       if (!card.images[0]) return setState({ error: `Camiseta ${index + 1}: la imagen principal es requerida` })
       if (!card.images[1]) return setState({ error: `Camiseta ${index + 1}: la imagen secundaria es requerida` })
-      if (card.overrides.price !== undefined) {
+
+      const hasPriceOverride = card.overrides.price !== undefined
+      if (hasPriceOverride) {
         const overridePrice = Number(card.overrides.price)
         if (!card.overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {
           return setState({ error: `Camiseta ${index + 1}: el precio individual debe ser un número mayor a 0` })
         }
+      } else {
+        const fallbackPrice = Number(config.price)
+        if (!config.price || Number.isNaN(fallbackPrice) || fallbackPrice <= 0) {
+          return setState({
+            error: `Camiseta ${index + 1}: falta el precio (asígnalo individualmente o en la configuración global)`,
+          })
+        }
       }
-      if (card.overrides.variants !== undefined && card.overrides.variants.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona al menos una variante individual` })
-      }
+
+      const hasVariantsOverride = card.overrides.variants !== undefined
       // Inventario obligatorio por variante — se valida sobre el set ya
       // resuelto (override individual si lo tiene, si no la config global),
       // que es exactamente el que se enviará a createTshirtsBulkAction.
       const resolvedVariants = card.overrides.variants ?? config.variants
+      if (resolvedVariants.length === 0) {
+        return setState({
+          error: hasVariantsOverride
+            ? `Camiseta ${index + 1}: selecciona al menos una variante individual`
+            : `Camiseta ${index + 1}: falta al menos una variante (asígnala individualmente o en la configuración global)`,
+        })
+      }
       for (const variant of resolvedVariants) {
         if (parseVariantStockInput(variant.stock) === null) {
           return setState({
@@ -184,25 +208,27 @@ export default function BulkTshirtForm({
           })
         }
       }
-      if (card.overrides.categoryIds !== undefined && card.overrides.categoryIds.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona una colección individual` })
-      }
-      if (card.overrides.genderIds !== undefined && card.overrides.genderIds.length === 0) {
-        return setState({ error: `Camiseta ${index + 1}: selecciona un género individual` })
-      }
-    }
 
-    // La "Configuración para todas las camisetas" debe seguir siendo válida
-    // siempre, sin importar cuántas tarjetas la sobrescriban — es el valor
-    // por defecto de cualquier camiseta sin override (ver BulkGlobalConfigForm,
-    // sin cambios).
-    const priceNumber = Number(config.price)
-    if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
-      return setState({ error: 'El precio debe ser un número mayor a 0' })
+      const hasCategoryOverride = card.overrides.categoryIds !== undefined
+      const resolvedCategoryIds = card.overrides.categoryIds ?? config.categoryIds
+      if (resolvedCategoryIds.length === 0) {
+        return setState({
+          error: hasCategoryOverride
+            ? `Camiseta ${index + 1}: selecciona una colección individual`
+            : `Camiseta ${index + 1}: falta la colección (asígnala individualmente o en la configuración global)`,
+        })
+      }
+
+      const hasGenderOverride = card.overrides.genderIds !== undefined
+      const resolvedGenderIds = card.overrides.genderIds ?? config.genderIds
+      if (resolvedGenderIds.length === 0) {
+        return setState({
+          error: hasGenderOverride
+            ? `Camiseta ${index + 1}: selecciona un género individual`
+            : `Camiseta ${index + 1}: falta el género (asígnalo individualmente o en la configuración global)`,
+        })
+      }
     }
-    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
-    if (config.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
-    if (config.variants.length === 0) return setState({ error: 'Selecciona al menos una variante (color y talla)' })
 
     startTransition(async () => {
       const result = await createTshirtsBulkAction({
@@ -211,7 +237,7 @@ export default function BulkTshirtForm({
           name: card.name.trim(),
           description: card.description.trim(),
           images: card.images.map((image) => image.url),
-          price: card.overrides.price !== undefined ? Number(card.overrides.price) : priceNumber,
+          price: card.overrides.price !== undefined ? Number(card.overrides.price) : Number(config.price),
           categoryIds: card.overrides.categoryIds ?? config.categoryIds,
           genderIds: card.overrides.genderIds ?? config.genderIds,
           tagIds: card.overrides.tagIds ?? config.tagIds,

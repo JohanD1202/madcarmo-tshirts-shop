@@ -126,23 +126,25 @@ export default function SizeGuideModal({ open, onClose, kind }: SizeGuideModalPr
               <X size={16} />
             </button>
 
-            <div className="flex flex-wrap items-center justify-between gap-4 pr-8">
-              <h2 id="size-guide-title" className="text-xl font-semibold text-black dark:text-white">
+            <div>
+              <h2 id="size-guide-title" className="text-center text-xl font-semibold text-black dark:text-white">
                 ¿Cómo obtengo mis medidas?
               </h2>
 
               {kind === 'unisex' && (
-                <label className="flex items-center gap-2 text-sm">
-                  <span className="sr-only">Guía de tallas para</span>
-                  <select
-                    value={selectedGuide}
-                    onChange={(e) => setSelectedGuide(e.target.value as SizeGuideKey)}
-                    className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:focus:ring-white"
-                  >
-                    <option value="hombre">Hombre</option>
-                    <option value="mujer">Mujer</option>
-                  </select>
-                </label>
+                <div className="mt-4 flex justify-center">
+                  <label className="flex items-center gap-2 text-sm">
+                    <span className="sr-only">Guía de tallas para</span>
+                    <select
+                      value={selectedGuide}
+                      onChange={(e) => setSelectedGuide(e.target.value as SizeGuideKey)}
+                      className="rounded-lg border border-gray-300 bg-white px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:focus:ring-white"
+                    >
+                      <option value="hombre">Hombre</option>
+                      <option value="mujer">Mujer</option>
+                    </select>
+                  </label>
+                </div>
               )}
             </div>
 
@@ -168,16 +170,26 @@ export default function SizeGuideModal({ open, onClose, kind }: SizeGuideModalPr
             </div>
 
             <div className="mt-8">
-              <p className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+              <p className="text-center text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
                 {guide.table.title}
               </p>
+              {/* table-auto (nunca w-full): el ancho se ajusta al contenido
+                  para que las columnas no queden estiradas, y mx-auto la
+                  centra dentro del wrapper. Padding UNIFORME (px-5) en TODAS
+                  las celdas — no pr-4 en la primera columna y pl-4 en el
+                  resto (como estaba antes), que sumaba el padding de dos
+                  celdas vecinas y dejaba ese espacio el doble de ancho que
+                  el resto — así el espacio entre columnas queda parejo en
+                  toda la tabla. overflow-x-auto es solo la red de seguridad
+                  para pantallas extremadamente angostas; en el resto de los
+                  casos la tabla ya entra completa y centrada, sin scroll. */}
               <div className="mt-3 overflow-x-auto">
-                <table className="w-full min-w-[360px] border-collapse text-sm">
+                <table className="mx-auto table-auto border-collapse text-sm">
                   <thead>
                     <tr className="border-b border-gray-200 dark:border-gray-700">
-                      <th className="py-2 pr-4 text-left font-medium text-black dark:text-white">Talla</th>
+                      <th className="px-5 py-2 text-center font-medium text-black dark:text-white">Talla</th>
                       {guide.table.columns.map((column) => (
-                        <th key={column.key} className="py-2 pl-4 text-right font-medium text-black dark:text-white">
+                        <th key={column.key} className="px-5 py-2 text-center font-medium text-black dark:text-white">
                           {column.label}
                         </th>
                       ))}
@@ -186,9 +198,9 @@ export default function SizeGuideModal({ open, onClose, kind }: SizeGuideModalPr
                   <tbody>
                     {guide.table.rows.map((row) => (
                       <tr key={row.size} className="border-b border-gray-100 dark:border-gray-800">
-                        <td className="py-2 pr-4 text-gray-700 dark:text-gray-300">{row.size}</td>
+                        <td className="px-5 py-2 text-center text-gray-700 dark:text-gray-300">{row.size}</td>
                         {guide.table.columns.map((column) => (
-                          <td key={column.key} className="py-2 pl-4 text-right text-gray-700 dark:text-gray-300">
+                          <td key={column.key} className="px-5 py-2 text-center text-gray-700 dark:text-gray-300">
                             {row.values[column.key]}
                           </td>
                         ))}

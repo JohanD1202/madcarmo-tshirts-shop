@@ -129,47 +129,76 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
     }
     if (uploadingCount > 0) return setState({ error: 'Espera a que terminen de subirse las imágenes' })
 
+    // Reglas de obligatoriedad: NO cambian (precio, género, color, colección
+    // e inventario siguen siendo obligatorios por gorra), pero de dónde
+    // puede venir el valor sí — "Configuración para todas las gorras" es
+    // solo un FALLBACK: se exige que exista un valor FINAL por gorra
+    // (override individual si lo tiene, si no la config global), nunca la
+    // config global de forma incondicional. Así, si TODAS las gorras ya
+    // traen su propio override, la config global puede quedar vacía sin
+    // bloquear el envío; si al menos una gorra depende de un campo global
+    // vacío, el error aparece señalando esa gorra.
     for (const [index, card] of cards.entries()) {
       if (!card.name.trim()) return setState({ error: `Gorra ${index + 1}: el nombre es requerido` })
       if (!card.images[0]) return setState({ error: `Gorra ${index + 1}: la imagen principal es requerida` })
       if (!card.images[1]) return setState({ error: `Gorra ${index + 1}: la imagen secundaria es requerida` })
-      if (card.overrides.price !== undefined) {
+
+      const hasPriceOverride = card.overrides.price !== undefined
+      if (hasPriceOverride) {
         const overridePrice = Number(card.overrides.price)
         if (!card.overrides.price || Number.isNaN(overridePrice) || overridePrice <= 0) {
           return setState({ error: `Gorra ${index + 1}: el precio individual debe ser un número mayor a 0` })
         }
-      }
-      if (card.overrides.categoryIds !== undefined) {
-        if ((card.overrides.genderIds?.length ?? 0) === 0) {
-          return setState({ error: `Gorra ${index + 1}: selecciona un género individual` })
-        }
-        if (!card.overrides.colorHex || !card.overrides.color?.trim()) {
-          return setState({ error: `Gorra ${index + 1}: selecciona un color individual` })
-        }
-        if (card.overrides.categoryIds.length === 0) {
-          return setState({ error: `Gorra ${index + 1}: selecciona una colección individual` })
+      } else {
+        const fallbackPrice = Number(config.price)
+        if (!config.price || Number.isNaN(fallbackPrice) || fallbackPrice <= 0) {
+          return setState({
+            error: `Gorra ${index + 1}: falta el precio (asígnalo individualmente o en la configuración global)`,
+          })
         }
       }
+
+      const hasDetailsOverride = card.overrides.categoryIds !== undefined
+      const resolvedGenderIds = card.overrides.genderIds ?? config.genderIds
+      const resolvedColor = card.overrides.color ?? config.color
+      const resolvedColorHex = card.overrides.colorHex ?? config.colorHex
+      const resolvedCategoryIds = card.overrides.categoryIds ?? config.categoryIds
+
+      if (resolvedGenderIds.length === 0) {
+        return setState({
+          error: hasDetailsOverride
+            ? `Gorra ${index + 1}: selecciona un género individual`
+            : `Gorra ${index + 1}: falta el género (asígnalo individualmente o en la configuración global)`,
+        })
+      }
+      if (!resolvedColorHex || !resolvedColor.trim()) {
+        return setState({
+          error: hasDetailsOverride
+            ? `Gorra ${index + 1}: selecciona un color individual`
+            : `Gorra ${index + 1}: falta el color (asígnalo individualmente o en la configuración global)`,
+        })
+      }
+      if (resolvedCategoryIds.length === 0) {
+        return setState({
+          error: hasDetailsOverride
+            ? `Gorra ${index + 1}: selecciona una colección individual`
+            : `Gorra ${index + 1}: falta la colección (asígnala individualmente o en la configuración global)`,
+        })
+      }
+
       // Inventario obligatorio — validado sobre el valor ya resuelto
       // (override individual si lo tiene, si no la config global), que es
       // exactamente el que se enviará a createCapsBulkAction.
       const resolvedStock = card.overrides.stock ?? config.stock
       if (parseVariantStockInput(resolvedStock) === null) {
-        return setState({ error: `Gorra ${index + 1}: inventario inválido` })
+        return setState({
+          error:
+            card.overrides.stock !== undefined
+              ? `Gorra ${index + 1}: inventario individual inválido`
+              : `Gorra ${index + 1}: falta un inventario válido (asígnalo individualmente o en la configuración global)`,
+        })
       }
     }
-
-    // La "Configuración para todas las gorras" debe seguir siendo válida
-    // siempre, sin importar cuántas tarjetas la sobrescriban — es el valor
-    // por defecto de cualquier gorra sin override (ver BulkCapGlobalConfigForm).
-    const priceNumber = Number(config.price)
-    if (!config.price || Number.isNaN(priceNumber) || priceNumber <= 0) {
-      return setState({ error: 'El precio debe ser un número mayor a 0' })
-    }
-    if (config.genderIds.length === 0) return setState({ error: 'Selecciona un género' })
-    if (!config.colorHex || !config.color.trim()) return setState({ error: 'Selecciona un color' })
-    if (config.categoryIds.length === 0) return setState({ error: 'Selecciona una colección' })
-    if (parseVariantStockInput(config.stock) === null) return setState({ error: 'Ingresa un inventario válido' })
 
     startTransition(async () => {
       const result = await createCapsBulkAction({
@@ -178,7 +207,7 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
           name: card.name.trim(),
           description: card.description.trim(),
           images: card.images.map((image) => image.url),
-          price: card.overrides.price !== undefined ? Number(card.overrides.price) : priceNumber,
+          price: card.overrides.price !== undefined ? Number(card.overrides.price) : Number(config.price),
           stock: card.overrides.stock ?? config.stock,
           genderId: (card.overrides.genderIds ?? config.genderIds)[0] ?? '',
           color: card.overrides.color ?? config.color,
