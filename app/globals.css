@@ -98,3 +98,17 @@ body {
     transform: translateX(0);
   }
 }
+
+/* RecommendedProductsCarousel (components/tshirts/RecommendedProductsCarousel.tsx):
+   oculta la barra de scroll nativa del track horizontal — el desplazamiento
+   real sigue siendo scroll nativo (swipe táctil, teclado, scrollBy desde las
+   flechas/autoplay), solo se esconde el indicador visual, ya reemplazado por
+   las flechas propias del carrusel. */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

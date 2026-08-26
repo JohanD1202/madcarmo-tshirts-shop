@@ -140,7 +140,13 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
   // tipo solo ocurre cuando `sliding` vuelve a false (la transición ya
   // terminó y `index` ya avanzó), así que nunca interrumpe una animación en
   // curso.
-  const wrapperClassName = 'block w-full bg-gray-300 text-left dark:bg-black'
+  // sticky top-0 (ver requisito "debe comportarse como la barra principal
+  // del Home"): esta barra ahora queda pegada arriba del todo durante el
+  // scroll, igual que la fila del navbar de abajo (ver Header.tsx) — mismo
+  // z-50 que esa fila (no hay solapamiento real entre ambas: ocupan franjas
+  // verticales distintas, ver el `top-[...]` que Header.tsx calcula para el
+  // navbar a partir de la altura fija de esta barra, h-[40px] en barContent).
+  const wrapperClassName = 'sticky top-0 z-50 block w-full bg-gray-300 text-left dark:bg-black'
 
   if (current.key === 'newsletter') {
     return (

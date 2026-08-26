@@ -61,7 +61,15 @@ export default function Footer({ navData }: FooterProps) {
   }
 
   return (
-    <footer className="mt-auto bg-white text-black dark:bg-black dark:text-white">
+    // border-t: divider en el punto donde empieza el footer, visible en
+    // ambos modos (ver requisito) — mismo color/opacidad que el resto de
+    // los dividers internos de este archivo (border-gray-200 en claro,
+    // dark:border-white/10 en oscuro), no uno nuevo. Antes solo se percibía
+    // en modo oscuro porque el fondo del <body> (--background: gray-900,
+    // ver globals.css) contrasta contra el negro puro de este footer
+    // (dark:bg-black) — pura coincidencia de color, no un divider real; en
+    // claro ambos fondos son blancos y no había ningún borde que lo marcara.
+    <footer className="mt-auto border-t border-gray-200 bg-white text-black dark:border-white/10 dark:bg-black dark:text-white">
       {/* Redes sociales */}
       <div className="border-b border-gray-200 px-6 py-8 dark:border-white/10">
         <SocialLinks />

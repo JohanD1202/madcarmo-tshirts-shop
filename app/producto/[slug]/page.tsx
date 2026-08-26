@@ -124,10 +124,17 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
         la página (no dentro de la columna angosta de arriba) — ver
         requisito "Productos recomendados". Si el algoritmo no encuentra
         ningún candidato (ej. catálogo con una sola camiseta pública), la
-        sección entera se omite en vez de mostrar un carrusel vacío. */}
+        sección entera se omite en vez de mostrar un carrusel vacío.
+        max-w-7xl (no max-w-6xl, distinto del bloque de arriba): mismo ancho
+        de contenedor que usan las secciones de producto del Home
+        (app/page.tsx) y ProductGrid.tsx, para que las cards del carrusel
+        midan exactamente lo mismo que en el resto del catálogo — ver
+        requisito "mismo tamaño, mismo aspect ratio". Título centrado con la
+        misma tipografía de título de sección que usa el Home (text-4xl
+        font-semibold tracking-wide). */}
     {recommendedTshirts.length > 0 && (
-      <div className="max-w-6xl mx-auto px-6 pb-16">
-        <h2 className="text-2xl font-semibold tracking-tight mb-8">PRODUCTOS RECOMENDADOS</h2>
+      <div className="max-w-7xl mx-auto px-6 pb-16">
+        <h2 className="text-3xl font-semibold tracking-wide text-center mb-10">PRODUCTOS RECOMENDADOS</h2>
         <RecommendedProductsCarousel
           products={recommendedTshirts}
           promotionsByProduct={recommendedPromotionsByProduct}

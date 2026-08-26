@@ -135,6 +135,13 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
   // del cluster [bandera, logo] (ver bloque CENTRO más abajo). Caso especial
   // acotado a este único tipo, no un mecanismo genérico.
   const isColombia = activeCampaign?.campaign_type === 'colombia'
+  // Sin campaña activa (o "normal"): se muestra AnnouncementBar, que ahora
+  // es `sticky top-0` (ver requisito "debe comportarse como la barra
+  // principal del Home") — el navbar de abajo debe pegarse justo debajo de
+  // ella, no debajo del borde superior de la ventana, o se solaparían. Con
+  // campaña activa (CampaignCountdownBar, que sigue sin ser sticky, sin
+  // cambios) el navbar conserva su comportamiento de siempre (top-0).
+  const showAnnouncementBar = !activeCampaign || activeCampaign.campaign_type === 'normal'
 
   useEffect(() => {
     // Obtener sesión actual
@@ -156,19 +163,23 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           tienda) nunca tiene contador — se trata igual que "sin campaña
           activa" acá, aunque activeCampaign sí exista (para decoración,
           Hero, etc.), ver getActiveCampaign en campaigns_service.ts.
-          Hermana (no envuelta junto a) la fila del navbar de abajo a
-          propósito: si compartieran un wrapper `flex flex-col`, ese wrapper
-          solo mediría el alto de sus dos hijos (~110px) y el navbar sticky
-          dejaría de pegarse apenas ese wrapper saliera de pantalla — la
-          "containing block" de un elemento sticky no puede ser más alta que
-          su padre. Como hermanos directos dentro de <body> (ver
-          app/layout.tsx), el padre real del navbar sticky es <body>, que
-          mide el alto de toda la página, así que el sticky se mantiene
-          pegado durante todo el scroll. */}
-      {activeCampaign && activeCampaign.campaign_type !== 'normal' ? (
-        <CampaignCountdownBar campaign={activeCampaign} />
-      ) : (
+          AnnouncementBar es `sticky top-0` (ver ese componente) — queda
+          pegada arriba del todo igual que el navbar de abajo. Hermana (no
+          envuelta junto a) la fila del navbar a propósito: si compartieran
+          un wrapper `flex flex-col`, ese wrapper solo mediría el alto de sus
+          dos hijos (~110px) y el navbar sticky dejaría de pegarse apenas ese
+          wrapper saliera de pantalla — la "containing block" de un elemento
+          sticky no puede ser más alta que su padre. Como hermanos directos
+          dentro de <body> (ver app/layout.tsx), el padre real de ambos
+          sticky es <body>, que mide el alto de toda la página, así que los
+          dos se mantienen pegados durante todo el scroll, cada uno en su
+          propia franja (ver `top-[40px]` del navbar más abajo, que evita que
+          se solapen). CampaignCountdownBar NO es sticky (sin cambios): con
+          campaña activa, el navbar vuelve a su `top-0` de siempre. */}
+      {showAnnouncementBar ? (
         <AnnouncementBar newsletterDiscountPercentage={newsletterDiscountPercentage} />
+      ) : (
+        <CampaignCountdownBar campaign={activeCampaign!} />
       )}
 
       {/* 🔸 Navbar — dark:bg-gray-900 es el mismo token de fondo que usa el
@@ -176,11 +187,12 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           superficie oscura elevada, reutilizado acá para que el Header no
           se vea negro puro (heredaría --background: #0a0a0a de body) sino
           ese mismo azul oscuro ya establecido en el resto de la app.
-          `sticky top-0 z-50` la deja fija en la parte superior durante el
-          scroll (la AnnouncementBar/CampaignCountdownBar de arriba NO es
-          sticky, así que se desplaza normalmente y esta fila queda pegada
-          apenas sale de pantalla). `bg-white` explícito (antes implícito
-          por heredar el fondo del body) es necesario ahora que hay
+          `sticky` la deja fija en la parte superior durante el scroll —
+          `top-[40px]` (con AnnouncementBar, que mide exactamente 40px, ver
+          barContent en AnnouncementBar.tsx) para pegarse justo debajo de
+          ella sin solaparse; `top-0` con CampaignCountdownBar (que no es
+          sticky, comportamiento sin cambios). `bg-white` explícito (antes
+          implícito por heredar el fondo del body) es necesario ahora que hay
           contenido de la página desplazándose por debajo: sin fondo opaco
           propio se vería transparente. z-50 iguala al de los dropdowns
           internos (GenderNavLink, menú de usuario) y queda por encima del
@@ -189,7 +201,7 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           Sin `relative` aparte: `sticky` ya es un valor de `position` que
           funciona como contenedor de posicionamiento para los hijos
           `absolute` (dropdowns de género/usuario más abajo). */}
-      <div className="sticky top-0 z-50 flex items-center justify-between py-4 px-6 bg-white dark:bg-gray-900">
+      <div className={`sticky z-50 flex items-center justify-between py-4 px-6 bg-white dark:bg-gray-900 ${showAnnouncementBar ? 'top-[40px]' : 'top-0'}`}>
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">
