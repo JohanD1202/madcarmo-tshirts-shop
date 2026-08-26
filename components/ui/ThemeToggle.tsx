@@ -13,17 +13,22 @@ const DEFAULT_CLASSNAME =
   'inline-flex items-center justify-center rounded-full p-1.5 bg-white text-black hover:bg-gray-100 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800 transition-colors shrink-0'
 
 type ThemeToggleProps = {
-  // Override opcional de clases del botón, para casos futuros que necesiten
-  // otra apariencia. Ningún consumidor actual lo usa.
+  // Override opcional de clases del botón — usado por el navbar móvil (ver
+  // Header.tsx) para un área táctil más compacta que la de desktop.
   className?: string
+  // Tamaño del ícono (Sun/Moon), por defecto 25 (mismo valor que usaba el
+  // navbar desktop antes de este prop) — el navbar móvil pasa un valor
+  // menor. No cambia el funcionamiento del tema, solo su tamaño visual.
+  size?: number
 }
 
 // Único botón de modo oscuro de toda la app (vive en el navbar, ver
 // Header.tsx: fila de íconos a la derecha, inmediatamente a la izquierda del
-// carrito). `theme` viene de ThemeProvider ya inicializado con el valor
-// leído por el servidor (ver app/layout.tsx), así que es correcto desde el
-// primer render tanto en servidor como en cliente.
-export default function ThemeToggle({ className }: ThemeToggleProps) {
+// carrito, tanto en la versión desktop como en la móvil). `theme` viene de
+// ThemeProvider ya inicializado con el valor leído por el servidor (ver
+// app/layout.tsx), así que es correcto desde el primer render tanto en
+// servidor como en cliente.
+export default function ThemeToggle({ className, size = 25 }: ThemeToggleProps) {
   const { theme, toggleTheme } = useTheme()
 
   const isDark = theme === 'dark'
@@ -36,7 +41,7 @@ export default function ThemeToggle({ className }: ThemeToggleProps) {
       title={isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
       className={className ?? DEFAULT_CLASSNAME}
     >
-      {isDark ? <Sun size={25} /> : <Moon size={25} />}
+      {isDark ? <Sun size={size} /> : <Moon size={size} />}
     </button>
   )
 }

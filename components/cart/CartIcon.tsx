@@ -4,7 +4,18 @@ import { ShoppingCart } from 'lucide-react'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 
-export default function CartIcon() {
+const DEFAULT_CLASSNAME = 'relative hover:bg-gray-200 dark:hover:bg-gray-700 p-2 rounded inline-flex'
+
+type CartIconProps = {
+  // Overrides opcionales de tamaño/área táctil — usados por el navbar móvil
+  // (ver Header.tsx) para un ícono e insignia más compactos que los de
+  // desktop. Ningún otro consumidor los pasa hoy, así que el valor por
+  // defecto reproduce EXACTAMENTE el tamaño que ya tenía este componente.
+  className?: string
+  size?: number
+}
+
+export default function CartIcon({ className, size = 26 }: CartIconProps) {
   const { totals, isHydrated } = useCart()
   const { isOpen, open, triggerRef } = useCartDrawer()
   const showBadge = isHydrated && totals.itemCount > 0
@@ -17,9 +28,9 @@ export default function CartIcon() {
       aria-label="Ver carrito de compras"
       aria-haspopup="dialog"
       aria-expanded={isOpen}
-      className="relative hover:bg-gray-200 dark:hover:bg-gray-700 p-2 rounded inline-flex"
+      className={className ?? DEFAULT_CLASSNAME}
     >
-      <ShoppingCart size={26} />
+      <ShoppingCart size={size} />
       {showBadge && (
         <span
           className="

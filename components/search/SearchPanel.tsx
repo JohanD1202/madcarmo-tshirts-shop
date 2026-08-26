@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { Search, X } from 'lucide-react'
 import ProductCard from '@/components/ui/ProductCard'
 import SearchSuggestions from './SearchSuggestions'
@@ -143,35 +144,46 @@ export default function SearchPanel({
         md:border md:border-gray-100 md:dark:border-gray-800 md:flex-none
       "
     >
-      {/* Cabecera solo mobile: input + cerrar (drawer a pantalla completa) */}
-      <div className="flex items-center gap-2 p-4 border-b border-gray-100 dark:border-gray-800 md:hidden shrink-0">
-        <div className="relative flex-1">
-          <input
-            autoFocus
-            type="text"
-            value={query}
-            onChange={(e) => onQueryChange(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
-            placeholder="¿Qué estás buscando?"
-            className="w-full border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-full py-2.5 pl-4 pr-10 text-sm outline-none focus:border-black dark:focus:border-gray-400 transition"
-          />
+      {/* Cabecera solo mobile: experiencia de búsqueda a pantalla completa
+          dedicada (ver requisito "Buscador móvil" de la Fase Responsive) —
+          el logo se mantiene visible arriba (fila 1) para que el usuario no
+          pierda el contexto de marca al salir del navbar normal; el input +
+          cerrar viven en su propia fila (fila 2), igual que antes. */}
+      <div className="border-b border-gray-100 dark:border-gray-800 md:hidden shrink-0">
+        <div className="relative flex items-center justify-center px-4 pt-4">
+          <Link href="/" onClick={onClose} className="text-lg font-semibold tracking-wide" style={{ fontFamily: 'Fredoka' }}>
+            Madcarmo
+          </Link>
           <button
             type="button"
-            aria-label="Buscar"
-            onClick={onSubmit}
-            className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+            aria-label="Cerrar búsqueda"
+            onClick={onClose}
+            className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
-            <Search size={16} />
+            <X size={20} />
           </button>
         </div>
-        <button
-          type="button"
-          aria-label="Cerrar búsqueda"
-          onClick={onClose}
-          className="p-2 rounded hover:bg-gray-100 dark:hover:bg-gray-800 transition shrink-0"
-        >
-          <X size={20} />
-        </button>
+        <div className="p-4">
+          <div className="relative">
+            <input
+              autoFocus
+              type="text"
+              value={query}
+              onChange={(e) => onQueryChange(e.target.value)}
+              onKeyDown={(e) => e.key === 'Enter' && onSubmit()}
+              placeholder="¿Qué estás buscando?"
+              className="w-full border border-gray-200 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-full py-2.5 pl-4 pr-10 text-sm outline-none focus:border-black dark:focus:border-gray-400 transition"
+            />
+            <button
+              type="button"
+              aria-label="Buscar"
+              onClick={onSubmit}
+              className="absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+            >
+              <Search size={16} />
+            </button>
+          </div>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto md:overflow-hidden md:flex md:flex-col">

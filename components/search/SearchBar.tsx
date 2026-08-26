@@ -111,14 +111,16 @@ export default function SearchBar() {
         </button>
       </div>
 
-      {/* Mobile: botón que abre el buscador a pantalla completa */}
+      {/* Mobile: botón que abre el buscador a pantalla completa — tamaño
+          compacto (p-1.5 + 20px) para convivir con el resto de íconos del
+          navbar móvil (ver requisito "Fase Responsive" en Header.tsx). */}
       <button
         type="button"
         aria-label="Buscar"
         onClick={() => setMobileOpen(true)}
-        className="md:hidden hover:bg-gray-200 dark:hover:bg-gray-800 p-2 rounded inline-flex"
+        className="md:hidden hover:bg-gray-200 dark:hover:bg-gray-800 p-1.5 rounded-full inline-flex"
       >
-        <Search size={22} />
+        <Search size={20} />
       </button>
 
       {panelOpen && (

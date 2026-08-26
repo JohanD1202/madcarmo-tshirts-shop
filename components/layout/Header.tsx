@@ -2,17 +2,19 @@
 
 import Link from 'next/link'
 import Image from 'next/image'
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Heart, User } from 'lucide-react'
 import CartIcon from '../cart/CartIcon'
 import SearchBar from '../search/SearchBar'
 import CampaignCountdownBar from './CampaignCountdownBar'
 import AnnouncementBar from './AnnouncementBar'
+import MobileNavMenu from './MobileNavMenu'
 import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
-import type { HeaderNavGender, HeaderNavProductType } from '@/lib/services/header_nav_service'
+import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
+import { collectionHref, productTypeBasePath } from '@/lib/navigation/header_nav_links'
 import { CAMPAIGN_TYPE_DECORATION, type CampaignDecorationImage } from '@/lib/constants/campaign_theme'
 import ThemeToggle from '@/components/ui/ThemeToggle'
 import { useTheme } from '@/contexts/ThemeContext'
@@ -35,25 +37,6 @@ type HeaderProps = {
   // Newsletter, nunca un segundo valor hardcodeado). Alimenta el mensaje
   // rotativo de AnnouncementBar.
   newsletterDiscountPercentage: number
-}
-
-// Base path del primer nivel (tipo de producto) del dropdown. Camisetas
-// tiene ruta propia por género (/hombre, /mujer...); Gorras y Combos son
-// una única página pública filtrable por género vía ?genero= (ver
-// app/gorras/page.tsx y app/combos/page.tsx) — mismo patrón que ya usa
-// CategoryFilterBar para esos dos tipos.
-function productTypeBasePath(type: HeaderNavProductType['type'], genderSlug: string, genderBasePath: string): string {
-  if (type === 'tshirt') return genderBasePath
-  return `/${type === 'cap' ? 'gorras' : 'combos'}?genero=${genderSlug}`
-}
-
-// Href del segundo nivel (colección), agregando ?categoria= sobre el base
-// path del tipo de producto correspondiente — mismo query param
-// (`categoria`) que ya consumen las 4 páginas de género y /gorras|/combos.
-function collectionHref(type: HeaderNavProductType['type'], genderSlug: string, genderBasePath: string, collectionSlug: string): string {
-  const basePath = productTypeBasePath(type, genderSlug, genderBasePath)
-  const separator = basePath.includes('?') ? '&' : '?'
-  return `${basePath}${separator}categoria=${collectionSlug}`
 }
 
 // Dropdown de 2 niveles (tipo de producto -> colecciones) para un género,
@@ -117,6 +100,119 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
 // que no lo definen siguen usando `src` en ambos modos sin cambios.
 function decorationSrc(image: CampaignDecorationImage, theme: 'light' | 'dark') {
   return theme === 'dark' && image.srcDark ? image.srcDark : image.src
+}
+
+// Contenido del menú de cuenta — exactamente las mismas opciones/condiciones
+// de siempre (email + Mi cuenta + Panel Admin si corresponde + Rastrea tu
+// pedido cuando hay sesión; Iniciar sesión + Rastrea tu pedido si no la hay),
+// extraído para que el dropdown desktop (hover, ver DERECHA más abajo) y el
+// popover móvil (tap, ver MobileProfileButton) pinten idéntico sin duplicar
+// esta lista en dos lugares — ninguno de los dos agrega ni quita opciones
+// respecto a lo que ya mostraba el Header antes de la Fase Responsive.
+function AccountMenuLinks({ user, isAdmin, onNavigate }: { user: SupabaseUser | null; isAdmin: boolean; onNavigate?: () => void }) {
+  if (user) {
+    return (
+      <>
+        <p className="px-4 py-3 text-xs text-gray-400 border-b dark:text-gray-500 dark:border-gray-800 truncate">
+          {user.email}
+        </p>
+        <Link
+          href="/mi-cuenta"
+          onClick={onNavigate}
+          className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+        >
+          Mi cuenta
+        </Link>
+        {isAdmin && (
+          <Link
+            href="/admin"
+            onClick={onNavigate}
+            className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+          >
+            Panel Admin
+          </Link>
+        )}
+        <Link
+          href="/rastrear-pedido"
+          onClick={onNavigate}
+          className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+        >
+          Rastrea tu pedido
+        </Link>
+      </>
+    )
+  }
+
+  return (
+    <>
+      <Link
+        href="/login"
+        onClick={onNavigate}
+        className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+      >
+        Iniciar sesión
+      </Link>
+      <Link
+        href="/rastrear-pedido"
+        onClick={onNavigate}
+        className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+      >
+        Rastrea tu pedido
+      </Link>
+    </>
+  )
+}
+
+// Botón de perfil móvil — mismo contenido que el dropdown desktop
+// (AccountMenuLinks) pero accionado por tap en vez de hover (en móvil no
+// existe :hover), con el mismo patrón de click-afuera-cierra ya usado por
+// SearchBar.tsx para su panel.
+function MobileProfileButton({ user, isAdmin }: { user: SupabaseUser | null; isAdmin: boolean }) {
+  const [open, setOpen] = useState(false)
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+
+    function handlePointerDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setOpen(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setOpen(false)
+    }
+
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={containerRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label="Cuenta"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        className="inline-flex items-center justify-center rounded-full p-1 hover:bg-gray-100 dark:hover:bg-gray-800"
+      >
+        <User size={20} />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-9 z-50 w-52 pt-2">
+          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
+            <AccountMenuLinks user={user} isAdmin={isAdmin} onNavigate={() => setOpen(false)} />
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export default function Header({ navData, isAdmin, activeCampaign, newsletterDiscountPercentage }: HeaderProps) {
@@ -200,8 +296,12 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           evitando que el video/Hero se pinte sobre el Header al hacer scroll.
           Sin `relative` aparte: `sticky` ya es un valor de `position` que
           funciona como contenedor de posicionamiento para los hijos
-          `absolute` (dropdowns de género/usuario más abajo). */}
-      <div className={`sticky z-50 flex items-center justify-between py-4 px-6 bg-white dark:bg-gray-900 ${showAnnouncementBar ? 'top-[40px]' : 'top-0'}`}>
+          `absolute` (dropdowns de género/usuario más abajo).
+          `hidden md:flex` (Fase Responsive): esta fila completa es la
+          versión desktop, sin cambios de contenido/lógica — por debajo de
+          `md` (768px) se reemplaza por el navbar móvil de abajo (mismo
+          `sticky`/offset, ver siguiente bloque), nunca los dos a la vez. */}
+      <div className={`sticky z-50 hidden items-center justify-between py-4 px-6 bg-white dark:bg-gray-900 md:flex ${showAnnouncementBar ? 'top-[40px]' : 'top-0'}`}>
 
         {/* 🔹 IZQUIERDA */}
         <div className="flex items-center gap-8 shrink-0">
@@ -330,52 +430,64 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
 
   <div className="absolute right-0 top-8 w-52 pt-2 hidden group-hover:block z-50">
     <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
-      {user ? (
-        <>
-          <p className="px-4 py-3 text-xs text-gray-400 border-b dark:text-gray-500 dark:border-gray-800 truncate">
-            {user.email}
-          </p>
-          <Link
-            href="/mi-cuenta"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-          >
-            Mi cuenta
-          </Link>
-          {isAdmin && (
-            <Link
-              href="/admin"
-              className="flex items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-            >
-              Panel Admin
-            </Link>
-          )}
-          <Link
-            href="/rastrear-pedido"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-          >
-            Rastrea tu pedido
-          </Link>
-        </>
-      ) : (
-        <>
-          <Link
-            href="/login"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-          >
-            Iniciar sesión
-          </Link>
-          <Link
-            href="/rastrear-pedido"
-            className="block px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
-          >
-            Rastrea tu pedido
-          </Link>
-        </>
-      )}
+      <AccountMenuLinks user={user} isAdmin={isAdmin} />
     </div>
   </div>
 </div>
 
+        </div>
+      </div>
+
+      {/* 🔸 Navbar móvil — reemplaza a la fila de arriba por debajo de `md`
+          (768px). Mismo `sticky`/offset (misma barra superior gris de
+          siempre), mismo z-50: nunca se renderizan los dos a la vez, así
+          que no hay superposición ni doble espacio reservado. Distribución
+          pedida (ver requisito "Header móvil"): IZQUIERDA = hamburguesa +
+          buscador, CENTRO = logo, DERECHA = modo oscuro + carrito +
+          favoritos + perfil, en ese orden. El logo se centra con
+          `absolute left-1/2 -translate-x-1/2` (no con `justify-between`):
+          así queda centrado respecto al ancho real del header sin importar
+          que el cluster de la derecha (4 íconos) sea más ancho que el de la
+          izquierda (2 íconos) — ver requisito "no asumir que justify-between
+          garantiza un centrado perfecto". Íconos compactos (p-1/p-1.5,
+          20px) para que las 6 acciones + el logo convivan cómodas incluso en
+          teléfonos pequeños (~360-375px de ancho); el resto de la app sigue
+          usando los tamaños de siempre (26px, ver DERECHA arriba) — ningún
+          componente reusado cambia su comportamiento, solo su tamaño acá. */}
+      <div className={`sticky z-50 flex md:hidden items-center justify-between px-2 py-2 bg-white dark:bg-gray-900 ${showAnnouncementBar ? 'top-[40px]' : 'top-0'}`}>
+        {/* 🔹 IZQUIERDA: hamburguesa + buscador */}
+        <div className="flex items-center gap-0 shrink-0">
+          <MobileNavMenu navData={navData} />
+          <SearchBar />
+        </div>
+
+        {/* 🔹 CENTRO: logo, centrado de verdad respecto al header */}
+        <Link
+          href="/"
+          className="absolute left-1/2 -translate-x-1/2 max-w-[50vw] overflow-hidden text-ellipsis whitespace-nowrap text-base font-semibold tracking-normal"
+          style={{ fontFamily: 'Fredoka' }}
+        >
+          Madcarmo
+        </Link>
+
+        {/* 🔹 DERECHA: modo oscuro, carrito, favoritos, perfil */}
+        <div className="flex items-center gap-0 shrink-0">
+          <ThemeToggle
+            size={20}
+            className="inline-flex items-center justify-center rounded-full p-1 bg-white text-black hover:bg-gray-100 dark:bg-gray-900 dark:text-white dark:hover:bg-gray-800 transition-colors shrink-0"
+          />
+
+          <CartIcon size={20} className="relative hover:bg-gray-100 dark:hover:bg-gray-800 p-1 rounded-full inline-flex" />
+
+          <Link
+            href="/mi-cuenta/favoritos"
+            aria-label="Ver Mis Favoritos"
+            className="hover:bg-gray-100 dark:hover:bg-gray-800 p-1 rounded-full inline-flex"
+          >
+            <Heart size={20} />
+          </Link>
+
+          <MobileProfileButton user={user} isAdmin={isAdmin} />
         </div>
       </div>
     </>
