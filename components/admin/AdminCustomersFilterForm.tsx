@@ -3,48 +3,62 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
+import {
+  CUSTOMER_FILTER_KEYS,
+  CUSTOMER_FILTER_LABELS,
+  type CustomerFilterKey,
+  serializeCustomerFilters,
+} from '@/lib/constants/customer_filters'
 
 const SEARCH_DEBOUNCE_MS = 300
 
 type AdminCustomersFilterFormProps = {
   initialQuery: string
-  initialNewsletterOnly: boolean
+  initialFilters: CustomerFilterKey[]
 }
 
-// Mismo patrón que AdminOrdersFilterForm.tsx (búsqueda en tiempo real con
-// debounce, filtros por <select>, todo resuelto por URL para que quede
-// paginado/filtrable server-side vía getAdminCustomersPage) — un solo
-// campo de búsqueda (nombre o correo, ver admin_list_customers) y un
-// <select> para "Suscritos al Newsletter" en vez de los dos <select> de
-// estado/pago de Pedidos.
-export default function AdminCustomersFilterForm({ initialQuery, initialNewsletterOnly }: AdminCustomersFilterFormProps) {
+// Reemplaza el <select> de "Suscritos al Newsletter" por un grupo de
+// checkboxes (una categoría inclusiva por casilla) + un botón "Filtrar"
+// explícito. La búsqueda sí sigue siendo en tiempo real (debounce, sin
+// botón), como en AdminOrdersFilterForm, y navega conservando las
+// categorías actualmente marcadas — todo resuelto por URL para que el
+// listado quede paginado/filtrable server-side vía getAdminCustomersPage.
+//
+// Validación (requisito): hay que marcar AL MENOS 1 casilla. Si se
+// presiona "Filtrar" sin ninguna, se muestra el aviso y NO se navega.
+export default function AdminCustomersFilterForm({ initialQuery, initialFilters }: AdminCustomersFilterFormProps) {
   const router = useRouter()
   const [q, setQ] = useState(initialQuery)
-  const [newsletterOnly, setNewsletterOnly] = useState(initialNewsletterOnly)
+  const [selected, setSelected] = useState<Set<CustomerFilterKey>>(() => new Set(initialFilters))
+  const [showError, setShowError] = useState(false)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Evita navegar en el montaje inicial (searchParams ya reflejan
-  // initialQuery/initialNewsletterOnly) — solo se navega ante un cambio
-  // real del usuario.
+  // initialQuery/initialFilters) — solo se navega ante un cambio real.
   const isFirstRender = useRef(true)
 
-  function navigate(nextQ: string, nextNewsletterOnly: boolean) {
+  function navigate(nextQ: string, nextSelected: Set<CustomerFilterKey>) {
     if (debounceRef.current) clearTimeout(debounceRef.current)
 
     const params = new URLSearchParams()
     if (nextQ) params.set('q', nextQ)
-    if (nextNewsletterOnly) params.set('newsletter', 'subscribed')
+    // Siempre se escribe `f` (aunque quede vacío) para distinguir "el
+    // usuario dejó todo sin marcar" de "primera visita sin el parámetro".
+    params.set('f', serializeCustomerFilters(nextSelected))
 
     router.push(`/admin/clientes?${params.toString()}`)
   }
 
+  // Búsqueda en tiempo real: navega (con debounce) conservando las
+  // categorías marcadas. Si no hay ninguna, la página muestra el estado
+  // "selecciona al menos un filtro".
   useEffect(() => {
     if (isFirstRender.current) {
       isFirstRender.current = false
       return
     }
 
-    debounceRef.current = setTimeout(() => navigate(q, newsletterOnly), SEARCH_DEBOUNCE_MS)
+    debounceRef.current = setTimeout(() => navigate(q, selected), SEARCH_DEBOUNCE_MS)
 
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
@@ -52,14 +66,28 @@ export default function AdminCustomersFilterForm({ initialQuery, initialNewslett
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
 
-  function handleNewsletterChange(value: boolean) {
-    setNewsletterOnly(value)
-    navigate(q, value)
+  function toggleFilter(key: CustomerFilterKey, checked: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(key)
+      else next.delete(key)
+      return next
+    })
+    if (checked) setShowError(false)
+  }
+
+  function handleSubmit() {
+    if (selected.size === 0) {
+      setShowError(true)
+      return
+    }
+    setShowError(false)
+    navigate(q, selected)
   }
 
   return (
-    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col sm:flex-row gap-3">
-      <div className="relative flex-1">
+    <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col gap-4">
+      <div className="relative">
         <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 dark:text-gray-500" />
         <input
           type="text"
@@ -70,14 +98,36 @@ export default function AdminCustomersFilterForm({ initialQuery, initialNewslett
         />
       </div>
 
-      <select
-        value={newsletterOnly ? 'subscribed' : ''}
-        onChange={(e) => handleNewsletterChange(e.target.value === 'subscribed')}
-        className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
-      >
-        <option value="">Todos</option>
-        <option value="subscribed">Suscritos al Newsletter</option>
-      </select>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="text-sm font-medium mb-1">Categorías de clientes</legend>
+        {CUSTOMER_FILTER_KEYS.map((key) => (
+          <label key={key} className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={selected.has(key)}
+              onChange={(e) => toggleFilter(key, e.target.checked)}
+              className="rounded mt-0.5"
+            />
+            <span>{CUSTOMER_FILTER_LABELS[key]}</span>
+          </label>
+        ))}
+      </fieldset>
+
+      <div className="flex items-center gap-3 flex-wrap">
+        <button
+          type="button"
+          onClick={handleSubmit}
+          className="flex items-center gap-2 bg-black text-white rounded-lg px-4 py-2 text-sm hover:bg-gray-800 transition"
+        >
+          <Search size={16} className="text-white" />
+          Filtrar
+        </button>
+        {showError && (
+          <p role="alert" className="text-sm text-red-600 dark:text-red-400">
+            Selecciona al menos una categoría para filtrar.
+          </p>
+        )}
+      </div>
     </div>
   )
 }

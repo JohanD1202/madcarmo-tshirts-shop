@@ -1055,12 +1055,19 @@ export type AdminOrderListItem = {
 }
 
 // Fila de /admin/clientes — devuelta tal cual por la RPC admin_list_customers
-// (ver 20260920000000_admin_list_customers.sql; el correo vive en
+// (ver 20260921000000_admin_list_customers_filters.sql; el correo vive en
 // auth.users, no en profiles, por eso hace falta una RPC en vez de una
-// consulta directa vía PostgREST). full_name es NULL si el cliente nunca
-// completó su nombre en Mi Cuenta; phone NULL si nunca lo agregó.
-// newsletter_subscribed sale de newsletter_subscribers.status = 'confirmed'
-// (por profile_id o por email), nunca de la sola existencia del profile.
+// consulta directa vía PostgREST). El listado es la UNION deduplicada de
+// las categorías elegidas por checkbox (autenticados, suscritos al
+// Newsletter, etc.).
+//   - id: identidad estable de la fila — el id del profile (UUID como
+//     texto) cuando el cliente tiene cuenta de Supabase Auth, o el email en
+//     minúsculas cuando es un suscriptor del Newsletter sin cuenta.
+//   - full_name: de profiles para autenticados, de newsletter_subscribers.name
+//     para suscriptores sin cuenta. NULL si no hay ninguno.
+//   - phone: de profiles; '—' (NULL) para suscriptores sin cuenta.
+//   - newsletter_subscribed: newsletter_subscribers.status = 'confirmed'
+//     (por profile_id o por email), nunca la sola existencia del profile.
 export type AdminCustomerListItem = {
   id: string
   full_name: string | null

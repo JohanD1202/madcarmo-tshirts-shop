@@ -2,6 +2,12 @@ import Link from 'next/link'
 import { getAdminCustomersPage } from '@/lib/services/admin_customers_service'
 import AdminCustomersFilterForm from '@/components/admin/AdminCustomersFilterForm'
 import CustomersTable from '@/components/admin/CustomersTable'
+import {
+  CUSTOMER_FILTER_LABELS,
+  IMPLEMENTED_CUSTOMER_FILTER_KEYS,
+  parseCustomerFilters,
+  serializeCustomerFilters,
+} from '@/lib/constants/customer_filters'
 
 const PAGE_SIZE = 20
 
@@ -31,16 +37,23 @@ export default async function AdminClientesPage({
 }) {
   const sp = await searchParams
   const q = typeof sp.q === 'string' ? sp.q : ''
-  const newsletterOnly = sp.newsletter === 'subscribed'
   const page = Math.max(1, Number(sp.page) || 1)
 
-  const { items: customers, total } = await getAdminCustomersPage(
-    { search: q || undefined, newsletterOnly },
+  // Sin el parámetro `f` (primera visita) se muestran por defecto todas las
+  // categorías con lógica implementada, para que Admin -> Clientes no salga
+  // vacío de entrada. Con `f` presente, mandan los checkboxes del usuario.
+  const filters = typeof sp.f === 'string'
+    ? parseCustomerFilters(sp.f)
+    : [...IMPLEMENTED_CUSTOMER_FILTER_KEYS]
+
+  const { items: customers, total, pendingFilters, noQueryRun } = await getAdminCustomersPage(
+    { search: q || undefined, filters },
     { page, pageSize: PAGE_SIZE }
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const currentParams = { q, newsletter: newsletterOnly ? 'subscribed' : '' }
+  const currentParams = { q, f: serializeCustomerFilters(filters) }
+  const pendingLabels = pendingFilters.map((key) => CUSTOMER_FILTER_LABELS[key])
 
   return (
     <div>
@@ -48,11 +61,26 @@ export default async function AdminClientesPage({
         <h1 className="text-2xl font-semibold">Clientes</h1>
       </div>
 
-      <AdminCustomersFilterForm initialQuery={q} initialNewsletterOnly={newsletterOnly} />
+      <AdminCustomersFilterForm initialQuery={q} initialFilters={filters} />
 
-      {customers.length === 0 ? (
+      {pendingLabels.length > 0 && (
+        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
+          {pendingLabels.length === 1
+            ? `El filtro «${pendingLabels[0]}» todavía no está implementado y no se aplicó.`
+            : `Estos filtros todavía no están implementados y no se aplicaron: ${pendingLabels.map((label) => `«${label}»`).join(', ')}.`}
+          {!noQueryRun && ' Los resultados de abajo corresponden a las demás categorías seleccionadas.'}
+        </div>
+      )}
+
+      {noQueryRun ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
-          {q || newsletterOnly ? 'No hay clientes que coincidan con estos filtros' : 'Todavía no hay clientes registrados'}
+          {pendingFilters.length > 0
+            ? 'Selecciona al menos una categoría disponible y presiona «Filtrar».'
+            : 'Selecciona al menos un filtro y presiona «Filtrar».'}
+        </div>
+      ) : customers.length === 0 ? (
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
+          {q ? 'No hay clientes que coincidan con estos filtros' : 'Todavía no hay clientes en estas categorías'}
         </div>
       ) : (
         <>
