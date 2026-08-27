@@ -1,13 +1,15 @@
 // Filtros de Admin -> Clientes (checkboxes). El listado ya no sale de un
 // solo criterio ("suscritos al Newsletter, sí/no") sino de la UNION de una
 // o varias categorías inclusivas — ver la RPC admin_list_customers
-// (20260921000000_admin_list_customers_filters.sql).
+// (20260921000000 + 20260922000000_admin_customers_role_management.sql).
 //
-// De las 5 categorías, hoy solo 3 tienen lógica real de consulta:
+// De las 6 categorías, hoy 4 tienen lógica real de consulta:
 //   - auth_and_newsletter -> usuario en Supabase Auth + profile + suscripción confirmada
 //   - authenticated        -> cualquier usuario de Supabase Auth + su profile
 //   - newsletter           -> newsletter_subscribers.status = 'confirmed'
 //                             (incluye suscriptores SIN cuenta/profile)
+//   - admins               -> profiles.role = 'admin' (aparecen estén o no
+//                             suscritos al Newsletter)
 //
 // Las otras 2 (purchased_no_account, abandoned_cart) quedan como checkbox
 // seleccionable pero SIN consulta: se dejan preparadas para una
@@ -19,6 +21,7 @@ export const CUSTOMER_FILTER_KEYS = [
   'newsletter',
   'purchased_no_account',
   'abandoned_cart',
+  'admins',
 ] as const
 
 export type CustomerFilterKey = (typeof CUSTOMER_FILTER_KEYS)[number]
@@ -28,6 +31,7 @@ export const IMPLEMENTED_CUSTOMER_FILTER_KEYS = [
   'auth_and_newsletter',
   'authenticated',
   'newsletter',
+  'admins',
 ] as const satisfies readonly CustomerFilterKey[]
 
 // Categorías preparadas pero todavía sin lógica (no ejecutan ninguna
@@ -43,6 +47,7 @@ export const CUSTOMER_FILTER_LABELS: Record<CustomerFilterKey, string> = {
   newsletter: 'Solo suscritos al Newsletter',
   purchased_no_account: 'Finalizaron compra, pero no son autenticados ni suscritos al Newsletter',
   abandoned_cart: 'Carrito abandonado',
+  admins: 'Solo Admins',
 }
 
 export function isCustomerFilterKey(value: string): value is CustomerFilterKey {

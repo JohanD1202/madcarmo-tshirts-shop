@@ -2,15 +2,15 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 
 // getAdminCustomersPage es la única puerta de entrada a Admin -> Clientes:
 // llama a la RPC admin_list_customers (SECURITY DEFINER, EXECUTE
-// restringido a service_role — ver
-// 20260921000000_admin_list_customers_filters.sql) exclusivamente con
-// createAdminClient(), nunca con el cliente de sesión normal. El listado es
-// la UNION deduplicada (server-side, en la RPC) de las categorías elegidas
-// por checkbox; este servicio solo traduce las categorías implementadas a
-// los booleanos de la RPC y trata las 2 categorías pendientes
-// (purchased_no_account / abandoned_cart) sin tocar la base. Estos tests
-// prueban el código REAL de admin_customers_service.ts, mockeando
-// `@/lib/supabase/admin` en el límite.
+// restringido a service_role — ver 20260921000000 + 20260922000000_
+// admin_customers_role_management.sql) exclusivamente con createAdminClient(),
+// nunca con el cliente de sesión normal. El listado es la UNION deduplicada
+// (server-side, en la RPC) de las categorías elegidas por checkbox; este
+// servicio solo traduce las 4 categorías implementadas (auth_and_newsletter,
+// authenticated, newsletter, admins) a los booleanos de la RPC y trata las 2
+// pendientes (purchased_no_account / abandoned_cart) sin tocar la base.
+// Estos tests prueban el código REAL de admin_customers_service.ts,
+// mockeando `@/lib/supabase/admin` en el límite.
 const { rpcMock, createAdminClientMock } = vi.hoisted(() => ({
   rpcMock: vi.fn(),
   createAdminClientMock: vi.fn(),
@@ -30,6 +30,7 @@ const ROW_ANA = {
   full_name: 'Ana Gómez',
   email: 'ana@example.com',
   phone: '3001234567',
+  role: 'customer',
   newsletter_subscribed: true,
   total_count: 2,
 }
@@ -39,8 +40,19 @@ const ROW_BETO = {
   full_name: 'Beto',
   email: 'beto@example.com',
   phone: null,
+  role: null,
   newsletter_subscribed: true,
   total_count: 2,
+}
+
+const ROW_ADMIN = {
+  id: 'admin-1',
+  full_name: 'Admin Uno',
+  email: 'admin@example.com',
+  phone: '3009999999',
+  role: 'admin',
+  newsletter_subscribed: false,
+  total_count: 1,
 }
 
 describe('getAdminCustomersPage', () => {
@@ -108,17 +120,70 @@ describe('getAdminCustomersPage', () => {
     expect(rpcMock).toHaveBeenCalledWith('admin_list_customers', expect.objectContaining({ p_limit: 20, p_offset: 40 }))
   })
 
-  it('mapea id/nombre/correo/teléfono/newsletter y el total desde total_count (sin filtrar client-side)', async () => {
+  it('mapea id/nombre/correo/teléfono/rol/newsletter y el total desde total_count (sin filtrar client-side)', async () => {
     mockRpc([ROW_ANA, ROW_BETO])
 
     const result = await getAdminCustomersPage({ filters: ['authenticated', 'newsletter'] }, { page: 1, pageSize: 20 })
 
     expect(result.total).toBe(2)
     expect(result.items).toEqual([
-      { id: 'user-1', full_name: 'Ana Gómez', email: 'ana@example.com', phone: '3001234567', newsletter_subscribed: true },
-      { id: 'beto@example.com', full_name: 'Beto', email: 'beto@example.com', phone: null, newsletter_subscribed: true },
+      { id: 'user-1', full_name: 'Ana Gómez', email: 'ana@example.com', phone: '3001234567', role: 'customer', newsletter_subscribed: true },
+      { id: 'beto@example.com', full_name: 'Beto', email: 'beto@example.com', phone: null, role: null, newsletter_subscribed: true },
     ])
     expect(result.items[0]).not.toHaveProperty('total_count')
+  })
+
+  it('filtro "Solo Admins" -> p_include_admins true; el resto de booleanos en false si no se marcaron', async () => {
+    mockRpc([ROW_ADMIN])
+
+    await getAdminCustomersPage({ filters: ['admins'] }, { page: 1, pageSize: 20 })
+
+    expect(rpcMock).toHaveBeenCalledWith('admin_list_customers', expect.objectContaining({
+      p_include_admins: true,
+      p_include_auth_newsletter: false,
+      p_include_authenticated: false,
+      p_include_newsletter: false,
+    }))
+  })
+
+  it('sin "Solo Admins" -> p_include_admins false por defecto (nunca undefined)', async () => {
+    mockRpc([ROW_ANA])
+
+    await getAdminCustomersPage({ filters: ['authenticated'] }, { page: 1, pageSize: 20 })
+
+    expect(rpcMock).toHaveBeenCalledWith('admin_list_customers', expect.objectContaining({ p_include_admins: false }))
+  })
+
+  it('"Solo autenticados" + "Solo Admins" -> ambos booleanos en true (la RPC deduplica server-side)', async () => {
+    mockRpc([ROW_ANA])
+
+    await getAdminCustomersPage({ filters: ['authenticated', 'admins'] }, { page: 1, pageSize: 20 })
+
+    expect(rpcMock).toHaveBeenCalledWith('admin_list_customers', expect.objectContaining({
+      p_include_authenticated: true,
+      p_include_admins: true,
+    }))
+  })
+
+  it('"Solo Admins" -> el rol de cada fila se propaga tal cual desde la RPC', async () => {
+    mockRpc([ROW_ADMIN])
+
+    const result = await getAdminCustomersPage({ filters: ['admins'] }, { page: 1, pageSize: 20 })
+
+    expect(result.items).toEqual([
+      { id: 'admin-1', full_name: 'Admin Uno', email: 'admin@example.com', phone: '3009999999', role: 'admin', newsletter_subscribed: false },
+    ])
+  })
+
+  it('la RPC ya devolvió filas deduplicadas -> el servicio las mapea 1:1, sin duplicar un admin suscrito', async () => {
+    // La RPC hace UNION + DISTINCT ON: un admin que también está suscrito
+    // al Newsletter llega UNA sola vez aunque encaje en varias categorías.
+    mockRpc([ROW_ADMIN])
+
+    const result = await getAdminCustomersPage({ filters: ['authenticated', 'newsletter', 'admins'] }, { page: 1, pageSize: 20 })
+
+    expect(result.items).toHaveLength(1)
+    expect(result.items[0].id).toBe('admin-1')
   })
 
   it('suscriptor sin cuenta -> phone queda null, nunca un valor inventado', async () => {

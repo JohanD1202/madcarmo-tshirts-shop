@@ -594,9 +594,16 @@ export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'
 // Mismos valores que el CHECK de profiles.document_type / orders.recipient_document_type.
 export type DocumentType = 'CC' | 'CE' | 'NIT' | 'PPT' | 'PA'
 
+// Únicos dos valores que toma profiles.role: 'customer' (lo asigna el
+// trigger handle_new_user en cada registro) y 'admin' (lo concede
+// Admin -> Clientes o la migración de bootstrap del dueño). No hay más
+// roles — cualquier lógica que dependa de esto debe ser exhaustiva sobre
+// estos dos. La lista runtime + labels viven en lib/constants/user_roles.ts.
+export type UserRole = 'customer' | 'admin'
+
 export type Profile = {
   id: string
-  role: 'customer' | 'admin'
+  role: UserRole
   address: string | null
   phone: string | null
   first_name: string | null
@@ -1066,13 +1073,18 @@ export type AdminOrderListItem = {
 //   - full_name: de profiles para autenticados, de newsletter_subscribers.name
 //     para suscriptores sin cuenta. NULL si no hay ninguno.
 //   - phone: de profiles; '—' (NULL) para suscriptores sin cuenta.
+//   - role: profiles.role del usuario autenticado. NULL SOLO para las filas
+//     que no son un usuario de Auth (suscriptores del Newsletter sin
+//     cuenta) — esas no tienen rol y su columna "Rol" no es interactiva.
 //   - newsletter_subscribed: newsletter_subscribers.status = 'confirmed'
 //     (por profile_id o por email), nunca la sola existencia del profile.
+//     Independiente del rol (un admin puede o no estar suscrito).
 export type AdminCustomerListItem = {
   id: string
   full_name: string | null
   email: string
   phone: string | null
+  role: UserRole | null
   newsletter_subscribed: boolean
 }
 

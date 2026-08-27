@@ -1,4 +1,5 @@
 import type { AdminCustomerListItem } from '@/types/database'
+import CustomerRoleControl from './CustomerRoleControl'
 
 type CustomersTableProps = {
   customers: AdminCustomerListItem[]
@@ -21,10 +22,17 @@ function NewsletterBadge({ subscribed }: { subscribed: boolean }) {
   )
 }
 
-// Listado de solo lectura (sin acciones ni selección múltiple) — mismo
-// patrón responsive de dos bloques (tabla desktop / cards mobile) que
-// OrdersTable.tsx. '—' para nombre/teléfono ausentes, igual convención que
-// order.customer_name/customer_phone en esa misma tabla.
+// La columna "Rol" solo es interactiva para filas que SON un usuario de
+// Auth (tienen profiles.role). Los suscriptores del Newsletter sin cuenta
+// (role === null) no tienen rol -> "—", igual convención que teléfono.
+function RoleCell({ customer }: { customer: AdminCustomerListItem }) {
+  if (!customer.role) return <span className="text-gray-400 dark:text-gray-500">—</span>
+  return <CustomerRoleControl userId={customer.id} currentRole={customer.role} />
+}
+
+// Listado con una única acción por fila (cambiar rol, vía ConfirmDialog) —
+// mismo patrón responsive de dos bloques (tabla desktop / cards mobile)
+// que OrdersTable.tsx. '—' para nombre/teléfono ausentes.
 export default function CustomersTable({ customers }: CustomersTableProps) {
   return (
     <>
@@ -36,6 +44,7 @@ export default function CustomersTable({ customers }: CustomersTableProps) {
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Nombre completo</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Correo</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Teléfono</th>
+              <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Rol</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Newsletter</th>
             </tr>
           </thead>
@@ -45,6 +54,9 @@ export default function CustomersTable({ customers }: CustomersTableProps) {
                 <td className="px-6 py-4 max-w-[220px] truncate">{customer.full_name ?? '—'}</td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">{customer.email}</td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">{customer.phone ?? '—'}</td>
+                <td className="px-6 py-4">
+                  <RoleCell customer={customer} />
+                </td>
                 <td className="px-6 py-4">
                   <NewsletterBadge subscribed={customer.newsletter_subscribed} />
                 </td>
@@ -61,7 +73,8 @@ export default function CustomersTable({ customers }: CustomersTableProps) {
             <p className="font-medium truncate">{customer.full_name ?? '—'}</p>
             <p className="text-sm text-gray-600 dark:text-gray-400 truncate">{customer.email}</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">{customer.phone ?? '—'}</p>
-            <div className="mt-1">
+            <div className="mt-1 flex items-center gap-2 flex-wrap">
+              <RoleCell customer={customer} />
               <NewsletterBadge subscribed={customer.newsletter_subscribed} />
             </div>
           </div>

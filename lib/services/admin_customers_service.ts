@@ -3,7 +3,7 @@ import { handleError } from '@/lib/errors/app_error'
 import type { AdminCustomerListItem } from '@/types/database'
 import { type CustomerFilterKey, isImplementedCustomerFilter } from '@/lib/constants/customer_filters'
 
-// admin_list_customers (ver 20260921000000_admin_list_customers_filters.sql):
+// admin_list_customers (ver 20260921000000 + 20260922000000_admin_customers_role_management.sql):
 // RPC SECURITY DEFINER que arma el listado de Admin -> Clientes como la
 // UNION deduplicada de una o varias categorías inclusivas elegidas por
 // checkbox. La fuente de los usuarios autenticados es auth.users (el correo
@@ -16,11 +16,12 @@ import { type CustomerFilterKey, isImplementedCustomerFilter } from '@/lib/const
 // admin logueado) la resuelve proxy.ts (middleware de /admin/*), igual que
 // el resto de páginas de solo lectura del panel.
 //
-// De las 5 categorías de la UI, solo 3 tienen lógica real
-// (IMPLEMENTED_CUSTOMER_FILTER_KEYS). Las otras 2 (purchased_no_account,
-// abandoned_cart) todavía no se implementan: no se les pasa parámetro a la
-// RPC y este servicio nunca llama a la base por ellas — se reportan como
-// "pendientes" para que la UI muestre el aviso correspondiente.
+// De las 6 categorías de la UI, 4 tienen lógica real
+// (IMPLEMENTED_CUSTOMER_FILTER_KEYS): auth_and_newsletter, authenticated,
+// newsletter y admins (profiles.role = 'admin'). Las otras 2
+// (purchased_no_account, abandoned_cart) todavía no se implementan: no se
+// les pasa parámetro a la RPC y este servicio nunca llama a la base por
+// ellas — se reportan como "pendientes" para que la UI muestre el aviso.
 
 export type AdminCustomersFilters = {
   search?: string
@@ -78,6 +79,7 @@ export async function getAdminCustomersPage(
     p_include_auth_newsletter: included.has('auth_and_newsletter'),
     p_include_authenticated: included.has('authenticated'),
     p_include_newsletter: included.has('newsletter'),
+    p_include_admins: included.has('admins'),
     p_limit: pageSize,
     p_offset: (page - 1) * pageSize,
   })
@@ -95,6 +97,7 @@ export async function getAdminCustomersPage(
       full_name: row.full_name,
       email: row.email,
       phone: row.phone,
+      role: row.role,
       newsletter_subscribed: row.newsletter_subscribed,
     })),
     // Página vacía (0 filas) nunca trae total_count -> 0 clientes en total.
