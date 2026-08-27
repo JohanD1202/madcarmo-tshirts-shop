@@ -594,9 +594,16 @@ export type Size = 'XS' | 'S' | 'M' | 'L' | 'XL' | 'XXL'
 // Mismos valores que el CHECK de profiles.document_type / orders.recipient_document_type.
 export type DocumentType = 'CC' | 'CE' | 'NIT' | 'PPT' | 'PA'
 
+// Únicos dos valores que toma profiles.role: 'customer' (lo asigna el
+// trigger handle_new_user en cada registro) y 'admin' (lo concede
+// Admin -> Clientes o la migración de bootstrap del dueño). No hay más
+// roles — cualquier lógica que dependa de esto debe ser exhaustiva sobre
+// estos dos. La lista runtime + labels viven en lib/constants/user_roles.ts.
+export type UserRole = 'customer' | 'admin'
+
 export type Profile = {
   id: string
-  role: 'customer' | 'admin'
+  role: UserRole
   address: string | null
   phone: string | null
   first_name: string | null
@@ -632,6 +639,11 @@ export type NewsletterSubscriptionStatus = 'pending' | 'confirmed' | 'unsubscrib
 export type NewsletterSubscriber = {
   id: string
   email: string
+  // Nombre ingresado en el formulario (ver NewsletterSubscribeForm.tsx) —
+  // obligatorio para solicitudes nuevas, NULL solo en filas creadas antes
+  // de este campo (ver 20260919000000_newsletter_subscribers_name.sql).
+  // Es lo que se envía a MailerLite como fields.name al confirmar.
+  name: string | null
   // NULL para visitantes sin cuenta Madcarmo — vínculo best-effort, nunca
   // la clave de identidad de esta tabla (esa es email).
   profile_id: string | null
@@ -856,8 +868,21 @@ export type WompiCheckoutPayload = {
   customer_phone: string
   subtotal: number
   discount: number
+  // SIEMPRE 0/NULL para intentos nuevos (ver
+  // 20260918020000_prepare_wompi_payment_discount_code.sql): el auto-
+  // descuento de "primera compra Newsletter" fue reemplazado por el cupón
+  // MADCARMO10. Los campos se mantienen para no romper pedidos históricos
+  // que sí lo tienen.
   newsletter_discount: number
   newsletter_discount_percentage: number | null
+  // Cupón de descuento aplicado (ver discount_codes/discount_code_redemptions,
+  // 20260918000000_discount_codes.sql). discount_code_id es NULL cuando no
+  // se aplicó ningún cupón — en ese caso discount_code_amount es 0 y los
+  // demás campos son NULL.
+  discount_code_id: string | null
+  discount_code: string | null
+  discount_code_percentage: number | null
+  discount_code_amount: number
   shipping_cost: number
   total: number
   items: WompiCheckoutPayloadItem[]
@@ -886,6 +911,12 @@ export type PrepareWompiPaymentParams = {
   p_customer_document: string
   p_customer_phone: string
   p_items: CheckoutOrderItemPayload[]
+  // Cupón de descuento opcional (ej. "MADCARMO10"). Se envía tal cual lo
+  // tecleó el comprador (ya normalizado a mayúsculas en el cliente, ver
+  // hooks/useDiscountCode.ts) — prepare_wompi_payment vuelve a validarlo
+  // de forma autoritativa (evaluate_discount_code) y nunca confía en un %
+  // calculado en el cliente. undefined/null cuando no se aplicó ninguno.
+  p_discount_code?: string | null
 }
 
 export type PrepareWompiPaymentResult = {
@@ -893,6 +924,50 @@ export type PrepareWompiPaymentResult = {
   reference: string
   amount_in_cents: number
   currency: string
+}
+
+// ============================================================
+// Cupones de descuento (ver supabase/migrations/20260918000000_discount_codes.sql)
+// ============================================================
+
+// Motivo por el que validate_discount_code/evaluate_discount_code
+// consideran un código inválido — usado por discount_code_actions.ts para
+// traducir a un mensaje amigable (ver requisito "estados claros": vacío,
+// formato inválido, código inexistente, ya redimido, error inesperado).
+export type DiscountCodeInvalidReason = 'empty' | 'invalid_email' | 'not_found' | 'already_redeemed'
+
+// Resultado de validate_discount_code — preview de solo lectura para el
+// botón "APLICAR" del checkout. Nunca redime ni reserva nada; la
+// verificación autoritativa vuelve a correr dentro de prepare_wompi_payment.
+export type ValidateDiscountCodeResult = {
+  is_valid: boolean
+  reason: 'ok' | DiscountCodeInvalidReason
+  code: string | null
+  discount_type: 'percentage' | 'fixed_amount' | null
+  discount_value: number | null
+}
+
+// Fila de public.discount_codes tal cual la administra Admin -> Promociones
+// -> Cupones de Descuento (ver lib/services/admin_discount_codes_service.ts).
+// La UI de Admin solo administra el catálogo; validar/redimir un código
+// sigue pasando exclusivamente por evaluate_discount_code /
+// validate_discount_code / prepare_wompi_payment / finalize_wompi_payment_attempt
+// (la base de datos es la única fuente de verdad — ver requisito 12).
+// `has_redemptions` NO es una columna: se calcula contando
+// discount_code_redemptions al listar, para que Admin sepa qué cupón ya no
+// puede borrarse físicamente (el histórico es un ledger — requisito 9) y
+// deba desactivarlo en su lugar.
+export type AdminDiscountCode = {
+  id: string
+  code: string
+  discount_type: 'percentage' | 'fixed_amount'
+  discount_value: number
+  active: boolean
+  starts_at: string | null
+  ends_at: string | null
+  created_at: string
+  updated_at: string
+  has_redemptions: boolean
 }
 
 // Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
@@ -984,6 +1059,33 @@ export type AdminOrderListItem = {
   // futuro se muestra tal cual, sin mapeo hardcodeado — ver columna "Método
   // de pago" en OrdersTable).
   payment_provider: string | null
+}
+
+// Fila de /admin/clientes — devuelta tal cual por la RPC admin_list_customers
+// (ver 20260921000000_admin_list_customers_filters.sql; el correo vive en
+// auth.users, no en profiles, por eso hace falta una RPC en vez de una
+// consulta directa vía PostgREST). El listado es la UNION deduplicada de
+// las categorías elegidas por checkbox (autenticados, suscritos al
+// Newsletter, etc.).
+//   - id: identidad estable de la fila — el id del profile (UUID como
+//     texto) cuando el cliente tiene cuenta de Supabase Auth, o el email en
+//     minúsculas cuando es un suscriptor del Newsletter sin cuenta.
+//   - full_name: de profiles para autenticados, de newsletter_subscribers.name
+//     para suscriptores sin cuenta. NULL si no hay ninguno.
+//   - phone: de profiles; '—' (NULL) para suscriptores sin cuenta.
+//   - role: profiles.role del usuario autenticado. NULL SOLO para las filas
+//     que no son un usuario de Auth (suscriptores del Newsletter sin
+//     cuenta) — esas no tienen rol y su columna "Rol" no es interactiva.
+//   - newsletter_subscribed: newsletter_subscribers.status = 'confirmed'
+//     (por profile_id o por email), nunca la sola existencia del profile.
+//     Independiente del rol (un admin puede o no estar suscrito).
+export type AdminCustomerListItem = {
+  id: string
+  full_name: string | null
+  email: string
+  phone: string | null
+  role: UserRole | null
+  newsletter_subscribed: boolean
 }
 
 // Composición REAL y ACTUAL de un Combo comprado (ver getAdminOrder en

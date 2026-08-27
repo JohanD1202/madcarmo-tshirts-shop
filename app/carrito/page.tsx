@@ -7,7 +7,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { useSavedAddresses } from '@/hooks/useSavedAddresses'
 import { useCheckoutProfileAutofill } from '@/hooks/useCheckoutProfileAutofill'
-import { useNewsletterCheckoutBenefit } from '@/hooks/useNewsletterCheckoutBenefit'
+import { useDiscountCode } from '@/hooks/useDiscountCode'
 import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
 import { loadCheckoutStep, saveCheckoutStep, clearCheckoutStep } from '@/lib/checkout/checkout_step_storage'
@@ -81,12 +81,12 @@ export default function CarritoPage() {
     saveCheckoutStep(currentStep)
   }, [currentStep])
 
-  // Vista previa (no autoritativa, ver useNewsletterCheckoutBenefit): se
-  // reevalúa cada vez que cambia el correo tipeado en el paso 2. Antes de
-  // que exista un correo, newsletterBenefit.eligible es false y el resumen
-  // no muestra ningún descuento Newsletter (requisito 26).
-  const newsletterBenefit = useNewsletterCheckoutBenefit(buyerInfo.data.customer.email)
-  const summary = useMemo(() => computeCheckoutSummary(items, newsletterBenefit), [items, newsletterBenefit])
+  // Estado del cupón de descuento — UNA sola instancia para todo el
+  // checkout (ver comentario de useDiscountCode.ts): CheckoutTotals se
+  // renderiza varias veces a la vez (sidebar desktop + acordeón mobile +
+  // paso 1), y todas deben reflejar el mismo cupón aplicado.
+  const discountCode = useDiscountCode()
+  const summary = useMemo(() => computeCheckoutSummary(items, discountCode.applied), [items, discountCode.applied])
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
   // predeterminada apenas ambas fuentes de datos están listas.
@@ -120,7 +120,6 @@ export default function CarritoPage() {
 
     // setSelectedSavedAddressId (useState directo) diferido a un microtask
     // — nunca síncrono en el cuerpo del efecto, ver react-hooks/set-state-in-effect
-    // y el mismo criterio ya usado en useNewsletterCheckoutBenefit.ts
     // (setState solo dentro de un callback async).
     queueMicrotask(() => {
       buyerInfo.applySavedAddress(defaultAddress)
@@ -326,7 +325,7 @@ export default function CarritoPage() {
             </>
           }
         >
-          <OrderSummarySidebar items={items} summary={summary} />
+          <OrderSummarySidebar items={items} summary={summary} discountCode={discountCode} customerEmail={buyerInfo.data.customer.email} />
         </Accordion>
       </div>
 
@@ -342,6 +341,8 @@ export default function CarritoPage() {
               <CheckoutSummaryStep
                 items={items}
                 summary={summary}
+                discountCode={discountCode}
+                customerEmail={buyerInfo.data.customer.email}
                 onChangeQuantity={setQuantity}
                 onRemove={removeItem}
                 onContinue={handleContinuePedido}
@@ -421,6 +422,7 @@ export default function CarritoPage() {
                 buyerInfo={buyerInfo.data}
                 items={items}
                 onRedirecting={handleRedirecting}
+                discountCode={discountCode.applied?.code ?? null}
               />
             </CheckoutStepCard>
           )}
@@ -428,7 +430,7 @@ export default function CarritoPage() {
 
         <div className="hidden md:block md:col-span-1">
           <div className="bg-gray-50 dark:bg-gray-800 rounded-2xl p-6 sticky top-6">
-            <OrderSummarySidebar items={items} summary={summary} />
+            <OrderSummarySidebar items={items} summary={summary} discountCode={discountCode} customerEmail={buyerInfo.data.customer.email} />
           </div>
         </div>
       </div>

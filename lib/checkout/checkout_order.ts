@@ -12,6 +12,10 @@ export class CheckoutValidationError extends Error {}
 export type PrepareWompiPaymentInput = {
   buyerInfo: CheckoutBuyerInfo
   items: CartItem[]
+  // Cupón ya validado por la preview del checkout (applyDiscountCodeAction)
+  // — nunca autoritativo por sí solo, prepare_wompi_payment lo vuelve a
+  // validar server-side. undefined/null cuando no se aplicó ninguno.
+  discountCode?: string | null
 }
 
 export type PreparedWompiPayment = {
@@ -32,7 +36,7 @@ export type PreparedWompiPayment = {
 // prepara un intento de pago (payment_attempts) con el precio real ya
 // recalculado server-side. El pedido real solo se crea cuando Wompi
 // confirma el pago aprobado (ver lib/payments/wompi_payment_service.ts).
-export async function prepareWompiPayment({ buyerInfo, items }: PrepareWompiPaymentInput): Promise<PreparedWompiPayment> {
+export async function prepareWompiPayment({ buyerInfo, items, discountCode }: PrepareWompiPaymentInput): Promise<PreparedWompiPayment> {
   const buyerErrors = validateCheckoutBuyerInfo(buyerInfo)
   const shippingErrors = validateCheckoutShipping(buyerInfo)
 
@@ -49,7 +53,7 @@ export async function prepareWompiPayment({ buyerInfo, items }: PrepareWompiPaym
   // NULL) — mismo criterio que create_checkout_order tenía (ver
   // 20260807010000_guest_checkout.sql). El correo/nombre/documento del
   // comprador siempre sale de buyerInfo, nunca de la sesión.
-  const result = await callPrepareWompiPaymentRpc(buildPrepareWompiPaymentParams(buyerInfo, items))
+  const result = await callPrepareWompiPaymentRpc(buildPrepareWompiPaymentParams(buyerInfo, items, discountCode))
 
   return {
     attemptId: result.attempt_id,

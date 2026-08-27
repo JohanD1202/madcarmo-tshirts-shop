@@ -1,8 +1,8 @@
 'use client'
 
-import { useEffect, useState, useTransition } from 'react'
+import { useId, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { Mail } from 'lucide-react'
+import { CheckCircle2, Info } from 'lucide-react'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { requestNewsletterSubscriptionAction } from '@/lib/actions/newsletter_actions'
 
@@ -10,10 +10,12 @@ import { requestNewsletterSubscriptionAction } from '@/lib/actions/newsletter_ac
 // requisito "El Newsletter del Footer y el de /mi-cuenta deben compartir la
 // misma lógica") — un solo componente, dos juegos de clases (variant) según
 // el fondo donde vive: negro (Footer) o tarjeta blanca (Mi Cuenta,
-// NewsletterAccountSection.tsx). La confirmación real ocurre fuera de este
-// componente (el usuario hace clic en el botón del correo, ver
-// app/newsletter/confirmar) — acá solo se dispara el envío y se muestra el
-// aviso de "revisa tu correo".
+// NewsletterAccountSection.tsx). La suscripción es inmediata (ver requisito
+// "cambio del funcionamiento del Newsletter" — ya NO existe confirmación
+// por enlace/correo): al enviar el formulario, requestNewsletterSubscriptionAction
+// ya registra el email como suscrito y lo sincroniza con MailerLite antes
+// de responder, así que acá solo se dispara el envío y se muestra el
+// estado de éxito.
 type Variant = 'footer' | 'account'
 
 const VARIANT_CLASSES: Record<
@@ -25,7 +27,6 @@ const VARIANT_CLASSES: Record<
     linkText: string
     placeholderLink: string
     checkbox: string
-    resendButton: string
     errorText: string
   }
 > = {
@@ -38,7 +39,6 @@ const VARIANT_CLASSES: Record<
     linkText: 'underline hover:text-black dark:hover:text-white transition',
     placeholderLink: 'underline decoration-dotted text-gray-500 dark:text-gray-400 cursor-default',
     checkbox: 'mt-0.5 accent-black dark:accent-white shrink-0',
-    resendButton: 'text-sm text-gray-600 hover:text-black dark:text-gray-300 dark:hover:text-white underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed',
     errorText: 'text-xs text-red-600 dark:text-red-400',
   },
   account: {
@@ -49,18 +49,17 @@ const VARIANT_CLASSES: Record<
     linkText: 'underline hover:text-black dark:hover:text-gray-200 transition',
     placeholderLink: 'underline decoration-dotted text-gray-500 cursor-default',
     checkbox: 'mt-0.5 accent-black shrink-0',
-    resendButton:
-      'text-sm text-gray-600 hover:text-black dark:text-gray-400 dark:hover:text-gray-100 underline disabled:opacity-50 disabled:no-underline disabled:cursor-not-allowed',
     errorText: 'text-xs text-red-600 dark:text-red-400',
   },
 }
 
-// Solo para la cuenta regresiva visual del botón "Reenviar correo de
-// confirmación" — el cooldown real se aplica en el servidor (ver
-// RESEND_COOLDOWN_SECONDS en lib/services/newsletter_confirmation_service.ts).
-const RESEND_COOLDOWN_SECONDS = 60
-
-type Step = 'form' | 'sent'
+// 'already' es un estado FINAL distinto de 'success' (ver requisito
+// "Newsletter: correo ya suscrito"): mismo formulario, pero cuando el
+// correo ya estaba confirmado NO se muestra el mensaje genérico
+// "¡Te has suscrito!" sino el mensaje específico que devuelve la Server
+// Action (result.message). El backend ya garantizó que no se creó ningún
+// duplicado ni se reenvió el correo de bienvenida.
+type Step = 'form' | 'success' | 'already'
 
 type NewsletterSubscribeFormProps = {
   variant: Variant
@@ -69,30 +68,54 @@ type NewsletterSubscribeFormProps = {
 
 export default function NewsletterSubscribeForm({ variant, defaultEmail }: NewsletterSubscribeFormProps) {
   const classes = VARIANT_CLASSES[variant]
+  // Footer y el modal/Mi Cuenta (variant="account") pueden estar montados
+  // a la vez en la misma página (ej. NewsletterPromoModal sobre el Footer)
+  // — un id fijo duplicaría el atributo `id` en el DOM. useId() genera uno
+  // único por instancia, como pide React para este caso.
+  const nameInputId = useId()
 
   const [step, setStep] = useState<Step>('form')
+  const [alreadyMessage, setAlreadyMessage] = useState('')
+  const [name, setName] = useState('')
   const [email, setEmail] = useState(defaultEmail ?? '')
   const [dataConsent, setDataConsent] = useState(false)
   const [termsConsent, setTermsConsent] = useState(false)
 
+  const [nameError, setNameError] = useState<string | undefined>()
   const [emailError, setEmailError] = useState<string | undefined>()
   const [dataConsentError, setDataConsentError] = useState<string | undefined>()
   const [termsConsentError, setTermsConsentError] = useState<string | undefined>()
   const [alert, setAlert] = useState<{ error?: string; success?: string }>({})
-  const [cooldown, setCooldown] = useState(0)
+  // Viene de la respuesta de requestNewsletterSubscriptionAction (nunca de
+  // un valor propio del cliente ni hardcodeado acá) — ver comentario de esa
+  // Server Action: es el mismo % que Admin -> Promociones tiene configurado
+  // para el Newsletter en este momento. undefined si esa lectura falló en
+  // el servidor: en ese caso simplemente no se muestra la línea del cupón.
+  const [discountPercentage, setDiscountPercentage] = useState<number | undefined>()
   const [isSending, startSending] = useTransition()
 
-  useEffect(() => {
-    if (cooldown <= 0) return
-    const timer = setTimeout(() => setCooldown((s) => s - 1), 1000)
-    return () => clearTimeout(timer)
-  }, [cooldown])
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault()
 
-  function sendConfirmationEmail() {
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim()
+    const nameValidationError = trimmedName ? undefined : 'El nombre es requerido'
+    const emailValidationError = validateEmail(trimmedEmail)
+    const nextDataConsentError = dataConsent ? undefined : 'Debes autorizar el tratamiento de tus datos personales para continuar.'
+    const nextTermsConsentError = termsConsent ? undefined : 'Debes certificar que conoces los términos y condiciones para continuar.'
+
+    setNameError(nameValidationError)
+    setEmailError(emailValidationError ?? undefined)
+    setDataConsentError(nextDataConsentError)
+    setTermsConsentError(nextTermsConsentError)
+
+    if (nameValidationError || emailValidationError || nextDataConsentError || nextTermsConsentError) return
+
     setAlert({})
     startSending(async () => {
       const formData = new FormData()
-      formData.set('email', email.trim())
+      formData.set('name', trimmedName)
+      formData.set('email', trimmedEmail)
       formData.set('dataConsent', String(dataConsent))
       formData.set('termsConsent', String(termsConsent))
 
@@ -102,46 +125,39 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
         return
       }
 
-      setStep('sent')
-      setCooldown(RESEND_COOLDOWN_SECONDS)
+      // Correo ya suscrito: mensaje específico, nunca el genérico de éxito.
+      if (result.alreadySubscribed) {
+        setAlreadyMessage(result.message ?? '')
+        setStep('already')
+        return
+      }
+
+      setDiscountPercentage(result.discountPercentage)
+      setStep('success')
     })
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault()
-
-    const trimmedEmail = email.trim()
-    const emailValidationError = validateEmail(trimmedEmail)
-    const nextDataConsentError = dataConsent ? undefined : 'Debes autorizar el tratamiento de tus datos personales para continuar.'
-    const nextTermsConsentError = termsConsent ? undefined : 'Debes certificar que conoces los términos y condiciones para continuar.'
-
-    setEmailError(emailValidationError ?? undefined)
-    setDataConsentError(nextDataConsentError)
-    setTermsConsentError(nextTermsConsentError)
-
-    if (emailValidationError || nextDataConsentError || nextTermsConsentError) return
-
-    sendConfirmationEmail()
-  }
-
-  function handleResend() {
-    sendConfirmationEmail()
-  }
-
-  if (step === 'sent') {
+  if (step === 'success') {
     return (
-      <div className={`flex flex-col gap-3 ${classes.label}`}>
+      <div className={`flex flex-col gap-1 ${classes.label}`}>
         <div className="flex items-start gap-2">
-          <Mail size={18} className="shrink-0 mt-0.5" />
-          <span>
-            Te hemos enviado un correo de confirmación a <strong>{email.trim()}</strong>. Revisa tu bandeja de entrada
-            (y spam) y haz clic en el botón para confirmar tu suscripción.
-          </span>
+          <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-green-600 dark:text-green-500" />
+          <span>¡Te has suscrito al Newsletter de Madcarmo!</span>
         </div>
-        {alert.error && <p className={classes.errorText}>{alert.error}</p>}
-        <button type="button" onClick={handleResend} disabled={isSending || cooldown > 0} className={`self-start ${classes.resendButton}`}>
-          {isSending ? 'Reenviando...' : cooldown > 0 ? `Reenviar correo de confirmación (${cooldown}s)` : 'Reenviar correo de confirmación'}
-        </button>
+        {typeof discountPercentage === 'number' && (
+          <p className="ml-6">
+            Te hemos enviado a tu correo un cupón de descuento con el {discountPercentage}% para tu próxima compra.
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  if (step === 'already') {
+    return (
+      <div className={`flex items-start gap-2 ${classes.label}`}>
+        <Info size={18} className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+        <span>{alreadyMessage}</span>
       </div>
     )
   }
@@ -149,6 +165,25 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-3">
       {alert.error && <p className={classes.errorText}>{alert.error}</p>}
+
+      <div className="flex flex-col gap-1">
+        <label htmlFor={nameInputId} className={classes.label}>
+          Nombre
+        </label>
+        <input
+          id={nameInputId}
+          type="text"
+          value={name}
+          onChange={(e) => {
+            setName(e.target.value)
+            setNameError(undefined)
+          }}
+          placeholder="Nombre"
+          autoComplete="given-name"
+          className={`w-full ${classes.input}`}
+        />
+        {nameError && <p className={classes.errorText}>{nameError}</p>}
+      </div>
 
       <div className="flex flex-col sm:flex-row gap-2">
         <input

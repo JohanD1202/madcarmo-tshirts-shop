@@ -79,27 +79,21 @@ export type CheckoutSummary = {
   discount: number
   // % efectivo de descuento sobre subtotal (0 si no hay descuento).
   discountPercent: number
-  // Vista previa del descuento de primera compra del Newsletter (ver
-  // getNewsletterCheckoutBenefitAction) — SOLO para mostrarlo antes de
-  // pagar, nunca lo que realmente se cobra: create_checkout_order vuelve a
-  // calcular esto desde cero en servidor. 0 mientras no se conoce el correo
-  // del comprador o no es elegible (nunca un -X% ficticio, ver requisito 26).
-  newsletterDiscount: number
-  newsletterDiscountPercent: number
-  newsletterEligible: boolean
+  // Vista previa del cupón de descuento ya aplicado en este checkout (ver
+  // hooks/useDiscountCode.ts) — SOLO para mostrarlo antes de pagar, nunca
+  // lo que realmente se cobra: prepare_wompi_payment vuelve a validar el
+  // código y a calcular el monto desde cero en servidor (ver
+  // evaluate_discount_code). 0/null mientras no hay ningún cupón aplicado.
+  discountCodeAmount: number
+  discountCodePercent: number
+  discountCodeApplied: string | null
   // true si algún item tiene envío gratis vigente o si el subtotal alcanza
   // el umbral automático (ver freeShipping en types/cart.ts / computeCartTotals).
   freeShipping: boolean
   // null representa "se calculará" (aún no hay lógica de envío)
   shippingCost: number | null
-  // Total final a mostrar al comprador (ya con newsletterDiscount restado).
+  // Total final a mostrar al comprador (ya con discountCodeAmount restado).
   total: number
-  // Mismo total, pero SIN restar newsletterDiscount — es lo que se envía
-  // como p_total a create_checkout_order (ver checkout_order_payload.ts):
-  // el servidor resta su propio cálculo verificado del descuento Newsletter
-  // a partir de este valor, nunca de `total` (que ya lo trae restado del
-  // lado del cliente) — restarlo dos veces cobraría de menos.
-  totalBeforeNewsletterDiscount: number
 }
 
 // Madcarmo solo ofrece envío a domicilio por ahora. Se modela como unión
