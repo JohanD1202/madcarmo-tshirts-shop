@@ -7,7 +7,9 @@ import {
   CUSTOMER_FILTER_KEYS,
   CUSTOMER_FILTER_LABELS,
   type CustomerFilterKey,
+  normalizeCustomerFilters,
   serializeCustomerFilters,
+  SHOW_ALL_FILTER_KEY,
 } from '@/lib/constants/customer_filters'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -66,23 +68,36 @@ export default function AdminCustomersFilterForm({ initialQuery, initialFilters 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [q])
 
+  // "Mostrar Todos" es excluyente (requisito 1): marcarlo desmarca todo lo
+  // demás; marcar cualquier otra casilla lo desmarca a él. La invariante se
+  // aplica acá en la lógica (normalizeCustomerFilters), no solo en el
+  // aspecto visual del checkbox.
   function toggleFilter(key: CustomerFilterKey, checked: boolean) {
     setSelected((prev) => {
+      if (!checked) {
+        const next = new Set(prev)
+        next.delete(key)
+        return next
+      }
+      if (key === SHOW_ALL_FILTER_KEY) return new Set<CustomerFilterKey>([SHOW_ALL_FILTER_KEY])
       const next = new Set(prev)
-      if (checked) next.add(key)
-      else next.delete(key)
+      next.delete(SHOW_ALL_FILTER_KEY)
+      next.add(key)
       return next
     })
     if (checked) setShowError(false)
   }
 
   function handleSubmit() {
-    if (selected.size === 0) {
+    // Defensa adicional: nunca navegar con un estado inválido (show_all
+    // mezclado con otros), aunque la UI ya lo evite.
+    const normalized = normalizeCustomerFilters(selected)
+    if (normalized.length === 0) {
       setShowError(true)
       return
     }
     setShowError(false)
-    navigate(q, selected)
+    navigate(q, new Set(normalized))
   }
 
   return (
@@ -101,15 +116,19 @@ export default function AdminCustomersFilterForm({ initialQuery, initialFilters 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium mb-1">Categorías de clientes</legend>
         {CUSTOMER_FILTER_KEYS.map((key) => (
-          <label key={key} className="flex items-start gap-2 text-sm">
-            <input
-              type="checkbox"
-              checked={selected.has(key)}
-              onChange={(e) => toggleFilter(key, e.target.checked)}
-              className="rounded mt-0.5"
-            />
-            <span>{CUSTOMER_FILTER_LABELS[key]}</span>
-          </label>
+          <div key={key} className={key === SHOW_ALL_FILTER_KEY ? 'mt-1 pt-2 border-t dark:border-gray-800' : undefined}>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={selected.has(key)}
+                onChange={(e) => toggleFilter(key, e.target.checked)}
+                className="rounded mt-0.5"
+              />
+              <span className={key === SHOW_ALL_FILTER_KEY ? 'font-medium' : undefined}>
+                {CUSTOMER_FILTER_LABELS[key]}
+              </span>
+            </label>
+          </div>
         ))}
       </fieldset>
 

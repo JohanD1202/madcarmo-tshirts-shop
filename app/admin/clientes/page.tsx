@@ -1,12 +1,12 @@
 import Link from 'next/link'
 import { getAdminCustomersPage } from '@/lib/services/admin_customers_service'
 import AdminCustomersFilterForm from '@/components/admin/AdminCustomersFilterForm'
+import AdminCustomersToolbar from '@/components/admin/AdminCustomersToolbar'
 import CustomersTable from '@/components/admin/CustomersTable'
 import {
-  CUSTOMER_FILTER_LABELS,
-  IMPLEMENTED_CUSTOMER_FILTER_KEYS,
   parseCustomerFilters,
   serializeCustomerFilters,
+  SHOW_ALL_FILTER_KEY,
 } from '@/lib/constants/customer_filters'
 
 const PAGE_SIZE = 20
@@ -39,44 +39,36 @@ export default async function AdminClientesPage({
   const q = typeof sp.q === 'string' ? sp.q : ''
   const page = Math.max(1, Number(sp.page) || 1)
 
-  // Sin el parámetro `f` (primera visita) se muestran por defecto todas las
-  // categorías con lógica implementada, para que Admin -> Clientes no salga
-  // vacío de entrada. Con `f` presente, mandan los checkboxes del usuario.
-  const filters = typeof sp.f === 'string'
-    ? parseCustomerFilters(sp.f)
-    : [...IMPLEMENTED_CUSTOMER_FILTER_KEYS]
+  // Sin el parámetro `f` (primera visita) se muestra "Mostrar Todos": el
+  // universo completo de clientes. Con `f` presente, mandan los checkboxes
+  // del usuario (parseCustomerFilters ya aplica la invariante de show_all).
+  const filters = typeof sp.f === 'string' ? parseCustomerFilters(sp.f) : [SHOW_ALL_FILTER_KEY]
 
-  const { items: customers, total, pendingFilters, noQueryRun } = await getAdminCustomersPage(
+  const { items: customers, total, noQueryRun } = await getAdminCustomersPage(
     { search: q || undefined, filters },
     { page, pageSize: PAGE_SIZE }
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const currentParams = { q, f: serializeCustomerFilters(filters) }
-  const pendingLabels = pendingFilters.map((key) => CUSTOMER_FILTER_LABELS[key])
+  const serializedFilters = serializeCustomerFilters(filters)
+  const currentParams = { q, f: serializedFilters }
+
+  const exportParams = new URLSearchParams()
+  if (q) exportParams.set('q', q)
+  if (serializedFilters) exportParams.set('f', serializedFilters)
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-start justify-between gap-4 mb-8">
         <h1 className="text-2xl font-semibold">Clientes</h1>
+        <AdminCustomersToolbar total={total} exportQuery={exportParams.toString()} />
       </div>
 
       <AdminCustomersFilterForm initialQuery={q} initialFilters={filters} />
 
-      {pendingLabels.length > 0 && (
-        <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800 dark:border-amber-900/50 dark:bg-amber-950/30 dark:text-amber-300">
-          {pendingLabels.length === 1
-            ? `El filtro «${pendingLabels[0]}» todavía no está implementado y no se aplicó.`
-            : `Estos filtros todavía no están implementados y no se aplicaron: ${pendingLabels.map((label) => `«${label}»`).join(', ')}.`}
-          {!noQueryRun && ' Los resultados de abajo corresponden a las demás categorías seleccionadas.'}
-        </div>
-      )}
-
       {noQueryRun ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
-          {pendingFilters.length > 0
-            ? 'Selecciona al menos una categoría disponible y presiona «Filtrar».'
-            : 'Selecciona al menos un filtro y presiona «Filtrar».'}
+          Selecciona al menos un filtro y presiona «Filtrar».
         </div>
       ) : customers.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
