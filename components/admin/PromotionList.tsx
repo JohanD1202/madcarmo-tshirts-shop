@@ -2,8 +2,8 @@
 
 import { useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Mail } from 'lucide-react'
-import type { Category, Tag, Promotion, Campaign, Gender } from '@/types/database'
+import { Plus, Pencil, Trash2, Mail, Ticket } from 'lucide-react'
+import type { Category, Tag, Promotion, Campaign, Gender, AdminDiscountCode } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
@@ -11,6 +11,7 @@ import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
 import NewsletterDiscountModal from './NewsletterDiscountModal'
+import DiscountCodesModal from './DiscountCodesModal'
 import { formatBogotaDateTime } from '@/lib/utils/bogota_time'
 
 type PromotionListProps = {
@@ -26,6 +27,11 @@ type PromotionListProps = {
   // (getNewsletterDiscountPercentage) — el valor real y actual guardado en
   // newsletter_settings, nunca un default hardcodeado en el cliente.
   newsletterDiscountPercentage: number
+  // Catálogo completo de cupones (activos e inactivos), resuelto server-side
+  // en app/admin/promociones/page.tsx (listDiscountCodes, createAdminClient).
+  // Lo administra DiscountCodesModal; tras cada mutación se hace
+  // router.refresh() para releerlo.
+  discountCodes: AdminDiscountCode[]
 }
 
 function formatDiscount(promotion: Promotion): string {
@@ -48,7 +54,7 @@ function formatWindow(promotion: Promotion): string {
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, combos, genders, campaigns, newsletterDiscountPercentage }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, combos, genders, campaigns, newsletterDiscountPercentage, discountCodes }: PromotionListProps) {
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -56,6 +62,7 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
   const [pendingId, setPendingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [newsletterModalOpen, setNewsletterModalOpen] = useState(false)
+  const [discountCodesModalOpen, setDiscountCodesModalOpen] = useState(false)
   const [error, setError] = useState('')
   const [isDeleting, startDeleteTransition] = useTransition()
   const [, startTransition] = useTransition()
@@ -92,6 +99,14 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
         <div className="flex items-center gap-3">
           <button
             type="button"
+            onClick={() => setDiscountCodesModalOpen(true)}
+            className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+          >
+            <Ticket size={16} />
+            Cupones de Descuento
+          </button>
+          <button
+            type="button"
             onClick={() => setNewsletterModalOpen(true)}
             className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
           >
@@ -116,6 +131,10 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
           currentPercentage={newsletterDiscountPercentage}
           onClose={() => setNewsletterModalOpen(false)}
         />
+      )}
+
+      {discountCodesModalOpen && (
+        <DiscountCodesModal codes={discountCodes} onClose={() => setDiscountCodesModalOpen(false)} />
       )}
 
       {error && <FormAlert error={error} />}

@@ -2,7 +2,7 @@
 
 import { useId, useState, useTransition } from 'react'
 import Link from 'next/link'
-import { CheckCircle2 } from 'lucide-react'
+import { CheckCircle2, Info } from 'lucide-react'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { requestNewsletterSubscriptionAction } from '@/lib/actions/newsletter_actions'
 
@@ -53,7 +53,13 @@ const VARIANT_CLASSES: Record<
   },
 }
 
-type Step = 'form' | 'success'
+// 'already' es un estado FINAL distinto de 'success' (ver requisito
+// "Newsletter: correo ya suscrito"): mismo formulario, pero cuando el
+// correo ya estaba confirmado NO se muestra el mensaje genérico
+// "¡Te has suscrito!" sino el mensaje específico que devuelve la Server
+// Action (result.message). El backend ya garantizó que no se creó ningún
+// duplicado ni se reenvió el correo de bienvenida.
+type Step = 'form' | 'success' | 'already'
 
 type NewsletterSubscribeFormProps = {
   variant: Variant
@@ -69,6 +75,7 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
   const nameInputId = useId()
 
   const [step, setStep] = useState<Step>('form')
+  const [alreadyMessage, setAlreadyMessage] = useState('')
   const [name, setName] = useState('')
   const [email, setEmail] = useState(defaultEmail ?? '')
   const [dataConsent, setDataConsent] = useState(false)
@@ -118,6 +125,13 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
         return
       }
 
+      // Correo ya suscrito: mensaje específico, nunca el genérico de éxito.
+      if (result.alreadySubscribed) {
+        setAlreadyMessage(result.message ?? '')
+        setStep('already')
+        return
+      }
+
       setDiscountPercentage(result.discountPercentage)
       setStep('success')
     })
@@ -135,6 +149,15 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
             Te hemos enviado a tu correo un cupón de descuento con el {discountPercentage}% para tu próxima compra.
           </p>
         )}
+      </div>
+    )
+  }
+
+  if (step === 'already') {
+    return (
+      <div className={`flex items-start gap-2 ${classes.label}`}>
+        <Info size={18} className="shrink-0 mt-0.5 text-blue-600 dark:text-blue-400" />
+        <span>{alreadyMessage}</span>
       </div>
     )
   }

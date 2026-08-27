@@ -7,11 +7,17 @@ import { AppError } from '@/lib/errors/app_error'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { type ActionState, errorMessage } from './action_state'
 import { consumeNewsletterUnsubscribeToken, type UnsubscribeResult } from '@/lib/services/newsletter_confirmation_service'
-import { upsertConfirmedNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
+import {
+  upsertConfirmedNewsletterSubscription,
+  cancelNewsletterSubscription,
+  getNewsletterSubscriptionStatus,
+} from '@/lib/services/newsletter_service'
 import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
 
 const SUBSCRIBED_MESSAGE = '¡Te has suscrito al Newsletter de Madcarmo!'
+const ALREADY_SUBSCRIBED_MESSAGE =
+  'Ya estás suscrito en nuestro newsletter, revisa tu correo en tu bandeja de entrada para que redimas tu cupón de descuento.'
 const MAILERLITE_ERROR_MESSAGE = 'No pudimos completar tu suscripción en este momento. Intenta nuevamente en unos minutos.'
 
 // Igual patrón que requireUser(), pero sin lanzar si no hay sesión: el
@@ -49,7 +55,22 @@ async function getOptionalProfileId(): Promise<string | null> {
 // nunca duplica nada, solo actualiza el nombre y reintenta el envío a
 // MailerLite si la vez anterior falló (ver caso D del requisito "manejo de
 // errores").
-export type NewsletterSubscriptionState = ActionState & { discountPercentage?: number }
+// `alreadySubscribed` distingue el segundo de los tres casos que el
+// frontend debe separar con claridad (ver requisito "Newsletter: correo ya
+// suscrito"):
+//   1. suscripción nueva exitosa      -> success (SUBSCRIBED_MESSAGE)
+//   2. el correo YA estaba 'confirmed' -> alreadySubscribed: true + message
+//      (ALREADY_SUBSCRIBED_MESSAGE) — NUNCA el mensaje genérico de éxito
+//   3. error real de MailerLite/backend -> error
+// El caso 2 se resuelve SIEMPRE server-side (getNewsletterSubscriptionStatus,
+// createAdminClient) — jamás se confía en una comprobación del cliente —, no
+// crea ni actualiza ninguna fila y no vuelve a llamar a MailerLite: la
+// operación es idempotente y el correo de bienvenida no se reenvía.
+export type NewsletterSubscriptionState = ActionState & {
+  discountPercentage?: number
+  alreadySubscribed?: boolean
+  message?: string
+}
 
 // discountPercentage viaja en la respuesta de la Server Action (nunca lo
 // manda el cliente) para que NewsletterSubscribeForm pueda mostrar "te
@@ -86,6 +107,19 @@ export async function requestNewsletterSubscriptionAction(
     if (!termsConsent) return { error: 'Debes certificar que conoces los términos y condiciones para continuar.' }
 
     const profileId = await getOptionalProfileId()
+
+    // Comprobación server-side (nunca solo cliente): si el correo ya está
+    // 'confirmed' en newsletter_subscribers, NO se vuelve a tratar como una
+    // suscripción nueva — sin UPSERT (nada de registros duplicados) y sin
+    // reenviar el correo de bienvenida/cupón. Cualquier otro estado (null,
+    // 'pending' legacy, 'unsubscribed') sigue el flujo normal de alta: el
+    // UPSERT sobre `email` reutiliza la misma fila, así que tampoco crea
+    // duplicados (ver upsertConfirmedNewsletterSubscription).
+    const existingStatus = await getNewsletterSubscriptionStatus(email)
+    if (existingStatus === 'confirmed') {
+      return { alreadySubscribed: true, message: ALREADY_SUBSCRIBED_MESSAGE }
+    }
+
     await upsertConfirmedNewsletterSubscription(email, name, profileId)
 
     const discountPercentage = await getNewsletterDiscountPercentage().catch((err) => {

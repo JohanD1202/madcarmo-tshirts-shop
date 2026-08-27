@@ -11,12 +11,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 const {
   validateEmailMock,
   upsertConfirmedNewsletterSubscriptionMock,
+  getNewsletterSubscriptionStatusMock,
   syncNewsletterSubscriberToMailerLiteMock,
   getNewsletterDiscountPercentageMock,
   getUserMock,
 } = vi.hoisted(() => ({
   validateEmailMock: vi.fn(),
   upsertConfirmedNewsletterSubscriptionMock: vi.fn(),
+  getNewsletterSubscriptionStatusMock: vi.fn(),
   syncNewsletterSubscriberToMailerLiteMock: vi.fn(),
   getNewsletterDiscountPercentageMock: vi.fn(),
   getUserMock: vi.fn(),
@@ -26,6 +28,7 @@ vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
 vi.mock('@/lib/auth/auth_form_validation', () => ({ validateEmail: validateEmailMock }))
 vi.mock('@/lib/services/newsletter_service', () => ({
   upsertConfirmedNewsletterSubscription: upsertConfirmedNewsletterSubscriptionMock,
+  getNewsletterSubscriptionStatus: getNewsletterSubscriptionStatusMock,
   cancelNewsletterSubscription: vi.fn(),
 }))
 vi.mock('@/lib/services/newsletter_confirmation_service', () => ({
@@ -61,6 +64,7 @@ describe('requestNewsletterSubscriptionAction', () => {
     getUserMock.mockResolvedValue({ data: { user: null } })
     validateEmailMock.mockReturnValue(undefined)
     upsertConfirmedNewsletterSubscriptionMock.mockResolvedValue(undefined)
+    getNewsletterSubscriptionStatusMock.mockResolvedValue(null)
     getNewsletterDiscountPercentageMock.mockResolvedValue(10)
     syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
   })
@@ -192,5 +196,63 @@ describe('requestNewsletterSubscriptionAction', () => {
     await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Johan', email: 'ana@example.com' }))
 
     expect(upsertConfirmedNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com', 'Johan', 'profile-1')
+  })
+
+  describe('correo ya suscrito (status confirmed)', () => {
+    it('devuelve alreadySubscribed con el mensaje específico, NUNCA el mensaje genérico de éxito', async () => {
+      getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
+
+      const result = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+      expect(result.alreadySubscribed).toBe(true)
+      expect(result.message).toContain('Ya estás suscrito')
+      expect(result.success).toBeUndefined()
+      expect(result.error).toBeUndefined()
+    })
+
+    it('la comprobación se hace server-side contra el email normalizado', async () => {
+      getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
+
+      await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+      expect(getNewsletterSubscriptionStatusMock).toHaveBeenCalledWith('ana@example.com')
+    })
+
+    it('no crea ningún registro (no llama a upsertConfirmedNewsletterSubscription)', async () => {
+      getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
+
+      await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+      expect(upsertConfirmedNewsletterSubscriptionMock).not.toHaveBeenCalled()
+    })
+
+    it('no vuelve a disparar el correo de bienvenida (no llama a MailerLite)', async () => {
+      getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
+
+      await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+      expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
+    })
+
+    it('idempotente: repetir la solicitud del mismo correo confirmado nunca registra ni sincroniza nada', async () => {
+      getNewsletterSubscriptionStatusMock.mockResolvedValue('confirmed')
+
+      await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+      await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+      expect(upsertConfirmedNewsletterSubscriptionMock).not.toHaveBeenCalled()
+      expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
+    })
+  })
+
+  it('correo en estado unsubscribed -> se vuelve a suscribir por el flujo normal (upsert + MailerLite), sin duplicados', async () => {
+    getNewsletterSubscriptionStatusMock.mockResolvedValue('unsubscribed')
+
+    const result = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+
+    expect(result.alreadySubscribed).toBeUndefined()
+    expect(result.success).toBeTruthy()
+    expect(upsertConfirmedNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com', 'Ana', null)
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledTimes(1)
   })
 })

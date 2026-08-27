@@ -940,6 +940,29 @@ export type ValidateDiscountCodeResult = {
   discount_value: number | null
 }
 
+// Fila de public.discount_codes tal cual la administra Admin -> Promociones
+// -> Cupones de Descuento (ver lib/services/admin_discount_codes_service.ts).
+// La UI de Admin solo administra el catálogo; validar/redimir un código
+// sigue pasando exclusivamente por evaluate_discount_code /
+// validate_discount_code / prepare_wompi_payment / finalize_wompi_payment_attempt
+// (la base de datos es la única fuente de verdad — ver requisito 12).
+// `has_redemptions` NO es una columna: se calcula contando
+// discount_code_redemptions al listar, para que Admin sepa qué cupón ya no
+// puede borrarse físicamente (el histórico es un ledger — requisito 9) y
+// deba desactivarlo en su lugar.
+export type AdminDiscountCode = {
+  id: string
+  code: string
+  discount_type: 'percentage' | 'fixed_amount'
+  discount_value: number
+  active: boolean
+  starts_at: string | null
+  ends_at: string | null
+  created_at: string
+  updated_at: string
+  has_redemptions: boolean
+}
+
 // Dominio propio de payment_attempts.status — distinto de OrderPaymentStatus
 // (el de `payment`, más abajo): 'declined'/'voided'/'error'/'stock_conflict'
 // nunca llegan a producir una fila de `payment`, porque el pedido solo se

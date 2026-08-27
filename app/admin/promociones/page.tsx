@@ -6,10 +6,11 @@ import { getCombosLite } from '@/lib/services/combos_service'
 import { getCampaigns } from '@/lib/services/campaigns_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
+import { listDiscountCodes } from '@/lib/services/admin_discount_codes_service'
 import PromotionList from '@/components/admin/PromotionList'
 
 export default async function AdminPromocionesPage() {
-  const [promotions, categories, tags, tshirts, combos, campaigns, genders, newsletterDiscountPercentage] = await Promise.all([
+  const [promotions, categories, tags, tshirts, combos, campaigns, genders, newsletterDiscountPercentage, discountCodes] = await Promise.all([
     getPromotions(),
     getCategories(),
     getTags(),
@@ -18,6 +19,7 @@ export default async function AdminPromocionesPage() {
     getCampaigns(),
     getGenders(),
     getNewsletterDiscountPercentage(),
+    listDiscountCodes(),
   ])
 
   const targetsByPromotionMap = await getPromotionTargetsForPromotions(promotions.map((promotion) => promotion.id))
@@ -34,6 +36,7 @@ export default async function AdminPromocionesPage() {
       genders={genders}
       campaigns={campaigns}
       newsletterDiscountPercentage={newsletterDiscountPercentage}
+      discountCodes={discountCodes}
     />
   )
 }
