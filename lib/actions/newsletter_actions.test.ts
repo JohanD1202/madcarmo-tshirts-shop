@@ -12,11 +12,13 @@ const {
   validateEmailMock,
   upsertConfirmedNewsletterSubscriptionMock,
   syncNewsletterSubscriberToMailerLiteMock,
+  getNewsletterDiscountPercentageMock,
   getUserMock,
 } = vi.hoisted(() => ({
   validateEmailMock: vi.fn(),
   upsertConfirmedNewsletterSubscriptionMock: vi.fn(),
   syncNewsletterSubscriberToMailerLiteMock: vi.fn(),
+  getNewsletterDiscountPercentageMock: vi.fn(),
   getUserMock: vi.fn(),
 }))
 
@@ -28,6 +30,12 @@ vi.mock('@/lib/services/newsletter_service', () => ({
 }))
 vi.mock('@/lib/services/newsletter_confirmation_service', () => ({
   consumeNewsletterUnsubscribeToken: vi.fn(),
+}))
+// getNewsletterDiscountPercentage: la ÚNICA fuente de verdad del % del
+// Newsletter (misma función que Admin -> Promociones), ver requisito
+// "mensaje de éxito del Newsletter" / "MailerLite — newsletter_discount".
+vi.mock('@/lib/services/newsletter_settings_service', () => ({
+  getNewsletterDiscountPercentage: getNewsletterDiscountPercentageMock,
 }))
 vi.mock('@/lib/newsletter/mailerlite_client', () => ({
   syncNewsletterSubscriberToMailerLite: syncNewsletterSubscriberToMailerLiteMock,
@@ -53,6 +61,7 @@ describe('requestNewsletterSubscriptionAction', () => {
     getUserMock.mockResolvedValue({ data: { user: null } })
     validateEmailMock.mockReturnValue(undefined)
     upsertConfirmedNewsletterSubscriptionMock.mockResolvedValue(undefined)
+    getNewsletterDiscountPercentageMock.mockResolvedValue(10)
     syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
   })
 
@@ -92,13 +101,45 @@ describe('requestNewsletterSubscriptionAction', () => {
     expect(upsertConfirmedNewsletterSubscriptionMock).not.toHaveBeenCalled()
   })
 
-  it('nombre + email válidos -> registra el subscriber como confirmed inmediatamente Y sincroniza con MailerLite', async () => {
+  it('nombre + email válidos -> registra el subscriber como confirmed inmediatamente Y sincroniza con MailerLite (incluyendo el % vigente)', async () => {
     const result = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Johan', email: 'ana@example.com' }))
 
     expect(result.error).toBeUndefined()
     expect(result.success).toBeTruthy()
     expect(upsertConfirmedNewsletterSubscriptionMock).toHaveBeenCalledWith('ana@example.com', 'Johan', null)
-    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Johan')
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Johan', 10)
+  })
+
+  it('el % del descuento viaja en la respuesta de la acción, tal cual lo devuelve getNewsletterDiscountPercentage (sin hardcodear, sin duplicar la config)', async () => {
+    getNewsletterDiscountPercentageMock.mockResolvedValue(15)
+
+    const result = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Johan', email: 'ana@example.com' }))
+
+    expect(result.discountPercentage).toBe(15)
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Johan', 15)
+  })
+
+  it('si Admin cambia el % (10 -> 20), la siguiente suscripción usa 20 en el mensaje Y en MailerLite, no un valor viejo cacheado', async () => {
+    getNewsletterDiscountPercentageMock.mockResolvedValueOnce(10).mockResolvedValueOnce(20)
+
+    const first = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Ana', email: 'ana@example.com' }))
+    const second = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Beto', email: 'beto@example.com' }))
+
+    expect(first.discountPercentage).toBe(10)
+    expect(second.discountPercentage).toBe(20)
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenNthCalledWith(1, 'ana@example.com', 'Ana', 10)
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenNthCalledWith(2, 'beto@example.com', 'Beto', 20)
+  })
+
+  it('si getNewsletterDiscountPercentage falla, la suscripción igual se completa (dato accesorio, no bloqueante) sin enviar un % inventado', async () => {
+    getNewsletterDiscountPercentageMock.mockRejectedValue(new Error('DB caída'))
+
+    const result = await requestNewsletterSubscriptionAction({}, makeFormData({ name: 'Johan', email: 'ana@example.com' }))
+
+    expect(result.error).toBeUndefined()
+    expect(result.success).toBeTruthy()
+    expect(result.discountPercentage).toBeUndefined()
+    expect(syncNewsletterSubscriberToMailerLiteMock).toHaveBeenCalledWith('ana@example.com', 'Johan', undefined)
   })
 
   it('el registro local ocurre ANTES de sincronizar con MailerLite', async () => {

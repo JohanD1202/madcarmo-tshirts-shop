@@ -1031,6 +1031,21 @@ export type AdminOrderListItem = {
   payment_provider: string | null
 }
 
+// Fila de /admin/clientes — devuelta tal cual por la RPC admin_list_customers
+// (ver 20260920000000_admin_list_customers.sql; el correo vive en
+// auth.users, no en profiles, por eso hace falta una RPC en vez de una
+// consulta directa vía PostgREST). full_name es NULL si el cliente nunca
+// completó su nombre en Mi Cuenta; phone NULL si nunca lo agregó.
+// newsletter_subscribed sale de newsletter_subscribers.status = 'confirmed'
+// (por profile_id o por email), nunca de la sola existencia del profile.
+export type AdminCustomerListItem = {
+  id: string
+  full_name: string | null
+  email: string
+  phone: string | null
+  newsletter_subscribed: boolean
+}
+
 // Composición REAL y ACTUAL de un Combo comprado (ver getAdminOrder en
 // orders_service.ts) — order_items no congela la composición del Combo al
 // momento de la compra (solo su nombre/referencia/precio propios, como

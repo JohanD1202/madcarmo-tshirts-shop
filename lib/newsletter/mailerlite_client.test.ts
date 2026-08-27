@@ -195,6 +195,46 @@ describe('syncNewsletterSubscriberToMailerLite', () => {
     expect(JSON.parse(init.body as string)).not.toHaveProperty('fields')
   })
 
+  // ---- discountPercentage -> fields.newsletter_discount (campo personalizado, ver requisito "MailerLite — newsletter_discount") ----
+  it('con discountPercentage -> se envía dentro de fields.newsletter_discount, como número (nunca con el símbolo %)', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    const result = await syncNewsletterSubscriberToMailerLite('ana@example.com', 'Johan', 15)
+
+    expect(result).toEqual({ ok: true })
+    const [, init] = fetchMock.mock.calls[0]
+    const body = JSON.parse(init.body as string)
+    expect(body).toEqual({ email: 'ana@example.com', fields: { name: 'Johan', newsletter_discount: 15 }, groups: ['group-123'] })
+    expect(typeof body.fields.newsletter_discount).toBe('number')
+  })
+
+  it('discountPercentage sin nombre -> igual se envía fields.newsletter_discount, sin fields.name', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com', null, 20)
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string).fields).toEqual({ newsletter_discount: 20 })
+  })
+
+  it('discountPercentage undefined/null -> nunca incluye fields.newsletter_discount (nunca un valor inventado)', async () => {
+    process.env.MAILERLITE_GROUP_ID = 'group-123'
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 201, json: async () => ({ data: {} }) })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { syncNewsletterSubscriberToMailerLite } = await import('./mailerlite_client')
+    await syncNewsletterSubscriberToMailerLite('ana@example.com', 'Johan', null)
+
+    const [, init] = fetchMock.mock.calls[0]
+    expect(JSON.parse(init.body as string).fields).toEqual({ name: 'Johan' })
+  })
+
   it('reintento con el mismo email+nombre -> mismo payload, sin crear un segundo subscriber (upsert nativo de MailerLite)', async () => {
     process.env.MAILERLITE_GROUP_ID = 'group-123'
     const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ data: { id: 'sub-1' } }) })

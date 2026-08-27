@@ -79,6 +79,12 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
   const [dataConsentError, setDataConsentError] = useState<string | undefined>()
   const [termsConsentError, setTermsConsentError] = useState<string | undefined>()
   const [alert, setAlert] = useState<{ error?: string; success?: string }>({})
+  // Viene de la respuesta de requestNewsletterSubscriptionAction (nunca de
+  // un valor propio del cliente ni hardcodeado acá) — ver comentario de esa
+  // Server Action: es el mismo % que Admin -> Promociones tiene configurado
+  // para el Newsletter en este momento. undefined si esa lectura falló en
+  // el servidor: en ese caso simplemente no se muestra la línea del cupón.
+  const [discountPercentage, setDiscountPercentage] = useState<number | undefined>()
   const [isSending, startSending] = useTransition()
 
   function handleSubmit(e: React.FormEvent) {
@@ -112,15 +118,23 @@ export default function NewsletterSubscribeForm({ variant, defaultEmail }: Newsl
         return
       }
 
+      setDiscountPercentage(result.discountPercentage)
       setStep('success')
     })
   }
 
   if (step === 'success') {
     return (
-      <div className={`flex items-start gap-2 ${classes.label}`}>
-        <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-green-600 dark:text-green-500" />
-        <span>¡Te has suscrito al Newsletter de Madcarmo!</span>
+      <div className={`flex flex-col gap-1 ${classes.label}`}>
+        <div className="flex items-start gap-2">
+          <CheckCircle2 size={18} className="shrink-0 mt-0.5 text-green-600 dark:text-green-500" />
+          <span>¡Te has suscrito al Newsletter de Madcarmo!</span>
+        </div>
+        {typeof discountPercentage === 'number' && (
+          <p className="ml-6">
+            Te hemos enviado a tu correo un cupón de descuento con el {discountPercentage}% para tu próxima compra.
+          </p>
+        )}
       </div>
     )
   }

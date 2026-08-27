@@ -8,6 +8,7 @@ import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { type ActionState, errorMessage } from './action_state'
 import { consumeNewsletterUnsubscribeToken, type UnsubscribeResult } from '@/lib/services/newsletter_confirmation_service'
 import { upsertConfirmedNewsletterSubscription, cancelNewsletterSubscription } from '@/lib/services/newsletter_service'
+import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
 
 const SUBSCRIBED_MESSAGE = '¡Te has suscrito al Newsletter de Madcarmo!'
@@ -48,10 +49,26 @@ async function getOptionalProfileId(): Promise<string | null> {
 // nunca duplica nada, solo actualiza el nombre y reintenta el envío a
 // MailerLite si la vez anterior falló (ver caso D del requisito "manejo de
 // errores").
+export type NewsletterSubscriptionState = ActionState & { discountPercentage?: number }
+
+// discountPercentage viaja en la respuesta de la Server Action (nunca lo
+// manda el cliente) para que NewsletterSubscribeForm pueda mostrar "te
+// enviamos un cupón del X%" con el mismo % que Admin -> Promociones tiene
+// configurado — getNewsletterDiscountPercentage() es la ÚNICA fuente de
+// verdad de ese número en todo Madcarmo (misma función que ya usa
+// NewsletterDiscountModal y, dentro de Postgres, create_checkout_order) —
+// ver lib/services/newsletter_settings_service.ts. El mismo valor, leído
+// una sola vez, se manda también a MailerLite como fields.newsletter_discount
+// (ver syncNewsletterSubscriberToMailerLite) para que el correo de
+// bienvenida ya diseñado muestre el % correcto — nunca dos lecturas ni dos
+// configuraciones distintas. Si esta lectura falla, la suscripción entera
+// NO debe fallar por eso (es un dato accesorio, no el registro en sí):
+// discountPercentage queda undefined, el mensaje de éxito simplemente no
+// añade la línea del cupón, y a MailerLite no se le manda ese campo.
 export async function requestNewsletterSubscriptionAction(
   _prevState: ActionState,
   formData: FormData
-): Promise<ActionState> {
+): Promise<NewsletterSubscriptionState> {
   try {
     const name = (formData.get('name') as string | null)?.trim() ?? ''
     const email = (formData.get('email') as string | null)?.trim() ?? ''
@@ -71,6 +88,11 @@ export async function requestNewsletterSubscriptionAction(
     const profileId = await getOptionalProfileId()
     await upsertConfirmedNewsletterSubscription(email, name, profileId)
 
+    const discountPercentage = await getNewsletterDiscountPercentage().catch((err) => {
+      console.error('Error leyendo el % de descuento del Newsletter:', err)
+      return undefined
+    })
+
     // MailerLite rechaza explícitamente la suscripción, o falla de forma
     // transitoria (red/5xx) — en ambos casos se informa el error acá, NUNCA
     // un éxito falso (ver requisito "manejo de errores", casos B y D). El
@@ -78,14 +100,14 @@ export async function requestNewsletterSubscriptionAction(
     // reintentar esta misma solicitud no crea una segunda fila ni un
     // segundo suscriptor en MailerLite), así que reenviar el formulario
     // simplemente reintenta la sincronización.
-    const mailerliteResult = await syncNewsletterSubscriberToMailerLite(email, name)
+    const mailerliteResult = await syncNewsletterSubscriberToMailerLite(email, name, discountPercentage)
     if (!mailerliteResult.ok) {
       console.error(`Error sincronizando ${email} con MailerLite:`, mailerliteResult.error)
       return { error: MAILERLITE_ERROR_MESSAGE }
     }
 
     revalidatePath('/mi-cuenta')
-    return { success: SUBSCRIBED_MESSAGE }
+    return { success: SUBSCRIBED_MESSAGE, discountPercentage }
   } catch (err) {
     return { error: errorMessage(err, MAILERLITE_ERROR_MESSAGE) }
   }

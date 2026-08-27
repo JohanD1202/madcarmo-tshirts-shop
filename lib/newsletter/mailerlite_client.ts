@@ -115,18 +115,43 @@ export type SyncSubscriberResult = { ok: true } | { ok: false; error: string }
 // alimenta la etiqueta de personalización $name dentro del editor de
 // MailerLite — nunca se envía literalmente el texto "$name" como valor,
 // eso lo resuelve MailerLite al momento de enviar. NULL/undefined/vacío
-// omite `fields` por completo (nunca se manda una cadena vacía) — cubre
+// omite ese campo por completo (nunca se manda una cadena vacía) — cubre
 // suscriptores de antes de que este campo existiera en Madcarmo.
-export async function syncNewsletterSubscriberToMailerLite(email: string, name?: string | null): Promise<SyncSubscriberResult> {
+//
+// `discountPercentage` viaja dentro de `fields.newsletter_discount` — el
+// campo PERSONALIZADO ya creado a mano en MailerLite (nombre exacto pedido
+// por la tarea, coincide con la variable que ya usa la plantilla del
+// correo de bienvenida). Se envía como número (1-100), nunca como texto
+// con el símbolo "%" — MailerLite es quien decide cómo formatearlo al
+// renderizar la plantilla. Únicamente sirve para PERSONALIZAR el texto del
+// correo: nunca es la fuente de verdad del descuento real (eso lo sigue
+// validando el checkout server-side contra discount_codes/MADCARMO10, ver
+// lib/services/discount_code_service.ts — este valor nunca se usa para
+// calcular un cobro). El llamador (requestNewsletterSubscriptionAction) lo
+// obtiene siempre de newsletter_settings vía getNewsletterDiscountPercentage()
+// — la misma función que ya usa Admin -> Promociones — nunca hardcodeado
+// acá. undefined/null (ej. si esa lectura falló) omite el campo por
+// completo en vez de mandar un valor inventado.
+export async function syncNewsletterSubscriberToMailerLite(
+  email: string,
+  name?: string | null,
+  discountPercentage?: number | null
+): Promise<SyncSubscriberResult> {
   try {
     const groupId = await resolveGroupId()
     const trimmedName = name?.trim() || null
+
+    const fields: Record<string, string | number> = {}
+    if (trimmedName) fields.name = trimmedName
+    if (typeof discountPercentage === 'number' && Number.isFinite(discountPercentage)) {
+      fields.newsletter_discount = discountPercentage
+    }
 
     await mailerliteFetch('/subscribers', {
       method: 'POST',
       body: JSON.stringify({
         email,
-        ...(trimmedName ? { fields: { name: trimmedName } } : {}),
+        ...(Object.keys(fields).length > 0 ? { fields } : {}),
         ...(groupId ? { groups: [groupId] } : {}),
       }),
     })
