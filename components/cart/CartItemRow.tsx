@@ -97,8 +97,26 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
               <VariantDisplay color={item.color} size={item.size} displaySize="md" layout="inline" />
             </div>
             {item.productType === 'combo' && combo && <ComboCompositionToggle combo={combo} className="mt-2" />}
+            {/* Precio unitario. Con promoción vigente (item.originalPrice ya
+                viene resuelto server-side por cart_enrichment, > item.price)
+                se muestra el precio actual + el original tachado, con el
+                MISMO tratamiento visual que PriceDisplay/los cards de
+                producto (actual en rojo, original en gris tachado) — sin
+                porcentaje. Sin promoción, exactamente igual que antes. */}
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
-              <span className="font-bold text-gray-700 dark:text-gray-200">${item.price.toLocaleString('es-CO')}</span> c/u
+              {item.originalPrice > item.price ? (
+                <>
+                  <span className="font-bold text-red-600 dark:text-red-500">${item.price.toLocaleString('es-CO')}</span>{' '}
+                  <span className="text-gray-400 dark:text-gray-500 line-through">
+                    ${item.originalPrice.toLocaleString('es-CO')}
+                  </span>{' '}
+                  c/u
+                </>
+              ) : (
+                <>
+                  <span className="font-bold text-gray-700 dark:text-gray-200">${item.price.toLocaleString('es-CO')}</span> c/u
+                </>
+              )}
             </p>
           </div>
 

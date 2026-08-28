@@ -178,12 +178,7 @@ export default function CartDrawer() {
 
               {totals.discount > 0 && (
                 <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 mb-2">
-                  <span className="flex items-center gap-2">
-                    Descuento aplicado
-                    <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
-                      {totals.discountPercent}%
-                    </span>
-                  </span>
+                  <span>Descuentos</span>
                   <span className="text-red-600 font-bold">
                     -${totals.discount.toLocaleString('es-CO')}
                   </span>
