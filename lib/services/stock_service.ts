@@ -120,7 +120,7 @@ async function buildTshirtStockRows(filters: AdminStockFilters, lowStockThreshol
       genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
       categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
       tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
-      madeToOrder: filters.madeToOrder && filters.madeToOrder !== 'all' ? filters.madeToOrder : undefined,
+      madeToOrder: filters.madeToOrder || undefined,
     },
     { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
   )
@@ -149,7 +149,7 @@ async function buildCapStockRows(filters: AdminStockFilters, lowStockThreshold: 
       genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
       categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
       tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
-      madeToOrder: filters.madeToOrder && filters.madeToOrder !== 'all' ? filters.madeToOrder : undefined,
+      madeToOrder: filters.madeToOrder || undefined,
     },
     { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
   )
@@ -239,7 +239,7 @@ export async function getAdminStockProductsPage(
   // los Combos no tienen la propiedad made_to_order y no hay helper masivo de
   // Sale para ellos. Con cualquiera de esos dos filtros activo, el listado
   // deja de incluir Combos (ver AdminStockFilters en types/database.ts).
-  const madeToOrderActive = Boolean(filters.madeToOrder && filters.madeToOrder !== 'all')
+  const madeToOrderActive = Boolean(filters.madeToOrder)
   const excludeNonTshirtCapTypes = madeToOrderActive || Boolean(filters.onlySale)
 
   const lowStockThreshold = await getLowStockThreshold()

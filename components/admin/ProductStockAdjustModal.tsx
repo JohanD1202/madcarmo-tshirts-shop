@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import {
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
@@ -22,6 +22,7 @@ import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+import TshirtVariantsManagerModal from './TshirtVariantsManagerModal'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
 
 type ProductStockAdjustModalProps = {
@@ -214,6 +215,11 @@ function ProductStockAdjustModalContent({
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [isPending, startTransition] = useTransition()
+  // "Nueva variante" (solo camisetas) — abre el mismo panel de variantes que
+  // usa Camisetas. reloadNonce fuerza a re-cargar variantes/movimientos tras
+  // guardar en ese panel.
+  const [newVariantOpen, setNewVariantOpen] = useState(false)
+  const [reloadNonce, setReloadNonce] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -245,7 +251,7 @@ function ProductStockAdjustModalContent({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- showToast es estable; el remount por key ya cubre el cambio de producto.
-  }, [row.product_id, productType])
+  }, [row.product_id, productType, reloadNonce])
 
   const pendingChanges = useMemo<PendingChange[]>(() => {
     if (!variants) return []
@@ -337,9 +343,22 @@ function ProductStockAdjustModalContent({
         }
       >
         <div className="flex flex-col gap-5">
-          <div>
-            <p className="text-sm font-medium">{row.product_name}</p>
-            <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium">{row.product_name}</p>
+              <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
+            </div>
+            {productType === 'tshirt' && (
+              <button
+                type="button"
+                onClick={() => setNewVariantOpen(true)}
+                disabled={loading || isPending}
+                className="shrink-0 px-3 py-1.5 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50 flex items-center gap-1.5"
+              >
+                <Plus size={14} />
+                Nueva variante
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -419,6 +438,17 @@ function ProductStockAdjustModalContent({
           </div>
         }
       />
+
+      {productType === 'tshirt' && (
+        <TshirtVariantsManagerModal
+          open={newVariantOpen}
+          tshirtId={row.product_id}
+          tshirtName={row.product_name}
+          currentVariants={variants ?? []}
+          onClose={() => setNewVariantOpen(false)}
+          onSaved={() => setReloadNonce((n) => n + 1)}
+        />
+      )}
     </>
   )
 }

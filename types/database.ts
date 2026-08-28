@@ -1469,12 +1469,6 @@ export type AdminStockProductType = StockProductType | 'combo'
 // ambos se combinan con AND en getAdminStockProductsPage.
 export type AdminStockProductTypeFilter = 'all' | AdminStockProductType
 
-// Filtro "Bajo pedido" — 'all' no filtra; 'yes'/'no' restringen a
-// made_to_order = true/false. Solo aplica a camisetas y gorras (los Combos
-// no tienen esta propiedad): cuando es 'yes' o 'no', getAdminStockProductsPage
-// deja de listar Combos.
-export type AdminStockMadeToOrderFilter = 'all' | 'yes' | 'no'
-
 export type AdminStockFilters = {
   search?: string
   availability?: AdminStockAvailabilityFilter
@@ -1487,7 +1481,11 @@ export type AdminStockFilters = {
   genderIds?: string[]
   categoryIds?: string[]
   tagIds?: string[]
-  madeToOrder?: AdminStockMadeToOrderFilter
+  // Checkbox "Bajo Pedido": true -> solo productos con made_to_order = true.
+  // false/undefined no filtra. Solo aplica a camisetas y gorras (los Combos
+  // no tienen esta propiedad): con el checkbox activo, getAdminStockProductsPage
+  // deja de listar Combos.
+  madeToOrder?: boolean
   // "Solo en Sale": restringe a productos con una promoción vigente ahora
   // mismo, reutilizando getTshirtIdsOnSale() (la misma lógica del filtro
   // "Solo en Sale" de /admin/camisetas). Gorras nunca participan de

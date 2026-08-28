@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import type { Category, Gender, Tag } from '@/types/database'
-import type { TshirtVisibilityFilter, TshirtMadeToOrderFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
+import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 
 type AdminTshirtsFilterFormProps = {
   categories: Category[]
@@ -19,7 +19,7 @@ type AdminTshirtsFilterFormProps = {
   initialGenderIds: string[]
   initialTagIds: string[]
   initialVisibility: TshirtVisibilityFilter
-  initialMadeToOrder: TshirtMadeToOrderFilter
+  initialMadeToOrder: boolean
   initialSale: boolean
 }
 
@@ -42,7 +42,7 @@ export default function AdminTshirtsFilterForm({
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
   const [tagIds, setTagIds] = useState<string[]>(initialTagIds)
   const [visibility, setVisibility] = useState<TshirtVisibilityFilter>(initialVisibility)
-  const [madeToOrder, setMadeToOrder] = useState<TshirtMadeToOrderFilter>(initialMadeToOrder)
+  const [madeToOrder, setMadeToOrder] = useState(initialMadeToOrder)
   const [sale, setSale] = useState(initialSale)
 
   // Sin categoría seleccionada: ninguna etiqueta. Con una seleccionada: solo
@@ -78,7 +78,7 @@ export default function AdminTshirtsFilterForm({
     genderIds.forEach((id) => params.append('gender', id))
     tagIds.forEach((id) => params.append('tag', id))
     if (visibility !== 'all') params.set('visibility', visibility)
-    if (madeToOrder !== 'all') params.set('made_to_order', madeToOrder)
+    if (madeToOrder) params.set('made_to_order', '1')
     if (sale) params.set('sale', '1')
 
     router.push(`/admin/camisetas?${params.toString()}`)
@@ -102,15 +102,6 @@ export default function AdminTshirtsFilterForm({
           <option value="all">Visibles y ocultas</option>
           <option value="visible">Solo visibles</option>
           <option value="hidden">Solo ocultas</option>
-        </select>
-        <select
-          value={madeToOrder}
-          onChange={(e) => setMadeToOrder(e.target.value as TshirtMadeToOrderFilter)}
-          className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
-        >
-          <option value="all">Bajo pedido: todos</option>
-          <option value="yes">Solo bajo pedido</option>
-          <option value="no">Solo no bajo pedido</option>
         </select>
       </div>
 
@@ -146,15 +137,27 @@ export default function AdminTshirtsFilterForm({
       )}
 
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={sale}
-            onChange={(e) => setSale(e.target.checked)}
-            className="rounded"
-          />
-          Solo en Sale
-        </label>
+        <div className="flex items-center gap-4 flex-wrap">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={madeToOrder}
+              onChange={(e) => setMadeToOrder(e.target.checked)}
+              className="rounded"
+            />
+            Bajo Pedido
+          </label>
+
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={sale}
+              onChange={(e) => setSale(e.target.checked)}
+              className="rounded"
+            />
+            Solo en Sale
+          </label>
+        </div>
 
         <button
           type="submit"

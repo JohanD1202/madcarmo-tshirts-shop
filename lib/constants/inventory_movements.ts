@@ -2,7 +2,6 @@ import type {
   InventoryMovementType,
   AdminStockAvailabilityFilter,
   AdminStockProductTypeFilter,
-  AdminStockMadeToOrderFilter,
 } from '@/types/database'
 
 // Valores reales del CHECK inventory_movements_movement_type_check (ver
@@ -56,15 +55,4 @@ export const ADMIN_STOCK_PRODUCT_TYPE_LABELS: Record<AdminStockProductTypeFilter
   tshirt: 'Camisetas',
   cap: 'Gorras',
   combo: 'Combos',
-}
-
-// Filtro "Bajo pedido" de Admin -> Stock (ver AdminStockMadeToOrderFilter).
-// Solo aplica a camisetas y gorras; con 'yes'/'no' el listado deja de
-// mostrar Combos (no tienen esta propiedad).
-export const ADMIN_STOCK_MADE_TO_ORDER_VALUES: AdminStockMadeToOrderFilter[] = ['all', 'yes', 'no']
-
-export const ADMIN_STOCK_MADE_TO_ORDER_LABELS: Record<AdminStockMadeToOrderFilter, string> = {
-  all: 'Bajo pedido: todos',
-  yes: 'Solo bajo pedido',
-  no: 'Solo no bajo pedido',
 }

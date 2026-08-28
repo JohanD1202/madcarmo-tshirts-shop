@@ -23,6 +23,7 @@ import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import TshirtVariantsManager from './TshirtVariantsManager'
 import type { DraftVariant } from './BulkVariantsPicker'
+import { variantKey, diffVariants } from '@/lib/admin/tshirt_variants_persist'
 import NewProductImagesManager from './NewProductImagesManager'
 import NewPromotionPicker from './NewPromotionPicker'
 import SeoManageDraftButton from './SeoManageDraftButton'
@@ -81,27 +82,10 @@ function sameIds(a: string[], b: string[]): boolean {
   return a.every((id) => setB.has(id))
 }
 
-function variantKey(color: string, size: string): string {
-  return `${color.trim().toLowerCase()}::${size}`
-}
-
-// Compara el borrador de variantes (editado libremente en pantalla, sin
-// tocar el servidor) contra las variantes reales de la camiseta — mismo
-// criterio de igualdad (color normalizado + talla) que ya usa
-// BulkVariantsPicker/TshirtVariantsManager para agrupar. Se llama una sola
-// vez, al enviar "Guardar cambios" (ver handleSubmit), nunca en cada click.
-function diffVariants(
-  original: { id: string; color: string; size: string }[],
-  draft: DraftVariant[]
-): { toAdd: DraftVariant[]; toRemove: { id: string; color: string; size: string }[] } {
-  const draftKeys = new Set(draft.map((v) => variantKey(v.color, v.size)))
-  const originalKeys = new Set(original.map((v) => variantKey(v.color, v.size)))
-
-  return {
-    toAdd: draft.filter((v) => !originalKeys.has(variantKey(v.color, v.size))),
-    toRemove: original.filter((v) => !draftKeys.has(variantKey(v.color, v.size))),
-  }
-}
+// `variantKey` (color normalizado + talla) y `diffVariants` (borrador vs.
+// variantes reales) viven en lib/admin/tshirt_variants_persist.ts — el mismo
+// módulo que usa el modal "Nueva variante" de Admin -> Stock, para que
+// ambos puntos de entrada compartan idéntico criterio sin duplicarlo.
 
 const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
   SIZE_ORDER.map((size) => ({ color, size, stock: '' }))

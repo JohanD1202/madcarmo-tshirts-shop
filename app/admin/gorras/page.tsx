@@ -4,7 +4,6 @@ import { getAdminCapsPage, getCapOrderRanks } from '@/lib/services/caps_service'
 import { getGenders } from '@/lib/services/genders_service'
 import AdminCapsFilterForm from '@/components/admin/AdminCapsFilterForm'
 import CapList from '@/components/admin/CapList'
-import type { CapMadeToOrderFilter } from '@/lib/infrastructure/datasources/caps_datasource'
 
 const PAGE_SIZE = 20
 
@@ -39,8 +38,7 @@ export default async function AdminGorrasPage({
   const sp = await searchParams
   const q = typeof sp.q === 'string' ? sp.q : ''
   const genderIds = toArray(sp.gender)
-  const madeToOrderRaw = typeof sp.made_to_order === 'string' ? sp.made_to_order : ''
-  const madeToOrder: CapMadeToOrderFilter = madeToOrderRaw === 'yes' || madeToOrderRaw === 'no' ? madeToOrderRaw : 'all'
+  const madeToOrder = sp.made_to_order === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
   const [{ items: gorras, total }, genders, ranks] = await Promise.all([
@@ -48,7 +46,7 @@ export default async function AdminGorrasPage({
       {
         search: q || undefined,
         genderIds: genderIds.length ? genderIds : undefined,
-        madeToOrder,
+        madeToOrder: madeToOrder || undefined,
       },
       { page, pageSize: PAGE_SIZE }
     ),
@@ -61,7 +59,7 @@ export default async function AdminGorrasPage({
   const currentParams = {
     q,
     gender: genderIds,
-    made_to_order: madeToOrder === 'all' ? '' : madeToOrder,
+    made_to_order: madeToOrder ? '1' : '',
   }
   const listHref = buildPageHref(currentParams, page)
   const fromParam = encodeURIComponent(listHref)

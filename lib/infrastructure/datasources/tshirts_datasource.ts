@@ -2,11 +2,6 @@ import { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtV
 
 export type TshirtVisibilityFilter = 'all' | 'visible' | 'hidden'
 
-// Filtro "Bajo pedido" del buscador de Admin: 'all' no filtra; 'yes'/'no'
-// restringen a made_to_order = true/false. Columna directa de `tshirt`, se
-// aplica igual que `visibility` (sin resolver ids en la capa de servicio).
-export type TshirtMadeToOrderFilter = 'all' | 'yes' | 'no'
-
 export type TshirtsPageFilters = {
   // Matchea `name` O `reference` (ej. "MDC-0042") — ver
   // buildNameOrReferenceFilter en tshirts_datasource_impl.ts.
@@ -19,8 +14,10 @@ export type TshirtsPageFilters = {
   genderIds?: string[]
   tagIds?: string[]
   visibility?: TshirtVisibilityFilter
-  // 'yes'/'no' -> .eq('made_to_order', true/false). 'all'/undefined no filtra.
-  madeToOrder?: TshirtMadeToOrderFilter
+  // Checkbox "Bajo Pedido" del buscador de Admin: true -> .eq('made_to_order',
+  // true). false/undefined no filtra. Columna directa de `tshirt`, se aplica
+  // igual que `visibility` (sin resolver ids en la capa de servicio).
+  madeToOrder?: boolean
   // Restringe a is_visible = true Y al menos una categoría activa (uso storefront).
   onlyPublic?: boolean
   // Restringe el resultado a este conjunto de ids (ej. filtro "en Sale",

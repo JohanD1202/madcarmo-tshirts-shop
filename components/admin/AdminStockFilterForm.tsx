@@ -8,14 +8,11 @@ import {
   ADMIN_STOCK_AVAILABILITY_LABELS,
   ADMIN_STOCK_PRODUCT_TYPE_VALUES,
   ADMIN_STOCK_PRODUCT_TYPE_LABELS,
-  ADMIN_STOCK_MADE_TO_ORDER_VALUES,
-  ADMIN_STOCK_MADE_TO_ORDER_LABELS,
 } from '@/lib/constants/inventory_movements'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import type {
   AdminStockAvailabilityFilter,
   AdminStockProductTypeFilter,
-  AdminStockMadeToOrderFilter,
   Category,
   Gender,
   Tag,
@@ -32,7 +29,7 @@ type AdminStockFilterFormProps = {
   initialQuery: string
   initialAvailability: AdminStockAvailabilityFilter
   initialProductType: AdminStockProductTypeFilter
-  initialMadeToOrder: AdminStockMadeToOrderFilter
+  initialMadeToOrder: boolean
   initialOnlySale: boolean
   initialCategoryIds: string[]
   initialGenderIds: string[]
@@ -65,7 +62,7 @@ export default function AdminStockFilterForm({
   const [q, setQ] = useState(initialQuery)
   const [availability, setAvailability] = useState<AdminStockAvailabilityFilter>(initialAvailability)
   const [productType, setProductType] = useState<AdminStockProductTypeFilter>(initialProductType)
-  const [madeToOrder, setMadeToOrder] = useState<AdminStockMadeToOrderFilter>(initialMadeToOrder)
+  const [madeToOrder, setMadeToOrder] = useState(initialMadeToOrder)
   const [onlySale, setOnlySale] = useState(initialOnlySale)
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds)
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
@@ -97,7 +94,7 @@ export default function AdminStockFilterForm({
     if (q) params.set('q', q)
     if (availability !== 'all') params.set('availability', availability)
     if (productType !== 'all') params.set('product_type', productType)
-    if (madeToOrder !== 'all') params.set('made_to_order', madeToOrder)
+    if (madeToOrder) params.set('made_to_order', '1')
     if (onlySale) params.set('sale', '1')
     categoryIds.forEach((id) => params.append('category', id))
     genderIds.forEach((id) => params.append('gender', id))
@@ -144,19 +141,17 @@ export default function AdminStockFilterForm({
           ))}
         </select>
 
-        <select
-          value={madeToOrder}
-          onChange={(e) => setMadeToOrder(e.target.value as AdminStockMadeToOrderFilter)}
-          className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
-        >
-          {ADMIN_STOCK_MADE_TO_ORDER_VALUES.map((value) => (
-            <option key={value} value={value}>
-              {ADMIN_STOCK_MADE_TO_ORDER_LABELS[value]}
-            </option>
-          ))}
-        </select>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={madeToOrder}
+            onChange={(e) => setMadeToOrder(e.target.checked)}
+            className="rounded"
+          />
+          Bajo Pedido
+        </label>
 
-        <label className="flex items-center gap-2 text-sm sm:col-span-1">
+        <label className="flex items-center gap-2 text-sm">
           <input
             type="checkbox"
             checked={onlySale}

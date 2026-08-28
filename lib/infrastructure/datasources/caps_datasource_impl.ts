@@ -154,8 +154,7 @@ export class CapsDatasourceImpl implements CapsDatasource {
       query = query.eq('is_visible', false)
     }
 
-    if (filters.madeToOrder === 'yes') query = query.eq('made_to_order', true)
-    else if (filters.madeToOrder === 'no') query = query.eq('made_to_order', false)
+    if (filters.madeToOrder) query = query.eq('made_to_order', true)
 
     const { data, error, count } = await query
       .order(filters.orderBy === 'display_order' ? 'display_order' : 'created_at', {
