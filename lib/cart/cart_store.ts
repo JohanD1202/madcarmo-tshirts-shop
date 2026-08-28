@@ -3,6 +3,17 @@ import { loadCart, saveCart } from './cart_storage'
 import { addOrMergeItem, removeCartItem, updateItemQuantity, refreshItemsStock, mergeCartsOnLogin, type CartItemAvailability } from './cart_utils'
 import { cartStorageKey } from './cart_constants'
 import { GUEST_IDENTITY, getCurrentIdentity, isIdentityResolved, onIdentityResolved, onIdentityChange } from '@/lib/auth/client_identity'
+// Fase 1: doble escritura best-effort al servidor. NO cambia la fuente de
+// verdad (sigue siendo localStorage/sessionStorage) — solo refleja cada
+// mutación en public.carts/cart_items de forma asíncrona y tolerante a
+// fallos. Ver lib/cart/cart_server_sync.ts y docs/cart-server-migration.md.
+import {
+  queueCartAdd,
+  queueCartSetQuantity,
+  queueCartRemove,
+  queueCartClear,
+  syncMergeGuestIntoAccount,
+} from './cart_server_sync'
 
 type Listener = () => void
 
@@ -40,6 +51,10 @@ if (typeof window !== 'undefined') {
       items = mergeCartsOnLogin(loadCart(GUEST_IDENTITY), loadCart(next))
       saveCart(next, items)
       saveCart(GUEST_IDENTITY, [])
+      // Fase 1: espejo server-side del mismo merge (idempotente; borra la
+      // cookie de invitado al terminar). Coexiste con el merge local de
+      // arriba, que sigue siendo el que efectivamente ve el usuario.
+      void syncMergeGuestIntoAccount()
     } else if (next === GUEST_IDENTITY) {
       // Logout: el carrito de la cuenta ya está guardado (cada mutación lo
       // persiste) — acá solo cambia lo que se MUESTRA, nunca se borra nada
@@ -84,6 +99,7 @@ export function addCartItem(item: CartItem): void {
   items = addOrMergeItem(items, item)
   saveCart(getCurrentIdentity(), items)
   emit()
+  queueCartAdd(item)
 }
 
 export function setCartItemQuantity(
@@ -96,6 +112,13 @@ export function setCartItemQuantity(
   items = updateItemQuantity(items, productType, productId, variantId, size, quantity)
   saveCart(getCurrentIdentity(), items)
   emit()
+  // Refleja el RESULTADO local (ya clampeado; 0 = línea eliminada), no la
+  // cantidad pedida — así el espejo server-side coincide con lo que ve el
+  // usuario.
+  const line = items.find(
+    (i) => i.productType === productType && i.productId === productId && i.variantId === variantId && i.size === size
+  )
+  queueCartSetQuantity(productType, productId, variantId, size, line ? line.quantity : 0)
 }
 
 export function removeCartItemFromStore(
@@ -107,6 +130,7 @@ export function removeCartItemFromStore(
   items = removeCartItem(items, productType, productId, variantId, size)
   saveCart(getCurrentIdentity(), items)
   emit()
+  queueCartRemove(productType, productId, variantId, size)
 }
 
 // Vacía el carrito completo tras crear un pedido exitosamente — a
@@ -116,6 +140,7 @@ export function clearCartStore(): void {
   items = []
   saveCart(getCurrentIdentity(), items)
   emit()
+  queueCartClear()
 }
 
 // Fase 3 (tshirt/cap) / Combos: aplica disponibilidad real recién
@@ -132,4 +157,10 @@ export function refreshCartItemsStock(
   items = refreshItemsStock(items, availabilityByVariant, availabilityByComboSize)
   saveCart(getCurrentIdentity(), items)
   emit()
+  // Fase 1: NO se refleja al servidor. Esto es una reconciliación de stock
+  // del cliente (corre en cada carga de la app), no una acción del usuario
+  // sobre su carrito; y el servidor no es autoridad de stock en esta fase.
+  // El espejo server-side de una línea recortada/retirada por stock queda
+  // pendiente hasta la próxima mutación real de esa línea. Ver
+  // docs/cart-server-migration.md.
 }
