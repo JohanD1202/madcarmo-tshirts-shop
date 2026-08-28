@@ -1,20 +1,64 @@
 # Migración del carrito a server-side / híbrido
 
-Estado del carrito hoy: **client-side como fuente de verdad**
-(`localStorage`/`sessionStorage`), con **doble escritura best-effort al
-servidor** desde la Fase 1 (`public.carts` / `public.cart_items` como
-espejo, nunca como autoridad todavía).
+Estado del carrito **desde la Fase 2**: **el servidor (Supabase) es la
+única fuente de verdad**. `public.carts` / `public.cart_items` guardan el
+contenido; la UI se hidrata desde `cart_get()` y cada mutación pasa por las
+RPC de Fase 1. **Ya NO se persiste el carrito en `localStorage`/
+`sessionStorage`** — solo la cookie **HttpOnly** `mdc_gc` identifica al
+invitado (el navegador no puede leerla). El precio/descuento/envío gratis/
+stock se resuelven server-side (capa de enriquecimiento) y
+`prepare_wompi_payment` sigue siendo la autoridad final del importe.
 
-- Invitados → `sessionStorage`; autenticados → `localStorage`.
-- Código: `lib/cart/cart_storage.ts`, `lib/cart/cart_store.ts`,
-  `lib/cart/cart_utils.ts`, `types/cart.ts`, `contexts/CartContext.tsx`.
-- Identidad de línea (`isSameLine` en `cart_utils.ts`):
-  `(productType, productId, variantId, size)`.
-- El precio, el descuento, el envío gratis y el stock **no** son autoridad del
-  carrito: se resuelven server-side y `prepare_wompi_payment` fija el importe
-  final. El "carrito abandonado" del negocio se basa hoy en `payment_attempts`
-  (`lib/constants/abandoned_cart.ts`, `admin_list_customers`), no en un carrito
-  real.
+Identidad de línea (`isSameLine` en `cart_utils.ts`, replicada por las RPC):
+`(productType, productId, variantId, size)`.
+
+## Fase 2 — el servidor es la fuente de verdad (implementada)
+
+Migración: `supabase/migrations/20260928000000_cart_merge_fix_ambiguous_column.sql`
+(corrige el error 42702 de `cart_merge_guest_into_account` — `status`
+ambiguo entre la columna de salida y `public.carts.status` — recreando la
+función con TODAS las referencias de columna cualificadas por alias; misma
+firma y mismo contrato `reassigned | merged | noop`. Se recrea también
+`cart_resolve_active_id` cualificada, defensivamente).
+
+Arquitectura:
+
+```
+Browser (useCart)  →  cart_store  →  Server Actions (cart_actions)
+                                     →  cart_service  →  RPC SECURITY DEFINER (Fase 1)
+                                                         →  carts / cart_items
+                                     →  cart_enrichment (precio/stock/nombre/imagen desde la BD)
+```
+
+- **`lib/cart/cart_enrichment.ts`** — convierte las líneas mínimas de
+  `cart_get` en `CartItem[]` (el modelo que ya consume la UI). tshirt:
+  `computeDiscountedPrice(price, promociones vigentes)`; cap y combo:
+  `price` plano sin promociones (igual que sus fichas públicas). Stock vía
+  `getVariantAvailability` / `getComboAvailability`. Descarta líneas cuyo
+  producto/variante ya no existe.
+- **`lib/cart/cart_service.ts`** (solo servidor) — resuelve identidad
+  (sesión o cookie `mdc_gc`), llama la RPC con `service_role` y devuelve el
+  carrito enriquecido ya confirmado. `CartServiceError` con `code`.
+- **`lib/actions/cart_actions.ts`** (`'use server'`) — `cartGetAction`,
+  `cartAddItemAction`, `cartSetQuantityAction`, `cartRemoveItemAction`,
+  `cartClearAction`, `cartMergeAction`. Nunca lanzan; devuelven
+  `{ ok, items }` (en error incluyen el carrito real para revertir).
+- **`lib/cart/cart_store.ts`** — el servidor es la verdad. Hidrata desde
+  `cart_get` al cargar; cada mutación es **optimista** (reutiliza
+  `cart_utils`) y luego **reconcilia** con la respuesta del servidor (que
+  siempre gana, también al fallar). Mutaciones **serializadas** en una
+  cadena. Login → `cartMergeAction` (idempotente). Logout → re-hidrata.
+- **`contexts/CartContext.tsx`** — API de `useCart()` **sin cambios** (
+  `items/totals/isHydrated/addItem/setQuantity/removeItem/clear/
+  refreshStock/comboCompositions`) + aditivo `status` / `error`.
+  `refreshStock()` = re-leer del servidor.
+- **Checkout** — `startWompiPaymentAction(buyerInfo, discountCode)` ya **no
+  recibe `items`**: los obtiene de `getServerCart()`. El cliente no puede
+  inyectar producto/cantidad/precio/subtotal/total.
+
+Se eliminaron `lib/cart/cart_storage.ts` y `lib/cart/cart_server_sync.ts`
+(y sus tests): la doble escritura best-effort de Fase 1 queda reemplazada
+por escrituras directas server-authoritative.
 
 ## Fase 0 — infraestructura de base de datos (implementada, **sin activar**)
 

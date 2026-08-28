@@ -5,6 +5,10 @@
 -- aplicar:
 --   20260926000000_cart_server_phase0_schema.sql
 --   20260927000000_cart_server_phase1_rpcs.sql
+--   20260928000000_cart_merge_fix_ambiguous_column.sql   <- corrige el
+--       error 42702 ("column reference status is ambiguous") en
+--       cart_merge_guest_into_account. Sin esta migración, la sección de
+--       merge de este script falla.
 --
 -- Todo corre dentro de una transacción que termina en ROLLBACK: no deja
 -- datos de prueba (los RAISE NOTICE sí quedan en el panel de resultados).

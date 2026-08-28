@@ -20,6 +20,7 @@ import { addAddressAction } from '@/lib/actions/account_actions'
 import type { Address } from '@/types/database'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
+import CartLoading from '@/components/cart/CartLoading'
 import Accordion from '@/components/ui/Accordion'
 import CheckoutStepCard from '@/components/checkout/CheckoutStepCard'
 import CheckoutSummaryStep from '@/components/checkout/CheckoutSummaryStep'
@@ -197,7 +198,14 @@ export default function CarritoPage() {
     clearCheckoutStep()
   }
 
-  if (isHydrated && items.length === 0) {
+  // Fase 2: el carrito se hidrata desde el servidor (cart_get). Mientras
+  // tanto se muestra un estado de carga en vez de un "carrito vacío" falso
+  // o un resumen en $0.
+  if (!isHydrated) {
+    return <CartLoading />
+  }
+
+  if (items.length === 0) {
     return <EmptyCart />
   }
 
@@ -420,7 +428,6 @@ export default function CarritoPage() {
             <CheckoutStepCard step={4} title={STEP_TITLES[3]} status={stepStatus(4)}>
               <PaymentMethodStep
                 buyerInfo={buyerInfo.data}
-                items={items}
                 onRedirecting={handleRedirecting}
                 discountCode={discountCode.applied?.code ?? null}
               />

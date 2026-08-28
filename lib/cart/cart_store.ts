@@ -1,78 +1,154 @@
 import type { CartItem } from '@/types/cart'
-import { loadCart, saveCart } from './cart_storage'
-import { addOrMergeItem, removeCartItem, updateItemQuantity, refreshItemsStock, mergeCartsOnLogin, type CartItemAvailability } from './cart_utils'
-import { cartStorageKey } from './cart_constants'
-import { GUEST_IDENTITY, getCurrentIdentity, isIdentityResolved, onIdentityResolved, onIdentityChange } from '@/lib/auth/client_identity'
-// Fase 1: doble escritura best-effort al servidor. NO cambia la fuente de
-// verdad (sigue siendo localStorage/sessionStorage) — solo refleja cada
-// mutación en public.carts/cart_items de forma asíncrona y tolerante a
-// fallos. Ver lib/cart/cart_server_sync.ts y docs/cart-server-migration.md.
+import { addOrMergeItem, removeCartItem, updateItemQuantity } from './cart_utils'
 import {
-  queueCartAdd,
-  queueCartSetQuantity,
-  queueCartRemove,
-  queueCartClear,
-  syncMergeGuestIntoAccount,
-} from './cart_server_sync'
+  GUEST_IDENTITY,
+  isIdentityResolved,
+  onIdentityResolved,
+  onIdentityChange,
+} from '@/lib/auth/client_identity'
+import {
+  cartGetAction,
+  cartAddItemAction,
+  cartSetQuantityAction,
+  cartRemoveItemAction,
+  cartClearAction,
+  cartMergeAction,
+  type CartActionResult,
+} from '@/lib/actions/cart_actions'
+
+// ============================================================
+// Store del carrito (Fase 2) — el SERVIDOR es la fuente de verdad.
+// ============================================================
+// Ya NO se persiste el carrito en localStorage/sessionStorage. El estado
+// que ve la UI se hidrata desde cart_get() (vía Server Action) y, tras cada
+// mutación, se reemplaza con el carrito que confirma el servidor.
+//
+// Actualización optimista: cada add/set/remove aplica el cambio en memoria
+// de inmediato (reutilizando cart_utils) para que la UI responda al
+// instante, y luego reconcilia con la respuesta del servidor — que SIEMPRE
+// gana, también en el camino de error (la Server Action devuelve el
+// carrito real para poder revertir). Las mutaciones se serializan en una
+// cadena para que las respuestas se apliquen en orden y no se pisen.
+//
+// Identidad: la resuelve el servidor (sesión o cookie HttpOnly mdc_gc). El
+// store solo reacciona a las transiciones de identidad (login/logout) que
+// publica lib/auth/client_identity.
 
 type Listener = () => void
+export type CartStatus = 'idle' | 'loading' | 'ready' | 'error'
 
 const EMPTY_ITEMS: CartItem[] = []
 
 let items: CartItem[] = []
 let hydrated = false
+let status: CartStatus = 'idle'
+let lastError: string | null = null
+
 const listeners = new Set<Listener>()
+let chain: Promise<void> = Promise.resolve()
+let hydrating: Promise<void> | null = null
 
 function emit(): void {
   listeners.forEach((listener) => listener())
 }
 
-function hydrate(): void {
-  items = loadCart(getCurrentIdentity())
-  hydrated = true
+function messageFor(code: string): string {
+  switch (code) {
+    case 'INVALID_QUANTITY':
+      return 'Cantidad inválida.'
+    case 'PRODUCT_UNAVAILABLE':
+      return 'Ese producto ya no está disponible.'
+    case 'INVALID_GUEST_TOKEN':
+      return 'No se pudo identificar tu carrito. Recarga la página.'
+    default:
+      return 'No se pudo actualizar el carrito. Intenta de nuevo.'
+  }
+}
+
+function applyResult(result: CartActionResult): void {
+  if (result.items) items = result.items // el servidor SIEMPRE gana cuando hay verdad
+  lastError = result.ok ? null : messageFor(result.error)
+  status = 'ready'
+  emit()
+}
+
+// Encola una mutación detrás de las anteriores. La actualización optimista
+// ya se hizo síncronamente antes de llamar esto.
+function enqueue(run: () => Promise<CartActionResult>): void {
+  chain = chain
+    .then(async () => {
+      applyResult(await run())
+    })
+    .catch((err) => {
+      console.warn('[cart-store] mutación falló', err)
+      lastError = messageFor('CART_OPERATION_FAILED')
+      emit()
+    })
+}
+
+function hydrate(showLoading: boolean): Promise<void> {
+  if (hydrating) return hydrating
+  if (showLoading) {
+    status = 'loading'
+    emit()
+  }
+  hydrating = (async () => {
+    let result: CartActionResult
+    try {
+      result = await cartGetAction()
+    } catch (err) {
+      console.warn('[cart-store] hidratación falló', err)
+      result = { ok: false, error: 'CART_OPERATION_FAILED', items: null }
+    }
+    if (result.items) items = result.items
+    hydrated = true
+    status = result.ok ? 'ready' : 'error'
+    lastError = result.ok ? null : messageFor(result.error)
+    emit()
+  })().finally(() => {
+    hydrating = null
+  })
+  return hydrating
 }
 
 if (typeof window !== 'undefined') {
   if (isIdentityResolved()) {
-    hydrate()
+    void hydrate(true)
   } else {
-    onIdentityResolved(() => {
-      hydrate()
-      emit()
-    })
+    onIdentityResolved(() => void hydrate(true))
   }
 
   onIdentityChange((next, previous) => {
     if (previous === GUEST_IDENTITY && next !== GUEST_IDENTITY) {
-      // Login: el carrito de invitado se fusiona con el de la cuenta (nunca
-      // se descarta lo que la persona ya venía agregando) y el bucket de
-      // invitado se limpia para que la próxima sesión de invitado en este
-      // navegador arranque vacía, no con lo que ya se adoptó acá.
-      items = mergeCartsOnLogin(loadCart(GUEST_IDENTITY), loadCart(next))
-      saveCart(next, items)
-      saveCart(GUEST_IDENTITY, [])
-      // Fase 1: espejo server-side del mismo merge (idempotente; borra la
-      // cookie de invitado al terminar). Coexiste con el merge local de
-      // arriba, que sigue siendo el que efectivamente ve el usuario.
-      void syncMergeGuestIntoAccount()
-    } else if (next === GUEST_IDENTITY) {
-      // Logout: el carrito de la cuenta ya está guardado (cada mutación lo
-      // persiste) — acá solo cambia lo que se MUESTRA, nunca se borra nada
-      // de la cuenta. El bucket de invitado arranca vacío porque el login
-      // anterior ya lo limpió al fusionarlo.
-      items = loadCart(GUEST_IDENTITY)
+      // Login: merge server-side invitado -> cuenta; el resultado ES el
+      // carrito de la cuenta (idempotente: reintentos -> noop).
+      status = 'loading'
+      emit()
+      chain = chain
+        .then(async () => {
+          const result = await cartMergeAction()
+          if (result.items) items = result.items
+          hydrated = true
+          status = result.ok ? 'ready' : 'error'
+          lastError = result.ok ? null : messageFor(result.error)
+          emit()
+        })
+        .catch(() => {
+          hydrated = false
+          void hydrate(true)
+        })
     } else {
-      items = loadCart(next)
+      // Logout o cambio de cuenta: re-hidratar con la nueva identidad.
+      // Nunca se mezcla el carrito de la cuenta con el de invitado salvo
+      // por el merge explícito de arriba.
+      hydrated = false
+      items = EMPTY_ITEMS
+      void hydrate(true)
     }
-    emit()
-  })
-
-  window.addEventListener('storage', (event) => {
-    if (event.key !== cartStorageKey(getCurrentIdentity())) return
-    items = loadCart(getCurrentIdentity())
-    emit()
   })
 }
+
+// ---------------- API pública (firmas estables desde Fase 1) ----------------
 
 export function subscribeCartStore(listener: Listener): () => void {
   listeners.add(listener)
@@ -95,11 +171,35 @@ export function getServerCartHydratedSnapshot(): boolean {
   return false
 }
 
+export function getCartStatusSnapshot(): CartStatus {
+  return status
+}
+
+export function getServerCartStatusSnapshot(): CartStatus {
+  return 'idle'
+}
+
+export function getCartErrorSnapshot(): string | null {
+  return lastError
+}
+
+export function getServerCartErrorSnapshot(): string | null {
+  return null
+}
+
 export function addCartItem(item: CartItem): void {
-  items = addOrMergeItem(items, item)
-  saveCart(getCurrentIdentity(), items)
+  items = addOrMergeItem(items, item) // optimista
   emit()
-  queueCartAdd(item)
+  enqueue(() =>
+    cartAddItemAction({
+      productType: item.productType,
+      productId: item.productId,
+      variantId: item.variantId,
+      size: item.size ?? null,
+      quantity: item.quantity,
+      maxQuantity: typeof item.stock === 'number' ? item.stock : null,
+    })
+  )
 }
 
 export function setCartItemQuantity(
@@ -110,15 +210,22 @@ export function setCartItemQuantity(
   quantity: number
 ): void {
   items = updateItemQuantity(items, productType, productId, variantId, size, quantity)
-  saveCart(getCurrentIdentity(), items)
   emit()
-  // Refleja el RESULTADO local (ya clampeado; 0 = línea eliminada), no la
-  // cantidad pedida — así el espejo server-side coincide con lo que ve el
-  // usuario.
+  // Refleja el RESULTADO local ya clampeado (0 = línea eliminada), no la
+  // cantidad pedida.
   const line = items.find(
     (i) => i.productType === productType && i.productId === productId && i.variantId === variantId && i.size === size
   )
-  queueCartSetQuantity(productType, productId, variantId, size, line ? line.quantity : 0)
+  enqueue(() =>
+    cartSetQuantityAction({
+      productType,
+      productId,
+      variantId,
+      size: size ?? null,
+      quantity: line ? line.quantity : 0,
+      maxQuantity: null,
+    })
+  )
 }
 
 export function removeCartItemFromStore(
@@ -128,39 +235,22 @@ export function removeCartItemFromStore(
   size: CartItem['size']
 ): void {
   items = removeCartItem(items, productType, productId, variantId, size)
-  saveCart(getCurrentIdentity(), items)
   emit()
-  queueCartRemove(productType, productId, variantId, size)
+  enqueue(() => cartRemoveItemAction({ productType, productId, variantId, size: size ?? null }))
 }
 
-// Vacía el carrito completo tras crear un pedido exitosamente — a
-// diferencia de removeCartItemFromStore (uno a la vez), reemplaza todo el
-// arreglo en una sola actualización.
 export function clearCartStore(): void {
-  items = []
-  saveCart(getCurrentIdentity(), items)
+  items = EMPTY_ITEMS
   emit()
-  queueCartClear()
+  enqueue(() => cartClearAction())
 }
 
-// Fase 3 (tshirt/cap) / Combos: aplica disponibilidad real recién
-// consultada (ver refreshItemsStock en cart_utils.ts) — llamado por
-// CartContext al montar y tras un fallo de reserva en el checkout.
-// `availabilityByComboSize` es opcional (default vacío) para no romper
-// ningún otro llamador que solo tenga disponibilidad de tshirt/cap a mano.
-// No-op silencioso si el carrito quedó vacío tras recortar/retirar líneas
-// sin stock (mismo comportamiento que removeCartItemFromStore).
-export function refreshCartItemsStock(
-  availabilityByVariant: Map<string, CartItemAvailability>,
-  availabilityByComboSize?: Map<string, CartItemAvailability>
-): void {
-  items = refreshItemsStock(items, availabilityByVariant, availabilityByComboSize)
-  saveCart(getCurrentIdentity(), items)
-  emit()
-  // Fase 1: NO se refleja al servidor. Esto es una reconciliación de stock
-  // del cliente (corre en cada carga de la app), no una acción del usuario
-  // sobre su carrito; y el servidor no es autoridad de stock en esta fase.
-  // El espejo server-side de una línea recortada/retirada por stock queda
-  // pendiente hasta la próxima mutación real de esa línea. Ver
-  // docs/cart-server-migration.md.
+// Fase 2: "refrescar" el carrito = re-leerlo del servidor (el
+// enriquecimiento ya resuelve precio y stock actuales). Reemplaza al viejo
+// refreshCartItemsStock local. Espera a que terminen las mutaciones en
+// curso y no muestra el estado "loading" (evita un flash en /carrito y en
+// el checkout, que lo llaman al montar / tras un fallo de reserva).
+export async function refreshCartFromServer(): Promise<void> {
+  await chain
+  await hydrate(false)
 }

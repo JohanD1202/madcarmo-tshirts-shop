@@ -8,6 +8,7 @@ import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import CartItemRow from './CartItemRow'
 import EmptyCart from './EmptyCart'
+import CartLoading from './CartLoading'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -19,7 +20,7 @@ function lineKey(productType: CartItem['productType'], productId: string, varian
 }
 
 export default function CartDrawer() {
-  const { items, totals, setQuantity, removeItem, refreshStock } = useCart()
+  const { items, totals, isHydrated, setQuantity, removeItem, refreshStock } = useCart()
   const { isOpen, close } = useCartDrawer()
   const panelRef = useRef<HTMLDivElement>(null)
   const [leavingKeys, setLeavingKeys] = useState<Set<string>>(new Set())
@@ -136,7 +137,11 @@ export default function CartDrawer() {
           </button>
         </div>
 
-        {items.length === 0 ? (
+        {!isHydrated ? (
+          <div className="flex-1 overflow-y-auto">
+            <CartLoading />
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex-1 overflow-y-auto">
             <EmptyCart onLinkClick={close} />
           </div>
