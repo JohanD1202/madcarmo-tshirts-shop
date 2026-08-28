@@ -60,7 +60,6 @@ const ALL_INCLUDE_FLAGS = [
   'p_include_authenticated',
   'p_include_newsletter',
   'p_include_admins',
-  'p_include_purchased_no_account',
   'p_include_abandoned_cart',
 ] as const
 
@@ -87,7 +86,7 @@ describe('getAdminCustomersPage', () => {
     mockRpc([ROW_ANA])
 
     await getAdminCustomersPage(
-      { filters: ['auth_and_newsletter', 'authenticated', 'newsletter', 'admins', 'purchased_no_account', 'abandoned_cart'] },
+      { filters: ['auth_and_newsletter', 'authenticated', 'newsletter', 'admins', 'abandoned_cart'] },
       { page: 1, pageSize: 20 }
     )
 
@@ -97,7 +96,6 @@ describe('getAdminCustomersPage', () => {
       p_include_authenticated: true,
       p_include_newsletter: true,
       p_include_admins: true,
-      p_include_purchased_no_account: true,
       p_include_abandoned_cart: true,
     })
   })
@@ -111,17 +109,6 @@ describe('getAdminCustomersPage', () => {
       p_include_abandoned_cart: true,
       p_include_authenticated: false,
       p_abandoned_after_hours: ABANDONED_CART_STALE_AFTER_HOURS,
-    }))
-  })
-
-  it('"Finalizaron compra sin cuenta" -> p_include_purchased_no_account true', async () => {
-    mockRpc([ROW_BETO])
-
-    await getAdminCustomersPage({ filters: ['purchased_no_account'] }, { page: 1, pageSize: 20 })
-
-    expect(rpcMock).toHaveBeenCalledWith('admin_list_customers', expect.objectContaining({
-      p_include_purchased_no_account: true,
-      p_include_all: false,
     }))
   })
 
@@ -147,7 +134,6 @@ describe('getAdminCustomersPage', () => {
       p_include_authenticated: false,
       p_include_newsletter: false,
       p_include_admins: false,
-      p_include_purchased_no_account: false,
       p_include_abandoned_cart: false,
     })
   })
@@ -163,7 +149,6 @@ describe('getAdminCustomersPage', () => {
       p_include_authenticated: false,
       p_include_newsletter: false,
       p_include_admins: false,
-      p_include_purchased_no_account: false,
       p_include_abandoned_cart: false,
     })
   })
@@ -182,11 +167,11 @@ describe('getAdminCustomersPage', () => {
     }))
   })
 
-  it('las 6 categorías combinables juntas -> los 6 booleanos en true, p_include_all en false', async () => {
+  it('las 5 categorías combinables juntas -> los 5 booleanos en true, p_include_all en false', async () => {
     mockRpc([ROW_ANA])
 
     await getAdminCustomersPage(
-      { filters: ['auth_and_newsletter', 'authenticated', 'newsletter', 'admins', 'purchased_no_account', 'abandoned_cart'] },
+      { filters: ['auth_and_newsletter', 'authenticated', 'newsletter', 'admins', 'abandoned_cart'] },
       { page: 1, pageSize: 20 }
     )
 
@@ -196,7 +181,6 @@ describe('getAdminCustomersPage', () => {
       p_include_authenticated: true,
       p_include_newsletter: true,
       p_include_admins: true,
-      p_include_purchased_no_account: true,
       p_include_abandoned_cart: true,
     })
   })

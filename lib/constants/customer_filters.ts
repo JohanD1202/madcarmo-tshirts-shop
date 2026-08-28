@@ -3,14 +3,11 @@
 // — ver la RPC admin_list_customers (20260921000000 + 20260922000000 +
 // 20260923000000_admin_customers_purchased_abandoned_showall.sql).
 //
-// Las 6 categorías combinables, y su fuente:
+// Las 5 categorías combinables, y su fuente:
 //   - auth_and_newsletter  -> auth.users ⋈ profiles + suscripción confirmada
 //   - authenticated         -> cualquier auth.users ⋈ profiles
 //   - newsletter            -> newsletter_subscribers.status = 'confirmed'
 //                              (incluye suscriptores SIN cuenta)
-//   - purchased_no_account  -> orders (status <> 'cancelled') de invitados
-//                              cuyo email NO es de un auth.user NI de un
-//                              suscriptor confirmado
 //   - abandoned_cart        -> payment_attempts sin order_id, viejos, de una
 //                              identidad que nunca compró (ver
 //                              lib/constants/abandoned_cart.ts)
@@ -27,7 +24,6 @@ export const CUSTOMER_FILTER_KEYS = [
   'auth_and_newsletter',
   'authenticated',
   'newsletter',
-  'purchased_no_account',
   'abandoned_cart',
   'admins',
   'show_all',
@@ -55,7 +51,6 @@ export const CUSTOMER_FILTER_LABELS: Record<CustomerFilterKey, string> = {
   auth_and_newsletter: 'Autenticados y suscritos al Newsletter',
   authenticated: 'Solo autenticados',
   newsletter: 'Solo suscritos al Newsletter',
-  purchased_no_account: 'Finalizaron compra, pero no son autenticados ni suscritos al Newsletter',
   abandoned_cart: 'Carrito abandonado',
   admins: 'Solo Admins',
   show_all: 'Mostrar Todos',

@@ -70,7 +70,6 @@ function buildRpcFilterParams(filters: CustomerFilterKey[]) {
     p_include_authenticated: !showAll && included.has('authenticated'),
     p_include_newsletter: !showAll && included.has('newsletter'),
     p_include_admins: !showAll && included.has('admins'),
-    p_include_purchased_no_account: !showAll && included.has('purchased_no_account'),
     p_include_abandoned_cart: !showAll && included.has('abandoned_cart'),
     p_abandoned_after_hours: ABANDONED_CART_STALE_AFTER_HOURS,
   }
@@ -83,7 +82,6 @@ function hasAnyCategory(params: ReturnType<typeof buildRpcFilterParams>): boolea
     params.p_include_authenticated ||
     params.p_include_newsletter ||
     params.p_include_admins ||
-    params.p_include_purchased_no_account ||
     params.p_include_abandoned_cart
   )
 }

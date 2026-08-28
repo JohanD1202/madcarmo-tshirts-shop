@@ -1,8 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { Download, MoreHorizontal } from 'lucide-react'
-import AdminCustomersActionsModal from './AdminCustomersActionsModal'
+import { Download } from 'lucide-react'
 
 type AdminCustomersToolbarProps = {
   // Total de clientes del filtro/búsqueda actuales (para no intentar
@@ -12,11 +11,17 @@ type AdminCustomersToolbarProps = {
   exportQuery: string
 }
 
-// Botones de la esquina superior derecha de Admin -> Clientes:
-// [Descargar en PDF] [Acciones]. El PDF se pide a la ruta server-side
+// Único botón de la esquina superior derecha de Admin -> Clientes:
+// [Descargar en PDF]. El PDF se pide a la ruta server-side
 // /admin/clientes/pdf (genera TODO el resultado, no solo la página).
+//
+// El botón "Acciones" se retiró: su único contenido ("Enviar Correos") era
+// un placeholder sin efecto (queueCustomerEmailAction respondía
+// { queued: false } sin enviar nada). El envío real de correos lo maneja
+// MailerLite por su cuenta; las acciones útiles sobre un cliente concreto
+// (copiar correo/teléfono, escribir un correo) viven ahora en el perfil del
+// cliente (/admin/clientes/[id]).
 export default function AdminCustomersToolbar({ total, exportQuery }: AdminCustomersToolbarProps) {
-  const [actionsOpen, setActionsOpen] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [message, setMessage] = useState('')
 
@@ -51,28 +56,16 @@ export default function AdminCustomersToolbar({ total, exportQuery }: AdminCusto
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={handleDownload}
-          disabled={downloading}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
-        >
-          <Download size={16} />
-          {downloading ? 'Generando...' : 'Descargar en PDF'}
-        </button>
-        <button
-          type="button"
-          onClick={() => setActionsOpen(true)}
-          className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm bg-black text-white hover:bg-gray-800 transition"
-        >
-          <MoreHorizontal size={16} />
-          Acciones
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={handleDownload}
+        disabled={downloading}
+        className="flex items-center gap-2 px-4 py-2 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
+      >
+        <Download size={16} />
+        {downloading ? 'Generando...' : 'Descargar en PDF'}
+      </button>
       {message && <p className="text-xs text-amber-700 dark:text-amber-300">{message}</p>}
-
-      <AdminCustomersActionsModal open={actionsOpen} onClose={() => setActionsOpen(false)} />
     </div>
   )
 }

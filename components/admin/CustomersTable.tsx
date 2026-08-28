@@ -1,5 +1,12 @@
+import Link from 'next/link'
 import type { AdminCustomerListItem } from '@/types/database'
 import CustomerRoleControl from './CustomerRoleControl'
+
+// La `id` de una fila puede ser un UUID (cuenta) o un email (contacto sin
+// cuenta) — se codifica para el segmento de ruta y la página lo decodifica.
+function customerHref(id: string): string {
+  return `/admin/clientes/${encodeURIComponent(id)}`
+}
 
 type CustomersTableProps = {
   customers: AdminCustomerListItem[]
@@ -50,11 +57,24 @@ export default function CustomersTable({ customers }: CustomersTableProps) {
           </thead>
           <tbody>
             {customers.map((customer) => (
-              <tr key={customer.id} className="border-b dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition">
-                <td className="px-6 py-4 max-w-[220px] truncate">{customer.full_name ?? '—'}</td>
+              <tr
+                key={customer.id}
+                className="relative border-b dark:border-gray-800 last:border-0 hover:bg-gray-50 dark:hover:bg-gray-800/50 transition cursor-pointer"
+              >
+                <td className="px-6 py-4 max-w-[220px] truncate font-medium">
+                  {/* Enlace "estirado" a toda la fila (mismo patrón que
+                      OrdersTable): la celda de Rol se pone por encima con
+                      z-10 para que su botón capture sus propios clics. */}
+                  <Link
+                    href={customerHref(customer.id)}
+                    className="absolute inset-0"
+                    aria-label={`Ver cliente ${customer.full_name ?? customer.email}`}
+                  />
+                  {customer.full_name ?? '—'}
+                </td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">{customer.email}</td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">{customer.phone ?? '—'}</td>
-                <td className="px-6 py-4">
+                <td className="px-6 py-4 relative z-10 w-px">
                   <RoleCell customer={customer} />
                 </td>
                 <td className="px-6 py-4">
@@ -69,11 +89,16 @@ export default function CustomersTable({ customers }: CustomersTableProps) {
       {/* Cards — mobile */}
       <div className="md:hidden flex flex-col gap-4">
         {customers.map((customer) => (
-          <div key={customer.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex flex-col gap-2">
+          <div key={customer.id} className="relative bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex flex-col gap-2">
+            <Link
+              href={customerHref(customer.id)}
+              className="absolute inset-0 rounded-2xl"
+              aria-label={`Ver cliente ${customer.full_name ?? customer.email}`}
+            />
             <p className="font-medium truncate">{customer.full_name ?? '—'}</p>
             <p className="text-sm text-gray-600 dark:text-gray-400 truncate">{customer.email}</p>
             <p className="text-xs text-gray-400 dark:text-gray-500">{customer.phone ?? '—'}</p>
-            <div className="mt-1 flex items-center gap-2 flex-wrap">
+            <div className="relative z-10 mt-1 flex items-center gap-2 flex-wrap w-fit">
               <RoleCell customer={customer} />
               <NewsletterBadge subscribed={customer.newsletter_subscribed} />
             </div>
