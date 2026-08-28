@@ -9,6 +9,11 @@
 --       error 42702 ("column reference status is ambiguous") en
 --       cart_merge_guest_into_account. Sin esta migración, la sección de
 --       merge de este script falla.
+--   20260929000000_cart_rpcs_execute_privileges.sql      <- revoca EXECUTE
+--       a anon/authenticated en las 6 RPC del carrito (Supabase lo concede
+--       por defecto; el REVOKE ... FROM PUBLIC de Fase 1 no lo quitaba).
+--       Sin esta migración, las comprobaciones de EXECUTE de la Sección 1
+--       y la Sección 2 (RLS) fallan.
 --
 -- Todo corre dentro de una transacción que termina en ROLLBACK: no deja
 -- datos de prueba (los RAISE NOTICE sí quedan en el panel de resultados).
