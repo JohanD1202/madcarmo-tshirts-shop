@@ -31,8 +31,9 @@ type TshirtVariantsManagerModalProps = {
 // borrador con persistTshirtVariantsDraft — que reutiliza las mismas Server
 // Actions (addVariantAction/deleteVariantAction/setTshirtVariantStockAction/
 // checkTshirtVariantsDeletableAction) y el mismo diff (diffVariants) que el
-// submit de TshirtForm.tsx. Solo camisetas: Gorras tiene una única variante
-// fija (talla 'U'), sin gestión multi-variante que reutilizar.
+// submit de TshirtForm.tsx. Solo camisetas: para Gorras (una única variante
+// de talla fija 'U') el botón equivalente es "Cambiar Variante", que edita
+// su único eje editable —el color— vía CapVariantChangeModal.
 export default function TshirtVariantsManagerModal({
   open,
   tshirtId,

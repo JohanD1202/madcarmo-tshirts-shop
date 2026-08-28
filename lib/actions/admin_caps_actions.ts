@@ -281,6 +281,36 @@ export async function toggleCapVisibilityAction(id: string, isVisible: boolean):
   }
 }
 
+// "Cambiar Variante" de Admin -> Stock -> Actualizar Stock (gorras): una
+// gorra tiene una única variante (talla 'U' fija) y su único eje editable es
+// el color (columna cap.color/cap.color_hex, ver 20260828000002_cap_color.sql).
+// Wrapper enfocado sobre el MISMO servicio updateCap que usa updateCapAction
+// —sin lógica nueva ni de inventario—, análogo a toggleCapVisibilityAction.
+// Revalida también /admin/stock porque desde ahí se dispara.
+export async function changeCapColorAction(
+  id: string,
+  color: string,
+  colorHex: string
+): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    const trimmedColor = color.trim()
+    if (!trimmedColor || !colorHex) return { error: 'Selecciona un color' }
+
+    await updateCap(id, { color: trimmedColor, color_hex: colorHex })
+
+    revalidatePath('/admin/stock')
+    revalidatePath('/admin/gorras')
+    revalidatePath(`/admin/gorras/${id}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al cambiar la variante de la gorra') }
+  }
+}
+
 // Drag & drop en /admin/gorras — mismo patrón que reorderTshirtsSubsetAction.
 export async function reorderCapsSubsetAction(orderedIds: string[]): Promise<{ error?: string }> {
   try {

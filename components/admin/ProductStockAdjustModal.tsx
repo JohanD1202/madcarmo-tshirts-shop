@@ -23,6 +23,7 @@ import VariantDisplay from '@/components/ui/VariantDisplay'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
 import TshirtVariantsManagerModal from './TshirtVariantsManagerModal'
+import CapVariantChangeModal from './CapVariantChangeModal'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
 
 type ProductStockAdjustModalProps = {
@@ -348,17 +349,15 @@ function ProductStockAdjustModalContent({
               <p className="text-sm font-medium">{row.product_name}</p>
               <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
             </div>
-            {productType === 'tshirt' && (
-              <button
-                type="button"
-                onClick={() => setNewVariantOpen(true)}
-                disabled={loading || isPending}
-                className="shrink-0 px-3 py-1.5 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50 flex items-center gap-1.5"
-              >
-                <Plus size={14} />
-                Nueva variante
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={() => setNewVariantOpen(true)}
+              disabled={loading || isPending}
+              className="shrink-0 px-3 py-1.5 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50 flex items-center gap-1.5"
+            >
+              <Plus size={14} />
+              {productType === 'cap' ? 'Cambiar Variante' : 'Nueva variante'}
+            </button>
           </div>
 
           {loading ? (
@@ -445,6 +444,17 @@ function ProductStockAdjustModalContent({
           tshirtId={row.product_id}
           tshirtName={row.product_name}
           currentVariants={variants ?? []}
+          onClose={() => setNewVariantOpen(false)}
+          onSaved={() => setReloadNonce((n) => n + 1)}
+        />
+      )}
+
+      {productType === 'cap' && (
+        <CapVariantChangeModal
+          open={newVariantOpen}
+          capId={row.product_id}
+          capName={row.product_name}
+          currentColor={variants?.[0]?.color ?? ''}
           onClose={() => setNewVariantOpen(false)}
           onSaved={() => setReloadNonce((n) => n + 1)}
         />
