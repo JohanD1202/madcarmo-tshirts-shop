@@ -74,6 +74,37 @@ describe('enrichCartLines', () => {
     })
   })
 
+  it('camiseta: pasa category/tag/gender ids a getActivePromotionsForProducts (herencia de promociones)', async () => {
+    h.getTshirt.mockResolvedValue(
+      tshirt({
+        categories: [{ id: 'cat-1' }, { id: 'cat-2' }],
+        tags: [{ id: 'tag-1' }],
+        genders: [{ id: 'gen-1', slug: 'hombre' }],
+      })
+    )
+    await enrichCartLines([
+      { productType: 'tshirt', productId: 'tsh-1', variantId: 'var-1', size: 'M', quantity: 1 },
+    ])
+
+    expect(h.getActivePromotionsForProducts).toHaveBeenCalledWith([
+      { id: 'tsh-1', categoryIds: ['cat-1', 'cat-2'], tagIds: ['tag-1'], genderIds: ['gen-1'] },
+    ])
+  })
+
+  it('camiseta: la promoción heredada (categoría/etiqueta/género) baja el precio igual que la directa', async () => {
+    h.getTshirt.mockResolvedValue(tshirt())
+    // getActivePromotionsForProducts ya resuelve directa + herencia y
+    // devuelve la lista combinada por id de producto.
+    h.getActivePromotionsForProducts.mockResolvedValue(
+      new Map([['tsh-1', [{ id: 'promo-cat', discount_type: 'percentage', discount_value: 30 }]]])
+    )
+    const [item] = await enrichCartLines([
+      { productType: 'tshirt', productId: 'tsh-1', variantId: 'var-1', size: 'M', quantity: 1 },
+    ])
+    expect(item.originalPrice).toBe(100000)
+    expect(item.price).toBe(70000)
+  })
+
   it('camiseta: aplica la promoción vigente (computeDiscountedPrice real)', async () => {
     h.getTshirt.mockResolvedValue(tshirt())
     h.getActivePromotionsForProducts.mockResolvedValue(

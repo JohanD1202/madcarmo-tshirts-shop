@@ -2,6 +2,7 @@ import type { CartItem } from '@/types/cart'
 import { addOrMergeItem, removeCartItem, updateItemQuantity } from './cart_utils'
 import {
   GUEST_IDENTITY,
+  getCurrentIdentity,
   isIdentityResolved,
   onIdentityResolved,
   onIdentityChange,
@@ -77,25 +78,44 @@ function applyResult(result: CartActionResult): void {
 function enqueue(run: () => Promise<CartActionResult>): void {
   chain = chain
     .then(async () => {
-      applyResult(await run())
+      const result = await run()
+      applyResult(result)
+      if (!result.ok && result.items == null) {
+        // Doble fallo (la mutación falló Y no se pudo releer el carrito
+        // para reconciliar): no hay verdad del servidor con la que revertir
+        // el optimista -> re-hidratar y converger a lo que diga el servidor.
+        await hydrate(false)
+      }
     })
     .catch((err) => {
+      // Las Server Actions no lanzan; esto solo se alcanza ante un fallo
+      // inesperado. Revertir cualquier optimista re-leyendo el servidor.
       console.warn('[cart-store] mutación falló', err)
       lastError = messageFor('CART_OPERATION_FAILED')
       emit()
+      void hydrate(false)
     })
 }
 
-function hydrate(showLoading: boolean): Promise<void> {
+// showLoading: si mostrar el estado 'loading' (evita flash en refrescos).
+// attemptMerge: en la hidratación tras resolver/cambiar la identidad, si
+//   ya hay sesión se llama cartMergeAction en vez de cartGetAction. Es un
+//   superconjunto seguro: solo fusiona si existe la cookie mdc_gc de un
+//   carrito de invitado; si no, equivale a un cart_get de la cuenta. Cubre
+//   el caso OAuth (recarga completa: la transición la publica
+//   onIdentityResolved, no onIdentityChange, así que el merge del branch de
+//   login de abajo no se dispararía).
+function hydrate(showLoading: boolean, attemptMerge = false): Promise<void> {
   if (hydrating) return hydrating
   if (showLoading) {
     status = 'loading'
     emit()
   }
+  const useMerge = attemptMerge && getCurrentIdentity() !== GUEST_IDENTITY
   hydrating = (async () => {
     let result: CartActionResult
     try {
-      result = await cartGetAction()
+      result = useMerge ? await cartMergeAction() : await cartGetAction()
     } catch (err) {
       console.warn('[cart-store] hidratación falló', err)
       result = { ok: false, error: 'CART_OPERATION_FAILED', items: null }
@@ -112,10 +132,13 @@ function hydrate(showLoading: boolean): Promise<void> {
 }
 
 if (typeof window !== 'undefined') {
+  // attemptMerge=true: si al resolver la identidad ya hay sesión y quedó
+  // una cookie mdc_gc de invitado (p.ej. login por OAuth con recarga
+  // completa), se fusiona el carrito de invitado en el de la cuenta.
   if (isIdentityResolved()) {
-    void hydrate(true)
+    void hydrate(true, true)
   } else {
-    onIdentityResolved(() => void hydrate(true))
+    onIdentityResolved(() => void hydrate(true, true))
   }
 
   onIdentityChange((next, previous) => {
@@ -140,10 +163,12 @@ if (typeof window !== 'undefined') {
     } else {
       // Logout o cambio de cuenta: re-hidratar con la nueva identidad.
       // Nunca se mezcla el carrito de la cuenta con el de invitado salvo
-      // por el merge explícito de arriba.
+      // por el merge explícito. attemptMerge=true es inocuo: solo aplica si
+      // la nueva identidad es una cuenta Y hay cookie mdc_gc; en un logout
+      // (identidad = invitado) se ignora y se hace un cart_get normal.
       hydrated = false
       items = EMPTY_ITEMS
-      void hydrate(true)
+      void hydrate(true, true)
     }
   })
 }

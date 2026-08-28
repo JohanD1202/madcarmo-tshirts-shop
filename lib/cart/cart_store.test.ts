@@ -12,6 +12,7 @@ const h = vi.hoisted(() => ({
   cartRemoveItemAction: vi.fn(),
   cartClearAction: vi.fn(),
   cartMergeAction: vi.fn(),
+  currentIdentity: 'guest',
   identityChangeListeners: [] as ((next: string, previous: string) => void)[],
 }))
 
@@ -26,6 +27,7 @@ vi.mock('@/lib/actions/cart_actions', () => ({
 
 vi.mock('@/lib/auth/client_identity', () => ({
   GUEST_IDENTITY: 'guest',
+  getCurrentIdentity: () => h.currentIdentity,
   isIdentityResolved: () => true,
   onIdentityResolved: (fn: () => void) => {
     fn()
@@ -68,6 +70,7 @@ async function flush() {
 beforeEach(async () => {
   vi.clearAllMocks()
   h.identityChangeListeners.length = 0
+  h.currentIdentity = 'guest'
   vi.stubGlobal('window', {})
   h.cartGetAction.mockResolvedValue({ ok: true, items: [] })
   h.cartAddItemAction.mockResolvedValue({ ok: true, items: [item({ quantity: 1 })] })
@@ -94,6 +97,19 @@ describe('cart_store — hidratación', () => {
     await flush()
     expect(s.getCartStatusSnapshot()).toBe('error')
     expect(s.getCartErrorSnapshot()).toBeTruthy()
+  })
+
+  it('identidad autenticada al cargar: hidrata vía cartMergeAction (cubre OAuth con recarga completa)', async () => {
+    vi.resetModules()
+    h.cartGetAction.mockClear()
+    h.cartMergeAction.mockClear()
+    h.currentIdentity = 'user-1'
+    h.cartMergeAction.mockResolvedValue({ ok: true, items: [item({ quantity: 4 })] })
+    const s = await import('./cart_store')
+    await flush()
+    expect(h.cartMergeAction).toHaveBeenCalledTimes(1)
+    expect(h.cartGetAction).not.toHaveBeenCalled()
+    expect(s.getCartItemsSnapshot()[0].quantity).toBe(4)
   })
 })
 
@@ -123,6 +139,18 @@ describe('cart_store — mutaciones optimistas + reconciliación', () => {
     await flush()
     expect(store.getCartItemsSnapshot()).toHaveLength(0) // revertido a la verdad del servidor
     expect(store.getCartErrorSnapshot()).toBeTruthy()
+  })
+
+  it('doble fallo (ok:false SIN items): re-hidrata desde el servidor para converger (rollback)', async () => {
+    h.cartAddItemAction.mockResolvedValue({ ok: false, error: 'CART_OPERATION_FAILED', items: null })
+    h.cartGetAction.mockResolvedValue({ ok: true, items: [] }) // el servidor no tiene esa línea
+
+    store.addCartItem(item())
+    expect(store.getCartItemsSnapshot()).toHaveLength(1) // optimista
+
+    await flush()
+    expect(h.cartGetAction).toHaveBeenCalled() // re-hidratación
+    expect(store.getCartItemsSnapshot()).toHaveLength(0) // optimista revertido
   })
 
   it('mutaciones concurrentes se serializan: el último resultado del servidor gana', async () => {
