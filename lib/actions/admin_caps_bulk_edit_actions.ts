@@ -59,6 +59,7 @@ export async function bulkUpdateCapsAction(input: BulkEditCapInput): Promise<Act
       if (item.colorHex !== undefined) updates.color_hex = item.colorHex
       if (item.categoryIds !== undefined) updates.category_ids = item.categoryIds
       if (item.tagIds !== undefined) updates.tag_ids = item.tagIds
+      if (item.madeToOrder !== undefined) updates.made_to_order = item.madeToOrder
 
       try {
         if (Object.keys(updates).length > 0) {

@@ -84,6 +84,7 @@ export default async function GorraPage({ params }: GorraPageProps) {
           image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
           variant={variant}
           availability={variant ? availabilityByVariantId.get(variant.id) : undefined}
+          madeToOrder={cap.made_to_order}
         />
 
         {/* Debajo de AGREGAR AL CARRITO / COMPRAR AHORA (ver

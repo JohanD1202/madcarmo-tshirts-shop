@@ -39,6 +39,10 @@ type CapPurchasePanelProps = {
   // ProductPurchasePanel (varias variantes, un arreglo + Map), acá alcanza
   // un único valor opcional porque una gorra siempre tiene una sola.
   availability?: VariantAvailability
+  // "Bajo pedido" (cap.made_to_order): mismo contrato que
+  // ProductPurchasePanel.madeToOrder — muestra "Bajo Pedido" en vez de
+  // "En Stock", sin tocar la lógica de inventario/checkout.
+  madeToOrder?: boolean
 }
 
 // Reducido de components/tshirts/ProductPurchasePanel.tsx (ver ese
@@ -57,7 +61,7 @@ type CapPurchasePanelProps = {
 // "últimas unidades", bloqueo total si agotada) — sin variantes que
 // cambiar, así que no hace falta recalcular nada al seleccionar (siempre
 // es la única `variant`).
-export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant, availability }: CapPurchasePanelProps) {
+export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant, availability, madeToOrder = false }: CapPurchasePanelProps) {
   const canPurchase = isVariantPurchasable(variant.available, availability)
   const quantityMax = computeQuantityMax(availability)
 
@@ -189,12 +193,17 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
   return (
     <div className="flex flex-col gap-8">
 
-      {availability && (
+      {madeToOrder ? (
+        <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
+          <CheckCircle2 size={16} />
+          Bajo Pedido
+        </div>
+      ) : availability ? (
         <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
           <CheckCircle2 size={16} />
           En Stock
         </div>
-      )}
+      ) : null}
 
       <div>
         <p className="text-sm font-medium mb-3">Color</p>

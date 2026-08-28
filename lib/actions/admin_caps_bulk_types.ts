@@ -31,6 +31,11 @@ export type BulkCapItemInput = {
   colorHex: string
   categoryIds: string[]
   tagIds?: string[]
+  // Compartidos por todas las gorras del lote (config global). Opcionales a
+  // nivel de tipo — createCapsBulkAction asume isVisible=true /
+  // madeToOrder=false cuando faltan.
+  isVisible?: boolean
+  madeToOrder?: boolean
 }
 
 export type BulkCapCreateInput = {

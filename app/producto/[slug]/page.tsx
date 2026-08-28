@@ -99,6 +99,7 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
           variants={product.tshirt_variants ?? []}
           availability={Array.from(availabilityByVariantId.values())}
           genderSlugs={product.genders.map((gender) => gender.slug)}
+          madeToOrder={product.made_to_order}
         />
 
         {/* Debajo de AGREGAR AL CARRITO / COMPRAR AHORA (ver

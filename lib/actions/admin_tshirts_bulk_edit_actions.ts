@@ -54,6 +54,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
       tagIds?: string[]
       variants?: { color: string; size: Size; stock: number }[]
       promotionId?: string | null
+      madeToOrder?: boolean
     }
 
     const validatedItems: ValidatedItem[] = []
@@ -114,6 +115,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
         tagIds: item.tagIds,
         variants: dedupedVariants,
         promotionId: item.promotionId,
+        madeToOrder: item.madeToOrder,
       })
     }
 
@@ -134,6 +136,7 @@ export async function bulkUpdateTshirtsAction(input: BulkEditInput): Promise<Act
       if (item.categoryIds !== undefined) updates.category_ids = item.categoryIds
       if (item.genderIds !== undefined) updates.gender_ids = item.genderIds
       if (item.tagIds !== undefined) updates.tag_ids = item.tagIds
+      if (item.madeToOrder !== undefined) updates.made_to_order = item.madeToOrder
 
       try {
         if (Object.keys(updates).length > 0) {

@@ -98,6 +98,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
     const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
+    const madeToOrder = formData.has('made_to_order') ? formData.get('made_to_order') === 'true' : false
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
     const promotionId = (formData.get('promotion_id') as string | null) || ''
 
@@ -145,6 +146,7 @@ export async function createTshirtAction(_prevState: ActionState, formData: Form
     const tshirt = await createTshirt({
       id, name, description, price,
       category_ids: categoryIds, gender_ids: genderIds, tag_ids: tagIds,
+      made_to_order: madeToOrder,
     })
 
     await addTshirtImage(tshirt.id, imageUrl, 0)
@@ -212,6 +214,7 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
       gender_ids?: string[]
       tag_ids?: string[]
       is_visible?: boolean
+      made_to_order?: boolean
     } = {}
 
     if (formData.has('name')) {
@@ -252,6 +255,10 @@ export async function updateTshirtAction(_prevState: ActionState, formData: Form
 
     if (formData.has('is_visible')) {
       updates.is_visible = (formData.get('is_visible') as string) === 'true'
+    }
+
+    if (formData.has('made_to_order')) {
+      updates.made_to_order = (formData.get('made_to_order') as string) === 'true'
     }
 
     if (Object.keys(updates).length === 0) {

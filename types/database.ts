@@ -88,6 +88,13 @@ export type Tshirt = {
   // directamente — solo vía reorderTshirtsSubset/moveTshirtToPosition (ver
   // lib/services/tshirts_service.ts).
   display_order: number
+  // "Bajo pedido": producto que se fabrica cuando se compra. Independiente
+  // de is_visible y de la lógica de stock/reservas/checkout — solo cambia el
+  // texto "En Stock" -> "Bajo Pedido" en la ficha de tienda y habilita el
+  // filtro homónimo en Admin. DEFAULT FALSE en base de datos (ver
+  // 20260930000000_tshirt_cap_made_to_order.sql): toda camiseta existente
+  // queda como antes.
+  made_to_order: boolean
   image: TshirtImage[]
   tshirt_variants: TshirtVariant[]
 }
@@ -128,6 +135,8 @@ export type TshirtInsert = {
   // Siempre generado por el servicio al crear (getNextDisplayOrder, ver
   // tshirts_service.ts) — nunca a mano, igual que en CategoryInsert/TagInsert.
   display_order?: number
+  // Opcional: si se omite, la columna toma su DEFAULT FALSE en base de datos.
+  made_to_order?: boolean
 }
 
 export type TshirtUpdate = Partial<{
@@ -142,6 +151,7 @@ export type TshirtUpdate = Partial<{
   gender_ids: string[]
   tag_ids: string[]
   is_visible: boolean
+  made_to_order: boolean
 }>
 
 export type TshirtVariantInsert = {
@@ -175,6 +185,9 @@ export type Cap = {
   meta_description: string | null
   seo_auto: boolean
   display_order: number
+  // "Bajo pedido": mismo contrato que Tshirt.made_to_order (ver ahí). DEFAULT
+  // FALSE en base de datos — toda gorra existente queda como antes.
+  made_to_order: boolean
   gender_id: string
   genders: Gender
   color: string
@@ -225,6 +238,8 @@ export type CapInsert = {
   // etiquetas, igual que Tshirt.tag_ids.
   tag_ids?: string[]
   display_order?: number
+  // Opcional: si se omite, la columna toma su DEFAULT FALSE en base de datos.
+  made_to_order?: boolean
 }
 
 export type CapUpdate = Partial<{
@@ -241,6 +256,7 @@ export type CapUpdate = Partial<{
   category_ids: string[]
   tag_ids: string[]
   is_visible: boolean
+  made_to_order: boolean
 }>
 
 // Tercer tipo de producto (ver 20260829000000_combos.sql /
@@ -1453,6 +1469,12 @@ export type AdminStockProductType = StockProductType | 'combo'
 // ambos se combinan con AND en getAdminStockProductsPage.
 export type AdminStockProductTypeFilter = 'all' | AdminStockProductType
 
+// Filtro "Bajo pedido" — 'all' no filtra; 'yes'/'no' restringen a
+// made_to_order = true/false. Solo aplica a camisetas y gorras (los Combos
+// no tienen esta propiedad): cuando es 'yes' o 'no', getAdminStockProductsPage
+// deja de listar Combos.
+export type AdminStockMadeToOrderFilter = 'all' | 'yes' | 'no'
+
 export type AdminStockFilters = {
   search?: string
   availability?: AdminStockAvailabilityFilter
@@ -1465,6 +1487,13 @@ export type AdminStockFilters = {
   genderIds?: string[]
   categoryIds?: string[]
   tagIds?: string[]
+  madeToOrder?: AdminStockMadeToOrderFilter
+  // "Solo en Sale": restringe a productos con una promoción vigente ahora
+  // mismo, reutilizando getTshirtIdsOnSale() (la misma lógica del filtro
+  // "Solo en Sale" de /admin/camisetas). Gorras nunca participan de
+  // promociones y los Combos no tienen helper masivo de Sale: con este
+  // filtro activo, getAdminStockProductsPage solo lista camisetas en Sale.
+  onlySale?: boolean
 }
 
 export type AdminStockPageParams = { page: number; pageSize: number }

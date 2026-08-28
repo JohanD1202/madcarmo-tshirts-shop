@@ -11,6 +11,7 @@ export type BulkCapEditGlobalConfig = {
   price: { enabled: boolean; value: string }
   stock: { enabled: boolean; value: string }
   details: { enabled: boolean; genderIds: string[]; color: string; colorHex: string; categoryIds: string[]; tagIds: string[] }
+  madeToOrder: { enabled: boolean; value: boolean }
 }
 
 type BulkCapEditGlobalConfigFormProps = {
@@ -167,6 +168,22 @@ export default function BulkCapEditGlobalConfigForm({
             </div>
           )}
         </div>
+      </ToggleSection>
+
+      <ToggleSection
+        label="Bajo pedido"
+        enabled={value.madeToOrder.enabled}
+        onToggle={(enabled) => onChange({ ...value, madeToOrder: { ...value.madeToOrder, enabled } })}
+      >
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.madeToOrder.value}
+            onChange={(e) => onChange({ ...value, madeToOrder: { ...value.madeToOrder, value: e.target.checked } })}
+            className="rounded"
+          />
+          Marcar como bajo pedido (desmarcar = quitar bajo pedido)
+        </label>
       </ToggleSection>
     </div>
   )

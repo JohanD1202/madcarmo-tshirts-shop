@@ -44,6 +44,8 @@ function emptyConfig(): BulkGlobalConfig {
     tagIds: [],
     variants: defaultVariants(),
     promotionId: null,
+    isVisible: true,
+    madeToOrder: false,
   }
 }
 
@@ -89,7 +91,9 @@ export default function BulkTshirtForm({
        un borrador externo (localStorage) al montar, no una sincronización
        derivada de props/estado. */
     setCards(draft.cards)
-    setConfig(draft.config)
+    // Merge sobre la forma vigente: un borrador guardado antes de agregar
+    // `isVisible`/`madeToOrder` no los trae.
+    setConfig({ ...emptyConfig(), ...draft.config })
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
 
@@ -243,6 +247,8 @@ export default function BulkTshirtForm({
           tagIds: card.overrides.tagIds ?? config.tagIds,
           variants: card.overrides.variants ?? config.variants,
           promotionId: card.overrides.promotionId !== undefined ? card.overrides.promotionId : config.promotionId,
+          isVisible: config.isVisible,
+          madeToOrder: config.madeToOrder,
         })),
       })
 

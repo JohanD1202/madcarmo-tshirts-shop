@@ -4,7 +4,7 @@ import { getAdminTshirtsPage, getTshirtOrderRanks } from '@/lib/services/tshirts
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
-import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
+import type { TshirtVisibilityFilter, TshirtMadeToOrderFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import AdminTshirtsFilterForm from '@/components/admin/AdminTshirtsFilterForm'
 import TshirtList from '@/components/admin/TshirtList'
 
@@ -42,6 +42,8 @@ export default async function AdminCamisetasPage({
   const tagIds = toArray(sp.tag)
   const visibilityRaw = typeof sp.visibility === 'string' ? sp.visibility : ''
   const visibility: TshirtVisibilityFilter = visibilityRaw === 'visible' || visibilityRaw === 'hidden' ? visibilityRaw : 'all'
+  const madeToOrderRaw = typeof sp.made_to_order === 'string' ? sp.made_to_order : ''
+  const madeToOrder: TshirtMadeToOrderFilter = madeToOrderRaw === 'yes' || madeToOrderRaw === 'no' ? madeToOrderRaw : 'all'
   const sale = sp.sale === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
@@ -53,6 +55,7 @@ export default async function AdminCamisetasPage({
         genderIds: genderIds.length ? genderIds : undefined,
         tagIds: tagIds.length ? tagIds : undefined,
         visibility,
+        madeToOrder,
         sale,
       },
       { page, pageSize: PAGE_SIZE }
@@ -72,6 +75,7 @@ export default async function AdminCamisetasPage({
     gender: genderIds,
     tag: tagIds,
     visibility: visibility === 'all' ? '' : visibility,
+    made_to_order: madeToOrder === 'all' ? '' : madeToOrder,
     sale: sale ? '1' : '',
   }
   // URL exacta del listado con los filtros y la página actuales — se
@@ -112,6 +116,7 @@ export default async function AdminCamisetasPage({
         initialGenderIds={genderIds}
         initialTagIds={tagIds}
         initialVisibility={visibility}
+        initialMadeToOrder={madeToOrder}
         initialSale={sale}
       />
 

@@ -7,7 +7,7 @@ import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { type ActionState, errorMessage } from './action_state'
 import { deleteTshirtAction } from './admin_tshirts_actions'
 import { MAX_BULK_TSHIRTS, type BulkCreateInput } from './admin_tshirts_bulk_types'
-import { createTshirt, addTshirtImage, addTshirtVariants } from '@/lib/services/tshirts_service'
+import { createTshirt, updateTshirt, addTshirtImage, addTshirtVariants } from '@/lib/services/tshirts_service'
 import { setTshirtVariantStock } from '@/lib/services/stock_service'
 import { applyPromotionToTshirt } from '@/lib/services/promotions_service'
 import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
@@ -57,6 +57,8 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
       tagIds: string[]
       variants: { color: string; size: Size; stock: number }[]
       promotionId: string | null
+      isVisible: boolean
+      madeToOrder: boolean
     }
 
     const validatedItems: ValidatedItem[] = []
@@ -118,6 +120,8 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
         tagIds: item.tagIds ?? [],
         variants: dedupedVariants,
         promotionId: item.promotionId,
+        isVisible: item.isVisible ?? true,
+        madeToOrder: item.madeToOrder ?? false,
       })
     }
 
@@ -140,8 +144,16 @@ export async function createTshirtsBulkAction(input: BulkCreateInput): Promise<A
           category_ids: item.categoryIds,
           gender_ids: item.genderIds,
           tag_ids: item.tagIds,
+          made_to_order: item.madeToOrder,
         })
         createdIds.push(tshirt.id)
+
+        // Mismo patrón que createTshirtAction: la fila nace visible por
+        // defecto (columna is_visible DEFAULT TRUE), solo se corrige si el
+        // lote la marcó como oculta.
+        if (!item.isVisible) {
+          await updateTshirt(tshirt.id, { is_visible: false })
+        }
 
         await Promise.all(item.images.map((url, sequence) => addTshirtImage(tshirt.id, url, sequence)))
 

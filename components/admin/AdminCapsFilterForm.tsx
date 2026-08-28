@@ -5,20 +5,22 @@ import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import type { Gender } from '@/types/database'
+import type { CapMadeToOrderFilter } from '@/lib/infrastructure/datasources/caps_datasource'
 
 type AdminCapsFilterFormProps = {
   genders: Gender[]
   initialQuery: string
   initialGenderIds: string[]
+  initialMadeToOrder: CapMadeToOrderFilter
 }
 
-// Mismo componente que AdminTshirtsFilterForm, reducido: por ahora el único
-// filtro de Gorras es género (ver requisito "por ahora será el único
-// filtro") — sin colección/etiquetas/visibilidad/Sale.
-export default function AdminCapsFilterForm({ genders, initialQuery, initialGenderIds }: AdminCapsFilterFormProps) {
+// Mismo componente que AdminTshirtsFilterForm, reducido: los filtros de
+// Gorras son género y "Bajo pedido" — sin colección/etiquetas/visibilidad/Sale.
+export default function AdminCapsFilterForm({ genders, initialQuery, initialGenderIds, initialMadeToOrder }: AdminCapsFilterFormProps) {
   const router = useRouter()
   const [q, setQ] = useState(initialQuery)
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
+  const [madeToOrder, setMadeToOrder] = useState<CapMadeToOrderFilter>(initialMadeToOrder)
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -26,6 +28,7 @@ export default function AdminCapsFilterForm({ genders, initialQuery, initialGend
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     genderIds.forEach((id) => params.append('gender', id))
+    if (madeToOrder !== 'all') params.set('made_to_order', madeToOrder)
 
     router.push(`/admin/gorras?${params.toString()}`)
   }
@@ -48,6 +51,19 @@ export default function AdminCapsFilterForm({ genders, initialQuery, initialGend
           onChange={setGenderIds}
           singleSelect
         />
+      </div>
+
+      <div>
+        <p className="text-sm font-medium mb-2">Bajo pedido</p>
+        <select
+          value={madeToOrder}
+          onChange={(e) => setMadeToOrder(e.target.value as CapMadeToOrderFilter)}
+          className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
+        >
+          <option value="all">Todos</option>
+          <option value="yes">Solo bajo pedido</option>
+          <option value="no">Solo no bajo pedido</option>
+        </select>
       </div>
 
       <div className="flex items-center justify-end">

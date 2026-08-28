@@ -2,6 +2,10 @@ import { Cap, CapImage, CapInsert, CapUpdate, CapVariant, CapVariantInsert } fro
 
 export type CapVisibilityFilter = 'all' | 'visible' | 'hidden'
 
+// Filtro "Bajo pedido" del buscador de Admin de Gorras — mismo contrato que
+// TshirtMadeToOrderFilter (columna directa `cap.made_to_order`).
+export type CapMadeToOrderFilter = 'all' | 'yes' | 'no'
+
 // Mismo contrato que TshirtsPageFilters (ver tshirts_datasource.ts).
 // categoryIds/tagIds filtran vía cap_categories/cap_tags (ver
 // 20260828000003_cap_categories_and_tags.sql), mismo criterio OR dentro de
@@ -16,6 +20,8 @@ export type CapsPageFilters = {
   categoryIds?: string[]
   tagIds?: string[]
   visibility?: CapVisibilityFilter
+  // 'yes'/'no' -> .eq('made_to_order', true/false). 'all'/undefined no filtra.
+  madeToOrder?: CapMadeToOrderFilter
   // Restringe a is_visible = true (uso storefront).
   onlyPublic?: boolean
   ids?: string[]

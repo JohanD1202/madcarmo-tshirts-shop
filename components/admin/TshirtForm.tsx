@@ -140,6 +140,10 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  // "Bajo pedido": propiedad independiente de "Visible en la tienda". Si el
+  // producto no está marcado, se comporta exactamente igual que hoy — el
+  // default es false (mismo default que la columna en base de datos).
+  const [madeToOrder, setMadeToOrder] = useState(initial?.made_to_order ?? false)
   // Borrador de variantes: vive acá, junto con el resto del formulario, y
   // solo se persiste en handleSubmit — en creación arranca precargado con la
   // misma matriz por defecto que antes generaba el servidor
@@ -228,6 +232,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
       formData.set('variants', JSON.stringify(variantsDraft))
       formData.set('is_visible', String(isVisible))
+      formData.set('made_to_order', String(madeToOrder))
       formData.set('seo_auto', String(seoDraft.seoAuto))
       if (!seoDraft.seoAuto) {
         formData.set('slug', seoDraft.slug.trim())
@@ -269,6 +274,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       formData.set('tag_ids_touched', '1')
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
+    if (madeToOrder !== initial!.made_to_order) formData.set('made_to_order', String(madeToOrder))
 
     // Variantes: se diffea el borrador contra las variantes reales recién
     // acá, al enviar — nunca antes. addVariantAction/deleteVariantAction son
@@ -409,15 +415,26 @@ export default function TshirtForm(props: TshirtFormProps) {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm pb-3">
-            <input
-              type="checkbox"
-              checked={isVisible}
-              onChange={(e) => setIsVisible(e.target.checked)}
-              className="rounded"
-            />
-            Visible en la tienda
-          </label>
+          <div className="flex flex-col gap-2 pb-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isVisible}
+                onChange={(e) => setIsVisible(e.target.checked)}
+                className="rounded"
+              />
+              Visible en la tienda
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={madeToOrder}
+                onChange={(e) => setMadeToOrder(e.target.checked)}
+                className="rounded"
+              />
+              Bajo pedido
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">

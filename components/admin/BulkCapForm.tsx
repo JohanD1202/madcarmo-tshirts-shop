@@ -25,7 +25,7 @@ type BulkCapFormProps = {
 }
 
 function emptyConfig(): BulkCapGlobalConfig {
-  return { price: '', stock: '', genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] }
+  return { price: '', stock: '', genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [], isVisible: true, madeToOrder: false }
 }
 
 // Orquestador de "Carga Masiva de Gorras": sube hasta MAX_BULK_CAPS
@@ -60,7 +60,9 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
        un borrador externo (localStorage) al montar, no una sincronización
        derivada de props/estado. */
     setCards(draft.cards)
-    setConfig(draft.config)
+    // Merge sobre la forma vigente: un borrador guardado antes de agregar
+    // `isVisible`/`madeToOrder` no los trae.
+    setConfig({ ...emptyConfig(), ...draft.config })
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [])
 
@@ -214,6 +216,8 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
           colorHex: card.overrides.colorHex ?? config.colorHex,
           categoryIds: card.overrides.categoryIds ?? config.categoryIds,
           tagIds: card.overrides.tagIds ?? config.tagIds,
+          isVisible: config.isVisible,
+          madeToOrder: config.madeToOrder,
         })),
       })
 

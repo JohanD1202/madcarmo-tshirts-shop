@@ -3,6 +3,7 @@ import { handleError } from '@/lib/errors/app_error'
 import { getAdminTshirtsPage } from '@/lib/services/tshirts_service'
 import { getAdminCapsPage } from '@/lib/services/caps_service'
 import { getAdminCombosPage } from '@/lib/services/combos_service'
+import { getTshirtIdsOnSale } from '@/lib/services/promotions_service'
 import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import { comboSizeKeys, isComboFullyOutOfStock } from '@/lib/combos/combo_stock_status'
 import { aggregateVariantStock, type AggregatedVariantStock } from '@/lib/stock/variant_stock_aggregate'
@@ -119,6 +120,7 @@ async function buildTshirtStockRows(filters: AdminStockFilters, lowStockThreshol
       genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
       categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
       tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
+      madeToOrder: filters.madeToOrder && filters.madeToOrder !== 'all' ? filters.madeToOrder : undefined,
     },
     { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
   )
@@ -147,6 +149,7 @@ async function buildCapStockRows(filters: AdminStockFilters, lowStockThreshold: 
       genderIds: filters.genderIds?.length ? filters.genderIds : undefined,
       categoryIds: filters.categoryIds?.length ? filters.categoryIds : undefined,
       tagIds: filters.tagIds?.length ? filters.tagIds : undefined,
+      madeToOrder: filters.madeToOrder && filters.madeToOrder !== 'all' ? filters.madeToOrder : undefined,
     },
     { page: 1, pageSize: MAX_PRODUCTS_PER_TYPE }
   )
@@ -232,15 +235,31 @@ export async function getAdminStockProductsPage(
 
   const wantType = (type: AdminStockProductType) => !filters.productType || filters.productType === 'all' || filters.productType === type
 
+  // "Bajo pedido" y "Solo en Sale" solo tienen sentido para camisetas/gorras:
+  // los Combos no tienen la propiedad made_to_order y no hay helper masivo de
+  // Sale para ellos. Con cualquiera de esos dos filtros activo, el listado
+  // deja de incluir Combos (ver AdminStockFilters en types/database.ts).
+  const madeToOrderActive = Boolean(filters.madeToOrder && filters.madeToOrder !== 'all')
+  const excludeNonTshirtCapTypes = madeToOrderActive || Boolean(filters.onlySale)
+
   const lowStockThreshold = await getLowStockThreshold()
 
   const [tshirtRows, capRows, comboRows] = await Promise.all([
     wantType('tshirt') ? buildTshirtStockRows(filters, lowStockThreshold) : Promise.resolve([]),
     wantType('cap') ? buildCapStockRows(filters, lowStockThreshold) : Promise.resolve([]),
-    wantType('combo') ? buildComboStockRows(filters) : Promise.resolve([]),
+    wantType('combo') && !excludeNonTshirtCapTypes ? buildComboStockRows(filters) : Promise.resolve([]),
   ])
 
   let items = [...tshirtRows, ...capRows, ...comboRows]
+
+  // "Solo en Sale": reutiliza getTshirtIdsOnSale() (misma lógica del filtro
+  // "Solo en Sale" de /admin/camisetas). Gorras nunca participan de
+  // promociones, así que con este filtro activo solo sobreviven camisetas en
+  // Sale.
+  if (filters.onlySale) {
+    const saleIds = await getTshirtIdsOnSale()
+    items = items.filter((row) => row.product_type === 'tshirt' && saleIds.has(row.product_id))
+  }
 
   if (filters.availability && filters.availability !== 'all') {
     items = items.filter((row) => matchesAvailability(row, filters.availability as Exclude<AdminStockFilters['availability'], undefined | 'all'>))

@@ -5,7 +5,7 @@ import { requireAdmin } from '@/lib/auth/require_admin'
 import { type ActionState, errorMessage } from './action_state'
 import { deleteCapAction } from './admin_caps_actions'
 import { MAX_BULK_CAPS, type BulkCapCreateInput } from './admin_caps_bulk_types'
-import { createCap, addCapImage } from '@/lib/services/caps_service'
+import { createCap, updateCap, addCapImage } from '@/lib/services/caps_service'
 import { setCapVariantStock } from '@/lib/services/stock_service'
 import { parseVariantStockInput, INVALID_STOCK_ERROR } from '@/lib/stock/variant_stock_input'
 
@@ -42,6 +42,8 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
       colorHex: string
       categoryIds: string[]
       tagIds: string[]
+      isVisible: boolean
+      madeToOrder: boolean
     }
 
     const validatedItems: ValidatedItem[] = []
@@ -78,6 +80,8 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
         colorHex: item.colorHex,
         categoryIds: item.categoryIds,
         tagIds: item.tagIds ?? [],
+        isVisible: item.isVisible ?? true,
+        madeToOrder: item.madeToOrder ?? false,
       })
     }
 
@@ -99,8 +103,15 @@ export async function createCapsBulkAction(input: BulkCapCreateInput): Promise<A
           color_hex: item.colorHex,
           category_ids: item.categoryIds,
           tag_ids: item.tagIds,
+          made_to_order: item.madeToOrder,
         })
         createdIds.push(cap.id)
+
+        // Mismo patrón que createCapAction: nace visible por defecto, solo se
+        // corrige si el lote la marcó como oculta.
+        if (!item.isVisible) {
+          await updateCap(cap.id, { is_visible: false })
+        }
 
         await setCapVariantStock(cap.variant.id, item.stock)
         await Promise.all(item.images.map((url, sequence) => addCapImage(cap.id, url, sequence)))

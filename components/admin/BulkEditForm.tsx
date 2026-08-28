@@ -40,6 +40,7 @@ function emptyGlobalConfig(): BulkEditGlobalConfig {
     category: { enabled: false, categoryIds: [], genderIds: [], tagIds: [] },
     variants: { enabled: false, value: defaultKnownVariants() },
     promotion: { enabled: false, value: null },
+    madeToOrder: { enabled: false, value: true },
   }
 }
 
@@ -93,7 +94,10 @@ export default function BulkEditForm({
        derivada de props/estado. */
     setDrafts(draft.drafts)
     setOverridesByTshirtId(draft.overridesByTshirtId)
-    setGlobalConfig(draft.globalConfig)
+    // Merge sobre la forma vigente: un borrador guardado antes de agregar un
+    // campo nuevo (ej. `madeToOrder`) no lo trae, y leerlo sin default
+    // rompería el formulario.
+    setGlobalConfig({ ...emptyGlobalConfig(), ...draft.globalConfig })
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [idsKey])
 
@@ -212,6 +216,10 @@ export default function BulkEditForm({
             item.promotionId = overrides.promotionId
           } else if (globalConfig.promotion.enabled) {
             item.promotionId = globalConfig.promotion.value
+          }
+
+          if (globalConfig.madeToOrder.enabled) {
+            item.madeToOrder = globalConfig.madeToOrder.value
           }
 
           return item

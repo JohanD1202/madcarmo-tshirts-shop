@@ -215,6 +215,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       query = query.eq('is_visible', false)
     }
 
+    if (filters.madeToOrder === 'yes') query = query.eq('made_to_order', true)
+    else if (filters.madeToOrder === 'no') query = query.eq('made_to_order', false)
+
     const { data, error, count } = await query
       .order(filters.orderBy === 'display_order' ? 'display_order' : 'created_at', {
         ascending: filters.orderBy === 'display_order',
@@ -250,6 +253,9 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
     } else if (filters.visibility === 'hidden') {
       query = query.eq('is_visible', false)
     }
+
+    if (filters.madeToOrder === 'yes') query = query.eq('made_to_order', true)
+    else if (filters.madeToOrder === 'no') query = query.eq('made_to_order', false)
 
     const { data, error } = await query.order('created_at', { ascending: false })
 

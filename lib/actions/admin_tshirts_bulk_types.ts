@@ -37,6 +37,12 @@ export type BulkTshirtItemInput = {
   tagIds: string[]
   variants: BulkVariantInput[]
   promotionId: string | null
+  // Compartidos por todas las camisetas del lote (config global, ver
+  // BulkGlobalConfigForm). Independientes entre sí. Opcionales a nivel de
+  // tipo para no romper llamadas legadas sin el campo — createTshirtsBulkAction
+  // asume isVisible=true / madeToOrder=false cuando faltan.
+  isVisible?: boolean
+  madeToOrder?: boolean
 }
 
 export type BulkCreateInput = {

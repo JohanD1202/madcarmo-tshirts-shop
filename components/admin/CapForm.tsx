@@ -74,6 +74,9 @@ export default function CapForm(props: CapFormProps) {
   const [colorHex, setColorHex] = useState<string | null>(initial?.color_hex ?? null)
   const [colorName, setColorName] = useState(initial?.color ?? '')
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  // "Bajo pedido": propiedad independiente de "Visible en la tienda", mismo
+  // contrato que TshirtForm. Default false = comportamiento actual.
+  const [madeToOrder, setMadeToOrder] = useState(initial?.made_to_order ?? false)
   const [stock, setStock] = useState(
     props.mode === 'edit' && props.initialStock !== null ? String(props.initialStock) : ''
   )
@@ -153,6 +156,7 @@ export default function CapForm(props: CapFormProps) {
       formData.set('secondary_image_url', secondaryImageUrl)
       extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
       formData.set('is_visible', String(isVisible))
+      formData.set('made_to_order', String(madeToOrder))
       formData.set('stock', stock)
       formData.set('seo_auto', String(seoDraft.seoAuto))
       if (!seoDraft.seoAuto) {
@@ -191,6 +195,7 @@ export default function CapForm(props: CapFormProps) {
       tagIds.forEach((id) => formData.append('tag_ids', id))
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
+    if (madeToOrder !== initial!.made_to_order) formData.set('made_to_order', String(madeToOrder))
     formData.set('stock', stock)
 
     startTransition(async () => {
@@ -260,15 +265,26 @@ export default function CapForm(props: CapFormProps) {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm pb-3">
-            <input
-              type="checkbox"
-              checked={isVisible}
-              onChange={(e) => setIsVisible(e.target.checked)}
-              className="rounded"
-            />
-            Visible en la tienda
-          </label>
+          <div className="flex flex-col gap-2 pb-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isVisible}
+                onChange={(e) => setIsVisible(e.target.checked)}
+                className="rounded"
+              />
+              Visible en la tienda
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={madeToOrder}
+                onChange={(e) => setMadeToOrder(e.target.checked)}
+                className="rounded"
+              />
+              Bajo pedido
+            </label>
+          </div>
         </div>
 
         <div>

@@ -39,6 +39,11 @@ type ProductPurchasePanelProps = {
   // Slugs de género del producto (product.genders.map(g => g.slug)) — decide
   // qué "Guía de Tallas" mostrar debajo de Talla (ver SizeGuideLink.tsx).
   genderSlugs: string[]
+  // "Bajo pedido" (tshirt.made_to_order): si es true, la ficha muestra
+  // "Bajo Pedido" en vez de "En Stock", sin depender de la selección de
+  // talla ni de si la variante tiene inventario gestionado. No cambia la
+  // lógica de cantidades/reservas/checkout — solo el rótulo.
+  madeToOrder?: boolean
 }
 
 export default function ProductPurchasePanel({
@@ -53,6 +58,7 @@ export default function ProductPurchasePanel({
   variants,
   availability,
   genderSlugs,
+  madeToOrder = false,
 }: ProductPurchasePanelProps) {
   const colors = Array.from(new Set(variants.map((v) => v.color)))
   const sizes = Array.from(new Set(variants.map((v) => v.size))).sort(compareSizes)
@@ -283,15 +289,23 @@ export default function ProductPurchasePanel({
   return (
     <div className="flex flex-col gap-8">
 
-      {/* "En Stock" — solo cuando la variante seleccionada está gestionada
-          y tiene unidades; sin selección o variante no gestionada, no se
+      {/* Producto "Bajo pedido": muestra siempre "Bajo Pedido" en vez de
+          "En Stock", sin depender de la selección ni del inventario
+          gestionado (ver tshirt.made_to_order). Para el resto de productos,
+          "En Stock" — solo cuando la variante seleccionada está gestionada y
+          tiene unidades; sin selección o variante no gestionada, no se
           muestra nada acá (mismo comportamiento que antes de Fase 3). */}
-      {selectedAvailability && !selectedOutOfStock && (
+      {madeToOrder ? (
+        <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
+          <CheckCircle2 size={16} />
+          Bajo Pedido
+        </div>
+      ) : selectedAvailability && !selectedOutOfStock ? (
         <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
           <CheckCircle2 size={16} />
           En Stock
         </div>
-      )}
+      ) : null}
 
       {colors.length > 0 && (
         <div>
