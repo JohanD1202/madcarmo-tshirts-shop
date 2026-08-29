@@ -39,14 +39,16 @@ export async function getCap(id: string) {
 // gorra tiene un único color fijo a nivel de producto (ver cap.color,
 // 20260828000002_cap_color.sql), usado por ComboProductsPicker.tsx para
 // mostrarlo de solo lectura debajo de la referencia resuelta.
-export async function getCapByReference(reference: string): Promise<{ id: string; name: string; reference: string; color: string } | null> {
+export async function getCapByReference(
+  reference: string
+): Promise<{ id: string; name: string; reference: string; color: string; made_to_order: boolean } | null> {
   const normalized = reference.trim().toUpperCase()
   if (!normalized) return null
 
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('cap')
-    .select('id, name, reference, color')
+    .select('id, name, reference, color, made_to_order')
     .eq('reference', normalized)
     .maybeSingle()
 

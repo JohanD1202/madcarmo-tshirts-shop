@@ -53,14 +53,16 @@ export async function getTshirtsLite(): Promise<{ id: string; name: string; refe
 // y se compara con `.eq()` (no `.ilike()`) para poder usar el índice único
 // de reference — el input del admin puede venir en cualquier capitalización,
 // lo que se guarda/devuelve es siempre la referencia oficial ya almacenada.
-export async function getTshirtByReference(reference: string): Promise<{ id: string; name: string; reference: string } | null> {
+export async function getTshirtByReference(
+  reference: string
+): Promise<{ id: string; name: string; reference: string; made_to_order: boolean } | null> {
   const normalized = reference.trim().toUpperCase()
   if (!normalized) return null
 
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('tshirt')
-    .select('id, name, reference')
+    .select('id, name, reference, made_to_order')
     .eq('reference', normalized)
     .maybeSingle()
 

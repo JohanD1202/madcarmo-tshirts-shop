@@ -198,6 +198,47 @@ export async function generateUniqueComboSlug(base: string, excludeId?: string):
   return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
 }
 
+// Un Combo nunca puede contener una Camiseta o Gorra marcada como "Bajo
+// Pedido" (ver 20260930000000_tshirt_cap_made_to_order.sql). Se valida acá
+// —capa de aplicación, antes de escribir— para devolver un error amigable;
+// el trigger de base de datos (20261001000000_combo_no_made_to_order_items.sql)
+// es la red de seguridad final. Solo consulta si hay ids que revisar.
+async function assertNoMadeToOrderComboItems(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tshirtIds: string[],
+  capIds: string[]
+): Promise<void> {
+  if (tshirtIds.length > 0) {
+    const { data, error } = await supabase
+      .from('tshirt')
+      .select('reference')
+      .in('id', tshirtIds)
+      .eq('made_to_order', true)
+    handleError(error)
+    if (data && data.length > 0) {
+      throw new AppError(
+        `No se puede guardar el combo: la camiseta ${data[0].reference} es Bajo Pedido y no puede agregarse a un combo.`,
+        'COMBO_CONTAINS_MADE_TO_ORDER'
+      )
+    }
+  }
+
+  if (capIds.length > 0) {
+    const { data, error } = await supabase
+      .from('cap')
+      .select('reference')
+      .in('id', capIds)
+      .eq('made_to_order', true)
+    handleError(error)
+    if (data && data.length > 0) {
+      throw new AppError(
+        `No se puede guardar el combo: la gorra ${data[0].reference} es Bajo Pedido y no puede agregarse a un combo.`,
+        'COMBO_CONTAINS_MADE_TO_ORDER'
+      )
+    }
+  }
+}
+
 // Creación: nombre/descripción/precio/género/talla/colección(+etiquetas
 // opcionales)/productos incluidos + imagen principal. Mismo contrato/flujo
 // que createCap: SEO siempre automático al crear (seo_auto = true),
@@ -207,6 +248,13 @@ export async function createCombo(
   combo: Omit<ComboInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
 ) {
   const supabase = await createClient()
+
+  await assertNoMadeToOrderComboItems(
+    supabase,
+    combo.tshirt_items.map((item) => item.tshirt_id),
+    combo.cap_items.map((item) => item.cap_id)
+  )
+
   const slug = await generateUniqueComboSlug(combo.name)
   const seo = generateComboSeoText(combo.name)
   const displayOrder = await getNextDisplayOrder(supabase, 'combo')
@@ -229,6 +277,15 @@ export async function createCombo(
 // Mismo contrato que updateCap: si `name` cambia y el Combo sigue en
 // seo_auto, regenera slug/meta_title/meta_description junto con el nombre.
 export async function updateCombo(id: string, updates: ComboUpdate) {
+  if (updates.tshirt_items !== undefined || updates.cap_items !== undefined) {
+    const supabase = await createClient()
+    await assertNoMadeToOrderComboItems(
+      supabase,
+      (updates.tshirt_items ?? []).map((item) => item.tshirt_id),
+      (updates.cap_items ?? []).map((item) => item.cap_id)
+    )
+  }
+
   const payload: ComboUpdate = { ...updates }
 
   if (updates.description !== undefined) {
