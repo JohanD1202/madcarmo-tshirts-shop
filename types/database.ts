@@ -1395,6 +1395,13 @@ export type InventoryMovement = {
   created_by: string | null
   note: string | null
   created_at: string
+  // Instantánea inmutable de la variante al momento del movimiento (ver
+  // 20261002000000_inventory_movements_variant_snapshot.sql). El historial
+  // de Admin -> Stock las usa en vez de resolver el estado actual de la
+  // variante. NULL solo en filas históricas cuya variante ya no existía al
+  // hacer el backfill.
+  variant_color: string | null
+  variant_size: string | null
 }
 
 // ============================================================

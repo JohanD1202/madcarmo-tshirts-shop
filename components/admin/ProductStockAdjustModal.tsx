@@ -121,7 +121,15 @@ function MovementsHistory({
   return (
     <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto">
       {movements.map((movement) => {
-        const variant = variantsById.get(movement.variant_id)
+        // Historial inmutable: se usa la instantánea guardada en el propio
+        // movimiento (variant_color/variant_size, ver
+        // 20261002000000_inventory_movements_variant_snapshot.sql) — NO el
+        // estado actual de la variante. La resolución en vivo
+        // (variantsById) queda solo como fallback para filas históricas sin
+        // snapshot cuya variante todavía existe.
+        const liveVariant = variantsById.get(movement.variant_id)
+        const displayColor = movement.variant_color ?? liveVariant?.color
+        const displaySize = movement.variant_size ?? liveVariant?.size
         return (
           <div key={movement.id} className="border dark:border-gray-800 rounded-lg p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -133,7 +141,7 @@ function MovementsHistory({
                 {movement.quantity_delta}
               </span>
             </div>
-            <VariantDisplay color={variant?.color} size={variant?.size} layout="inline" displaySize="sm" />
+            <VariantDisplay color={displayColor} size={displaySize} layout="inline" displaySize="sm" />
             <p className="text-xs text-gray-400 dark:text-gray-500">
               {formatOrderDate(movement.created_at)} · {formatOrderTime(movement.created_at)} ·{' '}
               {movement.created_by ? 'Administrador' : 'Sistema (venta)'}
@@ -277,9 +285,10 @@ function ProductStockAdjustModalContent({
     [variants, draft]
   )
 
-  // Para resolver color/talla de cada movimiento del historial (InventoryMovement
-  // solo trae variant_id, ver types/database.ts) contra las variantes ya
-  // cargadas del mismo producto — evita otra consulta.
+  // Fallback para el historial: cada movimiento ya trae su instantánea
+  // inmutable de color/talla (variant_color/variant_size). Este mapa solo se
+  // usa para filas históricas sin snapshot cuya variante aún existe — evita
+  // una consulta extra reutilizando las variantes ya cargadas del producto.
   const variantsById = useMemo(() => new Map((variants ?? []).map((v) => [v.variant_id, v])), [variants])
 
   function resetAndClose() {
