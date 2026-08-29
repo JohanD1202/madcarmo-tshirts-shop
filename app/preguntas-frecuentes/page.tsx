@@ -238,10 +238,13 @@ function SupportChannels() {
           <h3 className="font-semibold">Página web</h3>
           <p className="mt-1 text-gray-700 dark:text-gray-300">
             A través de nuestra página web madcarmo.com en el formulario de{' '}
-            {/* El formulario de Contáctanos todavía no existe: se muestra
-                destacado pero sin enlace, hasta que esa funcionalidad se
-                implemente. */}
-            <span className="font-semibold text-black dark:text-white">Contáctanos</span>.
+            <Link
+              href="/contacto"
+              className="font-semibold underline underline-offset-4 hover:text-black dark:hover:text-white"
+            >
+              Contáctanos
+            </Link>
+            .
           </p>
         </div>
       </div>

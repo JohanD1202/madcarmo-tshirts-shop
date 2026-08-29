@@ -147,7 +147,12 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
             subtitle={['Tutoriales sobre como comprar']}
             href="/como-comprar"
           />
-          <HelpCard icon={MessageCircle} title="Contáctanos" subtitle={['Tramita una PQRSDF']} />
+          <HelpCard
+            icon={MessageCircle}
+            title="Contáctanos"
+            subtitle={['Tramita una PQRSDF']}
+            href="/contacto"
+          />
         </Column>
 
         <Column>
