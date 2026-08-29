@@ -24,10 +24,14 @@ export default function Tutorial({
   title,
   subtitle,
   steps,
+  note,
 }: {
   title: ReactNode
   subtitle: ReactNode
   steps: TutorialStep[]
+  // Aclaración opcional que se muestra centrada al final, después del
+  // último paso (ej. qué pasa tras completar la compra).
+  note?: ReactNode
 }) {
   return (
     // Mismo gutter horizontal (px-6) que el resto del sitio; centrado con
@@ -72,6 +76,12 @@ export default function Tutorial({
           )
         })}
       </div>
+
+      {note && (
+        <p className="mx-auto mt-16 max-w-2xl text-center leading-relaxed text-gray-600 dark:text-gray-400 md:mt-24">
+          {note}
+        </p>
+      )}
     </div>
   )
 }

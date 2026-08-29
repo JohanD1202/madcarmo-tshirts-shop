@@ -109,6 +109,15 @@ export default function ComoComprarPage() {
       }
       subtitle="Comprar en Madcarmo es muy fácil. Solo sigue estos pasos:"
       steps={STEPS}
+      note={
+        <>
+          <strong>Nota:</strong> recibirás una confirmación de tu pedido en el correo registrado
+          junto con los detalles del envío. Recuerda que este correo puede tardar hasta un día hábil
+          en llegar. Tu pedido será preparado y enviado a la dirección que registraste, y podrás
+          hacerle seguimiento a través de tu cuenta de Madcarmo o con el número de guía que te
+          compartiremos una vez la orden sea enviada.
+        </>
+      }
     />
   )
 }

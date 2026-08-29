@@ -185,7 +185,7 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
       <SectionHeading>Más opciones</SectionHeading>
       <section className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-3">
         <Column>
-          <HelpCard title="Preguntas frecuentes" />
+          <HelpCard title="Preguntas frecuentes" href="/preguntas-frecuentes" />
           <HelpCard title="Políticas de privacidad" />
         </Column>
         <Column>
