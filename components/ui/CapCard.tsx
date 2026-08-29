@@ -8,7 +8,9 @@ import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
-import type { CapVariant, VariantAvailability } from '@/types/database'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import type { CapVariant, Promotion, VariantAvailability } from '@/types/database'
+import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
@@ -27,6 +29,9 @@ type CapCardProps = {
   // Siempre exactamente una (creada por createCap en caps_service.ts) — sin
   // selector de talla: Gorras solo tiene la talla universal 'U'.
   variant: CapVariant
+  // Promociones vigentes de esta gorra (targets cap_id + applies_to_all_caps,
+  // ver getActivePromotionsForCaps) — mismo contrato que ProductCard.promotions.
+  promotions?: Promotion[]
   preload?: boolean
   // Fase 4A (corrección "límite de cantidad de gorras"): disponibilidad
   // real de `variant`, resuelta server-side por el llamador (ver
@@ -53,9 +58,11 @@ type CapCardProps = {
 // agregar al carrito más unidades de las disponibles directo desde el
 // catálogo. La tarjeta entera se oculta el botón de compra (igual que ya
 // hacía con variant.available=false) cuando la variante está agotada.
-export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, preload = false, availability }: CapCardProps) {
+export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, promotions = [], preload = false, availability }: CapCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
   const [quantity, setQuantity] = useState(1)
+
+  const pricing = computeDiscountedPrice(price, promotions)
 
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
@@ -100,11 +107,9 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
       reference,
       color,
       size: 'U',
-      // Gorras no participa del sistema de promociones en este alcance: el
-      // precio final es siempre el precio base, sin computeDiscountedPrice.
-      price,
-      originalPrice: price,
-      freeShipping: false,
+      price: pricing.finalPrice,
+      originalPrice: pricing.originalPrice,
+      freeShipping: pricing.freeShipping,
       image,
       quantity,
       stock: availability?.available ?? DEFAULT_VARIANT_STOCK,
@@ -195,9 +200,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
       <div className="py-4 pl-[3px]">
         <h3 className="text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span className="text-lg font-bold text-gray-800 dark:text-gray-200">
-            ${price.toLocaleString('es-CO')}
-          </span>
+          <PriceDisplay pricing={pricing} />
           <FavoriteButton productType="cap" productId={id} size={18} />
         </div>
       </div>

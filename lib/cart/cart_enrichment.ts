@@ -1,7 +1,7 @@
 import { getTshirt } from '@/lib/services/tshirts_service'
 import { getCap } from '@/lib/services/caps_service'
 import { getCombo } from '@/lib/services/combos_service'
-import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
+import { getActivePromotionsForProducts, getActivePromotionsForCaps } from '@/lib/services/promotions_service'
 import { getVariantAvailability, getComboAvailability } from '@/lib/services/stock_availability_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
@@ -19,8 +19,10 @@ import type { CartItem } from '@/types/cart'
 // Modelo de precios (auditado contra las fichas públicas de producto):
 //   * tshirt -> computeDiscountedPrice(price, promociones vigentes)
 //               (directas o heredadas de categoría/etiqueta/género).
-//   * cap    -> price plano, sin promociones, freeShipping = false
-//               (app/gorras/[slug]/page.tsx no aplica descuentos).
+//   * cap    -> computeDiscountedPrice(price, promociones vigentes)
+//               (targets cap_id directos + applies_to_all_caps; sin herencia
+//               por colección/etiqueta/género — mismo criterio que la ficha
+//               pública app/gorras/[slug]/page.tsx).
 //   * combo  -> price plano, sin promociones, freeShipping = false
 //               (app/combos/[slug]/page.tsx no aplica descuentos; combos
 //               solo reciben targeting directo y no participan del ranking
@@ -124,6 +126,8 @@ async function enrichCapLines(lines: ServerCartLine[]): Promise<CartItem[]> {
   const byId = new Map<string, NonNullable<(typeof loaded)[number]>>()
   for (const c of loaded) if (c) byId.set(c.id, c)
 
+  const promosByCap = await getActivePromotionsForCaps(Array.from(byId.keys()))
+
   const variantIds = lines.map((l) => l.variantId).filter((v): v is string => v != null)
   const availability = await getVariantAvailability([], variantIds)
 
@@ -134,6 +138,7 @@ async function enrichCapLines(lines: ServerCartLine[]): Promise<CartItem[]> {
     const variant = (cap.cap_variants ?? []).find((v) => v.id === l.variantId)
     if (!variant) continue
 
+    const pricing = computeDiscountedPrice(cap.price, promosByCap.get(cap.id) ?? [])
     const avail = l.variantId ? availability.get(l.variantId) : undefined
 
     out.push({
@@ -145,9 +150,9 @@ async function enrichCapLines(lines: ServerCartLine[]): Promise<CartItem[]> {
       slug: cap.slug,
       color: cap.color,
       size: (l.size ?? variant.size) as CartItem['size'],
-      price: cap.price,
-      originalPrice: cap.price,
-      freeShipping: false,
+      price: pricing.finalPrice,
+      originalPrice: pricing.originalPrice,
+      freeShipping: pricing.freeShipping,
       image: cap.cap_images?.[0]?.url ?? PLACEHOLDER_IMAGE,
       quantity: l.quantity,
       stock: avail?.available ?? DEFAULT_VARIANT_STOCK,

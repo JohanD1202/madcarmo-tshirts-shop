@@ -1,8 +1,11 @@
 import type { Metadata } from 'next'
 import { getCapBySlug } from '@/lib/services/caps_service'
 import { getVariantAvailability } from '@/lib/services/stock_availability_service'
+import { getActivePromotionsForCaps } from '@/lib/services/promotions_service'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import CapPurchasePanel from '@/components/caps/CapPurchasePanel'
+import PriceDisplay from '@/components/ui/PriceDisplay'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import FooterBenefits from '@/components/layout/FooterBenefits'
@@ -27,9 +30,10 @@ export async function generateMetadata({ params }: GorraPageProps): Promise<Meta
 // Ruta propia (NO /producto/[slug]): tshirt y cap tienen slugs únicos cada
 // uno en su propia tabla, sin UNIQUE compartido entre las dos — reutilizar
 // /producto/[slug] arriesgaría una colisión de slugs entre una camiseta y
-// una gorra. Server Component, igual que app/producto/[slug]/page.tsx — sin
-// cálculo de promociones (Gorras no participa del sistema de promociones en
-// este alcance, ver caps_service.ts).
+// una gorra. Server Component, igual que app/producto/[slug]/page.tsx —
+// resuelve la promoción vigente de la gorra (getActivePromotionsForCaps) y
+// muestra el precio con computeDiscountedPrice + PriceDisplay, igual que la
+// ficha de camiseta.
 export default async function GorraPage({ params }: GorraPageProps) {
   const { slug } = await params
   const cap = await getCapBySlug(slug)
@@ -53,6 +57,12 @@ export default async function GorraPage({ params }: GorraPageProps) {
   const variant = cap.cap_variants[0]
   const availabilityByVariantId = variant ? await getVariantAvailability([], [variant.id]) : new Map()
 
+  // Promociones vigentes de esta gorra (targets cap_id directos +
+  // applies_to_all_caps, ver getActivePromotionsForCaps) — mismo cálculo de
+  // precio que la ficha de camiseta (computeDiscountedPrice + PriceDisplay).
+  const promotionsForCap = (await getActivePromotionsForCaps([cap.id])).get(cap.id) ?? []
+  const pricing = computeDiscountedPrice(cap.price, promotionsForCap)
+
   return (
     <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
 
@@ -65,12 +75,7 @@ export default async function GorraPage({ params }: GorraPageProps) {
             <TshirtReferenceBadge reference={cap.reference} />
           </p>
           <div className="mt-3">
-            {/* Sin PriceDisplay/computeDiscountedPrice: Gorras no participa
-                del sistema de promociones en este alcance, el precio a
-                mostrar es siempre cap.price tal cual. */}
-            <span className="text-2xl font-bold text-gray-800 dark:text-gray-200">
-              ${cap.price.toLocaleString('es-CO')}
-            </span>
+            <PriceDisplay pricing={pricing} size="lg" />
           </div>
         </div>
 
@@ -79,7 +84,9 @@ export default async function GorraPage({ params }: GorraPageProps) {
           slug={cap.slug}
           name={cap.name}
           reference={cap.reference}
-          price={cap.price}
+          price={pricing.finalPrice}
+          originalPrice={pricing.originalPrice}
+          freeShipping={pricing.freeShipping}
           color={cap.color}
           image={cap.cap_images[0]?.url ?? '/images/placeholder-product.png'}
           variant={variant}

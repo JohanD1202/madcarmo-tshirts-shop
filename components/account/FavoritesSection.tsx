@@ -54,6 +54,7 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
   }, [isFavorite, isLoading, hasError])
 
   const promotionsByProduct = new Map(visibleTshirts.map(({ tshirt, promotions }) => [tshirt.id, promotions]))
+  const promotionsByCap = new Map(visibleCaps.map(({ cap, promotions }) => [cap.id, promotions]))
 
   const isEmpty = visibleTshirts.length === 0 && visibleCaps.length === 0 && visibleCombos.length === 0
 
@@ -87,6 +88,7 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
               <h3 className="font-semibold mb-4">Gorras favoritas</h3>
               <CapGrid
                 caps={visibleCaps.map(({ cap }) => cap)}
+                promotionsByCap={promotionsByCap}
                 emptyMessage="No tienes favoritos guardados."
                 preserveCardSize
               />

@@ -587,10 +587,21 @@ export async function getPromotionsForCombo(comboId: string): Promise<PromotionF
 // "en Sale" del listado de admin.
 export async function getTshirtIdsOnSale(): Promise<Set<string>> {
   const promotions = await getPromotions()
-  const inEffectIds = promotions.filter((p) => isPromotionInEffect(p)).map((p) => p.id)
-  if (inEffectIds.length === 0) return new Set()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return new Set()
+  const inEffectIds = inEffect.map((p) => p.id)
 
   const supabase = await createClient()
+
+  // "Aplicar a todas las camisetas": si alguna promoción vigente la tiene
+  // activa, TODAS las camisetas están en Sale — no hace falta resolver
+  // targets puntuales.
+  if (inEffect.some((p) => p.applies_to_all_tshirts)) {
+    const { data, error } = await supabase.from('tshirt').select('id')
+    handleError(error)
+    return new Set((data ?? []).map((row) => row.id as string))
+  }
+
   const { data: targets, error } = await supabase
     .from('promotion_products')
     .select('tshirt_id, category_id, tag_id, gender_id')
@@ -676,6 +687,9 @@ export async function getActivePromotionsForProducts(
   handleError(error)
 
   const promotionById = new Map(inEffect.map((p) => [p.id, p]))
+  // "Aplicar a todas las camisetas": vigentes que aplican a CUALQUIER
+  // camiseta, sin fila en promotion_products.
+  const allTshirtPromotions = inEffect.filter((p) => p.applies_to_all_tshirts)
   const categoryPromotions = new Map<string, Promotion[]>()
   const tagPromotions = new Map<string, Promotion[]>()
   const genderPromotions = new Map<string, Promotion[]>()
@@ -711,11 +725,92 @@ export async function getActivePromotionsForProducts(
     const inheritedFromGenders = (item.genderIds ?? []).flatMap((genderId) => genderPromotions.get(genderId) ?? [])
 
     const combinedById = new Map<string, Promotion>()
-    for (const promotion of [...direct, ...inheritedFromCategories, ...inheritedFromTags, ...inheritedFromGenders]) {
+    for (const promotion of [
+      ...direct,
+      ...inheritedFromCategories,
+      ...inheritedFromTags,
+      ...inheritedFromGenders,
+      ...allTshirtPromotions,
+    ]) {
       combinedById.set(promotion.id, promotion)
     }
 
     if (combinedById.size > 0) result.set(item.id, Array.from(combinedById.values()))
+  }
+
+  return result
+}
+
+// Gorras en Sale ahora mismo: targets directos por cap_id + banderas
+// applies_to_all_caps. A diferencia de camisetas, SIN herencia por
+// colección/etiqueta/género (ver 20261003000000_promotion_targets_cap_and_all_flags.sql).
+export async function getCapIdsOnSale(): Promise<Set<string>> {
+  const promotions = await getPromotions()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return new Set()
+
+  const supabase = await createClient()
+
+  if (inEffect.some((p) => p.applies_to_all_caps)) {
+    const { data, error } = await supabase.from('cap').select('id')
+    handleError(error)
+    return new Set((data ?? []).map((row) => row.id as string))
+  }
+
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('cap_id')
+    .in('promotion_id', inEffect.map((p) => p.id))
+    .not('cap_id', 'is', null)
+
+  handleError(error)
+
+  return new Set((targets ?? []).map((t) => t.cap_id as string))
+}
+
+export async function countCapsOnSale(): Promise<number> {
+  const ids = await getCapIdsOnSale()
+  return ids.size
+}
+
+// Equivalente a getActivePromotionsForProducts para Gorras: por cap_id
+// directo + applies_to_all_caps. Como máximo 2 queries en total, sin N+1.
+export async function getActivePromotionsForCaps(capIds: string[]): Promise<Map<string, Promotion[]>> {
+  const result = new Map<string, Promotion[]>()
+  if (capIds.length === 0) return result
+
+  const promotions = await getPromotions()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return result
+
+  const allCapsPromotions = inEffect.filter((p) => p.applies_to_all_caps)
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('promotion_id, cap_id')
+    .in('promotion_id', inEffect.map((p) => p.id))
+    .in('cap_id', capIds)
+
+  handleError(error)
+
+  const promotionById = new Map(inEffect.map((p) => [p.id, p]))
+  const directByCapId = new Map<string, Promotion[]>()
+  for (const target of targets ?? []) {
+    if (!target.cap_id) continue
+    const promotion = promotionById.get(target.promotion_id)
+    if (!promotion) continue
+    const list = directByCapId.get(target.cap_id) ?? []
+    list.push(promotion)
+    directByCapId.set(target.cap_id, list)
+  }
+
+  for (const capId of capIds) {
+    const combinedById = new Map<string, Promotion>()
+    for (const promotion of [...(directByCapId.get(capId) ?? []), ...allCapsPromotions]) {
+      combinedById.set(promotion.id, promotion)
+    }
+    if (combinedById.size > 0) result.set(capId, Array.from(combinedById.values()))
   }
 
   return result

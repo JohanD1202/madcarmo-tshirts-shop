@@ -22,7 +22,16 @@ type CapPurchasePanelProps = {
   slug: string
   name: string
   reference: string
+  // Precio FINAL ya con la promoción vigente aplicada (ver
+  // computeDiscountedPrice en app/gorras/[slug]/page.tsx). Igual contrato
+  // que ProductPurchasePanel.price.
   price: number
+  // Precio base sin descuento y flag de envío gratis de la promoción — se
+  // guardan tal cual en la línea del carrito (mismo criterio que
+  // ProductPurchasePanel). Sin promoción vigente, originalPrice === price y
+  // freeShipping === false.
+  originalPrice: number
+  freeShipping: boolean
   // Color único y fijo de la gorra — se muestra con el mismo ColorSelector
   // que ProductPurchasePanel, solo que con una única opción ya seleccionada
   // (nada que elegir, ver comentario más abajo).
@@ -46,9 +55,9 @@ type CapPurchasePanelProps = {
 }
 
 // Reducido de components/tshirts/ProductPurchasePanel.tsx (ver ese
-// archivo): sin price/originalPrice/freeShipping como props independientes
-// — Gorras no participa del sistema de promociones en este alcance, así
-// que el precio final es siempre `price` tal cual. Color y talla SÍ
+// archivo): recibe price (final con promoción), originalPrice y freeShipping
+// como props independientes, igual contrato que ProductPurchasePanel — el
+// precio con descuento se calcula en app/gorras/[slug]/page.tsx. Color y talla SÍ
 // reutilizan ColorSelector/SizeSelector (mismos componentes de
 // visualización que camisetas, ver requisito "no crear una implementación
 // paralela") con un único valor ya seleccionado — no hay nada que elegir
@@ -61,7 +70,7 @@ type CapPurchasePanelProps = {
 // "últimas unidades", bloqueo total si agotada) — sin variantes que
 // cambiar, así que no hace falta recalcular nada al seleccionar (siempre
 // es la única `variant`).
-export default function CapPurchasePanel({ capId, slug, name, reference, price, color, image, variant, availability, madeToOrder = false }: CapPurchasePanelProps) {
+export default function CapPurchasePanel({ capId, slug, name, reference, price, originalPrice, freeShipping, color, image, variant, availability, madeToOrder = false }: CapPurchasePanelProps) {
   const canPurchase = isVariantPurchasable(variant.available, availability)
   const quantityMax = computeQuantityMax(availability)
 
@@ -128,8 +137,8 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
       color,
       size: variant.size,
       price,
-      originalPrice: price,
-      freeShipping: false,
+      originalPrice,
+      freeShipping,
       image,
       quantity,
       stock: availability?.available ?? DEFAULT_VARIANT_STOCK,

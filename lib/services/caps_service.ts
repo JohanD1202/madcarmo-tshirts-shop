@@ -10,6 +10,7 @@ import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateCapSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
+import { getCapIdsOnSale } from '@/lib/services/promotions_service'
 
 // Input del panel "Modificar SEO" (ver components/admin/SeoEditor.tsx) —
 // mismo contrato que TshirtSeoInput en tshirts_service.ts.
@@ -97,6 +98,17 @@ export async function getSortedPublicCapsPage(
   params: Partial<CapsPageParams> = {}
 ): Promise<CapsPageResult> {
   return getPublicCapsPage({ ...filters, orderBy: 'display_order' }, params)
+}
+
+// Listado público de "Sale" para Gorras — equivalente a getSaleTshirtsPage:
+// los ids salen de getCapIdsOnSale() (targets cap_id vigentes +
+// applies_to_all_caps), y se traen ya visibles y ordenados. Las promociones
+// concretas por gorra las resuelve el llamador con getActivePromotionsForCaps.
+export async function getSaleCapsPage(params: Partial<CapsPageParams> = {}): Promise<CapsPageResult> {
+  const ids = Array.from(await getCapIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0 }
+
+  return getPublicCapsPage({ ids, orderBy: 'display_order' }, params)
 }
 
 // Ficha pública de gorra: mismo criterio que getTshirtBySlug (visibilidad

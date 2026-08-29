@@ -6,6 +6,7 @@ const h = vi.hoisted(() => ({
   getCap: vi.fn(),
   getCombo: vi.fn(),
   getActivePromotionsForProducts: vi.fn(),
+  getActivePromotionsForCaps: vi.fn(),
   getVariantAvailability: vi.fn(),
   getComboAvailability: vi.fn(),
 }))
@@ -13,7 +14,10 @@ const h = vi.hoisted(() => ({
 vi.mock('@/lib/services/tshirts_service', () => ({ getTshirt: h.getTshirt }))
 vi.mock('@/lib/services/caps_service', () => ({ getCap: h.getCap }))
 vi.mock('@/lib/services/combos_service', () => ({ getCombo: h.getCombo }))
-vi.mock('@/lib/services/promotions_service', () => ({ getActivePromotionsForProducts: h.getActivePromotionsForProducts }))
+vi.mock('@/lib/services/promotions_service', () => ({
+  getActivePromotionsForProducts: h.getActivePromotionsForProducts,
+  getActivePromotionsForCaps: h.getActivePromotionsForCaps,
+}))
 vi.mock('@/lib/services/stock_availability_service', () => ({
   getVariantAvailability: h.getVariantAvailability,
   getComboAvailability: h.getComboAvailability,
@@ -24,6 +28,7 @@ const { enrichCartLines } = await import('./cart_enrichment')
 beforeEach(() => {
   vi.clearAllMocks()
   h.getActivePromotionsForProducts.mockResolvedValue(new Map())
+  h.getActivePromotionsForCaps.mockResolvedValue(new Map())
   h.getVariantAvailability.mockResolvedValue(new Map())
   h.getComboAvailability.mockResolvedValue(new Map())
 })
@@ -164,7 +169,7 @@ describe('enrichCartLines', () => {
     expect(result).toEqual([])
   })
 
-  it('gorra: precio plano, sin promociones, color a nivel de producto', async () => {
+  it('gorra: sin promoción vigente -> precio plano, color a nivel de producto', async () => {
     h.getCap.mockResolvedValue({
       id: 'cap-1',
       name: 'Gorra Uno',
@@ -187,7 +192,30 @@ describe('enrichCartLines', () => {
       freeShipping: false,
       quantity: 2,
     })
+    // Las gorras resuelven su descuento por getActivePromotionsForCaps, no
+    // por getActivePromotionsForProducts (ese es solo camisetas).
     expect(h.getActivePromotionsForProducts).not.toHaveBeenCalled()
+  })
+
+  it('gorra: aplica la promoción vigente (computeDiscountedPrice real)', async () => {
+    h.getCap.mockResolvedValue({
+      id: 'cap-1',
+      name: 'Gorra Uno',
+      slug: 'gorra-uno',
+      reference: 'MDCG-0001',
+      price: 45000,
+      color: 'Azul',
+      cap_images: [{ url: '/cap-1.webp' }],
+      cap_variants: [{ id: 'cv-1', size: 'U' }],
+    })
+    h.getActivePromotionsForCaps.mockResolvedValue(
+      new Map([['cap-1', [{ id: 'promo-cap', discount_type: 'percentage', discount_value: 20 }]]])
+    )
+    const [item] = await enrichCartLines([
+      { productType: 'cap', productId: 'cap-1', variantId: 'cv-1', size: 'U', quantity: 1 },
+    ])
+    expect(item.price).toBe(36000)
+    expect(item.originalPrice).toBe(45000)
   })
 
   it('combo: precio plano, variantId = combo.id, color vacío, stock por talla', async () => {

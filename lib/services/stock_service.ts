@@ -3,7 +3,7 @@ import { handleError } from '@/lib/errors/app_error'
 import { getAdminTshirtsPage } from '@/lib/services/tshirts_service'
 import { getAdminCapsPage } from '@/lib/services/caps_service'
 import { getAdminCombosPage } from '@/lib/services/combos_service'
-import { getTshirtIdsOnSale } from '@/lib/services/promotions_service'
+import { getTshirtIdsOnSale, getCapIdsOnSale } from '@/lib/services/promotions_service'
 import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import { comboSizeKeys, isComboFullyOutOfStock } from '@/lib/combos/combo_stock_status'
 import { aggregateVariantStock, type AggregatedVariantStock } from '@/lib/stock/variant_stock_aggregate'
@@ -252,13 +252,18 @@ export async function getAdminStockProductsPage(
 
   let items = [...tshirtRows, ...capRows, ...comboRows]
 
-  // "Solo en Sale": reutiliza getTshirtIdsOnSale() (misma lógica del filtro
-  // "Solo en Sale" de /admin/camisetas). Gorras nunca participan de
-  // promociones, así que con este filtro activo solo sobreviven camisetas en
-  // Sale.
+  // "Solo en Sale": reutiliza getTshirtIdsOnSale() / getCapIdsOnSale() (misma
+  // lógica de "vigente ahora" del storefront — targets directos, herencia por
+  // colección/etiqueta/género para camisetas, y las banderas "aplicar a
+  // todas"). Los Combos no tienen resolución de Sale, así que con este filtro
+  // activo solo sobreviven camisetas y gorras en promoción.
   if (filters.onlySale) {
-    const saleIds = await getTshirtIdsOnSale()
-    items = items.filter((row) => row.product_type === 'tshirt' && saleIds.has(row.product_id))
+    const [tshirtSaleIds, capSaleIds] = await Promise.all([getTshirtIdsOnSale(), getCapIdsOnSale()])
+    items = items.filter(
+      (row) =>
+        (row.product_type === 'tshirt' && tshirtSaleIds.has(row.product_id)) ||
+        (row.product_type === 'cap' && capSaleIds.has(row.product_id))
+    )
   }
 
   if (filters.availability && filters.availability !== 'all') {
