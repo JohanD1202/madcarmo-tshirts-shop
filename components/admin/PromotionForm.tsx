@@ -461,6 +461,7 @@ export default function PromotionForm(props: PromotionFormProps) {
             onToggleAll={setAllTshirts}
             discountType={discountType}
             discountValue={discountValueNumber}
+            currentPromotionId={mode === 'edit' ? initial!.id : undefined}
           />
         </div>
 
@@ -475,6 +476,7 @@ export default function PromotionForm(props: PromotionFormProps) {
             onToggleAll={setAllCaps}
             discountType={discountType}
             discountValue={discountValueNumber}
+            currentPromotionId={mode === 'edit' ? initial!.id : undefined}
           />
         </div>
 
@@ -487,6 +489,7 @@ export default function PromotionForm(props: PromotionFormProps) {
             onRemove={(refId) => removeProductRef('combo', refId)}
             discountType={discountType}
             discountValue={discountValueNumber}
+            currentPromotionId={mode === 'edit' ? initial!.id : undefined}
           />
         </div>
       </div>

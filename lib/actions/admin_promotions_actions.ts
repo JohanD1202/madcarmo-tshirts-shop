@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import type { PromotionDiscountType } from '@/types/database'
+import type { Promotion, PromotionDiscountType } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
@@ -23,6 +23,9 @@ import {
   applyPromotionToGenders,
   removePromotionTarget,
   setPromotionApplyAllFlags,
+  getActivePromotionsForProducts,
+  getActivePromotionsForCaps,
+  getActivePromotionsForCombos,
 } from '@/lib/services/promotions_service'
 import { updateNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 
@@ -272,6 +275,73 @@ export async function resolvePromotionProductAction(
     .limit(1)
     .maybeSingle()
   return { id: combo.id, name: combo.name, reference: combo.reference, imageUrl: image?.url ?? null, price: combo.price }
+}
+
+export type ExistingProductPromotion = {
+  id: string
+  name: string
+  discountType: PromotionDiscountType
+  discountValue: number
+}
+
+// Aviso informativo del editor de Promociones (ver "Aviso de promociones
+// existentes"): dado un producto ya resuelto por referencia, devuelve las
+// promociones que YA lo afectan y están vigentes AHORA MISMO. NO decide nada
+// ni cambia ningún cálculo — solo hace visible lo que ya ocurre.
+//
+// Reutiliza la MISMA fuente de verdad que la tienda y el checkout para
+// resolver "qué promociones aplican a este producto":
+//   * camiseta -> getActivePromotionsForProducts (directas + herencia
+//                 colección/etiqueta/género + applies_to_all_tshirts).
+//   * gorra    -> getActivePromotionsForCaps (cap_id directo + applies_to_all_caps).
+//   * combo    -> getActivePromotionsForCombos (combo_id directo).
+// No hay lógica paralela de prioridad/vigencia acá.
+//
+// `excludePromotionId`: en modo edición, la propia promoción que se está
+// editando no cuenta como "otra promoción" (el aviso es sobre promociones
+// distintas). Las consultas de tablas puente son best-effort: si fallan, el
+// aviso simplemente sale menos completo — nunca rompe el buscador.
+export async function resolveExistingProductPromotionsAction(
+  productId: string,
+  productType: 'tshirt' | 'cap' | 'combo',
+  excludePromotionId?: string
+): Promise<ExistingProductPromotion[]> {
+  await requireAdmin()
+
+  if (!productId) return []
+
+  let promotions: Promotion[] = []
+
+  if (productType === 'tshirt') {
+    const supabase = await createClient()
+    const [cats, tags, genders] = await Promise.all([
+      supabase.from('tshirt_categories').select('category_id').eq('tshirt_id', productId),
+      supabase.from('tshirt_tags').select('tag_id').eq('tshirt_id', productId),
+      supabase.from('tshirt_genders').select('gender_id').eq('tshirt_id', productId),
+    ])
+    const byProduct = await getActivePromotionsForProducts([
+      {
+        id: productId,
+        categoryIds: (cats.data ?? []).map((r) => r.category_id as string),
+        tagIds: (tags.data ?? []).map((r) => r.tag_id as string),
+        genderIds: (genders.data ?? []).map((r) => r.gender_id as string),
+      },
+    ])
+    promotions = byProduct.get(productId) ?? []
+  } else if (productType === 'cap') {
+    promotions = (await getActivePromotionsForCaps([productId])).get(productId) ?? []
+  } else {
+    promotions = (await getActivePromotionsForCombos([productId])).get(productId) ?? []
+  }
+
+  return promotions
+    .filter((p) => p.id !== excludePromotionId)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      discountType: p.discount_type,
+      discountValue: p.discount_value,
+    }))
 }
 
 export async function applyPromotionToCapAction(promotionId: string, capId: string): Promise<{ error?: string }> {

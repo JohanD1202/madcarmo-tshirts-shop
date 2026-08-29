@@ -2,10 +2,14 @@
 
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, X, Check } from 'lucide-react'
+import { Loader2, X, Check, AlertTriangle } from 'lucide-react'
 import type { Promotion, PromotionDiscountType } from '@/types/database'
-import { resolvePromotionProductAction } from '@/lib/actions/admin_promotions_actions'
-import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import {
+  resolvePromotionProductAction,
+  resolveExistingProductPromotionsAction,
+  type ExistingProductPromotion,
+} from '@/lib/actions/admin_promotions_actions'
+import { computeDiscountedPrice, formatDiscountLabel } from '@/lib/pricing/promotion_pricing'
 
 export type PromotionProductRef = { refId: string; name: string; reference: string }
 
@@ -23,6 +27,9 @@ type PromotionProductReferencePickerProps = {
   // applies_to_all_combos): el checkbox no se muestra.
   allSelected?: boolean
   onToggleAll?: (checked: boolean) => void
+  // Modo edición: id de la promoción que se está editando. El aviso "ya está
+  // en otra promoción" la excluye (no cuenta como "otra"). Ausente en "crear".
+  currentPromotionId?: string
 }
 
 const DEBOUNCE_MS = 400
@@ -55,12 +62,16 @@ export default function PromotionProductReferencePicker({
   discountValue,
   allSelected = false,
   onToggleAll,
+  currentPromotionId,
 }: PromotionProductReferencePickerProps) {
   const { singular, plural, placeholder } = NOUNS[productType]
 
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<'idle' | 'pending' | 'resolved' | 'invalid'>('idle')
   const [candidate, setCandidate] = useState<Resolved | null>(null)
+  // Promociones vigentes que YA afectan al candidato resuelto (aviso
+  // informativo, ver "Aviso de promociones existentes"). No bloquea "Añadir".
+  const [existingPromos, setExistingPromos] = useState<ExistingProductPromotion[]>([])
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const alreadySelected = candidate ? selected.some((s) => s.refId === candidate.id) : false
@@ -75,6 +86,25 @@ export default function PromotionProductReferencePicker({
   } as Promotion
   const pricing = candidate ? computeDiscountedPrice(candidate.price, [previewPromotion]) : null
 
+  // --- Aviso "este producto ya está en otra promoción" (solo informativo) ---
+  const nounDemostrative = productType === 'tshirt' ? 'Esta camiseta' : productType === 'cap' ? 'Esta gorra' : 'Este combo'
+  const newPromotionLabel = formatDiscountLabel(previewPromotion)
+  const newIsPriceDiscount = discountType === 'percentage' || discountType === 'fixed_amount'
+  // Descuento efectivo si se añade esta promoción: computeDiscountedPrice ya
+  // elige el de menor precio final entre TODAS las vigentes (no acumula) —
+  // exactamente la misma regla que la tienda y el checkout. No se calcula
+  // nada aparte.
+  const combinedPricing =
+    candidate && existingPromos.length > 0
+      ? computeDiscountedPrice(candidate.price, [
+          ...existingPromos.map(
+            (p) => ({ discount_type: p.discountType, discount_value: p.discountValue }) as Promotion
+          ),
+          previewPromotion,
+        ])
+      : null
+  const effectiveLabel = combinedPricing?.discountLabel ?? (combinedPricing?.freeShipping ? 'Envío gratis' : null)
+
   useEffect(() => {
     return () => {
       if (timer.current) clearTimeout(timer.current)
@@ -84,6 +114,7 @@ export default function PromotionProductReferencePicker({
   function handleInputChange(value: string) {
     setInput(value)
     setCandidate(null)
+    setExistingPromos([])
     if (timer.current) clearTimeout(timer.current)
 
     const trimmed = value.trim()
@@ -101,6 +132,15 @@ export default function PromotionProductReferencePicker({
           if (result) {
             setCandidate(result)
             setStatus('resolved')
+            // Aviso informativo: qué promociones vigentes ya afectan a este
+            // producto (misma fuente de verdad que la tienda). Se descarta si
+            // el input cambió mientras tanto.
+            void resolveExistingProductPromotionsAction(result.id, productType, currentPromotionId).then((promos) => {
+              setInput((now) => {
+                if (now.trim() === trimmed) setExistingPromos(promos)
+                return now
+              })
+            })
           } else {
             setCandidate(null)
             setStatus('invalid')
@@ -116,12 +156,14 @@ export default function PromotionProductReferencePicker({
     onAdd({ refId: candidate.id, name: candidate.name, reference: candidate.reference })
     setInput('')
     setCandidate(null)
+    setExistingPromos([])
     setStatus('idle')
   }
 
   function handleCancel() {
     setInput('')
     setCandidate(null)
+    setExistingPromos([])
     setStatus('idle')
   }
 
@@ -183,6 +225,37 @@ export default function PromotionProductReferencePicker({
                   <p className="text-xs text-gray-500 dark:text-gray-400">{candidate.reference}</p>
                 </div>
               </div>
+
+              {existingPromos.length > 0 && (
+                <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200 flex flex-col gap-1.5">
+                  <p className="font-semibold flex items-center gap-1.5">
+                    <AlertTriangle size={13} className="shrink-0" />
+                    {nounDemostrative} ya {existingPromos.length === 1 ? 'tiene una promoción vigente:' : 'tiene promociones vigentes:'}
+                  </p>
+                  <ul className="list-disc pl-5 flex flex-col gap-0.5">
+                    {existingPromos.map((p) => (
+                      <li key={p.id}>
+                        {p.name ? <span className="font-medium">{p.name}</span> : null}
+                        {p.name ? ' — ' : null}
+                        {formatDiscountLabel({ discount_type: p.discountType, discount_value: p.discountValue })}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    Nueva promoción: <span className="font-medium">{newPromotionLabel}</span>
+                  </p>
+                  {newIsPriceDiscount
+                    ? effectiveLabel && (
+                        <p>
+                          Los descuentos no se acumulan: se aplicará solo el mayor{' '}
+                          <span className="font-semibold">→ {effectiveLabel}</span>
+                        </p>
+                      )
+                    : (
+                        <p>Esta promoción solo añade envío gratis; el descuento de precio vigente no cambia.</p>
+                      )}
+                </div>
+              )}
 
               <dl className="text-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
                 <dt className="text-gray-500 dark:text-gray-400">Precio anterior</dt>
