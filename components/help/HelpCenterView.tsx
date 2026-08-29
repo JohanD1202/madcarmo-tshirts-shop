@@ -110,11 +110,20 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
   return <h2 className="mb-6 mt-14 text-xl font-semibold uppercase tracking-wide">{children}</h2>
 }
 
-export default function HelpCenterView() {
+export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false)
 
+  // Cards que apuntan a /mi-cuenta/*: con sesión navegan directo; sin
+  // sesión pasan primero por /login llevando el destino en ?next=, el mismo
+  // mecanismo que ya usan /login y /registro (y que /registro propaga al
+  // link "Regístrate", y /login al callback de Google OAuth). Así, tras
+  // autenticarse o registrarse el usuario aterriza en la página que pidió,
+  // sin hardcodear ninguna navegación posterior.
+  const accountHref = (path: string) =>
+    isAuthenticated ? path : `/login?next=${encodeURIComponent(path)}`
+
   return (
-    <div className="mx-auto max-w-5xl px-6 py-16">
+    <div className="mx-auto max-w-7xl px-6 py-16">
       <h1 className="text-3xl font-semibold" style={{ fontFamily: 'Fredoka' }}>
         CENTRO DE AYUDA
       </h1>
@@ -126,16 +135,18 @@ export default function HelpCenterView() {
       {/* ── Opciones principales — 7 cards en 3 columnas (3 + 3 + 1) ── */}
       <section className="mt-10 grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-3">
         <Column>
-          {/* Autenticado -> /mi-cuenta/pedidos directo; sin sesión ->
-              proxy.ts ya redirige a /login antes de /mi-cuenta (mismo
-              comportamiento que el link "Mi cuenta" del Header). */}
           <HelpCard
             icon={Package}
             title="Tus Pedidos"
             subtitle={['Rastrear paquetes', 'Editar o cancelar pedidos']}
-            href="/mi-cuenta/pedidos"
+            href={accountHref('/mi-cuenta/pedidos')}
           />
-          <HelpCard icon={ShoppingBag} title="Como comprar" subtitle={['Tutoriales sobre como comprar']} />
+          <HelpCard
+            icon={ShoppingBag}
+            title="Como comprar"
+            subtitle={['Tutoriales sobre como comprar']}
+            href="/como-comprar"
+          />
           <HelpCard icon={MessageCircle} title="Contáctanos" subtitle={['Tramita una PQRSDF']} />
         </Column>
 
@@ -165,7 +176,7 @@ export default function HelpCenterView() {
             icon={UserRound}
             title="Mi Cuenta"
             subtitle={['Administra tus preferencias']}
-            href="/mi-cuenta"
+            href={accountHref('/mi-cuenta')}
           />
         </Column>
       </section>
@@ -186,10 +197,11 @@ export default function HelpCenterView() {
         </Column>
       </section>
 
-      {/* ── INSTRUCTIVOS — aún sin funcionalidad ── */}
+      {/* ── INSTRUCTIVOS — solo "Cómo Comprar en Madcarmo" está publicado;
+          los demás siguen sin funcionalidad hasta que existan. ── */}
       <SectionHeading>Instructivos</SectionHeading>
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
-        <HelpCard title="Cómo Comprar en Madcarmo" />
+        <HelpCard title="Cómo Comprar en Madcarmo" href="/como-comprar" />
         <HelpCard title="Cómo hacer devoluciones" />
         <HelpCard title="Cómo redimir un cupón" />
       </section>

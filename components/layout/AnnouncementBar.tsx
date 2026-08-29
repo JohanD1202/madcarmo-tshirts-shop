@@ -176,7 +176,7 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
           (<Link> de next). */}
       <Link
         href="/centro-de-ayuda"
-        className="absolute inset-y-0 right-0 z-10 flex items-center bg-gray-300 px-4 text-xs font-medium tracking-wide text-gray-700 underline-offset-2 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black dark:bg-black dark:text-gray-200 dark:focus-visible:ring-white sm:px-6 sm:text-sm"
+        className="absolute inset-y-0 right-0 z-10 flex items-center bg-gray-300 px-4 text-xs font-medium tracking-wide text-gray-700 underline-offset-2 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black dark:bg-black dark:text-gray-200 dark:focus-visible:ring-white sm:px-10 sm:text-sm"
       >
         Ayuda
       </Link>
