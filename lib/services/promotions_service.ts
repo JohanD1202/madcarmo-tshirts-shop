@@ -17,9 +17,12 @@ export function isPromotionInEffect(promotion: Pick<Promotion, 'active' | 'start
 
 export type PromotionTargetView = {
   id: string
-  type: 'tshirt' | 'category' | 'tag' | 'gender' | 'combo'
+  type: 'tshirt' | 'cap' | 'category' | 'tag' | 'gender' | 'combo'
   refId: string
   name: string
+  // Solo poblado para type 'tshirt' | 'cap': referencia oficial del producto
+  // (MDC-/MDCG-) para el resumen "Referencias seleccionadas" del card/editor.
+  reference?: string
 }
 
 export type PromotionForTshirt = Promotion & {
@@ -169,21 +172,25 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('id, tshirt_id, category_id, tag_id, gender_id, combo_id')
+    .select('id, tshirt_id, cap_id, category_id, tag_id, gender_id, combo_id')
     .eq('promotion_id', promotionId)
 
   handleError(error)
 
   const rows = targets ?? []
   const tshirtIds = rows.filter((t) => t.tshirt_id).map((t) => t.tshirt_id as string)
+  const capIds = rows.filter((t) => t.cap_id).map((t) => t.cap_id as string)
   const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
   const tagIds = rows.filter((t) => t.tag_id).map((t) => t.tag_id as string)
   const genderIds = rows.filter((t) => t.gender_id).map((t) => t.gender_id as string)
   const comboIds = rows.filter((t) => t.combo_id).map((t) => t.combo_id as string)
 
-  const [tshirtsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
+  const [tshirtsResult, capsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
     tshirtIds.length
-      ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
+      ? supabase.from('tshirt').select('id, name, reference').in('id', tshirtIds)
+      : Promise.resolve({ data: [], error: null }),
+    capIds.length
+      ? supabase.from('cap').select('id, name, reference').in('id', capIds)
       : Promise.resolve({ data: [], error: null }),
     categoryIds.length
       ? supabase.from('categories').select('id, name').in('id', categoryIds)
@@ -200,12 +207,14 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
   ])
 
   handleError(tshirtsResult.error)
+  handleError(capsResult.error)
   handleError(categoriesResult.error)
   handleError(tagsResult.error)
   handleError(gendersResult.error)
   handleError(combosResult.error)
 
-  const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const tshirtById = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string; reference: string }) => [t.id, t]))
+  const capById = new Map((capsResult.data ?? []).map((c: { id: string; name: string; reference: string }) => [c.id, c]))
   const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
   const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
   const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
@@ -213,7 +222,12 @@ export async function getPromotionTargets(promotionId: string): Promise<Promotio
 
   return rows.map((row) => {
     if (row.tshirt_id) {
-      return { id: row.id, type: 'tshirt' as const, refId: row.tshirt_id, name: tshirtNames.get(row.tshirt_id) ?? 'Camiseta eliminada' }
+      const t = tshirtById.get(row.tshirt_id)
+      return { id: row.id, type: 'tshirt' as const, refId: row.tshirt_id, name: t?.name ?? 'Camiseta eliminada', reference: t?.reference }
+    }
+    if (row.cap_id) {
+      const c = capById.get(row.cap_id)
+      return { id: row.id, type: 'cap' as const, refId: row.cap_id, name: c?.name ?? 'Gorra eliminada', reference: c?.reference }
     }
     if (row.category_id) {
       return { id: row.id, type: 'category' as const, refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
@@ -241,21 +255,25 @@ export async function getPromotionTargetsForPromotions(promotionIds: string[]): 
   const supabase = await createClient()
   const { data: targets, error } = await supabase
     .from('promotion_products')
-    .select('id, promotion_id, tshirt_id, category_id, tag_id, gender_id, combo_id')
+    .select('id, promotion_id, tshirt_id, cap_id, category_id, tag_id, gender_id, combo_id')
     .in('promotion_id', promotionIds)
 
   handleError(error)
 
   const rows = targets ?? []
   const tshirtIds = rows.filter((t) => t.tshirt_id).map((t) => t.tshirt_id as string)
+  const capIds = rows.filter((t) => t.cap_id).map((t) => t.cap_id as string)
   const categoryIds = rows.filter((t) => t.category_id).map((t) => t.category_id as string)
   const tagIds = rows.filter((t) => t.tag_id).map((t) => t.tag_id as string)
   const genderIds = rows.filter((t) => t.gender_id).map((t) => t.gender_id as string)
   const comboIds = rows.filter((t) => t.combo_id).map((t) => t.combo_id as string)
 
-  const [tshirtsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
+  const [tshirtsResult, capsResult, categoriesResult, tagsResult, gendersResult, combosResult] = await Promise.all([
     tshirtIds.length
-      ? supabase.from('tshirt').select('id, name').in('id', tshirtIds)
+      ? supabase.from('tshirt').select('id, name, reference').in('id', tshirtIds)
+      : Promise.resolve({ data: [], error: null }),
+    capIds.length
+      ? supabase.from('cap').select('id, name, reference').in('id', capIds)
       : Promise.resolve({ data: [], error: null }),
     categoryIds.length
       ? supabase.from('categories').select('id, name').in('id', categoryIds)
@@ -272,27 +290,33 @@ export async function getPromotionTargetsForPromotions(promotionIds: string[]): 
   ])
 
   handleError(tshirtsResult.error)
+  handleError(capsResult.error)
   handleError(categoriesResult.error)
   handleError(tagsResult.error)
   handleError(gendersResult.error)
   handleError(combosResult.error)
 
-  const tshirtNames = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
+  const tshirtById = new Map((tshirtsResult.data ?? []).map((t: { id: string; name: string; reference: string }) => [t.id, t]))
+  const capById = new Map((capsResult.data ?? []).map((c: { id: string; name: string; reference: string }) => [c.id, c]))
   const categoryNames = new Map((categoriesResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
   const tagNames = new Map((tagsResult.data ?? []).map((t: { id: string; name: string }) => [t.id, t.name]))
   const genderNames = new Map((gendersResult.data ?? []).map((g: { id: string; name: string }) => [g.id, g.name]))
   const comboNames = new Map((combosResult.data ?? []).map((c: { id: string; name: string }) => [c.id, c.name]))
 
   for (const row of rows) {
+    const tshirt = row.tshirt_id ? tshirtById.get(row.tshirt_id) : undefined
+    const cap = row.cap_id ? capById.get(row.cap_id) : undefined
     const view: PromotionTargetView = row.tshirt_id
-      ? { id: row.id, type: 'tshirt', refId: row.tshirt_id, name: tshirtNames.get(row.tshirt_id) ?? 'Camiseta eliminada' }
-      : row.category_id
-        ? { id: row.id, type: 'category', refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
-        : row.tag_id
-          ? { id: row.id, type: 'tag', refId: row.tag_id, name: tagNames.get(row.tag_id) ?? 'Etiqueta eliminada' }
-          : row.combo_id
-            ? { id: row.id, type: 'combo', refId: row.combo_id, name: comboNames.get(row.combo_id) ?? 'Combo eliminado' }
-            : { id: row.id, type: 'gender', refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
+      ? { id: row.id, type: 'tshirt', refId: row.tshirt_id, name: tshirt?.name ?? 'Camiseta eliminada', reference: tshirt?.reference }
+      : row.cap_id
+        ? { id: row.id, type: 'cap', refId: row.cap_id, name: cap?.name ?? 'Gorra eliminada', reference: cap?.reference }
+        : row.category_id
+          ? { id: row.id, type: 'category', refId: row.category_id, name: categoryNames.get(row.category_id) ?? 'Colección eliminada' }
+          : row.tag_id
+            ? { id: row.id, type: 'tag', refId: row.tag_id, name: tagNames.get(row.tag_id) ?? 'Etiqueta eliminada' }
+            : row.combo_id
+              ? { id: row.id, type: 'combo', refId: row.combo_id, name: comboNames.get(row.combo_id) ?? 'Combo eliminado' }
+              : { id: row.id, type: 'gender', refId: row.gender_id as string, name: genderNames.get(row.gender_id as string) ?? 'Género eliminado' }
 
     const promotionId = row.promotion_id as string
     result.set(promotionId, [...(result.get(promotionId) ?? []), view])
@@ -342,6 +366,59 @@ export async function applyPromotionToCombo(promotionId: string, comboId: string
     throw new AppError('Esta promoción ya está aplicada a este combo', 'PROMOTION_ALREADY_APPLIED')
   }
   handleError(error)
+}
+
+// "Aplicar a Gorra": mismo criterio que applyPromotionToTshirt — targeting
+// directo por cap_id (ver 20261003000000_promotion_targets_cap_and_all_flags.sql).
+export async function applyPromotionToCap(promotionId: string, capId: string): Promise<void> {
+  await assertPromotionExists(promotionId)
+
+  const supabase = await createClient()
+  const { error } = await supabase
+    .from('promotion_products')
+    .insert({ promotion_id: promotionId, cap_id: capId })
+
+  if (error?.code === '23505') {
+    throw new AppError('Esta promoción ya está aplicada a esta gorra', 'PROMOTION_ALREADY_APPLIED')
+  }
+  handleError(error)
+}
+
+// Borra TODAS las filas de un tipo de objetivo puntual (tshirt_id / cap_id)
+// de una promoción — usado al activar "Aplicar a todas las camisetas/gorras"
+// (la selección manual y la bandera "todas" nunca coexisten, ver
+// setPromotionApplyAllFlags) y al reconciliar el editor staged.
+export async function removePromotionTargetsOfType(promotionId: string, type: 'tshirt' | 'cap'): Promise<void> {
+  const supabase = await createClient()
+  const column = type === 'tshirt' ? 'tshirt_id' : 'cap_id'
+  const { error } = await supabase
+    .from('promotion_products')
+    .delete()
+    .eq('promotion_id', promotionId)
+    .not(column, 'is', null)
+
+  handleError(error)
+}
+
+// Activa/desactiva las banderas "Aplicar a todas las camisetas / gorras".
+// Al ACTIVAR una bandera se vacía la selección manual de ese tipo para esa
+// promoción — nunca quedan una bandera "todas" y filas tshirt_id/cap_id del
+// mismo tipo a la vez (evita el estado ambiguo del punto 11 de la tarea).
+export async function setPromotionApplyAllFlags(
+  promotionId: string,
+  flags: { allTshirts?: boolean; allCaps?: boolean }
+): Promise<void> {
+  await assertPromotionExists(promotionId)
+
+  const updates: PromotionUpdate = {}
+  if (flags.allTshirts !== undefined) updates.applies_to_all_tshirts = flags.allTshirts
+  if (flags.allCaps !== undefined) updates.applies_to_all_caps = flags.allCaps
+  if (Object.keys(updates).length === 0) return
+
+  await updatePromotion(promotionId, updates)
+
+  if (flags.allTshirts === true) await removePromotionTargetsOfType(promotionId, 'tshirt')
+  if (flags.allCaps === true) await removePromotionTargetsOfType(promotionId, 'cap')
 }
 
 // Aplica una promoción a una o varias categorías/etiquetas de una sola vez

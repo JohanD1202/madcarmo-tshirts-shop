@@ -7,7 +7,6 @@ import type { Category, Tag, Promotion, Campaign, Gender, AdminDiscountCode } fr
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
 import PromotionForm from './PromotionForm'
-import PromotionTargetPicker from './PromotionTargetPicker'
 import FormAlert from './FormAlert'
 import ConfirmDialog from './ConfirmDialog'
 import NewsletterDiscountModal from './NewsletterDiscountModal'
@@ -19,7 +18,6 @@ type PromotionListProps = {
   targetsByPromotion: Record<string, PromotionTargetView[]>
   categories: Category[]
   tags: Tag[]
-  tshirts: { id: string; name: string }[]
   combos: { id: string; name: string }[]
   genders: Gender[]
   campaigns: Campaign[]
@@ -54,7 +52,77 @@ function formatWindow(promotion: Promotion): string {
   return `${starts} → ${ends}`
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, tshirts, combos, genders, campaigns, newsletterDiscountPercentage, discountCodes }: PromotionListProps) {
+const TARGET_TYPE_LABEL: Record<PromotionTargetView['type'], string> = {
+  tshirt: 'Camiseta',
+  cap: 'Gorra',
+  category: 'Colección',
+  tag: 'Etiqueta',
+  gender: 'Género',
+  combo: 'Combo',
+}
+
+// Resumen SOLO LECTURA de "Aplicado a:" del card (ver puntos 4 y 22 de la
+// tarea) — nunca editable desde acá; la aplicación se cambia entrando en
+// "Editar promoción".
+function PromotionAppliedToSummary({ promotion, targets }: { promotion: Promotion; targets: PromotionTargetView[] }) {
+  const tshirtRefs = targets.filter((t) => t.type === 'tshirt')
+  const capRefs = targets.filter((t) => t.type === 'cap')
+  const others = targets.filter((t) => t.type !== 'tshirt' && t.type !== 'cap')
+
+  const empty =
+    !promotion.applies_to_all_tshirts &&
+    !promotion.applies_to_all_caps &&
+    targets.length === 0
+
+  return (
+    <div className="mt-4 border-t dark:border-gray-800 pt-4">
+      <p className="text-sm font-semibold mb-2">Aplicado a:</p>
+
+      {empty ? (
+        <p className="text-sm text-gray-700 dark:text-gray-400">Sin aplicación configurada</p>
+      ) : (
+        <ul className="flex flex-col gap-1.5 text-sm">
+          {others.map((t) => (
+            <li key={t.id}>
+              <span className="text-gray-400 dark:text-gray-500 mr-2">{TARGET_TYPE_LABEL[t.type]}</span>
+              {t.name}
+            </li>
+          ))}
+
+          {promotion.applies_to_all_tshirts ? (
+            <li>
+              <span className="text-gray-400 dark:text-gray-500 mr-2">Camiseta</span>
+              Todas las camisetas
+            </li>
+          ) : (
+            tshirtRefs.map((t) => (
+              <li key={t.id}>
+                <span className="text-gray-400 dark:text-gray-500 mr-2">Camiseta</span>
+                {t.name} <span className="text-gray-400 dark:text-gray-500">— {t.reference}</span>
+              </li>
+            ))
+          )}
+
+          {promotion.applies_to_all_caps ? (
+            <li>
+              <span className="text-gray-400 dark:text-gray-500 mr-2">Gorra</span>
+              Todas las gorras
+            </li>
+          ) : (
+            capRefs.map((t) => (
+              <li key={t.id}>
+                <span className="text-gray-400 dark:text-gray-500 mr-2">Gorra</span>
+                {t.name} <span className="text-gray-400 dark:text-gray-500">— {t.reference}</span>
+              </li>
+            ))
+          )}
+        </ul>
+      )}
+    </div>
+  )
+}
+
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, combos, genders, campaigns, newsletterDiscountPercentage, discountCodes }: PromotionListProps) {
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -145,7 +213,6 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
           campaigns={campaigns}
           categories={categories}
           tags={tags}
-          tshirts={tshirts}
           combos={combos}
           genders={genders}
           onDone={() => setCreating(false)}
@@ -165,7 +232,17 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
             return (
               <div key={promotion.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
                 {editingId === promotion.id ? (
-                  <PromotionForm mode="edit" promotion={promotion} campaigns={campaigns} onDone={() => setEditingId(null)} />
+                  <PromotionForm
+                    mode="edit"
+                    promotion={promotion}
+                    campaigns={campaigns}
+                    categories={categories}
+                    tags={tags}
+                    combos={combos}
+                    genders={genders}
+                    initialTargets={targetsByPromotion[promotion.id] ?? []}
+                    onDone={() => setEditingId(null)}
+                  />
                 ) : (
                   <div className="flex items-start justify-between gap-4">
                     <div>
@@ -213,16 +290,9 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                   </div>
                 )}
 
-                <PromotionTargetPicker
-                  mode="live"
-                  promotionId={promotion.id}
-                  targets={targetsByPromotion[promotion.id] ?? []}
-                  categories={categories}
-                  tags={tags}
-                  tshirts={tshirts}
-                  combos={combos}
-                  genders={genders}
-                />
+                {editingId !== promotion.id && (
+                  <PromotionAppliedToSummary promotion={promotion} targets={targetsByPromotion[promotion.id] ?? []} />
+                )}
               </div>
             )
           })}

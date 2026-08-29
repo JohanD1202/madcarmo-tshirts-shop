@@ -6,17 +6,22 @@ import type { PromotionDiscountType } from '@/types/database'
 import { type ActionState, errorMessage } from './action_state'
 import { revalidateStorefront } from '@/lib/cache/storefront_revalidate'
 import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
+import { createClient } from '@/lib/supabase/server'
+import { getTshirtByReference } from '@/lib/services/tshirts_service'
+import { getCapByReference } from '@/lib/services/caps_service'
 import {
   createPromotion,
   updatePromotion,
   setPromotionActive,
   deletePromotion,
   applyPromotionToTshirt,
+  applyPromotionToCap,
   applyPromotionToCombo,
   applyPromotionToCategories,
   applyPromotionToTags,
   applyPromotionToGenders,
   removePromotionTarget,
+  setPromotionApplyAllFlags,
 } from '@/lib/services/promotions_service'
 import { updateNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 
@@ -200,6 +205,83 @@ export async function applyPromotionToTshirtAction(promotionId: string, tshirtId
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+// Resuelve una referencia (MDC-/MDCG-) contra la camiseta/gorra real para
+// el flujo "Aplicar a Camiseta / Gorra" del editor de promociones — reutiliza
+// getTshirtByReference/getCapByReference (mismo mecanismo case-insensitive
+// que ya usa el picker de Combos) + una consulta de imagen principal para la
+// card de confirmación (punto 8 de la tarea). null = no existe o no
+// corresponde al tipo pedido.
+export async function resolvePromotionProductAction(
+  reference: string,
+  productType: 'tshirt' | 'cap'
+): Promise<{ id: string; name: string; reference: string; imageUrl: string | null } | null> {
+  await requireAdmin()
+
+  if (!reference.trim()) return null
+
+  const supabase = await createClient()
+
+  if (productType === 'tshirt') {
+    const product = await getTshirtByReference(reference)
+    if (!product) return null
+    const { data: image } = await supabase
+      .from('image')
+      .select('url')
+      .eq('tshirt_id', product.id)
+      .order('sequence', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null }
+  }
+
+  const product = await getCapByReference(reference)
+  if (!product) return null
+  const { data: image } = await supabase
+    .from('cap_images')
+    .select('url')
+    .eq('cap_id', product.id)
+    .order('sequence', { ascending: true })
+    .limit(1)
+    .maybeSingle()
+  return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null }
+}
+
+export async function applyPromotionToCapAction(promotionId: string, capId: string): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await applyPromotionToCap(promotionId, capId)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath(`/admin/gorras/${capId}`)
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al aplicar la promoción') }
+  }
+}
+
+export async function setPromotionApplyAllFlagsAction(
+  promotionId: string,
+  flags: { allTshirts?: boolean; allCaps?: boolean }
+): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    await setPromotionApplyAllFlags(promotionId, flags)
+
+    revalidatePath('/admin/promociones')
+    revalidatePath('/admin')
+    revalidateStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al actualizar la aplicación de la promoción') }
   }
 }
 

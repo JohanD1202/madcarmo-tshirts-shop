@@ -21,6 +21,8 @@ function makePromotion(overrides: Partial<Promotion> = {}): Promotion {
     created_at: '2026-01-01T00:00:00Z',
     campaign_id: null,
     use_campaign_schedule: false,
+    applies_to_all_tshirts: false,
+    applies_to_all_caps: false,
     ...overrides,
   }
 }

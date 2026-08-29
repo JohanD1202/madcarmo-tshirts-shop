@@ -444,6 +444,12 @@ export type Promotion = {
   // campaign_id (ver syncPromotionsToCampaignSchedule en
   // promotions_service.ts). Sin efecto si campaign_id es null.
   use_campaign_schedule: boolean
+  // "Aplicar a todas las camisetas / gorras" — banderas globales de
+  // aplicación (ver 20261003000000_promotion_targets_cap_and_all_flags.sql).
+  // Excluyentes con la selección manual del mismo tipo en promotion_products
+  // (la capa de aplicación la vacía al activar la bandera).
+  applies_to_all_tshirts: boolean
+  applies_to_all_caps: boolean
 }
 
 export type PromotionInsert = {
@@ -467,6 +473,8 @@ export type PromotionUpdate = Partial<{
   active: boolean
   campaign_id: string | null
   use_campaign_schedule: boolean
+  applies_to_all_tshirts: boolean
+  applies_to_all_caps: boolean
 }>
 
 // Fila única (id = 1) de public.newsletter_settings (ver
