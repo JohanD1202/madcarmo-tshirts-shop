@@ -3,41 +3,60 @@
 import Image from 'next/image'
 import { useEffect, useRef, useState } from 'react'
 import { Loader2, X, Check } from 'lucide-react'
+import type { Promotion, PromotionDiscountType } from '@/types/database'
 import { resolvePromotionProductAction } from '@/lib/actions/admin_promotions_actions'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 
 export type PromotionProductRef = { refId: string; name: string; reference: string }
 
 type PromotionProductReferencePickerProps = {
-  productType: 'tshirt' | 'cap'
+  productType: 'tshirt' | 'cap' | 'combo'
   selected: PromotionProductRef[]
-  allSelected: boolean
   onAdd: (item: PromotionProductRef) => void
   onRemove: (refId: string) => void
-  onToggleAll: (checked: boolean) => void
+  // Descuento de la promoción que se está configurando — para calcular el
+  // "precio nuevo" en la card de confirmación con la MISMA lógica del
+  // storefront (computeDiscountedPrice). No es una fórmula nueva.
+  discountType: PromotionDiscountType
+  discountValue: number
+  // "Aplicar a todas las {camisetas|gorras}". Ausente para Combos (no existe
+  // applies_to_all_combos): el checkbox no se muestra.
+  allSelected?: boolean
+  onToggleAll?: (checked: boolean) => void
 }
 
 const DEBOUNCE_MS = 400
 const PLACEHOLDER_IMAGE = '/images/placeholder-product.png'
 
-type Resolved = { id: string; name: string; reference: string; imageUrl: string | null }
+type Resolved = { id: string; name: string; reference: string; imageUrl: string | null; price: number }
 
-// "Aplicar a Camiseta" / "Aplicar a Gorra" del editor de promociones: NO
+const NOUNS: Record<PromotionProductReferencePickerProps['productType'], { singular: string; plural: string; placeholder: string }> = {
+  tshirt: { singular: 'camiseta', plural: 'camisetas', placeholder: 'MDC-0001' },
+  cap: { singular: 'gorra', plural: 'gorras', placeholder: 'MDCG-0001' },
+  combo: { singular: 'combo', plural: 'combos', placeholder: 'COMBO-MDC-0001' },
+}
+
+function formatCOP(value: number): string {
+  return `$${Math.round(value).toLocaleString('es-CO')}`
+}
+
+// "Aplicar a Camiseta / Gorra / Combo" del editor de promociones: NO
 // persiste nada — solo edita la selección temporal (el PromotionForm padre
-// guarda todo al pulsar "Guardar", ver punto 19 de la tarea). Reutiliza
-// resolvePromotionProductAction (mismo getTshirtByReference/getCapByReference
-// que el picker de Combos) para validar la referencia en vivo antes de
-// mostrar la card de confirmación con Cancelar/Añadir.
+// guarda todo al pulsar "Guardar", ver puntos 5 y 19 de la tarea). Reutiliza
+// resolvePromotionProductAction (getTshirtByReference/getCapByReference/
+// getComboByReference) para validar la referencia en vivo y computeDiscountedPrice
+// (misma función que usa toda la tienda) para el precio anterior/nuevo/descuento.
 export default function PromotionProductReferencePicker({
   productType,
   selected,
-  allSelected,
   onAdd,
   onRemove,
+  discountType,
+  discountValue,
+  allSelected = false,
   onToggleAll,
 }: PromotionProductReferencePickerProps) {
-  const nounSingular = productType === 'tshirt' ? 'camiseta' : 'gorra'
-  const nounPlural = productType === 'tshirt' ? 'camisetas' : 'gorras'
-  const placeholder = productType === 'tshirt' ? 'MDC-0001' : 'MDCG-0001'
+  const { singular, plural, placeholder } = NOUNS[productType]
 
   const [input, setInput] = useState('')
   const [status, setStatus] = useState<'idle' | 'pending' | 'resolved' | 'invalid'>('idle')
@@ -45,6 +64,16 @@ export default function PromotionProductReferencePicker({
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   const alreadySelected = candidate ? selected.some((s) => s.refId === candidate.id) : false
+
+  // Precio con la promoción que se está configurando aplicada — mismo
+  // cálculo que el storefront (una promoción sintética "de preview" con el
+  // tipo/valor actuales del formulario; computeDiscountedPrice solo lee
+  // discount_type/discount_value).
+  const previewPromotion = {
+    discount_type: discountType,
+    discount_value: Number.isFinite(discountValue) ? discountValue : 0,
+  } as Promotion
+  const pricing = candidate ? computeDiscountedPrice(candidate.price, [previewPromotion]) : null
 
   useEffect(() => {
     return () => {
@@ -98,19 +127,21 @@ export default function PromotionProductReferencePicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          checked={allSelected}
-          onChange={(e) => onToggleAll(e.target.checked)}
-          className="rounded"
-        />
-        Aplicar a todas las {nounPlural}
-      </label>
+      {onToggleAll && (
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={allSelected}
+            onChange={(e) => onToggleAll(e.target.checked)}
+            className="rounded"
+          />
+          Aplicar a todas las {plural}
+        </label>
+      )}
 
       {allSelected ? (
         <p className="text-sm text-gray-700 dark:text-gray-300 bg-gray-50 dark:bg-gray-800 rounded-lg px-3 py-2">
-          La promoción aplica a <span className="font-medium">todas las {nounPlural}</span>.
+          La promoción aplica a <span className="font-medium">todas las {plural}</span>.
         </p>
       ) : (
         <>
@@ -127,30 +158,53 @@ export default function PromotionProductReferencePicker({
 
           {status === 'invalid' && (
             <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
-              <X size={12} /> No existe ninguna {nounSingular} con esa referencia
+              <X size={12} /> No existe ningún {singular} con esa referencia
             </p>
           )}
 
           {status === 'resolved' && candidate && alreadySelected && (
             <p className="text-xs text-gray-600 dark:text-gray-400 flex items-center gap-1.5">
-              <Check size={12} /> Esta {nounSingular} ya está seleccionada
+              <Check size={12} /> Este {singular} ya está seleccionado
             </p>
           )}
 
-          {status === 'resolved' && candidate && !alreadySelected && (
-            <div className="border dark:border-gray-700 rounded-xl p-3 flex items-center gap-3">
-              <Image
-                src={candidate.imageUrl ?? PLACEHOLDER_IMAGE}
-                alt={candidate.name}
-                width={56}
-                height={56}
-                className="w-14 h-14 rounded-lg object-cover bg-gray-100 dark:bg-gray-800 shrink-0"
-              />
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium truncate">{candidate.name}</p>
-                <p className="text-xs text-gray-500 dark:text-gray-400">{candidate.reference}</p>
+          {status === 'resolved' && candidate && pricing && !alreadySelected && (
+            <div className="border dark:border-gray-700 rounded-xl p-3 flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <Image
+                  src={candidate.imageUrl ?? PLACEHOLDER_IMAGE}
+                  alt={candidate.name}
+                  width={56}
+                  height={56}
+                  className="w-14 h-14 rounded-lg object-cover bg-gray-100 dark:bg-gray-800 shrink-0"
+                />
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium truncate">{candidate.name}</p>
+                  <p className="text-xs text-gray-500 dark:text-gray-400">{candidate.reference}</p>
+                </div>
               </div>
-              <div className="flex gap-2 shrink-0">
+
+              <dl className="text-sm grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                <dt className="text-gray-500 dark:text-gray-400">Precio anterior</dt>
+                <dd className="text-right">{formatCOP(pricing.originalPrice)}</dd>
+                <dt className="text-gray-500 dark:text-gray-400">Precio nuevo</dt>
+                <dd className="text-right font-medium">{formatCOP(pricing.finalPrice)}</dd>
+                <dt className="text-gray-500 dark:text-gray-400">Descuento</dt>
+                <dd className="text-right text-red-600 dark:text-red-400">
+                  {formatCOP(pricing.originalPrice - pricing.finalPrice)}
+                  {pricing.discountType === 'percentage' && pricing.discountValue != null && (
+                    <span className="text-gray-400 dark:text-gray-500"> ({pricing.discountValue}%)</span>
+                  )}
+                </dd>
+                {pricing.freeShipping && (
+                  <>
+                    <dt className="text-gray-500 dark:text-gray-400">Envío</dt>
+                    <dd className="text-right text-red-600 dark:text-red-400">Gratis</dd>
+                  </>
+                )}
+              </dl>
+
+              <div className="flex gap-2 justify-end">
                 <button
                   type="button"
                   onClick={handleCancel}

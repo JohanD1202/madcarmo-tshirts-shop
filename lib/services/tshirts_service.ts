@@ -55,14 +55,14 @@ export async function getTshirtsLite(): Promise<{ id: string; name: string; refe
 // lo que se guarda/devuelve es siempre la referencia oficial ya almacenada.
 export async function getTshirtByReference(
   reference: string
-): Promise<{ id: string; name: string; reference: string; made_to_order: boolean } | null> {
+): Promise<{ id: string; name: string; reference: string; made_to_order: boolean; price: number } | null> {
   const normalized = reference.trim().toUpperCase()
   if (!normalized) return null
 
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('tshirt')
-    .select('id, name, reference, made_to_order')
+    .select('id, name, reference, made_to_order, price')
     .eq('reference', normalized)
     .maybeSingle()
 

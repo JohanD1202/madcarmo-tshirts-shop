@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { CheckoutBuyerInfo, CheckoutDocumentType } from '@/types/checkout'
 import type { Address } from '@/types/database'
 import type { CheckoutProfileAutofill } from './useCheckoutProfileAutofill'
 import {
+  initCheckoutBuyerInfoStore,
   subscribeCheckoutBuyerInfoStore,
   getCheckoutBuyerInfoSnapshot,
   getServerCheckoutBuyerInfoSnapshot,
@@ -58,6 +59,12 @@ type UseCheckoutBuyerInfoResult = {
 }
 
 export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
+  // Arranca el store tras el montaje, no como side-effect de módulo (ver
+  // initCheckoutBuyerInfoStore). Idempotente.
+  useEffect(() => {
+    initCheckoutBuyerInfoStore()
+  }, [])
+
   const data = useSyncExternalStore(
     subscribeCheckoutBuyerInfoStore,
     getCheckoutBuyerInfoSnapshot,

@@ -6,6 +6,7 @@ import type { AdminOrderItemCombo } from '@/types/database'
 import { computeCartTotals } from '@/lib/cart/cart_utils'
 import { getComboCompositionsAction } from '@/lib/actions/stock_availability_actions'
 import {
+  initCartStore,
   subscribeCartStore,
   getCartItemsSnapshot,
   getServerCartItemsSnapshot,
@@ -59,6 +60,14 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null)
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  // Arranca el store del carrito DESPUÉS del montaje (no como side-effect de
+  // módulo): así el primer hydrate()/emit() ocurre con este provider ya
+  // montado y suscrito — sin el warning "state update on a component that
+  // hasn't mounted yet". initCartStore es idempotente (Strict Mode).
+  useEffect(() => {
+    initCartStore()
+  }, [])
+
   const items = useSyncExternalStore(subscribeCartStore, getCartItemsSnapshot, getServerCartItemsSnapshot)
   const isHydrated = useSyncExternalStore(
     subscribeCartStore,

@@ -42,14 +42,14 @@ export async function getCap(id: string) {
 // mostrarlo de solo lectura debajo de la referencia resuelta.
 export async function getCapByReference(
   reference: string
-): Promise<{ id: string; name: string; reference: string; color: string; made_to_order: boolean } | null> {
+): Promise<{ id: string; name: string; reference: string; color: string; made_to_order: boolean; price: number } | null> {
   const normalized = reference.trim().toUpperCase()
   if (!normalized) return null
 
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('cap')
-    .select('id, name, reference, color, made_to_order')
+    .select('id, name, reference, color, made_to_order, price')
     .eq('reference', normalized)
     .maybeSingle()
 

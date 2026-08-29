@@ -18,7 +18,6 @@ type PromotionListProps = {
   targetsByPromotion: Record<string, PromotionTargetView[]>
   categories: Category[]
   tags: Tag[]
-  combos: { id: string; name: string }[]
   genders: Gender[]
   campaigns: Campaign[]
   // Resuelto server-side en app/admin/promociones/page.tsx
@@ -67,7 +66,8 @@ const TARGET_TYPE_LABEL: Record<PromotionTargetView['type'], string> = {
 function PromotionAppliedToSummary({ promotion, targets }: { promotion: Promotion; targets: PromotionTargetView[] }) {
   const tshirtRefs = targets.filter((t) => t.type === 'tshirt')
   const capRefs = targets.filter((t) => t.type === 'cap')
-  const others = targets.filter((t) => t.type !== 'tshirt' && t.type !== 'cap')
+  const comboRefs = targets.filter((t) => t.type === 'combo')
+  const others = targets.filter((t) => t.type === 'category' || t.type === 'tag' || t.type === 'gender')
 
   const empty =
     !promotion.applies_to_all_tshirts &&
@@ -116,13 +116,20 @@ function PromotionAppliedToSummary({ promotion, targets }: { promotion: Promotio
               </li>
             ))
           )}
+
+          {comboRefs.map((t) => (
+            <li key={t.id}>
+              <span className="text-gray-400 dark:text-gray-500 mr-2">Combo</span>
+              {t.name} <span className="text-gray-400 dark:text-gray-500">— {t.reference}</span>
+            </li>
+          ))}
         </ul>
       )}
     </div>
   )
 }
 
-export default function PromotionList({ promotions, targetsByPromotion, categories, tags, combos, genders, campaigns, newsletterDiscountPercentage, discountCodes }: PromotionListProps) {
+export default function PromotionList({ promotions, targetsByPromotion, categories, tags, genders, campaigns, newsletterDiscountPercentage, discountCodes }: PromotionListProps) {
   const campaignById = new Map(campaigns.map((campaign) => [campaign.id, campaign]))
   const router = useRouter()
   const [creating, setCreating] = useState(false)
@@ -213,7 +220,6 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
           campaigns={campaigns}
           categories={categories}
           tags={tags}
-          combos={combos}
           genders={genders}
           onDone={() => setCreating(false)}
         />
@@ -238,7 +244,6 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                     campaigns={campaigns}
                     categories={categories}
                     tags={tags}
-                    combos={combos}
                     genders={genders}
                     initialTargets={targetsByPromotion[promotion.id] ?? []}
                     onDone={() => setEditingId(null)}

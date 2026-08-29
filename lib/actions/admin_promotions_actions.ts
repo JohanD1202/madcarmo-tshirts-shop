@@ -9,6 +9,7 @@ import { bogotaDatetimeLocalToISOString } from '@/lib/utils/bogota_time'
 import { createClient } from '@/lib/supabase/server'
 import { getTshirtByReference } from '@/lib/services/tshirts_service'
 import { getCapByReference } from '@/lib/services/caps_service'
+import { getComboByReference } from '@/lib/services/combos_service'
 import {
   createPromotion,
   updatePromotion,
@@ -208,16 +209,27 @@ export async function applyPromotionToTshirtAction(promotionId: string, tshirtId
   }
 }
 
-// Resuelve una referencia (MDC-/MDCG-) contra la camiseta/gorra real para
-// el flujo "Aplicar a Camiseta / Gorra" del editor de promociones — reutiliza
-// getTshirtByReference/getCapByReference (mismo mecanismo case-insensitive
-// que ya usa el picker de Combos) + una consulta de imagen principal para la
-// card de confirmación (punto 8 de la tarea). null = no existe o no
-// corresponde al tipo pedido.
+export type ResolvedPromotionProduct = {
+  id: string
+  name: string
+  reference: string
+  imageUrl: string | null
+  // Precio base/normal del producto (tshirt.price / cap.price / combo.price —
+  // fuente oficial, nunca recalculado). La card de confirmación calcula
+  // "precio nuevo" y "descuento" con computeDiscountedPrice sobre este valor.
+  price: number
+}
+
+// Resuelve una referencia (MDC-/MDCG-/COMBO-MDC-) contra el producto real
+// para los flujos "Aplicar a Camiseta / Gorra / Combo" del editor de
+// promociones — reutiliza getTshirtByReference/getCapByReference/
+// getComboByReference (mismo mecanismo case-insensitive) + la imagen
+// principal y el precio base para la card de confirmación. null = no existe
+// o no corresponde al tipo pedido.
 export async function resolvePromotionProductAction(
   reference: string,
-  productType: 'tshirt' | 'cap'
-): Promise<{ id: string; name: string; reference: string; imageUrl: string | null } | null> {
+  productType: 'tshirt' | 'cap' | 'combo'
+): Promise<ResolvedPromotionProduct | null> {
   await requireAdmin()
 
   if (!reference.trim()) return null
@@ -234,19 +246,32 @@ export async function resolvePromotionProductAction(
       .order('sequence', { ascending: true })
       .limit(1)
       .maybeSingle()
-    return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null }
+    return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null, price: product.price }
   }
 
-  const product = await getCapByReference(reference)
-  if (!product) return null
+  if (productType === 'cap') {
+    const product = await getCapByReference(reference)
+    if (!product) return null
+    const { data: image } = await supabase
+      .from('cap_images')
+      .select('url')
+      .eq('cap_id', product.id)
+      .order('sequence', { ascending: true })
+      .limit(1)
+      .maybeSingle()
+    return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null, price: product.price }
+  }
+
+  const combo = await getComboByReference(reference)
+  if (!combo) return null
   const { data: image } = await supabase
-    .from('cap_images')
+    .from('combo_images')
     .select('url')
-    .eq('cap_id', product.id)
+    .eq('combo_id', combo.id)
     .order('sequence', { ascending: true })
     .limit(1)
     .maybeSingle()
-  return { id: product.id, name: product.name, reference: product.reference, imageUrl: image?.url ?? null }
+  return { id: combo.id, name: combo.name, reference: combo.reference, imageUrl: image?.url ?? null, price: combo.price }
 }
 
 export async function applyPromotionToCapAction(promotionId: string, capId: string): Promise<{ error?: string }> {

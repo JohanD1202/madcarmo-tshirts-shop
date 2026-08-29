@@ -131,7 +131,21 @@ function hydrate(showLoading: boolean, attemptMerge = false): Promise<void> {
   return hydrating
 }
 
-if (typeof window !== 'undefined') {
+let storeInitialized = false
+
+// Arranque del store. Lo dispara CartProvider desde un useEffect de montaje
+// (NUNCA como side-effect de módulo). Antes esto corría al importar el
+// módulo: si esa importación ocurría durante un render del App Router, el
+// primer hydrate() encolaba cartGetAction() y su resolución llamaba emit()
+// contra un CartProvider aún sin montar -> "Can't perform a React state
+// update on a component that hasn't mounted yet". Movido a un efecto, el
+// primer emit() ya ocurre después del commit, con la suscripción de
+// useSyncExternalStore activa. Idempotente: Strict Mode monta el provider
+// dos veces en dev y esto debe correr una sola.
+export function initCartStore(): void {
+  if (storeInitialized || typeof window === 'undefined') return
+  storeInitialized = true
+
   // attemptMerge=true: si al resolver la identidad ya hay sesión y quedó
   // una cookie mdc_gc de invitado (p.ej. login por OAuth con recarga
   // completa), se fusiona el carrito de invitado en el de la cuenta.

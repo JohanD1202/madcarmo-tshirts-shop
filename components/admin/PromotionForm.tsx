@@ -31,7 +31,6 @@ type TargetPickerData = {
   categories: Category[]
   tags: Tag[]
   genders: Gender[]
-  combos: { id: string; name: string }[]
 }
 
 type PromotionFormProps =
@@ -47,9 +46,9 @@ type PromotionFormProps =
       onDone: () => void
     } & TargetPickerData)
 
-// Filtra los objetivos ya guardados de tipo camiseta/gorra al shape que
-// espera PromotionProductReferencePicker.
-function toProductRefs(targets: PromotionTargetView[], type: 'tshirt' | 'cap'): PromotionProductRef[] {
+// Filtra los objetivos ya guardados de tipo camiseta/gorra/combo al shape
+// que espera PromotionProductReferencePicker.
+function toProductRefs(targets: PromotionTargetView[], type: 'tshirt' | 'cap' | 'combo'): PromotionProductRef[] {
   return targets
     .filter((t) => t.type === type)
     .map((t) => ({ refId: t.refId, name: t.name, reference: t.reference ?? '' }))
@@ -90,17 +89,20 @@ export default function PromotionForm(props: PromotionFormProps) {
   )
   const [originalDates, setOriginalDates] = useState<{ startsAt: string; endsAt: string } | null>(null)
 
-  // Objetivos colección/etiqueta/género/combo en edición temporal. En modo
-  // 'edit' arranca con los ya guardados (conservando su id real de
+  // Objetivos colección/etiqueta/género en edición temporal. En modo 'edit'
+  // arranca con los ya guardados (conservando su id real de
   // promotion_products para poder diffear al guardar); las adiciones nuevas
   // llevan un id sintético `${type}-${refId}`.
   const [stagedTargets, setStagedTargets] = useState<PromotionTargetView[]>(
-    initialTargets.filter((t) => t.type !== 'tshirt' && t.type !== 'cap')
+    initialTargets.filter((t) => t.type === 'category' || t.type === 'tag' || t.type === 'gender')
   )
   const [stagedTshirts, setStagedTshirts] = useState<PromotionProductRef[]>(toProductRefs(initialTargets, 'tshirt'))
   const [stagedCaps, setStagedCaps] = useState<PromotionProductRef[]>(toProductRefs(initialTargets, 'cap'))
+  const [stagedCombos, setStagedCombos] = useState<PromotionProductRef[]>(toProductRefs(initialTargets, 'combo'))
   const [allTshirts, setAllTshirts] = useState(Boolean(initial?.applies_to_all_tshirts))
   const [allCaps, setAllCaps] = useState(Boolean(initial?.applies_to_all_caps))
+
+  const discountValueNumber = Number.isFinite(Number(discountValue)) ? Number(discountValue) : 0
 
   const [state, setState] = useState<{ error?: string; success?: string }>({})
   const [isPending, startTransition] = useTransition()
@@ -149,7 +151,7 @@ export default function PromotionForm(props: PromotionFormProps) {
     setUseCampaignSchedule(false)
   }
 
-  function handleStagedAdd(entries: { type: 'category' | 'tag' | 'gender' | 'combo'; refId: string; name: string }[]) {
+  function handleStagedAdd(entries: { type: 'category' | 'tag' | 'gender'; refId: string; name: string }[]) {
     setStagedTargets((prev) => {
       const existing = new Set(prev.map((t) => `${t.type}-${t.refId}`))
       const additions = entries
@@ -163,14 +165,18 @@ export default function PromotionForm(props: PromotionFormProps) {
     setStagedTargets((prev) => prev.filter((t) => t.id !== targetId))
   }
 
-  function addProductRef(type: 'tshirt' | 'cap', item: PromotionProductRef) {
-    const setter = type === 'tshirt' ? setStagedTshirts : setStagedCaps
-    setter((prev) => (prev.some((p) => p.refId === item.refId) ? prev : [...prev, item]))
+  const productRefSetters = {
+    tshirt: setStagedTshirts,
+    cap: setStagedCaps,
+    combo: setStagedCombos,
+  } as const
+
+  function addProductRef(type: 'tshirt' | 'cap' | 'combo', item: PromotionProductRef) {
+    productRefSetters[type]((prev) => (prev.some((p) => p.refId === item.refId) ? prev : [...prev, item]))
   }
 
-  function removeProductRef(type: 'tshirt' | 'cap', refId: string) {
-    const setter = type === 'tshirt' ? setStagedTshirts : setStagedCaps
-    setter((prev) => prev.filter((p) => p.refId !== refId))
+  function removeProductRef(type: 'tshirt' | 'cap' | 'combo', refId: string) {
+    productRefSetters[type]((prev) => prev.filter((p) => p.refId !== refId))
   }
 
   // "Aplica TODO lo staged a una promoción recién creada" (modo create): no
@@ -179,7 +185,6 @@ export default function PromotionForm(props: PromotionFormProps) {
     const categoryIds = stagedTargets.filter((t) => t.type === 'category').map((t) => t.refId)
     const tagIds = stagedTargets.filter((t) => t.type === 'tag').map((t) => t.refId)
     const genderIds = stagedTargets.filter((t) => t.type === 'gender').map((t) => t.refId)
-    const comboIds = stagedTargets.filter((t) => t.type === 'combo').map((t) => t.refId)
 
     // Banderas primero: activar "todas" vacía la selección manual de ese
     // tipo, así que los refs manuales solo se aplican si la bandera está off.
@@ -190,7 +195,7 @@ export default function PromotionForm(props: PromotionFormProps) {
       categoryIds.length ? applyPromotionToCategoriesAction(promotionId, categoryIds) : Promise.resolve({}),
       tagIds.length ? applyPromotionToTagsAction(promotionId, tagIds) : Promise.resolve({}),
       genderIds.length ? applyPromotionToGendersAction(promotionId, genderIds) : Promise.resolve({}),
-      ...comboIds.map((comboId) => applyPromotionToComboAction(promotionId, comboId)),
+      ...stagedCombos.map((c) => applyPromotionToComboAction(promotionId, c.refId)),
       ...(allTshirts ? [] : stagedTshirts.map((t) => applyPromotionToTshirtAction(promotionId, t.refId))),
       ...(allCaps ? [] : stagedCaps.map((c) => applyPromotionToCapAction(promotionId, c.refId))),
     ])
@@ -207,48 +212,43 @@ export default function PromotionForm(props: PromotionFormProps) {
 
     const ops: Promise<{ error?: string }>[] = []
 
-    // Colección / etiqueta / género / combo: diff por type+refId.
+    // Colección / etiqueta / género: diff por type+refId.
     const stagedKeys = new Set(stagedTargets.map((t) => `${t.type}-${t.refId}`))
     for (const orig of initialTargets) {
-      if (orig.type === 'tshirt' || orig.type === 'cap') continue
+      if (orig.type !== 'category' && orig.type !== 'tag' && orig.type !== 'gender') continue
       if (!stagedKeys.has(`${orig.type}-${orig.refId}`)) ops.push(removePromotionTargetAction(orig.id))
     }
     const origKeys = new Set(
-      initialTargets.filter((t) => t.type !== 'tshirt' && t.type !== 'cap').map((t) => `${t.type}-${t.refId}`)
+      initialTargets
+        .filter((t) => t.type === 'category' || t.type === 'tag' || t.type === 'gender')
+        .map((t) => `${t.type}-${t.refId}`)
     )
     for (const t of stagedTargets) {
       if (origKeys.has(`${t.type}-${t.refId}`)) continue
       if (t.type === 'category') ops.push(applyPromotionToCategoriesAction(promotionId, [t.refId]))
       else if (t.type === 'tag') ops.push(applyPromotionToTagsAction(promotionId, [t.refId]))
       else if (t.type === 'gender') ops.push(applyPromotionToGendersAction(promotionId, [t.refId]))
-      else if (t.type === 'combo') ops.push(applyPromotionToComboAction(promotionId, t.refId))
     }
 
-    // Camisetas: si la bandera "todas" quedó activa, setPromotionApplyAllFlags
-    // ya borró toda la selección manual — no se reconcilia.
-    if (!allTshirts) {
-      const origTshirts = initialTargets.filter((t) => t.type === 'tshirt')
-      const stagedTshirtIds = new Set(stagedTshirts.map((t) => t.refId))
-      for (const orig of origTshirts) {
-        if (!stagedTshirtIds.has(orig.refId)) ops.push(removePromotionTargetAction(orig.id))
-      }
-      const origTshirtIds = new Set(origTshirts.map((t) => t.refId))
-      for (const t of stagedTshirts) {
-        if (!origTshirtIds.has(t.refId)) ops.push(applyPromotionToTshirtAction(promotionId, t.refId))
-      }
+    // Camisetas / gorras / combos: diff de referencias por refId. Para
+    // camisetas y gorras, si la bandera "todas" quedó activa,
+    // setPromotionApplyAllFlags ya borró la selección manual — no se
+    // reconcilia. Los combos no tienen bandera "todas".
+    const reconcileRefs = (
+      type: 'tshirt' | 'cap' | 'combo',
+      staged: PromotionProductRef[],
+      apply: (id: string) => Promise<{ error?: string }>
+    ) => {
+      const orig = initialTargets.filter((t) => t.type === type)
+      const stagedIds = new Set(staged.map((s) => s.refId))
+      for (const o of orig) if (!stagedIds.has(o.refId)) ops.push(removePromotionTargetAction(o.id))
+      const origIds = new Set(orig.map((o) => o.refId))
+      for (const s of staged) if (!origIds.has(s.refId)) ops.push(apply(s.refId))
     }
 
-    if (!allCaps) {
-      const origCaps = initialTargets.filter((t) => t.type === 'cap')
-      const stagedCapIds = new Set(stagedCaps.map((c) => c.refId))
-      for (const orig of origCaps) {
-        if (!stagedCapIds.has(orig.refId)) ops.push(removePromotionTargetAction(orig.id))
-      }
-      const origCapIds = new Set(origCaps.map((c) => c.refId))
-      for (const c of stagedCaps) {
-        if (!origCapIds.has(c.refId)) ops.push(applyPromotionToCapAction(promotionId, c.refId))
-      }
-    }
+    if (!allTshirts) reconcileRefs('tshirt', stagedTshirts, (id) => applyPromotionToTshirtAction(promotionId, id))
+    if (!allCaps) reconcileRefs('cap', stagedCaps, (id) => applyPromotionToCapAction(promotionId, id))
+    reconcileRefs('combo', stagedCombos, (id) => applyPromotionToComboAction(promotionId, id))
 
     const results = await Promise.all(ops)
     const failed = results.find((r) => Boolean(r.error))
@@ -446,7 +446,6 @@ export default function PromotionForm(props: PromotionFormProps) {
           categories={props.categories}
           tags={props.tags}
           genders={props.genders}
-          combos={props.combos}
           onAdd={handleStagedAdd}
           onRemove={handleStagedRemove}
         />
@@ -460,6 +459,8 @@ export default function PromotionForm(props: PromotionFormProps) {
             onAdd={(item) => addProductRef('tshirt', item)}
             onRemove={(refId) => removeProductRef('tshirt', refId)}
             onToggleAll={setAllTshirts}
+            discountType={discountType}
+            discountValue={discountValueNumber}
           />
         </div>
 
@@ -472,6 +473,20 @@ export default function PromotionForm(props: PromotionFormProps) {
             onAdd={(item) => addProductRef('cap', item)}
             onRemove={(refId) => removeProductRef('cap', refId)}
             onToggleAll={setAllCaps}
+            discountType={discountType}
+            discountValue={discountValueNumber}
+          />
+        </div>
+
+        <div>
+          <p className="text-sm font-medium mb-2">Aplicar a Combo</p>
+          <PromotionProductReferencePicker
+            productType="combo"
+            selected={stagedCombos}
+            onAdd={(item) => addProductRef('combo', item)}
+            onRemove={(refId) => removeProductRef('combo', refId)}
+            discountType={discountType}
+            discountValue={discountValueNumber}
           />
         </div>
       </div>

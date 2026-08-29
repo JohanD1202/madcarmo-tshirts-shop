@@ -6,7 +6,6 @@ import { X } from 'lucide-react'
 import type { Category, Tag, Gender } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import {
-  applyPromotionToComboAction,
   applyPromotionToCategoriesAction,
   applyPromotionToTagsAction,
   applyPromotionToGendersAction,
@@ -16,20 +15,17 @@ import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
 import ConfirmDialog from './ConfirmDialog'
 import FormAlert from './FormAlert'
 
-// "Aplicar a Camiseta" / "Aplicar a Gorra" ya NO viven acá: son un flujo por
-// referencia aparte (PromotionProductReferencePicker). Este picker cubre
-// colección / etiqueta / género / combo.
-type PickerType = 'category' | 'tag' | 'gender' | 'combo'
+// "Aplicar a Camiseta" / "Aplicar a Gorra" / "Aplicar a Combo" ya NO viven
+// acá: los tres son un flujo por referencia aparte
+// (PromotionProductReferencePicker). Este picker cubre colección / etiqueta
+// / género.
+type PickerType = 'category' | 'tag' | 'gender'
 
 type PromotionTargetPickerBaseProps = {
   targets: PromotionTargetView[]
   categories: Category[]
   tags: Tag[]
   genders: Gender[]
-  // Combos recibe únicamente targeting directo (sin herencia por
-  // colección/etiqueta/género, ver
-  // 20260830010000_combo_promotion_targets.sql).
-  combos: { id: string; name: string }[]
 }
 
 // Modo 'live': promoción ya existe (usado en el listado de promociones,
@@ -51,10 +47,10 @@ type PromotionTargetPickerProps =
     })
 
 export default function PromotionTargetPicker(props: PromotionTargetPickerProps) {
-  const { categories, tags, genders, combos } = props
-  // Camiseta/gorra se editan por su propio picker de referencia — este
-  // componente solo lista/gestiona colección/etiqueta/género/combo.
-  const targets = props.targets.filter((t) => t.type !== 'tshirt' && t.type !== 'cap')
+  const { categories, tags, genders } = props
+  // Camiseta / gorra / combo se editan por su propio picker de referencia —
+  // este componente solo lista/gestiona colección/etiqueta/género.
+  const targets = props.targets.filter((t) => t.type === 'category' || t.type === 'tag' || t.type === 'gender')
   const router = useRouter()
   const [picker, setPicker] = useState<PickerType | null>(null)
   const [selectedIds, setSelectedIds] = useState<string[]>([])
@@ -76,16 +72,13 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
       ? categories.filter((c) => selectedIds.includes(c.id)).map((c) => c.name)
       : picker === 'tag'
         ? tags.filter((t) => selectedIds.includes(t.id)).map((t) => t.name)
-        : picker === 'gender'
-          ? genders.filter((g) => selectedIds.includes(g.id)).map((g) => g.name)
-          : combos.filter((c) => selectedIds.includes(c.id)).map((c) => c.name)
+        : genders.filter((g) => selectedIds.includes(g.id)).map((g) => g.name)
 
   function handleApply() {
     if (!picker || selectedIds.length === 0) return
 
     if (props.mode === 'staged') {
-      const source =
-        picker === 'category' ? categories : picker === 'tag' ? tags : picker === 'gender' ? genders : combos
+      const source = picker === 'category' ? categories : picker === 'tag' ? tags : genders
       const entries = selectedIds.map((id) => {
         const match = source.find((item) => item.id === id)
         return { type: picker, refId: id, name: match?.name ?? '' }
@@ -105,9 +98,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
           ? await applyPromotionToCategoriesAction(promotionId, selectedIds)
           : picker === 'tag'
             ? await applyPromotionToTagsAction(promotionId, selectedIds)
-            : picker === 'gender'
-              ? await applyPromotionToGendersAction(promotionId, selectedIds)
-              : await applyPromotionToComboAction(promotionId, selectedIds[0])
+            : await applyPromotionToGendersAction(promotionId, selectedIds)
 
       setConfirmApply(false)
 
@@ -154,7 +145,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
       <p className="text-sm font-semibold mb-3">Aplicado a:</p>
 
       {targets.length === 0 ? (
-        <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">Sin colección, etiqueta, género ni combo aplicados</p>
+        <p className="text-sm text-gray-700 dark:text-gray-400 mb-4">Sin colección, etiqueta ni género aplicados</p>
       ) : (
         <ul className="flex flex-col gap-2 mb-4">
           {targets.map((target) => (
@@ -165,9 +156,7 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
                     ? 'Colección'
                     : target.type === 'tag'
                       ? 'Etiqueta'
-                      : target.type === 'gender'
-                        ? 'Género'
-                        : 'Combo'}
+                      : 'Género'}
                 </span>
                 {target.name}
               </span>
@@ -186,37 +175,24 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
 
       {picker ? (
         <div className="flex flex-col gap-3">
-          {picker === 'combo' ? (
-            <select
-              value={selectedIds[0] ?? ''}
-              onChange={(e) => setSelectedIds(e.target.value ? [e.target.value] : [])}
-              className="flex-1 border rounded-lg px-4 py-2 outline-none focus:ring-2 focus:ring-black text-sm bg-white dark:bg-gray-900 dark:border-gray-700 dark:text-gray-100 dark:focus:ring-gray-400"
-            >
-              <option value="">Selecciona un combo...</option>
-              {combos.map((item) => (
-                <option key={item.id} value={item.id}>{item.name}</option>
-              ))}
-            </select>
-          ) : (
-            (() => {
-              const options = picker === 'category' ? availableCategories : picker === 'tag' ? availableTags : availableGenders
-              const emptyLabel =
-                picker === 'category'
-                  ? 'Todas las colecciones ya tienen esta promoción aplicada.'
-                  : picker === 'tag'
-                    ? 'Todas las etiquetas ya tienen esta promoción aplicada.'
-                    : 'Todos los géneros ya tienen esta promoción aplicada.'
-              return options.length === 0 ? (
-                <p className="text-sm text-gray-400 dark:text-gray-500">{emptyLabel}</p>
-              ) : (
-                <ChipMultiSelect
-                  options={options.map((item) => ({ id: item.id, label: item.name }))}
-                  selectedIds={selectedIds}
-                  onChange={setSelectedIds}
-                />
-              )
-            })()
-          )}
+          {(() => {
+            const options = picker === 'category' ? availableCategories : picker === 'tag' ? availableTags : availableGenders
+            const emptyLabel =
+              picker === 'category'
+                ? 'Todas las colecciones ya tienen esta promoción aplicada.'
+                : picker === 'tag'
+                  ? 'Todas las etiquetas ya tienen esta promoción aplicada.'
+                  : 'Todos los géneros ya tienen esta promoción aplicada.'
+            return options.length === 0 ? (
+              <p className="text-sm text-gray-400 dark:text-gray-500">{emptyLabel}</p>
+            ) : (
+              <ChipMultiSelect
+                options={options.map((item) => ({ id: item.id, label: item.name }))}
+                selectedIds={selectedIds}
+                onChange={setSelectedIds}
+              />
+            )
+          })()}
           <div className="flex gap-2">
             <button
               type="button"
@@ -257,13 +233,6 @@ export default function PromotionTargetPicker(props: PromotionTargetPickerProps)
             className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
           >
             Aplicar a género
-          </button>
-          <button
-            type="button"
-            onClick={() => setPicker('combo')}
-            className="text-sm border dark:border-gray-700 rounded-lg px-3 py-2 hover:border-black dark:hover:border-gray-400 transition"
-          >
-            Aplicar a combo
           </button>
         </div>
       )}

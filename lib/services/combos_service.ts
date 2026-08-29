@@ -83,8 +83,7 @@ export async function getComboCompositions(ids: string[]): Promise<Map<string, A
 }
 
 // Lista liviana {id, name} para selects (ver getTshirtsLite en
-// tshirts_service.ts) — usada por el picker "Aplicar a combo" de
-// Promociones (PromotionTargetPicker).
+// tshirts_service.ts).
 export async function getCombosLite(): Promise<{ id: string; name: string }[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('combo').select('id, name').order('name')
@@ -92,6 +91,29 @@ export async function getCombosLite(): Promise<{ id: string; name: string }[]> {
   handleError(error)
 
   return data ?? []
+}
+
+// Resuelve un Combo por su referencia (COMBO-MDC-0001...) — mismo contrato
+// case-insensitive que getTshirtByReference/getCapByReference. Usada por
+// "Aplicar a Combo" del editor de Promociones (resolvePromotionProductAction).
+// `price` es la fuente OFICIAL del precio del Combo (columna combo.price, ver
+// 20260829000000_combos.sql: nunca se recalcula sumando componentes).
+export async function getComboByReference(
+  reference: string
+): Promise<{ id: string; name: string; reference: string; price: number } | null> {
+  const normalized = reference.trim().toUpperCase()
+  if (!normalized) return null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('combo')
+    .select('id, name, reference, price')
+    .eq('reference', normalized)
+    .maybeSingle()
+
+  handleError(error)
+
+  return data
 }
 
 // Listado público: solo Combos visibles — mismo contrato que

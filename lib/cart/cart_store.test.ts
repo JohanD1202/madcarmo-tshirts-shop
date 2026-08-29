@@ -80,6 +80,10 @@ beforeEach(async () => {
   h.cartMergeAction.mockResolvedValue({ ok: true, items: [] })
   vi.resetModules()
   store = await import('./cart_store')
+  // El store ya no arranca solo al importarse (ver initCartStore): lo
+  // dispara CartProvider desde un useEffect. Acá se llama explícito para
+  // reproducir ese montaje.
+  store.initCartStore()
   await flush()
 })
 
@@ -94,6 +98,7 @@ describe('cart_store — hidratación', () => {
     vi.resetModules()
     h.cartGetAction.mockResolvedValueOnce({ ok: false, error: 'CART_OPERATION_FAILED', items: null })
     const s = await import('./cart_store')
+    s.initCartStore()
     await flush()
     expect(s.getCartStatusSnapshot()).toBe('error')
     expect(s.getCartErrorSnapshot()).toBeTruthy()
@@ -106,6 +111,7 @@ describe('cart_store — hidratación', () => {
     h.currentIdentity = 'user-1'
     h.cartMergeAction.mockResolvedValue({ ok: true, items: [item({ quantity: 4 })] })
     const s = await import('./cart_store')
+    s.initCartStore()
     await flush()
     expect(h.cartMergeAction).toHaveBeenCalledTimes(1)
     expect(h.cartGetAction).not.toHaveBeenCalled()
