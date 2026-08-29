@@ -87,7 +87,13 @@ export default function CarritoPage() {
   // renderiza varias veces a la vez (sidebar desktop + acordeón mobile +
   // paso 1), y todas deben reflejar el mismo cupón aplicado.
   const discountCode = useDiscountCode()
-  const summary = useMemo(() => computeCheckoutSummary(items, discountCode.applied), [items, discountCode.applied])
+  // La ciudad de envío alimenta el cálculo de envío (ver computeCheckoutSummary
+  // -> lib/shipping): recalcula solo, sin efectos, al cambiarla en el paso 3.
+  const shippingCity = buyerInfo.data.shippingAddress.city
+  const summary = useMemo(
+    () => computeCheckoutSummary(items, discountCode.applied, shippingCity),
+    [items, discountCode.applied, shippingCity]
+  )
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
   // predeterminada apenas ambas fuentes de datos están listas.

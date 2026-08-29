@@ -1,4 +1,5 @@
 import type { DocumentType } from './database'
+import type { ShippingReason } from '@/lib/shipping/shipping_engine'
 
 export type CheckoutDocumentType = DocumentType
 
@@ -87,11 +88,16 @@ export type CheckoutSummary = {
   discountCodeAmount: number
   discountCodePercent: number
   discountCodeApplied: string | null
-  // true si algún item tiene envío gratis vigente o si el subtotal alcanza
-  // el umbral automático (ver freeShipping en types/cart.ts / computeCartTotals).
+  // true si el envío es gratis por CUALQUIER motivo: promoción de envío
+  // gratis vigente, subtotal ≥ umbral, o ciudad con envío gratis (ej. Tuluá).
+  // Ver resolveShipping en lib/shipping/shipping_engine.ts.
   freeShipping: boolean
-  // null representa "se calculará" (aún no hay lógica de envío)
+  // Costo de envío a mostrar. null = "por calcular" (todavía no se eligió
+  // ciudad y no es gratis por promoción/umbral). 0 cuando freeShipping es true.
   shippingCost: number | null
+  // Por qué se calculó así el envío (separado de cómo se muestra). null
+  // mientras shippingCost es null.
+  shippingReason: ShippingReason | null
   // Total final a mostrar al comprador (ya con discountCodeAmount restado).
   total: number
 }
