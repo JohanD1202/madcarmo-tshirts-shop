@@ -1502,10 +1502,10 @@ export type AdminStockFilters = {
   // deja de listar Combos.
   madeToOrder?: boolean
   // "Solo en Sale": restringe a productos con una promoción vigente ahora
-  // mismo, reutilizando getTshirtIdsOnSale() (la misma lógica del filtro
-  // "Solo en Sale" de /admin/camisetas). Gorras nunca participan de
-  // promociones y los Combos no tienen helper masivo de Sale: con este
-  // filtro activo, getAdminStockProductsPage solo lista camisetas en Sale.
+  // mismo, reutilizando getTshirtIdsOnSale() / getCapIdsOnSale() /
+  // getComboIdsOnSale() (la misma lógica del storefront). Con este filtro
+  // activo, getAdminStockProductsPage lista camisetas, gorras y combos que
+  // tengan una promoción vigente.
   onlySale?: boolean
 }
 

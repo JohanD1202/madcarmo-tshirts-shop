@@ -7,6 +7,7 @@ const h = vi.hoisted(() => ({
   getCombo: vi.fn(),
   getActivePromotionsForProducts: vi.fn(),
   getActivePromotionsForCaps: vi.fn(),
+  getActivePromotionsForCombos: vi.fn(),
   getVariantAvailability: vi.fn(),
   getComboAvailability: vi.fn(),
 }))
@@ -17,6 +18,7 @@ vi.mock('@/lib/services/combos_service', () => ({ getCombo: h.getCombo }))
 vi.mock('@/lib/services/promotions_service', () => ({
   getActivePromotionsForProducts: h.getActivePromotionsForProducts,
   getActivePromotionsForCaps: h.getActivePromotionsForCaps,
+  getActivePromotionsForCombos: h.getActivePromotionsForCombos,
 }))
 vi.mock('@/lib/services/stock_availability_service', () => ({
   getVariantAvailability: h.getVariantAvailability,
@@ -29,6 +31,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   h.getActivePromotionsForProducts.mockResolvedValue(new Map())
   h.getActivePromotionsForCaps.mockResolvedValue(new Map())
+  h.getActivePromotionsForCombos.mockResolvedValue(new Map())
   h.getVariantAvailability.mockResolvedValue(new Map())
   h.getComboAvailability.mockResolvedValue(new Map())
 })
@@ -218,7 +221,7 @@ describe('enrichCartLines', () => {
     expect(item.originalPrice).toBe(45000)
   })
 
-  it('combo: precio plano, variantId = combo.id, color vacío, stock por talla', async () => {
+  it('combo: sin promoción vigente -> precio plano, variantId = combo.id, color vacío, stock por talla', async () => {
     h.getCombo.mockResolvedValue({
       id: 'combo-1',
       name: 'Combo Uno',
@@ -244,6 +247,28 @@ describe('enrichCartLines', () => {
       freeShipping: false,
       stock: 4,
     })
+    // Los combos resuelven su descuento por getActivePromotionsForCombos
+    // (targeting directo por combo_id), nunca por Products/Caps.
+    expect(h.getActivePromotionsForProducts).not.toHaveBeenCalled()
+  })
+
+  it('combo: aplica la promoción vigente (computeDiscountedPrice real, targeting directo por combo_id)', async () => {
+    h.getCombo.mockResolvedValue({
+      id: 'combo-1',
+      name: 'Combo Uno',
+      slug: 'combo-uno',
+      reference: 'MDCC-0001',
+      price: 120000,
+      combo_images: [{ url: '/combo-1.webp' }],
+    })
+    h.getActivePromotionsForCombos.mockResolvedValue(
+      new Map([['combo-1', [{ id: 'promo-combo', discount_type: 'percentage', discount_value: 25 }]]])
+    )
+    const [item] = await enrichCartLines([
+      { productType: 'combo', productId: 'combo-1', variantId: 'combo-1', size: 'M', quantity: 1 },
+    ])
+    expect(item.price).toBe(90000)
+    expect(item.originalPrice).toBe(120000)
   })
 
   it('preserva el orden de las líneas de entrada', async () => {

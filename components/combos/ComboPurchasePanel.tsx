@@ -22,7 +22,13 @@ type ComboPurchasePanelProps = {
   slug: string
   name: string
   reference: string
+  // price = precio final ya con la promoción vigente aplicada (mismo criterio
+  // que CapPurchasePanel.price). originalPrice y freeShipping vienen del mismo
+  // computeDiscountedPrice server-side (ver app/combos/[slug]/page.tsx) — sin
+  // promoción vigente, originalPrice === price y freeShipping === false.
   price: number
+  originalPrice: number
+  freeShipping: boolean
   image: string
   // combo.sizes — vacío si el combo no incluye ninguna camiseta (ver
   // comentario de Combo.sizes en types/database.ts).
@@ -49,7 +55,7 @@ type ComboPurchasePanelProps = {
 // que CapPurchasePanel. FavoriteButton SÍ se reutiliza tal cual (mismo
 // componente/posición/flujo de "recordar" tras login que
 // ProductPurchasePanel/CapPurchasePanel).
-export default function ComboPurchasePanel({ comboId, slug, name, reference, price, image, sizes, availability }: ComboPurchasePanelProps) {
+export default function ComboPurchasePanel({ comboId, slug, name, reference, price, originalPrice, freeShipping, image, sizes, availability }: ComboPurchasePanelProps) {
   const hasSizeChoice = sizes.length > 0
 
   const availabilityBySize = useMemo(
@@ -170,8 +176,8 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
       color: '',
       size: selectedSize as Size,
       price,
-      originalPrice: price,
-      freeShipping: false,
+      originalPrice,
+      freeShipping,
       image,
       quantity,
       stock: selectedAvailability?.available ?? DEFAULT_VARIANT_STOCK,

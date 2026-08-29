@@ -10,6 +10,7 @@ import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
+import { getComboIdsOnSale } from '@/lib/services/promotions_service'
 
 // Input del panel "Modificar SEO" — mismo contrato que CapSeoInput en
 // caps_service.ts.
@@ -139,6 +140,18 @@ export async function getSortedPublicCombosPage(
   params: Partial<CombosPageParams> = {}
 ): Promise<CombosPageResult> {
   return getPublicCombosPage({ ...filters, orderBy: 'display_order' }, params)
+}
+
+// Combos en Sale — mismo contrato exacto que getSaleCapsPage en
+// caps_service.ts: los ids salen de getComboIdsOnSale() (targets combo_id de
+// promociones vigentes; Combos solo admite targeting directo, ver
+// 20260830010000_combo_promotion_targets.sql). Sin ninguna promoción vigente
+// apuntando a un combo, el listado va vacío — nunca de un flag manual.
+export async function getSaleCombosPage(params: Partial<CombosPageParams> = {}): Promise<CombosPageResult> {
+  const ids = Array.from(await getComboIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0 }
+
+  return getPublicCombosPage({ ids, orderBy: 'display_order' }, params)
 }
 
 // Ficha pública de Combo: mismo criterio que getCapBySlug (visibilidad

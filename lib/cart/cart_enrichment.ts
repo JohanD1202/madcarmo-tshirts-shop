@@ -1,7 +1,7 @@
 import { getTshirt } from '@/lib/services/tshirts_service'
 import { getCap } from '@/lib/services/caps_service'
 import { getCombo } from '@/lib/services/combos_service'
-import { getActivePromotionsForProducts, getActivePromotionsForCaps } from '@/lib/services/promotions_service'
+import { getActivePromotionsForProducts, getActivePromotionsForCaps, getActivePromotionsForCombos } from '@/lib/services/promotions_service'
 import { getVariantAvailability, getComboAvailability } from '@/lib/services/stock_availability_service'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
@@ -23,10 +23,11 @@ import type { CartItem } from '@/types/cart'
 //               (targets cap_id directos + applies_to_all_caps; sin herencia
 //               por colección/etiqueta/género — mismo criterio que la ficha
 //               pública app/gorras/[slug]/page.tsx).
-//   * combo  -> price plano, sin promociones, freeShipping = false
-//               (app/combos/[slug]/page.tsx no aplica descuentos; combos
-//               solo reciben targeting directo y no participan del ranking
-//               por promoción vigente en este alcance).
+//   * combo  -> computeDiscountedPrice(price, promociones vigentes)
+//               (targets combo_id directos vía getActivePromotionsForCombos;
+//               SIN herencia por colección/etiqueta/género ni bandera "todas"
+//               — así lo define el modelo de datos para Combos, mismo criterio
+//               que la ficha pública app/combos/[slug]/page.tsx).
 //   prepare_wompi_payment vuelve a resolver el precio de forma autoritativa
 //   al cobrar — esto es para mostrar el carrito, no para cobrar.
 //
@@ -170,7 +171,10 @@ async function enrichComboLines(lines: ServerCartLine[]): Promise<CartItem[]> {
   const byId = new Map<string, NonNullable<(typeof loaded)[number]>>()
   for (const c of loaded) if (c) byId.set(c.id, c)
 
-  const availByCombo = await getComboAvailability(Array.from(byId.keys()))
+  const [availByCombo, promosByCombo] = await Promise.all([
+    getComboAvailability(Array.from(byId.keys())),
+    getActivePromotionsForCombos(Array.from(byId.keys())),
+  ])
 
   const out: CartItem[] = []
   for (const l of lines) {
@@ -180,6 +184,7 @@ async function enrichComboLines(lines: ServerCartLine[]): Promise<CartItem[]> {
     // Convención del carrito: para un combo, variant_id = combo.id
     // (ver types/cart.ts) — la talla desambigua la línea.
     const sizeAvail = l.size ? availByCombo.get(combo.id)?.get(l.size) : undefined
+    const pricing = computeDiscountedPrice(combo.price, promosByCombo.get(combo.id) ?? [])
 
     out.push({
       productType: 'combo',
@@ -190,9 +195,9 @@ async function enrichComboLines(lines: ServerCartLine[]): Promise<CartItem[]> {
       slug: combo.slug,
       color: '',
       size: (l.size ?? '') as CartItem['size'],
-      price: combo.price,
-      originalPrice: combo.price,
-      freeShipping: false,
+      price: pricing.finalPrice,
+      originalPrice: pricing.originalPrice,
+      freeShipping: pricing.freeShipping,
       image: combo.combo_images?.[0]?.url ?? PLACEHOLDER_IMAGE,
       quantity: l.quantity,
       stock: sizeAvail?.available ?? DEFAULT_VARIANT_STOCK,

@@ -13,6 +13,7 @@ import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
+import { getSaleMenu } from '@/lib/services/sale_menu_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
 import { getCurrentUser, getProfileByUserId } from '@/lib/auth/get_current_user'
@@ -49,8 +50,9 @@ export default async function RootLayout({
   // get_current_user.ts): en una vista de /mi-cuenta/*, este layout raíz y
   // los layouts/páginas anidados comparten el mismo resultado en vez de
   // repetir auth.getUser()/profiles por separado.
-  const [navData, activeCampaign, user] = await Promise.all([
+  const [navData, saleMenu, activeCampaign, user] = await Promise.all([
     getHeaderNavData(),
+    getSaleMenu(),
     getActiveCampaign(),
     getCurrentUser(),
   ])
@@ -87,6 +89,7 @@ export default async function RootLayout({
                       isAdmin={isAdmin}
                       activeCampaign={activeCampaign}
                       newsletterDiscountPercentage={newsletterPromoConfig.discountPercentage}
+                      saleMenu={saleMenu}
                     />
 
                     {/* CONTENIDO DE CADA PÁGINA */}

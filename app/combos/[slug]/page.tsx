@@ -1,8 +1,11 @@
 import type { Metadata } from 'next'
 import { getComboBySlug } from '@/lib/services/combos_service'
+import { getActivePromotionsForCombos } from '@/lib/services/promotions_service'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { getComboAvailability } from '@/lib/services/stock_availability_service'
 import ProductGallery from '@/components/tshirts/ProductGallery'
 import ComboPurchasePanel from '@/components/combos/ComboPurchasePanel'
+import PriceDisplay from '@/components/ui/PriceDisplay'
 import Accordion from '@/components/ui/Accordion'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
@@ -61,6 +64,13 @@ export default async function ComboPage({ params }: ComboPageProps) {
   const availabilityByCombo = await getComboAvailability([combo.id])
   const availability = Array.from(availabilityByCombo.get(combo.id)?.values() ?? [])
 
+  // Promociones vigentes de este combo (targets combo_id directos, ver
+  // getActivePromotionsForCombos) — mismo cálculo de precio que la ficha de
+  // gorra (computeDiscountedPrice + PriceDisplay), motor único, sin fórmula
+  // paralela para Combos.
+  const promotionsForCombo = (await getActivePromotionsForCombos([combo.id])).get(combo.id) ?? []
+  const pricing = computeDiscountedPrice(combo.price, promotionsForCombo)
+
   // ProductGallery (components/tshirts/ProductGallery.tsx) solo lee
   // `url`/`sequence` de cada imagen — es agnóstico de a qué producto
   // pertenecen (ver mismo patrón en app/gorras/[slug]/page.tsx).
@@ -83,9 +93,7 @@ export default async function ComboPage({ params }: ComboPageProps) {
             <TshirtReferenceBadge reference={combo.reference} />
           </p>
           <div className="mt-3">
-            <span className="text-2xl font-bold text-gray-800 dark:text-gray-200">
-              ${combo.price.toLocaleString('es-CO')}
-            </span>
+            <PriceDisplay pricing={pricing} size="lg" />
           </div>
         </div>
 
@@ -94,7 +102,9 @@ export default async function ComboPage({ params }: ComboPageProps) {
           slug={combo.slug}
           name={combo.name}
           reference={combo.reference}
-          price={combo.price}
+          price={pricing.finalPrice}
+          originalPrice={pricing.originalPrice}
+          freeShipping={pricing.freeShipping}
           image={combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           sizes={combo.sizes}
           availability={availability}

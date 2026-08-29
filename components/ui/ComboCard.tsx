@@ -14,7 +14,9 @@ import {
   isComboSizeAvailable,
   pickDefaultAvailableComboSize,
 } from '@/lib/combos/combo_stock_status'
-import type { ComboAvailability, Size } from '@/types/database'
+import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import type { ComboAvailability, Promotion, Size } from '@/types/database'
+import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
@@ -32,6 +34,11 @@ type ComboCardProps = {
   // de este arreglo: `sizes` solo dice cuáles existen, nunca cuáles tienen
   // stock.
   sizes: Size[]
+  // Promociones vigentes de ESTE combo (targets combo_id directos, ver
+  // getActivePromotionsForCombos) — mismo contrato que CapCard.promotions.
+  // Combos solo recibe targeting directo: sin herencia ni bandera "todas".
+  // Sin promoción vigente, computeDiscountedPrice deja finalPrice === price.
+  promotions?: Promotion[]
   preload?: boolean
   // Disponibilidad dinámica de ESTE combo, ya resuelta EN LOTE server-side
   // por el llamador (ver ComboGrid.tsx -> getComboAvailability, una sola
@@ -71,10 +78,16 @@ export default function ComboCard({
   reference,
   price,
   sizes,
+  promotions = [],
   preload = false,
   availability,
 }: ComboCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
+
+  // Mismo cálculo que CapCard/ProductCard: precio con promoción vigente
+  // resuelto por el motor único (computeDiscountedPrice) — nunca una fórmula
+  // paralela para Combos.
+  const pricing = computeDiscountedPrice(price, promotions)
 
   const sortedSizes = [...sizes].sort(compareSizes)
   const hasSizeChoice = sortedSizes.length > 0
@@ -168,9 +181,9 @@ export default function ComboCard({
       reference,
       color: '',
       size: selectedSize as Size,
-      price,
-      originalPrice: price,
-      freeShipping: false,
+      price: pricing.finalPrice,
+      originalPrice: pricing.originalPrice,
+      freeShipping: pricing.freeShipping,
       image,
       quantity,
       // available=null ("sin límite conocido", componente no gestionado
@@ -287,9 +300,7 @@ export default function ComboCard({
       <div className="py-4 pl-[3px]">
         <h3 className="text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
-          <span className="text-lg font-bold text-gray-800 dark:text-gray-200">
-            ${price.toLocaleString('es-CO')}
-          </span>
+          <PriceDisplay pricing={pricing} />
           <FavoriteButton productType="combo" productId={id} size={18} />
         </div>
       </div>

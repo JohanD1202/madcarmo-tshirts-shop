@@ -1,5 +1,5 @@
 import ComboCard from '@/components/ui/ComboCard'
-import type { Combo, ComboAvailability } from '@/types/database'
+import type { Combo, ComboAvailability, Promotion } from '@/types/database'
 
 type ComboGridProps = {
   combos: Combo[]
@@ -19,12 +19,17 @@ type ComboGridProps = {
   // contrato seguro por defecto: sin datos = agotado, ver
   // lib/combos/combo_stock_status.ts).
   availabilityByCombo?: Map<string, Map<string, ComboAvailability>>
+  // Promociones vigentes por combo (getActivePromotionsForCombos) — opcional:
+  // un llamador que no las pasa (ej. Favoritos, un client component) deja las
+  // ComboCard a precio base, igual que antes. Mismo contrato que
+  // CapGrid.promotionsByCap.
+  promotionsByCombo?: Map<string, Promotion[]>
 }
 
 // Reducido de CapGrid.tsx (ver ese archivo) para Combo[] en vez de Cap[]:
 // mismo layout de grilla, renderizando ComboCard en vez de CapCard. Usado
 // por /combos y por "Combos favoritos" (FavoritesSection.tsx).
-export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByCombo }: ComboGridProps) {
+export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByCombo, promotionsByCombo }: ComboGridProps) {
   if (combos.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -46,6 +51,7 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, pres
           secondaryImage={combo.combo_images[1]?.url ?? combo.combo_images[0]?.url ?? '/images/placeholder-product.png'}
           price={combo.price}
           sizes={combo.sizes}
+          promotions={promotionsByCombo?.get(combo.id) ?? []}
           preload={index < preloadCount}
           availability={availabilityByCombo?.get(combo.id)}
         />

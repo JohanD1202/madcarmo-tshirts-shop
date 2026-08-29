@@ -13,6 +13,7 @@ import { createClient } from '@/lib/supabase/client'
 import type { User as SupabaseUser } from '@supabase/supabase-js'
 import type { Campaign } from '@/types/database'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
+import type { SaleMenuSection } from '@/lib/services/sale_menu_service'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import { collectionHref, productTypeBasePath } from '@/lib/navigation/header_nav_links'
 import { CAMPAIGN_TYPE_DECORATION, type CampaignDecorationImage } from '@/lib/constants/campaign_theme'
@@ -37,6 +38,10 @@ type HeaderProps = {
   // Newsletter, nunca un segundo valor hardcodeado). Alimenta el mensaje
   // rotativo de AnnouncementBar.
   newsletterDiscountPercentage: number
+  // Mega-menú del link "Sale": tipos con producto en Sale ahora mismo y, por
+  // tipo, los % OFF vigentes (ver getSaleMenu). [] => el link "Sale" se
+  // comporta como antes, sin dropdown.
+  saleMenu: SaleMenuSection[]
 }
 
 // Dropdown de 2 niveles (tipo de producto -> colecciones) para un género,
@@ -81,6 +86,59 @@ function GenderNavLink({ gender }: { gender: HeaderNavGender }) {
                           className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
                         >
                           {collection.name}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// Mega-menú del link "Sale" — mismo patrón CSS-only group/group-hover de 2
+// niveles que GenderNavLink (tipo -> % OFF), sin estado JS nuevo, solo
+// desktop. Los datos ya llegan resueltos y filtrados desde getSaleMenu (ver
+// sale_menu_service.ts): tipos con producto en Sale y, por tipo, los % OFF
+// vigentes deduplicados y ordenados. Este componente solo arma los hrefs
+// (/sale?tipo=… y /sale?tipo=…&descuento=…), sin lógica de negocio. Si
+// saleMenu está vacío, se comporta igual que el <Link> plano de antes.
+function SaleNavLink({ saleMenu }: { saleMenu: SaleMenuSection[] }) {
+  const linkClass =
+    'text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition'
+
+  return (
+    <div className="relative group/sale">
+      <Link href="/sale" className={linkClass} style={{ fontFamily: 'Fredoka' }}>
+        Sale
+      </Link>
+
+      {saleMenu.length > 0 && (
+        <div className="absolute left-0 top-full pt-2 hidden group-hover/sale:block z-50">
+          <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-visible py-2 min-w-[180px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
+            {saleMenu.map((section) => (
+              <div key={section.tipo} className="relative group/saletype">
+                <Link
+                  href={`/sale?tipo=${section.tipo}`}
+                  className="block px-4 py-2 text-sm font-medium hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+                >
+                  {section.label}
+                </Link>
+
+                {section.discounts.length > 0 && (
+                  <div className="absolute left-full top-0 pl-2 hidden group-hover/saletype:block">
+                    <div className="bg-white border border-gray-100 rounded-xl shadow-lg overflow-hidden py-2 min-w-[140px] dark:bg-gray-900 dark:border-gray-800 dark:shadow-black/40">
+                      {section.discounts.map((discount) => (
+                        <Link
+                          key={discount}
+                          href={`/sale?tipo=${section.tipo}&descuento=${discount}`}
+                          className="block px-4 py-2 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+                        >
+                          {discount}% OFF
                         </Link>
                       ))}
                     </div>
@@ -215,7 +273,7 @@ function MobileProfileButton({ user, isAdmin }: { user: SupabaseUser | null; isA
   )
 }
 
-export default function Header({ navData, isAdmin, activeCampaign, newsletterDiscountPercentage }: HeaderProps) {
+export default function Header({ navData, isAdmin, activeCampaign, newsletterDiscountPercentage, saleMenu }: HeaderProps) {
   const [indiceWidget, setIndiceWidget] = useState(0)
   const [user, setUser] = useState<SupabaseUser | null>(null)
   const supabase = createClient()
@@ -314,9 +372,7 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           <Link href="/combos" className="text-[15px] font-medium text-black hover:text-gray-500 dark:text-gray-100 dark:hover:text-gray-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
             Combos
           </Link>
-          <Link href="/sale" className="text-[15px] font-medium text-red-600 hover:text-red-400 dark:text-red-500 dark:hover:text-red-400 underline decoration-transparent hover:decoration-current underline-offset-4 transition" style={{ fontFamily: 'Fredoka' }}>
-            Sale
-          </Link>
+          <SaleNavLink saleMenu={saleMenu} />
         </div>
 
         {/* 🔹 CENTRO — ya no es `absolute` (eso sacaba el bloque del flujo del

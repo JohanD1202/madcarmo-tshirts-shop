@@ -816,3 +816,66 @@ export async function getActivePromotionsForCaps(capIds: string[]): Promise<Map<
 
   return result
 }
+
+// Combos en Sale ahora mismo: ÚNICAMENTE targets directos por combo_id. A
+// diferencia de camisetas/gorras, Combos NO tiene bandera "aplicar a todas"
+// ni herencia por colección/etiqueta/género — el modelo de datos solo admite
+// targeting directo (ver 20260830010000_combo_promotion_targets.sql). Mismo
+// criterio "vigente ahora" (isPromotionInEffect) que getTshirtIdsOnSale /
+// getCapIdsOnSale. Deduplicado en un Set.
+export async function getComboIdsOnSale(): Promise<Set<string>> {
+  const promotions = await getPromotions()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return new Set()
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('combo_id')
+    .in('promotion_id', inEffect.map((p) => p.id))
+    .not('combo_id', 'is', null)
+
+  handleError(error)
+
+  return new Set((targets ?? []).map((t) => t.combo_id as string))
+}
+
+export async function countCombosOnSale(): Promise<number> {
+  const ids = await getComboIdsOnSale()
+  return ids.size
+}
+
+// Equivalente a getActivePromotionsForCaps para Combos: resuelve qué
+// promociones vigentes le aplican a cada combo de `comboIds`, SOLO por
+// combo_id directo (sin banderas "todas" ni herencia). Como máximo 2 queries
+// en total sin importar cuántos combos traiga `comboIds` — nunca una consulta
+// por combo.
+export async function getActivePromotionsForCombos(comboIds: string[]): Promise<Map<string, Promotion[]>> {
+  const result = new Map<string, Promotion[]>()
+  if (comboIds.length === 0) return result
+
+  const promotions = await getPromotions()
+  const inEffect = promotions.filter((p) => isPromotionInEffect(p))
+  if (inEffect.length === 0) return result
+
+  const supabase = await createClient()
+  const { data: targets, error } = await supabase
+    .from('promotion_products')
+    .select('promotion_id, combo_id')
+    .in('promotion_id', inEffect.map((p) => p.id))
+    .in('combo_id', comboIds)
+
+  handleError(error)
+
+  const promotionById = new Map(inEffect.map((p) => [p.id, p]))
+  for (const target of targets ?? []) {
+    if (!target.combo_id) continue
+    const promotion = promotionById.get(target.promotion_id)
+    if (!promotion) continue
+    const list = result.get(target.combo_id) ?? []
+    list.push(promotion)
+    result.set(target.combo_id, list)
+  }
+
+  return result
+}
