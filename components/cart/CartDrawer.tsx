@@ -185,12 +185,23 @@ export default function CartDrawer() {
                 </div>
               )}
 
-              {totals.freeShipping && (
-                <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-600 dark:text-gray-400">Envío</span>
+              {/* Estado del envío — debajo de "Descuentos", encima de "Total".
+                  El drawer todavía no conoce la ciudad de entrega (se elige en
+                  el checkout), así que solo puede afirmar "gratis" cuando ya lo
+                  determinó la única fuente de verdad: computeCartTotals.freeShipping
+                  (promoción de envío gratis vigente o subtotal ≥ umbral, ver
+                  cart_utils.ts) — mismo criterio que resolveShipping usa en el
+                  checkout para los motivos que no dependen de la ciudad. En
+                  cualquier otro caso queda "Por calcular": no se inventa $0 ni
+                  se suma nada al total (sigue siendo totals.total = subtotal). */}
+              <div className="flex items-center justify-between text-sm mb-2">
+                <span className="text-gray-600 dark:text-gray-400">Envío</span>
+                {totals.freeShipping ? (
                   <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
-                </div>
-              )}
+                ) : (
+                  <span className="text-gray-600 dark:text-gray-400">Por calcular</span>
+                )}
+              </div>
 
               <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 dark:border-gray-800 mt-4 pt-4 mb-6">
                 <span>Total</span>
