@@ -6,11 +6,13 @@ import {
   getAdminCustomerOrders,
   getAdminCustomerAbandonedCarts,
 } from '@/lib/services/admin_customer_detail_service'
+import { getActivePqrsfByCustomer } from '@/lib/services/pqrsf_service'
 import { USER_ROLE_LABELS } from '@/lib/constants/user_roles'
 import { formatOrderDate } from '@/lib/utils/format_date'
 import OrdersSection from '@/components/account/OrdersSection'
 import AdminCustomerQuickActions from '@/components/admin/AdminCustomerQuickActions'
 import AdminCustomerAbandonedCartsSection from '@/components/admin/AdminCustomerAbandonedCartsSection'
+import AdminCustomerPqrsfSection from '@/components/admin/AdminCustomerPqrsfSection'
 import CustomerRoleControl from '@/components/admin/CustomerRoleControl'
 
 // Node runtime: getAdminCustomerDetail usa el cliente service_role (auth.users
@@ -42,9 +44,10 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
   if (!customer) notFound()
 
   const identityOpts = { profileId: customer.profileId, email: customer.email }
-  const [orders, abandonedCarts] = await Promise.all([
+  const [orders, abandonedCarts, activePqrsf] = await Promise.all([
     getAdminCustomerOrders(identityOpts),
     getAdminCustomerAbandonedCarts(identityOpts),
+    getActivePqrsfByCustomer(identityOpts),
   ])
 
   return (
@@ -95,6 +98,10 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
         emptyText="Este cliente no tiene pedidos."
         hrefBase="/admin/pedidos/"
       />
+
+      {/* PQRS activas del cliente (FASE 11) — reutiliza el detalle de
+          /admin/pqrsf/[id] para ver/gestionar cada solicitud. */}
+      <AdminCustomerPqrsfSection items={activePqrsf} />
 
       {/* Carrito actual — desde la Fase 2 el contenido del carrito activo SÍ
           se persiste server-side (public.carts / public.cart_items), pero el

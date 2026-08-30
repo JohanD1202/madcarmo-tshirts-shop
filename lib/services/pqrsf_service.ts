@@ -1,0 +1,180 @@
+import { createClient } from '@/lib/supabase/server'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { handleError, AppError } from '@/lib/errors/app_error'
+import { PQRSF_STATUS_VALUES, PQRSF_ACTIVE_STATUSES } from '@/lib/pqrsf/pqrsf_constants'
+import type {
+  CreatePqrsfParams,
+  CreatePqrsfResult,
+  PqrsfListItem,
+  PqrsfDetail,
+  PqrsfStatus,
+  CustomerPqrsfItem,
+} from '@/types/database'
+
+const DEFAULT_PAGE_SIZE = 20
+
+const LIST_COLUMNS = 'id, radicado, full_name, case_type, reason, subject, status, created_at'
+const DETAIL_COLUMNS =
+  'id, radicado, profile_id, order_id, full_name, document_type, document_number, email, phone, case_type, reason, subject, details, status, created_at, updated_at'
+
+// ============================================================
+// Creación (formulario /contacto)
+// ============================================================
+// Pasa SIEMPRE por la RPC create_pqrsf (SECURITY DEFINER): es la única vía
+// de inserción (no hay policy de INSERT para anon/authenticated). El
+// cliente de sesión sirve tanto para invitados como para usuarios
+// autenticados — la RPC está otorgada a anon y authenticated, y resuelve
+// profile_id/order_id internamente desde auth.uid(), nunca desde estos
+// parámetros.
+export async function createPqrsf(params: CreatePqrsfParams): Promise<CreatePqrsfResult> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('create_pqrsf', {
+    p_full_name: params.fullName,
+    p_document_type: params.documentType,
+    p_document_number: params.documentNumber,
+    p_email: params.email,
+    p_phone: params.phone,
+    p_case_type: params.caseType,
+    p_reason: params.reason,
+    p_subject: params.subject,
+    p_details: params.details,
+    p_order_id: params.orderId ?? null,
+  })
+
+  handleError(error)
+
+  const row = Array.isArray(data) ? data[0] : data
+  if (!row?.radicado || !row?.id) {
+    throw new AppError('No se pudo registrar la solicitud', 'PQRSF_CREATE_FAILED')
+  }
+
+  return { id: row.id as string, radicado: row.radicado as string }
+}
+
+// ============================================================
+// Panel Admin — listado
+// ============================================================
+export type AdminPqrsfFilters = { search?: string; status?: PqrsfStatus }
+export type AdminPqrsfPageParams = { page: number; pageSize: number }
+export type AdminPqrsfPageResult = { items: PqrsfListItem[]; total: number }
+
+// Búsqueda por radicado, nombre o correo del solicitante (todos columnas de
+// pqrsf, sin joins). La coma se escapa por el mismo motivo que en
+// orders_service.buildOrdersSearchFilter: `.or()` la usa como separador.
+function buildPqrsfSearchFilter(search: string): string {
+  const term = search.replace(/,/g, '\\,')
+  return `radicado.ilike.%${term}%,full_name.ilike.%${term}%,email.ilike.%${term}%`
+}
+
+// RLS: la policy "admin manages all pqrsf" (public.is_admin()) deja que el
+// cliente de sesión de un admin lea todo — mismo enfoque que
+// getAdminOrdersPage.
+export async function getAdminPqrsfPage(
+  filters: AdminPqrsfFilters,
+  params: Partial<AdminPqrsfPageParams> = {}
+): Promise<AdminPqrsfPageResult> {
+  const supabase = await createClient()
+  const page = params.page ?? 1
+  const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE
+  const from = (page - 1) * pageSize
+  const to = from + pageSize - 1
+
+  let query = supabase
+    .from('pqrsf')
+    .select(LIST_COLUMNS, { count: 'exact' })
+    .order('created_at', { ascending: false })
+    .range(from, to)
+
+  if (filters.status) query = query.eq('status', filters.status)
+  if (filters.search?.trim()) query = query.or(buildPqrsfSearchFilter(filters.search.trim()))
+
+  const { data, error, count } = await query
+  handleError(error)
+
+  return { items: (data ?? []) as PqrsfListItem[], total: count ?? 0 }
+}
+
+// ============================================================
+// Panel Admin — detalle
+// ============================================================
+export async function getAdminPqrsfDetail(id: string): Promise<PqrsfDetail | null> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.from('pqrsf').select(DETAIL_COLUMNS).eq('id', id).maybeSingle()
+  handleError(error)
+  if (!data) return null
+
+  const row = data as Omit<PqrsfDetail, 'order_reference'>
+
+  // La referencia del pedido relacionado (MDC-...) no es columna de pqrsf:
+  // se resuelve aparte, solo si hay order_id. Un admin puede leer
+  // cualquier pedido (policy de admin sobre orders), igual que
+  // /admin/pedidos.
+  let orderReference: string | null = null
+  if (row.order_id) {
+    const { data: orderRow } = await supabase
+      .from('orders')
+      .select('reference')
+      .eq('id', row.order_id)
+      .maybeSingle()
+    orderReference = (orderRow?.reference as string | undefined) ?? null
+  }
+
+  return { ...row, order_reference: orderReference }
+}
+
+// ============================================================
+// Panel Admin — cambio de estado
+// ============================================================
+// Solo el estado es mutable (trigger de inmutabilidad en la migración). La
+// autorización real la hace requireAdmin() en la Server Action; acá se
+// valida que el destino sea un estado existente antes de tocar la base.
+export async function updatePqrsfStatus(id: string, status: PqrsfStatus): Promise<void> {
+  if (!PQRSF_STATUS_VALUES.includes(status)) {
+    throw new AppError('Estado de PQRSF inválido', 'INVALID_PQRSF_STATUS')
+  }
+
+  const supabase = await createClient()
+
+  const { data: current, error: currentError } = await supabase
+    .from('pqrsf')
+    .select('id')
+    .eq('id', id)
+    .maybeSingle()
+  handleError(currentError)
+  if (!current) throw new AppError('PQRSF no encontrada', 'PQRSF_NOT_FOUND', 404)
+
+  const { error } = await supabase.from('pqrsf').update({ status }).eq('id', id)
+  handleError(error)
+}
+
+// ============================================================
+// Admin → Clientes — PQRS activas del cliente (FASE 11)
+// ============================================================
+// "Activas" = todavía no cerradas. Se busca por profile_id (cuenta) y/o por
+// correo (contactos sin cuenta) — un mismo cliente puede haber enviado
+// PQRSF como invitado antes de crear su cuenta. createAdminClient() porque
+// la ficha de Cliente ya corre con service_role (ver
+// app/admin/clientes/[id]/page.tsx) y un contacto sin cuenta no tiene
+// profile_id que cruzar con auth.uid().
+export async function getActivePqrsfByCustomer(identity: {
+  profileId: string | null
+  email: string | null
+}): Promise<CustomerPqrsfItem[]> {
+  const conditions: string[] = []
+  if (identity.profileId) conditions.push(`profile_id.eq.${identity.profileId}`)
+  if (identity.email) conditions.push(`email.eq.${identity.email.trim().toLowerCase()}`)
+  if (conditions.length === 0) return []
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('pqrsf')
+    .select('id, radicado, case_type, reason, status, created_at')
+    .or(conditions.join(','))
+    .in('status', PQRSF_ACTIVE_STATUSES)
+    .order('created_at', { ascending: false })
+
+  handleError(error)
+  return (data ?? []) as CustomerPqrsfItem[]
+}

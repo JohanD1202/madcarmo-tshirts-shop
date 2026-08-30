@@ -1,41 +1,30 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useTransition } from 'react'
+import Link from 'next/link'
+import { CheckCircle2, AlertTriangle } from 'lucide-react'
 import {
-  CONTACT_DOCUMENT_TYPE_OPTIONS,
-  CONTACT_CASE_TYPE_OPTIONS,
-  CONTACT_REASON_OPTIONS,
-} from '@/lib/contact/contact_constants'
+  PQRSF_CASE_TYPE_OPTIONS,
+  PQRSF_DOCUMENT_TYPE_OPTIONS,
+  PQRSF_REASON_OPTIONS,
+} from '@/lib/pqrsf/pqrsf_constants'
+import {
+  validatePqrsfInput,
+  hasPqrsfErrors,
+  type PqrsfFormInput,
+  type PqrsfValidationErrors,
+} from '@/lib/pqrsf/pqrsf_validation'
+import { submitPqrsfAction, type PqrsfSubmitState } from '@/lib/actions/pqrsf_actions'
 
-// Formulario de Contacto / PQRSDF — FASE UI.
+// Formulario de Contacto / PQRSF. El botón ENVIAR ejecuta el proceso real:
+// validación (cliente + servidor), creación en Supabase con radicado y
+// correo de confirmación por Resend (ver lib/actions/pqrsf_actions.ts).
 //
-// El botón ENVIAR todavía NO hace nada: no envía datos, no crea registros,
-// no manda correos ni WhatsApp, no toca Supabase ni el Panel Admin. Esta
-// fase solo construye la interfaz y deja el estado listo para conectar
-// después el flujo:
-//
-//   Cliente → Formulario CONTACTO → Validación → Supabase → PQRSDF →
-//   Panel Admin → Número de radicado → Notificación al cliente
-//
-// Cuando se implemente el envío:
-//   - `form` ya tiene la forma del payload (un campo por dato).
-//   - `acceptedTerms` pasará a ser obligatorio antes de enviar.
-//   - `newsletterOptIn`, si está marcado, disparará la suscripción
-//     reutilizando la infraestructura existente
-//     (requestNewsletterSubscriptionAction / MailerLite) — nunca una
-//     lógica de suscripción paralela.
+// Funciona con o sin sesión (FASE 11): la Server Action resuelve el
+// profile_id desde la sesión del servidor si existe, nunca desde el
+// formulario. Sin autocompletado en esta fase.
 
-type ContactFormState = {
-  fullName: string
-  documentType: string
-  documentNumber: string
-  email: string
-  phone: string
-  caseType: string
-  reason: string
-  subject: string
-  details: string
-  acceptedTerms: boolean
+type ContactFormState = PqrsfFormInput & {
   newsletterOptIn: boolean
 }
 
@@ -45,8 +34,7 @@ const INITIAL_STATE: ContactFormState = {
   documentNumber: '',
   email: '',
   phone: '',
-  // Único valor disponible por ahora; el <select> queda listo para más.
-  caseType: CONTACT_CASE_TYPE_OPTIONS[0]?.value ?? '',
+  caseType: '',
   reason: '',
   subject: '',
   details: '',
@@ -54,17 +42,25 @@ const INITIAL_STATE: ContactFormState = {
   newsletterOptIn: false,
 }
 
-// Clases compartidas con el resto de formularios del sitio (mismas que
-// components/checkout/BuyerInfoForm) para no introducir un estilo nuevo.
-const FIELD_CLASSES =
-  'w-full border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-3 text-sm outline-none ' +
-  'focus:ring-2 focus:ring-black dark:focus:ring-gray-500 dark:bg-gray-900 dark:text-gray-100'
+// Mismas clases que el resto de formularios del sitio (components/checkout/
+// BuyerInfoForm) — no se introduce un estilo nuevo.
+const FIELD_BASE =
+  'w-full border rounded-lg px-4 py-3 text-sm outline-none focus:ring-2 dark:bg-gray-900 dark:text-gray-100'
+const FIELD_OK = 'border-gray-300 dark:border-gray-700 focus:ring-black dark:focus:ring-gray-500'
+const FIELD_ERR = 'border-red-400 focus:ring-red-400 dark:border-red-500'
 
-const LABEL_CLASSES = 'block text-sm font-medium mb-2'
+function fieldClass(hasError: boolean, extra = ''): string {
+  return `${FIELD_BASE} ${hasError ? FIELD_ERR : FIELD_OK} ${extra}`.trim()
+}
 
-function Label({ children }: { children: React.ReactNode }) {
+function FieldError({ message }: { message?: string }) {
+  if (!message) return null
+  return <p className="mt-1 text-xs text-red-600 dark:text-red-400">{message}</p>
+}
+
+function RequiredLabel({ children }: { children: React.ReactNode }) {
   return (
-    <span className={LABEL_CLASSES}>
+    <span className="mb-2 block text-sm font-medium">
       {children} <span className="text-red-600 dark:text-red-400">*</span>
     </span>
   )
@@ -72,134 +68,255 @@ function Label({ children }: { children: React.ReactNode }) {
 
 export default function ContactForm() {
   const [form, setForm] = useState<ContactFormState>(INITIAL_STATE)
+  const [errors, setErrors] = useState<PqrsfValidationErrors>({})
+  const [banner, setBanner] = useState<string | null>(null)
+  const [result, setResult] = useState<PqrsfSubmitState | null>(null)
+  const [isPending, startTransition] = useTransition()
 
   function setField<K extends keyof ContactFormState>(field: K, value: ContactFormState[K]) {
     setForm((prev) => ({ ...prev, [field]: value }))
+    // Limpia el error de ESE campo al editarlo (feedback menos ruidoso).
+    setErrors((prev) => {
+      if (!(field in prev)) return prev
+      const next = { ...prev }
+      delete next[field as keyof PqrsfValidationErrors]
+      return next
+    })
+    setBanner(null)
   }
 
+  function handleSubmit() {
+    if (isPending) return // evita doble envío accidental (FASE 14)
+
+    const input: PqrsfFormInput = {
+      fullName: form.fullName,
+      documentType: form.documentType,
+      documentNumber: form.documentNumber,
+      email: form.email,
+      phone: form.phone,
+      caseType: form.caseType,
+      reason: form.reason,
+      subject: form.subject,
+      details: form.details,
+      acceptedTerms: form.acceptedTerms,
+    }
+
+    // Validación en el navegador (feedback inmediato). El servidor la
+    // vuelve a hacer — es la autoritativa.
+    const clientErrors = validatePqrsfInput(input)
+    if (hasPqrsfErrors(clientErrors)) {
+      setErrors(clientErrors)
+      setBanner('Revisa los campos marcados e inténtalo de nuevo.')
+      return
+    }
+    setErrors({})
+    setBanner(null)
+
+    startTransition(async () => {
+      const formData = new FormData()
+      formData.set('fullName', input.fullName)
+      formData.set('documentType', input.documentType)
+      formData.set('documentNumber', input.documentNumber)
+      formData.set('email', input.email)
+      formData.set('phone', input.phone)
+      formData.set('caseType', input.caseType)
+      formData.set('reason', input.reason)
+      formData.set('subject', input.subject)
+      formData.set('details', input.details)
+      formData.set('acceptedTerms', String(input.acceptedTerms))
+      formData.set('newsletterOptIn', String(form.newsletterOptIn))
+
+      const res = await submitPqrsfAction({}, formData)
+
+      if (res.radicado) {
+        setResult(res)
+        return
+      }
+      // Error: se conserva el formulario tal cual (FASE 14).
+      if (res.fieldErrors) setErrors(res.fieldErrors)
+      setBanner(res.error ?? 'No pudimos registrar tu solicitud. Inténtalo de nuevo.')
+    })
+  }
+
+  // ---------- Pantalla de confirmación ----------
+  if (result?.radicado) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-2xl border border-gray-200 bg-white p-8 text-center dark:border-gray-800 dark:bg-gray-900">
+        <span className="flex h-14 w-14 items-center justify-center rounded-full bg-gray-100 dark:bg-gray-800">
+          <CheckCircle2 size={28} className="text-black dark:text-gray-100" />
+        </span>
+        <h2 className="text-xl font-semibold">¡Solicitud recibida!</h2>
+        <p className="text-sm text-gray-600 dark:text-gray-400">
+          Hemos recibido correctamente tu solicitud.
+        </p>
+        <div className="w-full rounded-xl bg-gray-50 px-5 py-4 dark:bg-gray-800/60">
+          <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
+            Tu número de radicado
+          </p>
+          <p className="mt-1 text-lg font-semibold">{result.radicado}</p>
+        </div>
+        {result.emailWarning ? (
+          <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
+            <AlertTriangle size={16} className="mt-0.5 shrink-0" />
+            {result.emailWarning}
+          </p>
+        ) : (
+          <p className="text-sm text-gray-600 dark:text-gray-400">
+            Te hemos enviado una confirmación al correo electrónico registrado. Conserva este número
+            de radicado para futuras consultas.
+          </p>
+        )}
+      </div>
+    )
+  }
+
+  // ---------- Formulario ----------
   return (
-    // No hay onSubmit: en esta fase el formulario no se envía. El botón es
-    // type="button" sin handler.
-    <form className="flex flex-col gap-5 text-left">
+    <form
+      className="flex flex-col gap-5 text-left"
+      onSubmit={(e) => {
+        e.preventDefault()
+        handleSubmit()
+      }}
+      noValidate
+    >
+      {banner && (
+        <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+          {banner}
+        </p>
+      )}
+
       <label>
-        <Label>Nombre Completo</Label>
+        <RequiredLabel>Nombre Completo</RequiredLabel>
         <input
           type="text"
           value={form.fullName}
           onChange={(e) => setField('fullName', e.target.value)}
           autoComplete="name"
           placeholder="Ej: Juan David Pérez Gómez"
-          className={FIELD_CLASSES}
+          className={fieldClass(!!errors.fullName)}
         />
+        <FieldError message={errors.fullName} />
       </label>
 
       <label>
-        <Label>Tipo de Documento</Label>
+        <RequiredLabel>Tipo de Documento</RequiredLabel>
         <select
           value={form.documentType}
           onChange={(e) => setField('documentType', e.target.value)}
-          className={`${FIELD_CLASSES} bg-white`}
+          className={fieldClass(!!errors.documentType, 'bg-white')}
         >
           <option value="" disabled>
             Selecciona un tipo
           </option>
-          {CONTACT_DOCUMENT_TYPE_OPTIONS.map((option) => (
+          {PQRSF_DOCUMENT_TYPE_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
           ))}
         </select>
+        <FieldError message={errors.documentType} />
       </label>
 
       <label>
-        <Label>Número de Documento</Label>
+        <RequiredLabel>Número de Documento</RequiredLabel>
         <input
           type="text"
           inputMode="numeric"
           value={form.documentNumber}
           onChange={(e) => setField('documentNumber', e.target.value)}
           placeholder="Ej: 1020304050"
-          className={FIELD_CLASSES}
+          className={fieldClass(!!errors.documentNumber)}
         />
+        <FieldError message={errors.documentNumber} />
       </label>
 
       <label>
-        <Label>Correo electrónico</Label>
+        <RequiredLabel>Correo electrónico</RequiredLabel>
         <input
           type="email"
           value={form.email}
           onChange={(e) => setField('email', e.target.value)}
           autoComplete="email"
           placeholder="tucorreo@ejemplo.com"
-          className={FIELD_CLASSES}
+          className={fieldClass(!!errors.email)}
         />
+        <FieldError message={errors.email} />
       </label>
 
       <label>
-        <Label>Teléfono</Label>
+        <RequiredLabel>Teléfono</RequiredLabel>
         <input
           type="tel"
           value={form.phone}
           onChange={(e) => setField('phone', e.target.value)}
           autoComplete="tel"
           placeholder="Ej: 3001234567"
-          className={FIELD_CLASSES}
+          className={fieldClass(!!errors.phone)}
         />
+        <FieldError message={errors.phone} />
       </label>
 
       <label>
-        <Label>Tipo de Caso</Label>
+        <RequiredLabel>Tipo de Caso</RequiredLabel>
         <select
           value={form.caseType}
           onChange={(e) => setField('caseType', e.target.value)}
-          className={`${FIELD_CLASSES} bg-white`}
+          className={fieldClass(!!errors.caseType, 'bg-white')}
         >
-          {CONTACT_CASE_TYPE_OPTIONS.map((option) => (
+          <option value="" disabled>
+            Selecciona un tipo de caso
+          </option>
+          {PQRSF_CASE_TYPE_OPTIONS.map((option) => (
             <option key={option.value} value={option.value}>
               {option.label}
             </option>
           ))}
         </select>
+        <FieldError message={errors.caseType} />
       </label>
 
       <label>
-        <Label>Motivo</Label>
+        <RequiredLabel>Motivo</RequiredLabel>
         <select
           value={form.reason}
           onChange={(e) => setField('reason', e.target.value)}
-          className={`${FIELD_CLASSES} bg-white`}
+          className={fieldClass(!!errors.reason, 'bg-white')}
         >
           <option value="" disabled>
             Selecciona un motivo
           </option>
-          {CONTACT_REASON_OPTIONS.map((reason) => (
+          {PQRSF_REASON_OPTIONS.map((reason) => (
             <option key={reason} value={reason}>
               {reason}
             </option>
           ))}
         </select>
+        <FieldError message={errors.reason} />
       </label>
 
       <label>
-        <Label>Asunto</Label>
+        <RequiredLabel>Asunto</RequiredLabel>
         <input
           type="text"
           value={form.subject}
           onChange={(e) => setField('subject', e.target.value)}
           placeholder="Resume tu caso en una frase"
-          className={FIELD_CLASSES}
+          className={fieldClass(!!errors.subject)}
         />
+        <FieldError message={errors.subject} />
       </label>
 
       <label>
-        <Label>Detalles</Label>
+        <RequiredLabel>Detalles</RequiredLabel>
         <textarea
           value={form.details}
           onChange={(e) => setField('details', e.target.value)}
           rows={6}
           placeholder="Cuéntanos con el mayor detalle posible qué ocurrió y cómo podemos ayudarte."
-          className={`${FIELD_CLASSES} min-h-40 resize-y leading-relaxed`}
+          className={fieldClass(!!errors.details, 'min-h-40 resize-y leading-relaxed')}
         />
+        <FieldError message={errors.details} />
       </label>
 
       <div className="flex flex-col gap-3 border-t border-gray-100 pt-4 dark:border-gray-800">
@@ -212,15 +329,28 @@ export default function ContactForm() {
           />
           <span>
             Acepto los{' '}
-            {/* La página de Términos y Condiciones todavía no existe: se
-                muestra destacada pero SIN enlace para no dejar un 404.
-                Cuando exista, reemplazar este <span> por un <Link>. */}
-            <span className="font-semibold text-black underline decoration-dotted dark:text-white" title="Próximamente">
+            {/* Página de Términos y Condiciones aún no existe: se muestra
+                destacado sin enlace. El tratamiento de datos SÍ enlaza al
+                documento vigente de Madcarmo (/politicas#tratamiento-datos). */}
+            <span
+              className="font-semibold text-black underline decoration-dotted dark:text-white"
+              title="Próximamente"
+            >
               Términos y Condiciones
             </span>{' '}
-            y autorizo el <strong>tratamiento de mis datos personales</strong>.
+            y autorizo el{' '}
+            <Link
+              href="/politicas#tratamiento-datos"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold underline hover:text-black dark:hover:text-white"
+            >
+              tratamiento de mis datos personales
+            </Link>
+            .
           </span>
         </label>
+        <FieldError message={errors.acceptedTerms} />
 
         <label className="flex cursor-pointer items-start gap-3 text-sm">
           <input
@@ -236,13 +366,12 @@ export default function ContactForm() {
         </label>
       </div>
 
-      {/* No hace nada en esta fase (ver comentario superior). Sin onClick,
-          sin type="submit". */}
       <button
-        type="button"
-        className="mx-auto mt-2 rounded-full bg-black px-10 py-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
+        type="submit"
+        disabled={isPending}
+        className="mx-auto mt-2 rounded-full bg-black px-10 py-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-gray-200"
       >
-        ENVIAR
+        {isPending ? 'ENVIANDO…' : 'ENVIAR'}
       </button>
     </form>
   )

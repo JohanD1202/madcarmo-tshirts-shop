@@ -1,5 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { AppError } from '@/lib/errors/app_error'
+import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
+import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
 import type { NewsletterSubscriptionStatus } from '@/types/database'
 
 // newsletter_subscribers (ver 20260819000000_newsletter_subscribers.sql)
@@ -86,6 +88,47 @@ export async function cancelNewsletterSubscription(email: string): Promise<void>
     .eq('email', normalizedEmail)
 
   if (error) throw new AppError('No se pudo cancelar la suscripción', error.code)
+}
+
+export type SubscribeEmailResult =
+  | { ok: true; alreadySubscribed: boolean }
+  | { ok: false; error: string }
+
+// Suscribe un email al Newsletter reutilizando EXACTAMENTE la misma
+// infraestructura que el modal "SUSCRÍBETE"
+// (requestNewsletterSubscriptionAction): comprobación de estado +
+// upsertConfirmedNewsletterSubscription + sincronización con MailerLite. No
+// hay tabla, cola ni lógica de suscripción paralela.
+//
+// Pensado para casos donde la suscripción es un EFECTO SECUNDARIO opcional
+// de otra acción (ej. el checkbox "Acepto recibir información..." del
+// formulario /contacto): el llamador decide qué hacer si falla, y el fallo
+// NUNCA debe tumbar la acción principal. Idempotente: repetir con el mismo
+// email no duplica nada. Si el email ya estaba 'confirmed', no reenvía el
+// correo de bienvenida (alreadySubscribed: true).
+export async function subscribeEmailToNewsletter(
+  email: string,
+  name: string,
+  profileId: string | null
+): Promise<SubscribeEmailResult> {
+  try {
+    const existingStatus = await getNewsletterSubscriptionStatus(email)
+    if (existingStatus === 'confirmed') {
+      return { ok: true, alreadySubscribed: true }
+    }
+
+    await upsertConfirmedNewsletterSubscription(email, name, profileId)
+
+    const discountPercentage = await getNewsletterDiscountPercentage().catch(() => undefined)
+    const syncResult = await syncNewsletterSubscriberToMailerLite(email, name, discountPercentage)
+    if (!syncResult.ok) {
+      return { ok: false, error: syncResult.error }
+    }
+
+    return { ok: true, alreadySubscribed: false }
+  } catch (err) {
+    return { ok: false, error: err instanceof AppError ? err.message : 'No se pudo completar la suscripción' }
+  }
 }
 
 // Preparado para Admin -> Promociones ("Enviar correo a todos los

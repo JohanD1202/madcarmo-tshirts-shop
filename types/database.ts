@@ -679,6 +679,76 @@ export type NewsletterSubscriber = {
   updated_at: string
 }
 
+// ============================================================
+// PQRSF — Peticiones, Quejas, Reclamos, Sugerencias, Felicitaciones
+// ============================================================
+// Fila de public.pqrsf (ver 20261007000000_pqrsf_system.sql). Se crea desde
+// /contacto (vía la RPC create_pqrsf) y se gestiona desde el Panel Admin.
+
+// Slug estable guardado en pqrsf.case_type. Etiquetas y lista runtime en
+// lib/pqrsf/pqrsf_constants.ts.
+export type PqrsfCaseType = 'peticion' | 'queja' | 'reclamo' | 'sugerencia' | 'felicitacion'
+
+// Ciclo de vida (pqrsf.status). Nace en 'recibida'; solo un admin lo mueve.
+export type PqrsfStatus = 'recibida' | 'en_revision' | 'en_gestion' | 'respondida' | 'cerrada'
+
+export type Pqrsf = {
+  id: string
+  radicado: string
+  // NULL para solicitudes de visitantes sin cuenta.
+  profile_id: string | null
+  // NULL si la solicitud no referencia un pedido (o el pedido no es del
+  // usuario autenticado — create_pqrsf lo verifica).
+  order_id: string | null
+  full_name: string
+  document_type: string
+  document_number: string
+  email: string
+  phone: string
+  case_type: PqrsfCaseType
+  reason: string
+  subject: string
+  details: string
+  status: PqrsfStatus
+  created_at: string
+  updated_at: string
+}
+
+// Parámetros que acepta la RPC create_pqrsf. profile_id y radicado NO van
+// acá: los pone el servidor (auth.uid() / secuencia).
+export type CreatePqrsfParams = {
+  fullName: string
+  documentType: string
+  documentNumber: string
+  email: string
+  phone: string
+  caseType: PqrsfCaseType
+  reason: string
+  subject: string
+  details: string
+  orderId?: string | null
+}
+
+export type CreatePqrsfResult = { id: string; radicado: string }
+
+// Fila del listado de Admin → PQRSF (subconjunto de columnas).
+export type PqrsfListItem = Pick<
+  Pqrsf,
+  'id' | 'radicado' | 'full_name' | 'case_type' | 'reason' | 'subject' | 'status' | 'created_at'
+>
+
+// Detalle de Admin → PQRSF: la fila completa + la referencia del pedido
+// relacionado (resuelta aparte, no es columna de pqrsf).
+export type PqrsfDetail = Pqrsf & {
+  order_reference: string | null
+}
+
+// Fila de "PQRS activas" en la ficha de Cliente (Admin → Clientes).
+export type CustomerPqrsfItem = Pick<
+  Pqrsf,
+  'id' | 'radicado' | 'case_type' | 'reason' | 'status' | 'created_at'
+>
+
 export type Address = {
   id: string
   profile_id: string
