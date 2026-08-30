@@ -1,112 +1,88 @@
 'use client'
 
 import { useState, type FormEvent } from 'react'
-import { lookupPqrsfAction } from '@/lib/actions/pqrsf_actions'
-import type { PublicPqrsfLookup } from '@/types/database'
-import PqrsfLookupResult from './PqrsfLookupResult'
+import { useRouter } from 'next/navigation'
+import { stashPqrsfLookupDoc } from '@/lib/pqrsf/pqrsf_lookup_storage'
 
-// Consulta pública del estado de una PQRSF (FASE 9 / FASE 18) — NO requiere
-// iniciar sesión. Mismo patrón que RastrearPedidoForm: Server Action (no
-// navegación por URL — el número de identificación es un dato personal y no
-// debe terminar en un query param), y se renderiza el resultado sin navegar.
-// La combinación identificación + radicado se valida en el servidor
-// (lookupPqrsfAction -> RPC get_pqrsf_status): nunca se consulta la tabla
-// desde el navegador y nunca se distingue "no existe" de "es de otra persona".
+// Formulario de "Consulta el estado de tu PQRSF" en /contacto (contenido
+// centrado). Una consulta exitosa NO muestra el resultado acá: navega a una
+// página independiente, /contacto/pqrsf/[radicado] (FASE 4). El número de
+// identificación (dato personal) no viaja en la URL — se guarda en
+// sessionStorage (ver pqrsf_lookup_storage) y la página de destino vuelve a
+// validar la pareja en el servidor. Una URL directa a esa página no muestra
+// nada sin esa validación.
 export default function PqrsfLookupForm() {
+  const router = useRouter()
   const [documentNumber, setDocumentNumber] = useState('')
   const [radicado, setRadicado] = useState('')
   const [error, setError] = useState('')
-  const [pqrsf, setPqrsf] = useState<PublicPqrsfLookup | null>(null)
-  const [loading, setLoading] = useState(false)
 
-  async function handleSubmit(e: FormEvent) {
+  function handleSubmit(e: FormEvent) {
     e.preventDefault()
 
     const doc = documentNumber.trim()
-    const rad = radicado.trim()
+    const rad = radicado.trim().toUpperCase()
 
     if (!doc) {
-      setPqrsf(null)
       setError('Ingresa tu número de identificación.')
       return
     }
     if (!rad) {
-      setPqrsf(null)
       setError('Ingresa tu número de radicado.')
       return
     }
 
     setError('')
-    setPqrsf(null)
-    setLoading(true)
-
-    const result = await lookupPqrsfAction(doc, rad)
-
-    setLoading(false)
-
-    if ('error' in result) {
-      setError(result.error)
-      return
-    }
-
-    setPqrsf(result.pqrsf)
+    stashPqrsfLookupDoc(rad, doc)
+    router.push(`/contacto/pqrsf/${encodeURIComponent(rad)}`)
   }
 
   const inputClass =
-    'w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-4 py-3 text-sm outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400'
+    'w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 dark:placeholder-gray-500 rounded-lg px-4 py-3 text-sm text-center outline-none focus:ring-2 focus:ring-black dark:focus:ring-gray-400'
 
   return (
-    <>
-      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Número de identificación</span>
-          <input
-            type="text"
-            inputMode="numeric"
-            value={documentNumber}
-            onChange={(e) => {
-              setDocumentNumber(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Ej: 1020304050"
-            className={inputClass}
-          />
-        </label>
+    <form onSubmit={handleSubmit} noValidate className="flex flex-col items-center gap-3">
+      <label className="flex w-full flex-col items-center gap-1.5">
+        <span className="text-sm font-medium">Número de identificación</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={documentNumber}
+          onChange={(e) => {
+            setDocumentNumber(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Ej: 1020304050"
+          className={inputClass}
+        />
+      </label>
 
-        <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">Número de Radicado</span>
-          <input
-            type="text"
-            value={radicado}
-            onChange={(e) => {
-              setRadicado(e.target.value)
-              if (error) setError('')
-            }}
-            placeholder="Ej: PQRSF-MDC-0001"
-            className={inputClass}
-          />
-        </label>
+      <label className="flex w-full flex-col items-center gap-1.5">
+        <span className="text-sm font-medium">Número de Radicado</span>
+        <input
+          type="text"
+          value={radicado}
+          onChange={(e) => {
+            setRadicado(e.target.value)
+            if (error) setError('')
+          }}
+          placeholder="Ej: PQRSF-MDC-0001"
+          className={inputClass}
+        />
+      </label>
 
-        <button
-          type="submit"
-          disabled={loading}
-          className="mt-1 rounded-full bg-black px-8 py-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 disabled:opacity-50 dark:bg-white dark:text-black dark:hover:bg-gray-200"
-        >
-          {loading ? 'CONSULTANDO…' : 'CONSULTAR'}
-        </button>
-      </form>
+      <button
+        type="submit"
+        className="mt-1 rounded-full bg-black px-8 py-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
+      >
+        CONSULTAR
+      </button>
 
       {error && (
-        <p className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
+        <p className="w-full rounded-lg bg-red-50 p-3 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-400">
           {error}
         </p>
       )}
-
-      {pqrsf && (
-        <div className="mt-6">
-          <PqrsfLookupResult pqrsf={pqrsf} />
-        </div>
-      )}
-    </>
+    </form>
   )
 }

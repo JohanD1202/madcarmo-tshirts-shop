@@ -1,6 +1,7 @@
 import type { PqrsfPdfData } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { businessDaysElapsed } from '@/lib/utils/business_days'
+import { getPqrsfDeadlineInfo } from '@/lib/pqrsf/pqrsf_deadline'
 import { PQRSF_CASE_TYPE_LABELS, PQRSF_STATUS_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 
 // Genera y descarga el PDF de una PQRSF consultada (FASE 13). Misma
@@ -71,6 +72,10 @@ export async function downloadPqrsfPdf(data: PqrsfPdfData): Promise<void> {
   const createdLabel = `${formatOrderDate(data.created_at)} · ${formatOrderTime(data.created_at)}`
   const updatedLabel = `${formatOrderDate(data.updated_at)} · ${formatOrderTime(data.updated_at)}`
   const businessDays = businessDaysElapsed(data.created_at)
+  const deadline = getPqrsfDeadlineInfo(data.created_at)
+  const deadlineLabel = `${formatOrderDate(deadline.deadlineISO)} · ${formatOrderTime(deadline.deadlineISO)}${
+    deadline.isOverdue ? ' (Vencido)' : ''
+  }`
 
   // ---- Encabezado ----
   text('MADCARMO', marginX, { size: 18, bold: true })
@@ -95,6 +100,7 @@ export async function downloadPqrsfPdf(data: PqrsfPdfData): Promise<void> {
   field('Fecha de creación', createdLabel)
   field('Fecha de actualización', updatedLabel)
   field('Días hábiles transcurridos', String(businessDays))
+  field('Plazo máximo (antes de)', deadlineLabel)
 
   doc.save(`${data.radicado}.pdf`)
 }

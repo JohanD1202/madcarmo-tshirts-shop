@@ -735,10 +735,12 @@ export type CreatePqrsfParams = {
 
 export type CreatePqrsfResult = { id: string; radicado: string }
 
-// Fila del listado de Admin → PQRSF (subconjunto de columnas).
+// Fila del listado de Admin → PQRSF (subconjunto de columnas). `subject` NO
+// se incluye: el card/resumen dejó de mostrarlo (sigue en la tabla y en el
+// detalle). `created_at` alimenta el semáforo de "Plazo Máximo" del card.
 export type PqrsfListItem = Pick<
   Pqrsf,
-  'id' | 'radicado' | 'full_name' | 'case_type' | 'reason' | 'subject' | 'status' | 'created_at'
+  'id' | 'radicado' | 'full_name' | 'case_type' | 'reason' | 'status' | 'created_at'
 >
 
 // Detalle de Admin → PQRSF: la fila completa + la referencia del pedido

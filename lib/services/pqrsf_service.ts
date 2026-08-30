@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { PQRSF_STATUS_VALUES, PQRSF_ACTIVE_STATUSES } from '@/lib/pqrsf/pqrsf_constants'
 import { isValidPqrsfStatusTransition } from '@/lib/pqrsf/pqrsf_status_rules'
+import { pqrsfDeadlineFilterRange, type PqrsfDeadlineFilter } from '@/lib/pqrsf/pqrsf_deadline'
 import type {
   CreatePqrsfParams,
   CreatePqrsfResult,
@@ -15,7 +16,7 @@ import type {
 
 const DEFAULT_PAGE_SIZE = 20
 
-const LIST_COLUMNS = 'id, radicado, full_name, case_type, reason, subject, status, created_at'
+const LIST_COLUMNS = 'id, radicado, full_name, case_type, reason, status, created_at'
 const DETAIL_COLUMNS =
   'id, radicado, profile_id, order_id, full_name, document_type, document_number, email, phone, case_type, reason, subject, details, status, created_at, updated_at'
 
@@ -57,7 +58,7 @@ export async function createPqrsf(params: CreatePqrsfParams): Promise<CreatePqrs
 // ============================================================
 // Panel Admin — listado
 // ============================================================
-export type AdminPqrsfFilters = { search?: string; status?: PqrsfStatus }
+export type AdminPqrsfFilters = { search?: string; status?: PqrsfStatus; plazo?: PqrsfDeadlineFilter }
 export type AdminPqrsfPageParams = { page: number; pageSize: number }
 export type AdminPqrsfPageResult = { items: PqrsfListItem[]; total: number }
 
@@ -90,6 +91,16 @@ export async function getAdminPqrsfPage(
 
   if (filters.status) query = query.eq('status', filters.status)
   if (filters.search?.trim()) query = query.or(buildPqrsfSearchFilter(filters.search.trim()))
+
+  // Filtro por plazo (FASE 12): mismos rangos que el semáforo del card. Se
+  // traduce a un rango sobre created_at (pqrsfDeadlineFilterRange invierte la
+  // fórmula del plazo), así el filtrado y la paginación siguen en Postgres y
+  // el resultado es coherente con el color mostrado en cada card.
+  if (filters.plazo) {
+    const { gte, lt } = pqrsfDeadlineFilterRange(filters.plazo)
+    if (gte) query = query.gte('created_at', gte)
+    if (lt) query = query.lt('created_at', lt)
+  }
 
   const { data, error, count } = await query
   handleError(error)

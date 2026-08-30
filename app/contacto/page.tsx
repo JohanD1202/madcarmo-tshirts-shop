@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 function Card({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex flex-col rounded-2xl border border-gray-200 bg-white p-6 dark:border-gray-800 dark:bg-gray-900">
+    <div className="flex flex-col items-center rounded-2xl border border-gray-200 bg-white p-6 text-center dark:border-gray-800 dark:bg-gray-900">
       {children}
     </div>
   )
@@ -27,8 +27,9 @@ export default function ContactoPage() {
       </p>
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
-        {/* CARD 1 — Crear PQRSF. El botón CREAR lleva al formulario existente
-            más abajo (scroll a la sección #crear-pqrsf), sin duplicarlo. */}
+        {/* CARD 1 — Crear PQRSF. Todo el contenido centrado. El botón CREAR
+            lleva al formulario existente más abajo (scroll a #crear-pqrsf),
+            sin duplicarlo ni cambiar su funcionalidad. */}
         <Card>
           <h2 className="text-lg font-semibold">Crear PQRSF</h2>
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
@@ -39,16 +40,18 @@ export default function ContactoPage() {
           </p>
           <a
             href="#crear-pqrsf"
-            className="mt-auto inline-flex w-fit items-center justify-center rounded-full bg-black px-8 py-2.5 pt-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
+            className="mt-auto inline-flex items-center justify-center rounded-full bg-black px-8 py-2.5 pt-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
           >
             CREAR
           </a>
         </Card>
 
-        {/* CARD 2 — Consulta pública del estado. No requiere iniciar sesión. */}
+        {/* CARD 2 — Consulta pública del estado. Contenido centrado. No
+            requiere iniciar sesión. La consulta exitosa navega a una página
+            propia (ver PqrsfLookupForm). */}
         <Card>
           <h2 className="text-lg font-semibold">Consulta el estado de tu PQRSF</h2>
-          <div className="mt-3">
+          <div className="mt-3 w-full">
             <PqrsfLookupForm />
           </div>
         </Card>

@@ -3,6 +3,7 @@ import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { businessDaysElapsed } from '@/lib/utils/business_days'
 import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import { PqrsfStatusBadge } from '@/components/admin/PqrsfStatusBadge'
+import PqrsfDeadlineBadge from '@/components/pqrsf/PqrsfDeadlineBadge'
 import DownloadPqrsfPdfButton from './DownloadPqrsfPdfButton'
 
 function Field({ label, value }: { label: string; value: React.ReactNode }) {
@@ -53,7 +54,15 @@ export default function PqrsfLookupResult({ pqrsf }: { pqrsf: PublicPqrsfLookup 
           <Field label="Última actualización" value={updatedLabel} />
         </div>
 
-        <Field label="Días hábiles transcurridos" value={String(businessDays)} />
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Días hábiles transcurridos" value={String(businessDays)} />
+          <div>
+            <p className="text-xs text-gray-400 dark:text-gray-500">Plazo máximo</p>
+            <div className="mt-0.5">
+              <PqrsfDeadlineBadge createdAt={pqrsf.created_at} variant="inline" />
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   )

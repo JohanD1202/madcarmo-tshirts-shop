@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { getAdminPqrsfPage } from '@/lib/services/pqrsf_service'
 import { PQRSF_STATUS_VALUES } from '@/lib/pqrsf/pqrsf_constants'
+import { PQRSF_DEADLINE_FILTER_VALUES, type PqrsfDeadlineFilter } from '@/lib/pqrsf/pqrsf_deadline'
 import type { PqrsfStatus } from '@/types/database'
 import AdminPqrsfFilterForm from '@/components/admin/AdminPqrsfFilterForm'
 import PqrsfTable from '@/components/admin/PqrsfTable'
@@ -30,15 +31,19 @@ export default async function AdminPqrsfPage({
   const status: PqrsfStatus | '' = PQRSF_STATUS_VALUES.includes(statusRaw as PqrsfStatus)
     ? (statusRaw as PqrsfStatus)
     : ''
+  const plazoRaw = typeof sp.plazo === 'string' ? sp.plazo : ''
+  const plazo: PqrsfDeadlineFilter | '' = PQRSF_DEADLINE_FILTER_VALUES.includes(plazoRaw as PqrsfDeadlineFilter)
+    ? (plazoRaw as PqrsfDeadlineFilter)
+    : ''
   const page = Math.max(1, Number(sp.page) || 1)
 
   const { items, total } = await getAdminPqrsfPage(
-    { search: q || undefined, status: status || undefined },
+    { search: q || undefined, status: status || undefined, plazo: plazo || undefined },
     { page, pageSize: PAGE_SIZE }
   )
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const currentParams = { q, status }
+  const currentParams = { q, status, plazo }
 
   return (
     <div>
@@ -46,11 +51,11 @@ export default async function AdminPqrsfPage({
         <h1 className="text-2xl font-semibold">PQRSF</h1>
       </div>
 
-      <AdminPqrsfFilterForm initialQuery={q} initialStatus={status} />
+      <AdminPqrsfFilterForm initialQuery={q} initialStatus={status} initialPlazo={plazo} />
 
       {items.length === 0 ? (
         <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
-          {q || status
+          {q || status || plazo
             ? 'No hay solicitudes que coincidan con estos filtros'
             : 'Todavía no hay solicitudes PQRSF registradas'}
         </div>

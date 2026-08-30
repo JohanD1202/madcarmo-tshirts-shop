@@ -3,11 +3,13 @@ import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import type { PqrsfListItem } from '@/types/database'
 import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
+import PqrsfDeadlineBadge from '@/components/pqrsf/PqrsfDeadlineBadge'
 import { PqrsfStatusBadge } from './PqrsfStatusBadge'
 
 // Listado de solo lectura (el cambio de estado vive en el detalle) — mismo
 // patrón que OrdersTable: tabla en desktop, cards en móvil, enlace
-// "estirado" a toda la fila.
+// "estirado" a toda la fila. "Asunto" ya no se muestra acá (sigue en el
+// detalle); "Plazo Máximo" se muestra entre Fecha y Cliente.
 export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
   return (
     <>
@@ -18,10 +20,10 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
             <tr>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Radicado</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Fecha</th>
+              <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Plazo máximo</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Cliente</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Tipo de caso</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Motivo</th>
-              <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Asunto</th>
               <th className="text-left px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Estado</th>
               <th className="text-right px-6 py-4 font-medium text-gray-500 dark:text-gray-400">Acciones</th>
             </tr>
@@ -47,12 +49,14 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
                   <p>{formatOrderDate(item.created_at)}</p>
                   <p className="text-xs text-gray-400 dark:text-gray-500">{formatOrderTime(item.created_at)}</p>
                 </td>
+                <td className="px-6 py-4 whitespace-nowrap">
+                  <PqrsfDeadlineBadge createdAt={item.created_at} />
+                </td>
                 <td className="px-6 py-4 max-w-[180px] truncate">{item.full_name}</td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">
                   {PQRSF_CASE_TYPE_LABELS[item.case_type]}
                 </td>
                 <td className="px-6 py-4 max-w-[180px] truncate text-gray-600 dark:text-gray-400">{item.reason}</td>
-                <td className="px-6 py-4 max-w-[220px] truncate text-gray-600 dark:text-gray-400">{item.subject}</td>
                 <td className="px-6 py-4">
                   <PqrsfStatusBadge status={item.status} />
                 </td>
@@ -82,13 +86,16 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
               </span>
               <PqrsfStatusBadge status={item.status} />
             </div>
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              {formatOrderDate(item.created_at)} · {formatOrderTime(item.created_at)}
+            </p>
+            <div>
+              <p className="text-[11px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Plazo máximo</p>
+              <PqrsfDeadlineBadge createdAt={item.created_at} variant="inline" />
+            </div>
             <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{item.full_name}</p>
             <p className="text-sm text-gray-600 dark:text-gray-400 truncate">
               {PQRSF_CASE_TYPE_LABELS[item.case_type]} · {item.reason}
-            </p>
-            <p className="text-sm text-gray-600 dark:text-gray-400 truncate">{item.subject}</p>
-            <p className="text-xs text-gray-400 dark:text-gray-500">
-              {formatOrderDate(item.created_at)} · {formatOrderTime(item.created_at)}
             </p>
             <div className="mt-2 pt-2 border-t dark:border-gray-800">
               <span className="text-sm text-gray-500 dark:text-gray-400">Ver detalle →</span>

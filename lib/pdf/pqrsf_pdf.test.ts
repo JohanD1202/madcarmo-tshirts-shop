@@ -74,5 +74,6 @@ describe('downloadPqrsfPdf', () => {
     expect(joined).toContain('Fecha de creación')
     expect(joined).toContain('Fecha de actualización')
     expect(joined).toContain('Días hábiles transcurridos')
+    expect(joined).toContain('Plazo máximo (antes de)')
   })
 })

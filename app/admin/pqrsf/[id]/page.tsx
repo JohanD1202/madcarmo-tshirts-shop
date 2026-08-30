@@ -7,6 +7,8 @@ import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import PqrsfStatusManager from '@/components/admin/PqrsfStatusManager'
 import PqrsfReplyActions from '@/components/admin/PqrsfReplyActions'
+import DownloadPqrsfPdfButton from '@/components/admin/DownloadPqrsfPdfButton'
+import PqrsfDeadlineBadge from '@/components/pqrsf/PqrsfDeadlineBadge'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -60,16 +62,21 @@ export default async function AdminPqrsfDetailPage({
               {formatOrderDate(pqrsf.created_at)} · {formatOrderTime(pqrsf.created_at)}
             </p>
           </div>
+          <DownloadPqrsfPdfButton pqrsf={pqrsf} />
         </div>
       </div>
 
       <Section title="Gestión">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <Field label="Número de radicado" value={pqrsf.radicado} />
           <Field
             label="Fecha"
             value={`${formatOrderDate(pqrsf.created_at)} ${formatOrderTime(pqrsf.created_at)}`}
           />
+          <div>
+            <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Plazo máximo</p>
+            <PqrsfDeadlineBadge createdAt={pqrsf.created_at} />
+          </div>
           <div>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Estado</p>
             <PqrsfStatusManager pqrsfId={pqrsf.id} radicado={pqrsf.radicado} status={pqrsf.status} />
@@ -78,7 +85,12 @@ export default async function AdminPqrsfDetailPage({
 
         <div className="mt-4 pt-4 border-t dark:border-gray-800">
           <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Responder</p>
-          <PqrsfReplyActions email={pqrsf.email} radicado={pqrsf.radicado} subject={pqrsf.subject} />
+          <PqrsfReplyActions
+            email={pqrsf.email}
+            phone={pqrsf.phone}
+            radicado={pqrsf.radicado}
+            subject={pqrsf.subject}
+          />
         </div>
       </Section>
 

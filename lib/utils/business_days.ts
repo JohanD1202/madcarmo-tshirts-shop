@@ -1,4 +1,4 @@
-import { bogotaParts } from './bogota_time'
+import { bogotaParts, bogotaWallClockToISOString } from './bogota_time'
 
 // ============================================================
 // Días hábiles transcurridos (FASE 12)
@@ -60,4 +60,47 @@ export function businessDaysElapsed(
   }
 
   return count
+}
+
+function pad(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+// Suma (o resta, si `n` es negativo) `n` días hábiles a un instante,
+// CONSERVANDO la hora de pared de Bogotá del instante original (ver
+// requisito "la hora de creación se conserva / el deadline conserva la hora").
+// Avanza día calendario a día calendario saltando sábados, domingos y
+// `holidays` — mismo modelo de conteo que businessDaysElapsed (los días se
+// cuentan por su fecha de pared de Bogotá, nunca por UTC). Devuelve un ISO
+// string (UTC) apto para comparar/guardar.
+//
+// Es la ÚNICA fórmula de aritmética de días hábiles con hora: calculatePqrsfDeadline
+// (lib/pqrsf/pqrsf_deadline.ts) y el filtro por plazo del Panel Admin la
+// reutilizan — nunca se reimplementa el salto de fin de semana por separado.
+export function addBusinessDays(
+  startISO: string,
+  n: number,
+  opts: { holidays?: string[] } = {}
+): string {
+  const { year, month, day, hours, minutes, seconds } = bogotaParts(startISO)
+  const holidays = new Set(opts.holidays ?? [])
+  const step = n >= 0 ? 1 : -1
+  let remaining = Math.abs(Math.trunc(n))
+
+  let y = year
+  let m = month
+  let d = day
+
+  while (remaining > 0) {
+    const next = new Date(Date.UTC(y, m - 1, d + step))
+    y = next.getUTCFullYear()
+    m = next.getUTCMonth() + 1
+    d = next.getUTCDate()
+    const weekday = next.getUTCDay()
+    if (weekday === 0 || weekday === 6) continue
+    if (holidays.has(`${y}-${pad(m)}-${pad(d)}`)) continue
+    remaining--
+  }
+
+  return bogotaWallClockToISOString(y, m, d, hours, minutes, seconds)
 }

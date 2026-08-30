@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
 import { PQRSF_STATUS_OPTIONS } from '@/lib/pqrsf/pqrsf_constants'
+import { PQRSF_DEADLINE_FILTER_OPTIONS, type PqrsfDeadlineFilter } from '@/lib/pqrsf/pqrsf_deadline'
 import type { PqrsfStatus } from '@/types/database'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -11,24 +12,32 @@ const SEARCH_DEBOUNCE_MS = 300
 type AdminPqrsfFilterFormProps = {
   initialQuery: string
   initialStatus: PqrsfStatus | ''
+  initialPlazo: PqrsfDeadlineFilter | ''
 }
 
-// Mismo patrón que AdminOrdersFilterForm: búsqueda con debounce + filtro de
-// estado, todo resuelto por query params en la URL (paginado/filtrado
-// server-side).
-export default function AdminPqrsfFilterForm({ initialQuery, initialStatus }: AdminPqrsfFilterFormProps) {
+// Mismo patrón que AdminOrdersFilterForm: búsqueda con debounce + filtros de
+// estado y de plazo, todo resuelto por query params en la URL (paginado/
+// filtrado server-side). Los filtros son acumulativos: buscador + estado +
+// plazo se combinan.
+export default function AdminPqrsfFilterForm({
+  initialQuery,
+  initialStatus,
+  initialPlazo,
+}: AdminPqrsfFilterFormProps) {
   const router = useRouter()
   const [q, setQ] = useState(initialQuery)
   const [status, setStatus] = useState<PqrsfStatus | ''>(initialStatus)
+  const [plazo, setPlazo] = useState<PqrsfDeadlineFilter | ''>(initialPlazo)
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const isFirstRender = useRef(true)
 
-  function navigate(nextQ: string, nextStatus: PqrsfStatus | '') {
+  function navigate(nextQ: string, nextStatus: PqrsfStatus | '', nextPlazo: PqrsfDeadlineFilter | '') {
     if (debounceRef.current) clearTimeout(debounceRef.current)
     const params = new URLSearchParams()
     if (nextQ) params.set('q', nextQ)
     if (nextStatus) params.set('status', nextStatus)
+    if (nextPlazo) params.set('plazo', nextPlazo)
     router.push(`/admin/pqrsf?${params.toString()}`)
   }
 
@@ -37,7 +46,7 @@ export default function AdminPqrsfFilterForm({ initialQuery, initialStatus }: Ad
       isFirstRender.current = false
       return
     }
-    debounceRef.current = setTimeout(() => navigate(q, status), SEARCH_DEBOUNCE_MS)
+    debounceRef.current = setTimeout(() => navigate(q, status, plazo), SEARCH_DEBOUNCE_MS)
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
@@ -46,8 +55,16 @@ export default function AdminPqrsfFilterForm({ initialQuery, initialStatus }: Ad
 
   function handleStatusChange(value: PqrsfStatus | '') {
     setStatus(value)
-    navigate(q, value)
+    navigate(q, value, plazo)
   }
+
+  function handlePlazoChange(value: PqrsfDeadlineFilter | '') {
+    setPlazo(value)
+    navigate(q, status, value)
+  }
+
+  const selectClass =
+    'border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100'
 
   return (
     <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-col sm:flex-row gap-3">
@@ -65,10 +82,25 @@ export default function AdminPqrsfFilterForm({ initialQuery, initialStatus }: Ad
       <select
         value={status}
         onChange={(e) => handleStatusChange(e.target.value as PqrsfStatus | '')}
-        className="border dark:border-gray-700 rounded-lg px-3 py-2 text-sm bg-white dark:bg-gray-900 dark:text-gray-100"
+        className={selectClass}
+        aria-label="Filtrar por estado"
       >
         <option value="">Todos los estados</option>
         {PQRSF_STATUS_OPTIONS.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+
+      <select
+        value={plazo}
+        onChange={(e) => handlePlazoChange(e.target.value as PqrsfDeadlineFilter | '')}
+        className={selectClass}
+        aria-label="Filtrar por plazo máximo"
+      >
+        <option value="">Todos los plazos</option>
+        {PQRSF_DEADLINE_FILTER_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>
