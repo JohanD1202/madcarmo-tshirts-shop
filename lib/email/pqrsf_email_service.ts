@@ -3,6 +3,10 @@ import {
   renderPqrsfConfirmationEmail,
   type PqrsfConfirmationEmailData,
 } from './templates/pqrsf_confirmation_email'
+import {
+  renderAdminNewPqrsfEmail,
+  type AdminNewPqrsfEmailData,
+} from './templates/admin_new_pqrsf_email'
 
 // Mismo patrón que order_email_service.ts / account_email_service.ts: la
 // plantilla arma subject+html, este servicio solo la conecta con sendEmail
@@ -14,5 +18,16 @@ export async function sendPqrsfConfirmationEmail(
   data: PqrsfConfirmationEmailData
 ): Promise<SendResult> {
   const { subject, html } = renderPqrsfConfirmationEmail(data)
+  return sendEmail(to, subject, html)
+}
+
+// Notificación a UN administrador de que entró una PQRSF nueva (FASE 16). El
+// orquestador (lib/notifications/pqrsf_notifications_service.ts) la llama una
+// vez por cada correo de get_admin_emails.
+export async function sendAdminNewPqrsfEmail(
+  to: string,
+  data: AdminNewPqrsfEmailData
+): Promise<SendResult> {
+  const { subject, html } = renderAdminNewPqrsfEmail(data)
   return sendEmail(to, subject, html)
 }

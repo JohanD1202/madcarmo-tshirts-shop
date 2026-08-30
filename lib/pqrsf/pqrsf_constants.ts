@@ -60,11 +60,13 @@ export const PQRSF_DOCUMENT_TYPE_OPTIONS: { value: string; label: string }[] = [
 
 export const PQRSF_DOCUMENT_TYPE_VALUES = PQRSF_DOCUMENT_TYPE_OPTIONS.map((o) => o.value)
 
-// ---------- Estados (FASE 4) ----------
+// ---------- Estados (FASE 2) ----------
+// 4 estados, en orden del ciclo de vida. El antiguo 'en_gestion' se retiró
+// (migración 20261008000000). Se mantiene el casing de etiquetas ya usado en
+// el resto del panel ("En revisión", etc.).
 export const PQRSF_STATUS_OPTIONS: { value: PqrsfStatus; label: string }[] = [
   { value: 'recibida', label: 'Recibida' },
   { value: 'en_revision', label: 'En revisión' },
-  { value: 'en_gestion', label: 'En gestión' },
   { value: 'respondida', label: 'Respondida' },
   { value: 'cerrada', label: 'Cerrada' },
 ]
@@ -80,12 +82,26 @@ export const PQRSF_INITIAL_STATUS: PqrsfStatus = 'recibida'
 // "Activa" = todavía NO cerrada (FASE 11 — sección de Clientes).
 export const PQRSF_ACTIVE_STATUSES: PqrsfStatus[] = PQRSF_STATUS_VALUES.filter((s) => s !== 'cerrada')
 
+// ---------- Flujo de estados (FASE 3) ----------
+// Única fuente de verdad de qué transición es válida — reutilizada por el
+// <select> del detalle admin (PqrsfStatusManager, para no ofrecer un estado
+// inalcanzable / hacia atrás), por la validación de servidor
+// (lib/pqrsf/pqrsf_status_rules.ts / updatePqrsfStatus) y espejada por el
+// trigger pqrsf_prevent_status_regression en Postgres. Solo hacia adelante:
+// recibida -> en_revision -> respondida -> cerrada. 'cerrada' es terminal.
+// Mismo patrón EXACTO que ORDER_STATUS_TRANSITIONS (lib/constants/order_status.ts).
+export const PQRSF_STATUS_TRANSITIONS: Record<PqrsfStatus, PqrsfStatus[]> = {
+  recibida: ['en_revision'],
+  en_revision: ['respondida'],
+  respondida: ['cerrada'],
+  cerrada: [],
+}
+
 // Clases de badge por estado — mismo lenguaje visual que
 // ORDER_STATUS_BADGE_CLASSES (lib/constants/order_status.ts).
 export const PQRSF_STATUS_BADGE_CLASSES: Record<PqrsfStatus, string> = {
   recibida: 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-400',
   en_revision: 'bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400',
-  en_gestion: 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-400',
   respondida: 'bg-cyan-50 text-cyan-700 dark:bg-cyan-950/40 dark:text-cyan-400',
   cerrada: 'bg-green-50 text-green-700 dark:bg-green-950/40 dark:text-green-400',
 }

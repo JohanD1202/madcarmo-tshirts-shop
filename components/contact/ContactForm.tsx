@@ -15,6 +15,7 @@ import {
   type PqrsfValidationErrors,
 } from '@/lib/pqrsf/pqrsf_validation'
 import { submitPqrsfAction, type PqrsfSubmitState } from '@/lib/actions/pqrsf_actions'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 // Formulario de Contacto / PQRSF. El botón ENVIAR ejecuta el proceso real:
 // validación (cliente + servidor), creación en Supabase con radicado y
@@ -153,7 +154,10 @@ export default function ContactForm() {
           <p className="text-xs uppercase tracking-wide text-gray-500 dark:text-gray-400">
             Tu número de radicado
           </p>
-          <p className="mt-1 text-lg font-semibold">{result.radicado}</p>
+          <div className="mt-1 flex items-center justify-center gap-2">
+            <p className="text-lg font-semibold">{result.radicado}</p>
+            <CopyReferenceButton reference={result.radicado} entityLabel="Radicado" />
+          </div>
         </div>
         {result.emailWarning ? (
           <p className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">

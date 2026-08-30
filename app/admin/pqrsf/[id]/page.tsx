@@ -6,6 +6,7 @@ import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import PqrsfStatusManager from '@/components/admin/PqrsfStatusManager'
+import PqrsfReplyActions from '@/components/admin/PqrsfReplyActions'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -71,8 +72,13 @@ export default async function AdminPqrsfDetailPage({
           />
           <div>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Estado</p>
-            <PqrsfStatusManager pqrsfId={pqrsf.id} status={pqrsf.status} />
+            <PqrsfStatusManager pqrsfId={pqrsf.id} radicado={pqrsf.radicado} status={pqrsf.status} />
           </div>
+        </div>
+
+        <div className="mt-4 pt-4 border-t dark:border-gray-800">
+          <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Responder</p>
+          <PqrsfReplyActions email={pqrsf.email} radicado={pqrsf.radicado} subject={pqrsf.subject} />
         </div>
       </Section>
 

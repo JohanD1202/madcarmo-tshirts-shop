@@ -2,6 +2,7 @@ import Link from 'next/link'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import type { PqrsfListItem } from '@/types/database'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 import { PqrsfStatusBadge } from './PqrsfStatusBadge'
 
 // Listado de solo lectura (el cambio de estado vive en el detalle) — mismo
@@ -37,7 +38,10 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
                     className="absolute inset-0"
                     aria-label={`Ver PQRSF ${item.radicado}`}
                   />
-                  {item.radicado}
+                  <span className="relative z-10 inline-flex items-center gap-2">
+                    {item.radicado}
+                    <CopyReferenceButton reference={item.radicado} entityLabel="Radicado" />
+                  </span>
                 </td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">
                   <p>{formatOrderDate(item.created_at)}</p>
@@ -72,7 +76,10 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
               aria-label={`Ver PQRSF ${item.radicado}`}
             />
             <div className="flex items-center justify-between gap-2">
-              <p className="font-medium truncate">{item.radicado}</p>
+              <span className="relative z-10 inline-flex items-center gap-2 min-w-0">
+                <span className="font-medium truncate">{item.radicado}</span>
+                <CopyReferenceButton reference={item.radicado} entityLabel="Radicado" />
+              </span>
               <PqrsfStatusBadge status={item.status} />
             </div>
             <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{item.full_name}</p>

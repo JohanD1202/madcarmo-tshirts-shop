@@ -2,6 +2,7 @@ import { createClient } from '@/lib/supabase/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { PQRSF_STATUS_VALUES, PQRSF_ACTIVE_STATUSES } from '@/lib/pqrsf/pqrsf_constants'
+import { isValidPqrsfStatusTransition } from '@/lib/pqrsf/pqrsf_status_rules'
 import type {
   CreatePqrsfParams,
   CreatePqrsfResult,
@@ -9,6 +10,7 @@ import type {
   PqrsfDetail,
   PqrsfStatus,
   CustomerPqrsfItem,
+  PublicPqrsfLookup,
 } from '@/types/database'
 
 const DEFAULT_PAGE_SIZE = 20
@@ -125,11 +127,14 @@ export async function getAdminPqrsfDetail(id: string): Promise<PqrsfDetail | nul
 }
 
 // ============================================================
-// Panel Admin — cambio de estado
+// Panel Admin — cambio de estado (FASE 3 / FASE 4)
 // ============================================================
-// Solo el estado es mutable (trigger de inmutabilidad en la migración). La
-// autorización real la hace requireAdmin() en la Server Action; acá se
-// valida que el destino sea un estado existente antes de tocar la base.
+// Solo el estado es mutable (trigger pqrsf_prevent_non_status_change) y solo
+// hacia adelante (trigger pqrsf_prevent_status_regression + este check). La
+// autorización real la hace requireAdmin() en la Server Action; acá se valida
+// que (a) el destino sea un estado existente y (b) la transición desde el
+// estado actual sea válida — misma máquina que ofrece el <select> del admin
+// (PQRSF_STATUS_TRANSITIONS), nunca se confía solo en el frontend.
 export async function updatePqrsfStatus(id: string, status: PqrsfStatus): Promise<void> {
   if (!PQRSF_STATUS_VALUES.includes(status)) {
     throw new AppError('Estado de PQRSF inválido', 'INVALID_PQRSF_STATUS')
@@ -139,14 +144,47 @@ export async function updatePqrsfStatus(id: string, status: PqrsfStatus): Promis
 
   const { data: current, error: currentError } = await supabase
     .from('pqrsf')
-    .select('id')
+    .select('status')
     .eq('id', id)
     .maybeSingle()
   handleError(currentError)
   if (!current) throw new AppError('PQRSF no encontrada', 'PQRSF_NOT_FOUND', 404)
 
+  const currentStatus = (current as { status: PqrsfStatus }).status
+  if (currentStatus === status) return // no-op: nada que cambiar
+
+  if (!isValidPqrsfStatusTransition(currentStatus, status)) {
+    throw new AppError(
+      'No se puede retroceder ni saltar el estado de una PQRSF: el flujo solo avanza recibida → en revisión → respondida → cerrada',
+      'INVALID_PQRSF_STATUS_TRANSITION'
+    )
+  }
+
   const { error } = await supabase.from('pqrsf').update({ status }).eq('id', id)
   handleError(error)
+}
+
+// ============================================================
+// Consulta pública de estado (FASE 9) — /contacto
+// ============================================================
+// Pasa SIEMPRE por la RPC get_pqrsf_status (SECURITY DEFINER, otorgada a anon
+// y authenticated). El navegador NUNCA consulta la tabla pqrsf directamente:
+// la RPC exige identificación + radicado exactos y devuelve solo el whitelist
+// de columnas seguras (ver 20261008000000). Sin match -> null (la UI muestra
+// el mismo mensaje genérico, sin revelar PQRSF ajenas).
+export async function getPqrsfStatusLookup(
+  documentNumber: string,
+  radicado: string
+): Promise<PublicPqrsfLookup | null> {
+  const supabase = await createClient()
+
+  const { data, error } = await supabase.rpc('get_pqrsf_status', {
+    p_document_number: documentNumber,
+    p_radicado: radicado,
+  })
+  handleError(error)
+
+  return (data as PublicPqrsfLookup | null) ?? null
 }
 
 // ============================================================

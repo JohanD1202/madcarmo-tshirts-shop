@@ -8,7 +8,9 @@ const {
   requireAdminMock,
   createPqrsfMock,
   updatePqrsfStatusMock,
+  getPqrsfStatusLookupMock,
   sendPqrsfConfirmationEmailMock,
+  sendPqrsfCreatedAdminNotificationsMock,
   subscribeEmailToNewsletterMock,
   getUserMock,
   revalidatePathMock,
@@ -16,7 +18,9 @@ const {
   requireAdminMock: vi.fn(),
   createPqrsfMock: vi.fn(),
   updatePqrsfStatusMock: vi.fn(),
+  getPqrsfStatusLookupMock: vi.fn(),
   sendPqrsfConfirmationEmailMock: vi.fn(),
+  sendPqrsfCreatedAdminNotificationsMock: vi.fn(),
   subscribeEmailToNewsletterMock: vi.fn(),
   getUserMock: vi.fn(),
   revalidatePathMock: vi.fn(),
@@ -30,15 +34,19 @@ vi.mock('@/lib/supabase/server', () => ({
 vi.mock('@/lib/services/pqrsf_service', () => ({
   createPqrsf: createPqrsfMock,
   updatePqrsfStatus: updatePqrsfStatusMock,
+  getPqrsfStatusLookup: getPqrsfStatusLookupMock,
 }))
 vi.mock('@/lib/email/pqrsf_email_service', () => ({
   sendPqrsfConfirmationEmail: sendPqrsfConfirmationEmailMock,
+}))
+vi.mock('@/lib/notifications/pqrsf_notifications_service', () => ({
+  sendPqrsfCreatedAdminNotifications: sendPqrsfCreatedAdminNotificationsMock,
 }))
 vi.mock('@/lib/services/newsletter_service', () => ({
   subscribeEmailToNewsletter: subscribeEmailToNewsletterMock,
 }))
 
-const { submitPqrsfAction, updatePqrsfStatusAction } = await import('./pqrsf_actions')
+const { submitPqrsfAction, updatePqrsfStatusAction, lookupPqrsfAction } = await import('./pqrsf_actions')
 
 const VALID_FIELDS: Record<string, string> = {
   fullName: 'Juan David Pérez',
@@ -62,8 +70,9 @@ function formDataOf(overrides: Record<string, string> = {}): FormData {
 
 beforeEach(() => {
   getUserMock.mockResolvedValue({ data: { user: null } })
-  createPqrsfMock.mockResolvedValue({ id: 'pqrsf-1', radicado: 'PQRS-MDC-0001' })
+  createPqrsfMock.mockResolvedValue({ id: 'pqrsf-1', radicado: 'PQRSF-MDC-0001' })
   sendPqrsfConfirmationEmailMock.mockResolvedValue({ ok: true })
+  sendPqrsfCreatedAdminNotificationsMock.mockResolvedValue(undefined)
   subscribeEmailToNewsletterMock.mockResolvedValue({ ok: true, alreadySubscribed: false })
   requireAdminMock.mockResolvedValue({ id: 'admin-1' })
   vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -90,14 +99,19 @@ describe('submitPqrsfAction — envío válido', () => {
     )
     expect(sendPqrsfConfirmationEmailMock).toHaveBeenCalledWith(
       'juan@example.com',
-      expect.objectContaining({ radicado: 'PQRS-MDC-0001', caseTypeLabel: 'Reclamo' })
+      expect.objectContaining({ radicado: 'PQRSF-MDC-0001', caseTypeLabel: 'Reclamo' })
     )
-    expect(result).toEqual({ radicado: 'PQRS-MDC-0001', emailWarning: undefined })
+    expect(result).toEqual({ radicado: 'PQRSF-MDC-0001', emailWarning: undefined })
   })
 
   it('no suscribe al newsletter si el checkbox no está marcado', async () => {
     await submitPqrsfAction({}, formDataOf({ newsletterOptIn: 'false' }))
     expect(subscribeEmailToNewsletterMock).not.toHaveBeenCalled()
+  })
+
+  it('notifica a los administradores con el id de la PQRSF recién creada', async () => {
+    await submitPqrsfAction({}, formDataOf())
+    expect(sendPqrsfCreatedAdminNotificationsMock).toHaveBeenCalledWith('pqrsf-1')
   })
 
   it('suscribe al newsletter si el checkbox está marcado, de forma independiente a la PQRSF', async () => {
@@ -107,7 +121,7 @@ describe('submitPqrsfAction — envío válido', () => {
 
     expect(subscribeEmailToNewsletterMock).toHaveBeenCalledWith('juan@example.com', 'Juan David Pérez', null)
     // El fallo de la suscripción NO afecta el resultado de la PQRSF.
-    expect(result.radicado).toBe('PQRS-MDC-0001')
+    expect(result.radicado).toBe('PQRSF-MDC-0001')
     expect(result.error).toBeUndefined()
   })
 })
@@ -154,7 +168,7 @@ describe('submitPqrsfAction — resiliencia', () => {
 
     const result = await submitPqrsfAction({}, formDataOf())
 
-    expect(result.radicado).toBe('PQRS-MDC-0001')
+    expect(result.radicado).toBe('PQRSF-MDC-0001')
     expect(result.emailWarning).toBeDefined()
     expect(result.error).toBeUndefined()
   })
@@ -167,6 +181,20 @@ describe('submitPqrsfAction — resiliencia', () => {
     expect(result.radicado).toBeUndefined()
     expect(result.error).toBeDefined()
     expect(sendPqrsfConfirmationEmailMock).not.toHaveBeenCalled()
+    expect(sendPqrsfCreatedAdminNotificationsMock).not.toHaveBeenCalled()
+  })
+
+  it('un fallo notificando a administradores NO rompe la PQRSF ya guardada', async () => {
+    sendPqrsfCreatedAdminNotificationsMock.mockRejectedValue(new Error('Resend caído'))
+
+    // submitPqrsfAction hace `await` de la notificación: si rechazara sin
+    // control, el catch general devolvería `error` en vez de `radicado`. El
+    // servicio real nunca lanza; este test documenta que aún si lo hiciera,
+    // el radicado debe llegar igual.
+    const result = await submitPqrsfAction({}, formDataOf())
+
+    expect(result.radicado).toBe('PQRSF-MDC-0001')
+    expect(result.error).toBeUndefined()
   })
 })
 
@@ -195,5 +223,78 @@ describe('updatePqrsfStatusAction', () => {
 
     expect(updatePqrsfStatusMock).not.toHaveBeenCalled()
     expect(result.error).toBe('No autorizado')
+  })
+
+  it('propaga el error si updatePqrsfStatus rechaza un retroceso de estado', async () => {
+    updatePqrsfStatusMock.mockRejectedValue(
+      new AppError('No se puede retroceder ni saltar el estado de una PQRSF', 'INVALID_PQRSF_STATUS_TRANSITION')
+    )
+
+    const result = await updatePqrsfStatusAction('pqrsf-1', 'recibida')
+
+    expect(result.error).toContain('retroceder')
+    expect(revalidatePathMock).not.toHaveBeenCalled()
+  })
+})
+
+describe('lookupPqrsfAction', () => {
+  it('con identificación + radicado correctos devuelve la PQRSF', async () => {
+    const pqrsf = {
+      radicado: 'PQRSF-MDC-0001',
+      case_type: 'reclamo',
+      reason: 'Pedido incompleto',
+      subject: 'Falta un producto',
+      details: 'Detalle del caso.',
+      status: 'en_revision',
+      created_at: '2026-08-03T12:00:00Z',
+      updated_at: '2026-08-05T12:00:00Z',
+    }
+    getPqrsfStatusLookupMock.mockResolvedValue(pqrsf)
+
+    const result = await lookupPqrsfAction('  1020304050 ', ' pqrsf-mdc-0001 ')
+
+    // Normaliza a mayúsculas (igual que la RPC) y recorta espacios.
+    expect(getPqrsfStatusLookupMock).toHaveBeenCalledWith('1020304050', 'PQRSF-MDC-0001')
+    expect(result).toEqual({ pqrsf })
+  })
+
+  it('sin match devuelve el mensaje genérico (no distingue "no existe" de "ajena")', async () => {
+    getPqrsfStatusLookupMock.mockResolvedValue(null)
+
+    const result = await lookupPqrsfAction('0000', 'PQRSF-MDC-0001')
+
+    expect('error' in result && result.error).toContain('No encontramos una PQRSF')
+  })
+
+  it('exige el número de identificación', async () => {
+    const result = await lookupPqrsfAction('   ', 'PQRSF-MDC-0001')
+    expect(getPqrsfStatusLookupMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('identificación')
+  })
+
+  it('exige el número de radicado', async () => {
+    const result = await lookupPqrsfAction('1020304050', '  ')
+    expect(getPqrsfStatusLookupMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('radicado')
+  })
+
+  it('un radicado con formato inválido no toca la base y devuelve el mensaje genérico', async () => {
+    const result = await lookupPqrsfAction('1020304050', 'ABC-123')
+    expect(getPqrsfStatusLookupMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('No encontramos una PQRSF')
+  })
+
+  it('acepta radicados históricos con el prefijo antiguo PQRS-MDC-', async () => {
+    getPqrsfStatusLookupMock.mockResolvedValue(null)
+    await lookupPqrsfAction('1020304050', 'pqrs-mdc-0001')
+    expect(getPqrsfStatusLookupMock).toHaveBeenCalledWith('1020304050', 'PQRS-MDC-0001')
+  })
+
+  it('un error inesperado del servicio se devuelve como mensaje genérico', async () => {
+    getPqrsfStatusLookupMock.mockRejectedValue(new Error('Postgres caído'))
+
+    const result = await lookupPqrsfAction('1020304050', 'PQRSF-MDC-0001')
+
+    expect('error' in result && result.error).toContain('Inténtalo de nuevo')
   })
 })

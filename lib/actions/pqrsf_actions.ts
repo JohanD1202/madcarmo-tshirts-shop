@@ -3,17 +3,19 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import { createPqrsf, updatePqrsfStatus } from '@/lib/services/pqrsf_service'
+import { createPqrsf, updatePqrsfStatus, getPqrsfStatusLookup } from '@/lib/services/pqrsf_service'
 import { subscribeEmailToNewsletter } from '@/lib/services/newsletter_service'
 import { sendPqrsfConfirmationEmail } from '@/lib/email/pqrsf_email_service'
+import { sendPqrsfCreatedAdminNotifications } from '@/lib/notifications/pqrsf_notifications_service'
 import {
   validatePqrsfInput,
   hasPqrsfErrors,
   type PqrsfFormInput,
   type PqrsfValidationErrors,
 } from '@/lib/pqrsf/pqrsf_validation'
+import { isValidRadicado } from '@/lib/pqrsf/pqrsf_radicado'
 import { PQRSF_CASE_TYPE_LABELS, PQRSF_STATUS_VALUES } from '@/lib/pqrsf/pqrsf_constants'
-import type { PqrsfCaseType, PqrsfStatus } from '@/types/database'
+import type { PqrsfCaseType, PqrsfStatus, PublicPqrsfLookup } from '@/types/database'
 import { errorMessage } from './action_state'
 
 // ============================================================
@@ -83,7 +85,7 @@ export async function submitPqrsfAction(
 
     // create_pqrsf resuelve profile_id (auth.uid()) y genera el radicado de
     // forma segura contra concurrencia (SEQUENCE en Postgres).
-    const { radicado } = await createPqrsf({
+    const { id: pqrsfId, radicado } = await createPqrsf({
       fullName: input.fullName.trim(),
       documentType: input.documentType,
       documentNumber: input.documentNumber.trim(),
@@ -118,6 +120,16 @@ export async function submitPqrsfAction(
       console.error(`PQRSF ${radicado}: excepción enviando el correo de confirmación:`, err)
       emailWarning =
         'Tu solicitud quedó registrada, pero no pudimos enviarte el correo de confirmación. Guarda tu número de radicado.'
+    }
+
+    // Notificación a TODOS los administradores (FASE 16). Best-effort e
+    // independiente del correo al cliente: su servicio ya traga cualquier
+    // fallo internamente. El try/catch extra es defensa en profundidad — un
+    // problema acá NUNCA debe afectar el resultado de la PQRSF (ya persistida).
+    try {
+      await sendPqrsfCreatedAdminNotifications(pqrsfId)
+    } catch (err) {
+      console.error(`PQRSF ${radicado}: excepción notificando a administradores:`, err)
     }
 
     // Newsletter (opcional, independiente de la PQRSF — FASE 7). Reutiliza
@@ -169,5 +181,46 @@ export async function updatePqrsfStatusAction(
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'No se pudo actualizar el estado de la PQRSF') }
+  }
+}
+
+// ============================================================
+// Consulta pública de estado (FASE 9 / FASE 18) — /contacto
+// ============================================================
+// Server Action (no ruta GET con query params): el número de identificación
+// es un dato personal y no debe viajar en una URL (historial del navegador,
+// logs, header Referer) — mismo criterio que trackOrderAction. Requiere
+// SIEMPRE los dos datos; la validación real de la combinación la hace la RPC
+// get_pqrsf_status en el servidor. Cualquier fallo se devuelve como mensaje
+// genérico: un visitante nunca ve detalles internos de Postgres/Supabase, ni
+// se distingue "no existe" de "es de otra persona".
+export type LookupPqrsfResult = { error: string } | { pqrsf: PublicPqrsfLookup }
+
+const LOOKUP_NOT_FOUND_MESSAGE =
+  'No encontramos una PQRSF con los datos proporcionados. Verifica tu número de identificación y número de radicado.'
+
+export async function lookupPqrsfAction(
+  documentNumber: string,
+  radicado: string
+): Promise<LookupPqrsfResult> {
+  const doc = documentNumber.trim()
+  // Se normaliza a mayúsculas igual que hace la RPC (UPPER(TRIM(...))): el
+  // usuario puede escribir "pqrsf-mdc-1" y debe funcionar igual.
+  const rad = radicado.trim().toUpperCase()
+
+  if (!doc) return { error: 'Ingresa tu número de identificación.' }
+  if (!rad) return { error: 'Ingresa tu número de radicado.' }
+  // Filtro barato de forma antes de tocar la base — acepta el prefijo nuevo
+  // (PQRSF-MDC-) y el histórico (PQRS-MDC-).
+  if (!isValidRadicado(rad)) return { error: LOOKUP_NOT_FOUND_MESSAGE }
+
+  try {
+    const pqrsf = await getPqrsfStatusLookup(doc, rad)
+    return pqrsf ? { pqrsf } : { error: LOOKUP_NOT_FOUND_MESSAGE }
+  } catch {
+    return {
+      error:
+        'No pudimos consultar tu solicitud en este momento. Inténtalo de nuevo en unos minutos.',
+    }
   }
 }

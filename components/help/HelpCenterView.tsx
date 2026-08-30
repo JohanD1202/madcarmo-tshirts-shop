@@ -150,7 +150,7 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
           <HelpCard
             icon={MessageCircle}
             title="Contáctanos"
-            subtitle={['Tramita una PQRSDF']}
+            subtitle={['Tramita/Consulta una PQRSF']}
             href="/contacto"
           />
         </Column>

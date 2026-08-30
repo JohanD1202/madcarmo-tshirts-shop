@@ -689,8 +689,12 @@ export type NewsletterSubscriber = {
 // lib/pqrsf/pqrsf_constants.ts.
 export type PqrsfCaseType = 'peticion' | 'queja' | 'reclamo' | 'sugerencia' | 'felicitacion'
 
-// Ciclo de vida (pqrsf.status). Nace en 'recibida'; solo un admin lo mueve.
-export type PqrsfStatus = 'recibida' | 'en_revision' | 'en_gestion' | 'respondida' | 'cerrada'
+// Ciclo de vida (pqrsf.status). Nace en 'recibida'; solo un admin lo mueve, y
+// solo hacia adelante: recibida -> en_revision -> respondida -> cerrada (ver
+// PQRSF_STATUS_TRANSITIONS en lib/pqrsf/pqrsf_constants.ts y el trigger
+// pqrsf_prevent_status_regression). El antiguo 'en_gestion' se retiró (migración
+// 20261008000000): las filas históricas se remapearon a 'en_revision'.
+export type PqrsfStatus = 'recibida' | 'en_revision' | 'respondida' | 'cerrada'
 
 export type Pqrsf = {
   id: string
@@ -748,6 +752,30 @@ export type CustomerPqrsfItem = Pick<
   Pqrsf,
   'id' | 'radicado' | 'case_type' | 'reason' | 'status' | 'created_at'
 >
+
+// Resultado de la consulta pública de estado (/contacto → "Consulta el estado
+// de tu PQRSF"). Es EXACTAMENTE el whitelist que devuelve la RPC
+// get_pqrsf_status (SECURITY DEFINER, ver 20261008000000): nunca incluye
+// identidad del solicitante (full_name/email/phone/document_*), ids internos
+// (id/profile_id/order_id) ni nada administrativo. La combinación
+// identificación + radicado se valida en el servidor, no acá.
+export type PublicPqrsfLookup = Pick<
+  Pqrsf,
+  | 'radicado'
+  | 'case_type'
+  | 'reason'
+  | 'subject'
+  | 'details'
+  | 'status'
+  | 'created_at'
+  | 'updated_at'
+>
+
+// Datos que consume downloadPqrsfPdf (lib/pdf/pqrsf_pdf.ts). Hoy coincide con
+// PublicPqrsfLookup — se mantiene como alias con nombre propio para que el
+// generador de PDF no dependa del tipo de la consulta pública si alguno de los
+// dos evoluciona.
+export type PqrsfPdfData = PublicPqrsfLookup
 
 export type Address = {
   id: string
