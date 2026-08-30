@@ -122,6 +122,8 @@ export default function Footer({ navData }: FooterProps) {
 
             <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
               <Link href="/politicas#tratamiento-datos" className="hover:text-black dark:hover:text-white transition">Tratamiento de datos</Link>
+              <Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-white transition">Términos y condiciones</Link>
+              <Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-white transition">Política de entregas y devoluciones</Link>
             </FooterAccordion>
           </div>
         </div>

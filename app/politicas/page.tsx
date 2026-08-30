@@ -102,6 +102,19 @@ export default function PoliticasPage() {
         </Section>
 
         <Section id="terminos-compra" title="2. Términos y condiciones de compra">
+          <p>
+            Este es un resumen de las condiciones de compra. El detalle completo —cupones,
+            promociones, envíos, cambios, devoluciones, garantía y más— está en los{' '}
+            <Link href="/terminos-y-condiciones" className="underline hover:text-black dark:hover:text-gray-200">
+              Términos y Condiciones de Madcarmo
+            </Link>{' '}
+            y en la{' '}
+            <Link href="/entregas-y-devoluciones" className="underline hover:text-black dark:hover:text-gray-200">
+              Política de Entregas y Devoluciones
+            </Link>
+            .
+          </p>
+
           <h3 className="font-medium mt-2">2.1 Aceptación de los términos</h3>
           <p>
             El uso del sitio web de Madcarmo y la realización de compras a través de él implican la aceptación plena

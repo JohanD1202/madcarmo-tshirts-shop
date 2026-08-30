@@ -191,14 +191,14 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
       <section className="grid grid-cols-1 gap-4 sm:gap-5 md:grid-cols-3">
         <Column>
           <HelpCard title="Preguntas frecuentes" href="/preguntas-frecuentes" />
-          <HelpCard title="Políticas de privacidad" />
+          <HelpCard title="Políticas de privacidad" href="/politicas#tratamiento-datos" />
         </Column>
         <Column>
           <HelpCard title="Acerca de nuestra organización" />
-          <HelpCard title="Términos y condiciones" />
+          <HelpCard title="Términos y condiciones" href="/terminos-y-condiciones" />
         </Column>
         <Column>
-          <HelpCard title="Política de entregas y devoluciones" />
+          <HelpCard title="Política de entregas y devoluciones" href="/entregas-y-devoluciones" />
         </Column>
       </section>
 
@@ -208,7 +208,7 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
         <HelpCard title="Cómo Comprar en Madcarmo" href="/como-comprar" />
         <HelpCard title="Cómo hacer devoluciones" />
-        <HelpCard title="Cómo redimir un cupón" />
+        <HelpCard title="Cómo redimir un cupón" href="/como-redimir-un-cupon" />
       </section>
 
       {/* Mismo componente/modal que usa la tienda (variante Unisex con
