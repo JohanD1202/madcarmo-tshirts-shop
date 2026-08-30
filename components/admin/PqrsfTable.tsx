@@ -50,7 +50,7 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
                   <p className="text-xs text-gray-400 dark:text-gray-500">{formatOrderTime(item.created_at)}</p>
                 </td>
                 <td className="px-6 py-4 whitespace-nowrap">
-                  <PqrsfDeadlineBadge createdAt={item.created_at} />
+                  <PqrsfDeadlineBadge createdAt={item.created_at} status={item.status} />
                 </td>
                 <td className="px-6 py-4 max-w-[180px] truncate">{item.full_name}</td>
                 <td className="px-6 py-4 text-gray-600 dark:text-gray-400 whitespace-nowrap">
@@ -91,7 +91,7 @@ export default function PqrsfTable({ items }: { items: PqrsfListItem[] }) {
             </p>
             <div>
               <p className="text-[11px] uppercase tracking-wide text-gray-400 dark:text-gray-500">Plazo máximo</p>
-              <PqrsfDeadlineBadge createdAt={item.created_at} variant="inline" />
+              <PqrsfDeadlineBadge createdAt={item.created_at} status={item.status} variant="inline" />
             </div>
             <p className="text-sm text-gray-700 dark:text-gray-300 truncate">{item.full_name}</p>
             <p className="text-sm text-gray-600 dark:text-gray-400 truncate">

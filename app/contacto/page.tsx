@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import ContactForm from '@/components/contact/ContactForm'
 import PqrsfLookupForm from '@/components/contact/PqrsfLookupForm'
 
@@ -16,7 +17,20 @@ function Card({ children }: { children: React.ReactNode }) {
   )
 }
 
-export default function ContactoPage() {
+// El formulario de creación NO se muestra al entrar a /contacto: aparece solo
+// cuando el usuario llega desde el Card "Crear PQRSF" (?crear=1). Es la misma
+// ruta y el MISMO <ContactForm /> de siempre — solo cambia el punto de
+// acceso, se reutiliza el routing por query param (sin ruta nueva, sin
+// duplicar el formulario). El botón CREAR es un <Link> con hash para hacer
+// scroll a la sección tras la navegación.
+export default async function ContactoPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ crear?: string }>
+}) {
+  const { crear } = await searchParams
+  const showForm = crear === '1'
+
   return (
     <div className="mx-auto max-w-3xl px-6 py-16">
       <h1 className="text-center text-3xl font-semibold" style={{ fontFamily: 'Fredoka' }}>
@@ -27,9 +41,8 @@ export default function ContactoPage() {
       </p>
 
       <div className="mt-10 grid gap-4 md:grid-cols-2">
-        {/* CARD 1 — Crear PQRSF. Todo el contenido centrado. El botón CREAR
-            lleva al formulario existente más abajo (scroll a #crear-pqrsf),
-            sin duplicarlo ni cambiar su funcionalidad. */}
+        {/* CARD 1 — Crear PQRSF. Todo el contenido centrado. CREAR revela el
+            formulario existente (misma ruta) y hace scroll hacia él. */}
         <Card>
           <h2 className="text-lg font-semibold">Crear PQRSF</h2>
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
@@ -38,12 +51,12 @@ export default function ContactoPage() {
           <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
             Para abrir una nueva solicitud, haz clic en el botón crear.
           </p>
-          <a
-            href="#crear-pqrsf"
+          <Link
+            href="/contacto?crear=1#crear-pqrsf"
             className="mt-auto inline-flex items-center justify-center rounded-full bg-black px-8 py-2.5 pt-3 text-sm font-medium tracking-wide text-white transition hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
           >
             CREAR
-          </a>
+          </Link>
         </Card>
 
         {/* CARD 2 — Consulta pública del estado. Contenido centrado. No
@@ -57,17 +70,16 @@ export default function ContactoPage() {
         </Card>
       </div>
 
-      <section id="crear-pqrsf" className="mt-16 scroll-mt-24">
-        <h2
-          className="text-center text-2xl font-semibold"
-          style={{ fontFamily: 'Fredoka' }}
-        >
-          Crear PQRSF
-        </h2>
-        <div className="mx-auto mt-8 max-w-xl">
-          <ContactForm />
-        </div>
-      </section>
+      {showForm && (
+        <section id="crear-pqrsf" className="mt-16 scroll-mt-24">
+          <h2 className="text-center text-2xl font-semibold" style={{ fontFamily: 'Fredoka' }}>
+            Crear PQRSF
+          </h2>
+          <div className="mx-auto mt-8 max-w-xl">
+            <ContactForm />
+          </div>
+        </section>
+      )}
     </div>
   )
 }

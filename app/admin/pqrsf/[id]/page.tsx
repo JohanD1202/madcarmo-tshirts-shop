@@ -75,7 +75,7 @@ export default async function AdminPqrsfDetailPage({
           />
           <div>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Plazo máximo</p>
-            <PqrsfDeadlineBadge createdAt={pqrsf.created_at} />
+            <PqrsfDeadlineBadge createdAt={pqrsf.created_at} status={pqrsf.status} />
           </div>
           <div>
             <p className="text-xs text-gray-400 dark:text-gray-500 mb-1">Estado</p>
