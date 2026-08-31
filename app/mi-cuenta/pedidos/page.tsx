@@ -27,7 +27,7 @@ export default async function PedidosPage() {
             Solicitar devolución
           </Link>
         ) : order.status === 'delivered' ? (
-          <p className="text-xs text-gray-400 dark:text-gray-500">
+          <p className="text-sm text-gray-600 dark:text-gray-400">
             El plazo para solicitar la devolución de este pedido ({RETURN_WINDOW_BUSINESS_DAYS} días
             hábiles desde la entrega) ya venció.
           </p>

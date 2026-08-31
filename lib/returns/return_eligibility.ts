@@ -1,4 +1,5 @@
 import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
+import { businessDaysElapsed } from '@/lib/utils/business_days'
 import type { OrderStatus } from '@/types/database'
 
 // Reglas de elegibilidad de una devolución, CENTRALIZADAS aquí (módulo puro,
@@ -7,31 +8,24 @@ import type { OrderStatus } from '@/types/database'
 // helpers solo deciden qué mostrar/habilitar en la UI para no ofrecer una
 // acción que el servidor va a rechazar.
 
-// Cuenta los días hábiles (lun-vie) transcurridos DESPUÉS de `from` hasta
-// hoy. El día de entrega es el día 0. Sin calendario de festivos — espejo
-// de within_business_days() en Postgres.
-export function businessDaysSince(from: Date, now: Date = new Date()): number {
-  const start = new Date(from.getFullYear(), from.getMonth(), from.getDate())
-  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate())
-  if (end <= start) return 0
-
-  let counted = 0
-  const cursor = new Date(start)
-  cursor.setDate(cursor.getDate() + 1)
-  while (cursor <= end) {
-    const dow = cursor.getDay() // 0 dom ... 6 sáb
-    if (dow !== 0 && dow !== 6) counted += 1
-    cursor.setDate(cursor.getDate() + 1)
-  }
-  return counted
-}
-
-export function isWithinReturnWindow(deliveredAt: string | null | undefined, now: Date = new Date()): boolean {
+// La ventana se cuenta SIEMPRE desde orders.delivered_at (el instante exacto
+// en que el pedido pasó a 'delivered', sellado por el trigger
+// orders_stamp_lifecycle_dates — ver 20261009000001). Nunca desde created_at
+// ni ninguna otra fecha. El día de la entrega es el día 0; a partir de ahí
+// se cuentan días hábiles (lun-vie, hora de Bogotá) reutilizando
+// businessDaysElapsed — la MISMA fórmula que usa el resto del proyecto
+// (PQRSF) y espejo de within_business_days() en Postgres. Sábados y domingos
+// no descuentan.
+export function isWithinReturnWindow(
+  deliveredAt: string | null | undefined,
+  nowISO: string = new Date().toISOString()
+): boolean {
   if (!deliveredAt) return false
-  const delivered = new Date(deliveredAt)
-  if (Number.isNaN(delivered.getTime())) return false
-  if (delivered > now) return true
-  return businessDaysSince(delivered, now) <= RETURN_WINDOW_BUSINESS_DAYS
+  if (Number.isNaN(new Date(deliveredAt).getTime())) return false
+  // businessDaysElapsed devuelve 0 si `nowISO` no supera el día de entrega
+  // (incluida una entrega registrada "en el futuro"): recién entregado =>
+  // 0 días hábiles => dentro de la ventana, con los 5 días completos.
+  return businessDaysElapsed(deliveredAt, nowISO) <= RETURN_WINDOW_BUSINESS_DAYS
 }
 
 // Un pedido admite iniciar una solicitud de devolución si está entregado y
@@ -40,9 +34,9 @@ export function isWithinReturnWindow(deliveredAt: string | null | undefined, now
 export function isOrderReturnEligible(
   status: OrderStatus,
   deliveredAt: string | null | undefined,
-  now: Date = new Date()
+  nowISO: string = new Date().toISOString()
 ): boolean {
-  return status === 'delivered' && isWithinReturnWindow(deliveredAt, now)
+  return status === 'delivered' && isWithinReturnWindow(deliveredAt, nowISO)
 }
 
 // Cantidad de una línea que todavía puede devolverse.
