@@ -7,6 +7,8 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { RETURN_STATUS_LABELS } from '@/lib/returns/return_constants'
 import ReturnStatusManager from '@/components/admin/ReturnStatusManager'
 import ReturnItemDetail from '@/components/returns/ReturnItemDetail'
+import DownloadReturnPdfButton from '@/components/returns/DownloadReturnPdfButton'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -46,10 +48,18 @@ export default async function AdminReturnDetailPage({ params }: { params: Promis
           Volver a la lista
         </Link>
 
-        <h1 className="text-2xl font-semibold">Devolución {ret.number}</h1>
-        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
-          {formatOrderDate(ret.created_at)} · {formatOrderTime(ret.created_at)}
-        </p>
+        <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div>
+            <h1 className="text-2xl font-semibold inline-flex items-center gap-2">
+              Devolución {ret.number}
+              <CopyReferenceButton reference={ret.number} entityLabel="Número de devolución" />
+            </h1>
+            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">
+              {formatOrderDate(ret.created_at)} · {formatOrderTime(ret.created_at)}
+            </p>
+          </div>
+          <DownloadReturnPdfButton ret={ret} context="admin" />
+        </div>
       </div>
 
       <Section title="Gestión">
@@ -70,7 +80,10 @@ export default async function AdminReturnDetailPage({ params }: { params: Promis
               )
             }
           />
-          <Field label="Valor de los productos" value={formatMoney(itemsTotal)} />
+          <Field
+            label="Valor de los productos"
+            value={<span className="font-bold">{formatMoney(itemsTotal)}</span>}
+          />
           <Field
             label="Guía de recogida"
             value={
@@ -136,7 +149,13 @@ export default async function AdminReturnDetailPage({ params }: { params: Promis
             <div />
             <Field
               label="Valor reembolsado"
-              value={ret.refund_amount != null ? formatMoney(ret.refund_amount) : '—'}
+              value={
+                ret.refund_amount != null ? (
+                  <span className="font-bold">{formatMoney(ret.refund_amount)}</span>
+                ) : (
+                  '—'
+                )
+              }
             />
             <Field label="Medio de reembolso" value={ret.refund_method || '—'} />
             <Field label="Referencia" value={ret.refund_reference || '—'} />

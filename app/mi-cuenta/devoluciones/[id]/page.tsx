@@ -8,6 +8,8 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { RETURN_STATUS_LABELS } from '@/lib/returns/return_constants'
 import { ReturnStatusBadge } from '@/components/returns/ReturnStatusBadge'
 import ReturnItemDetail from '@/components/returns/ReturnItemDetail'
+import DownloadReturnPdfButton from '@/components/returns/DownloadReturnPdfButton'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 export default async function MiDevolucionDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -31,13 +33,19 @@ export default async function MiDevolucionDetallePage({ params }: { params: Prom
         </Link>
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
-            <h2 className="text-lg font-semibold">Devolución {ret.number}</h2>
+            <h2 className="text-lg font-semibold inline-flex items-center gap-2">
+              Devolución {ret.number}
+              <CopyReferenceButton reference={ret.number} entityLabel="Número de devolución" />
+            </h2>
             <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">
               {formatOrderDate(ret.created_at)}
               {ret.order_reference ? ` · Pedido ${ret.order_reference}` : ''}
             </p>
           </div>
-          <ReturnStatusBadge status={ret.status} />
+          <div className="flex items-center gap-3">
+            <ReturnStatusBadge status={ret.status} />
+            <DownloadReturnPdfButton ret={ret} context="customer" />
+          </div>
         </div>
       </div>
 
@@ -87,7 +95,11 @@ export default async function MiDevolucionDetallePage({ params }: { params: Prom
             Reembolso
           </h3>
           <p className="text-sm text-gray-700 dark:text-gray-300">
-            {ret.refund_amount != null ? formatMoney(ret.refund_amount) : ''}
+            {ret.refund_amount != null && (
+              <span className="font-bold text-gray-900 dark:text-gray-100">
+                {formatMoney(ret.refund_amount)}
+              </span>
+            )}
             {ret.refund_method ? ` · ${ret.refund_method}` : ''} · {formatOrderDate(ret.refunded_at)}
           </p>
         </section>

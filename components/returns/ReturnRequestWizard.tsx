@@ -9,11 +9,17 @@ import { createClient } from '@/lib/supabase/client'
 import { createReturnAction, type CreateReturnPayloadItem } from '@/lib/actions/return_actions'
 import { formatMoney } from '@/lib/utils/format_money'
 import {
+  RETURN_EVIDENCE_ACCEPT_ATTR,
+  RETURN_EVIDENCE_IMAGE_MAX_BYTES,
+  RETURN_EVIDENCE_MAX_FILES,
+  RETURN_EVIDENCE_VIDEO_MAX_BYTES,
   RETURN_REASON_OPTIONS,
   RETURN_WINDOW_BUSINESS_DAYS,
-  reasonRequiresEvidence,
+  isReturnEvidenceVideo,
+  returnEvidenceMimeFromExt,
 } from '@/lib/returns/return_constants'
 import { returnableQuantity } from '@/lib/returns/return_eligibility'
+import { getDepartments, getMunicipalitiesByDepartment } from '@/lib/data/colombia_locations'
 import type { ReturnableOrderItem, ReturnReason } from '@/types/database'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
@@ -21,7 +27,7 @@ import ComboComposition from '@/components/ui/ComboComposition'
 import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 const EVIDENCE_BUCKET = 'return-evidence'
-const MAX_EVIDENCE_PER_ITEM = 5
+const DEPARTMENTS = getDepartments()
 
 type SelectionState = {
   selected: boolean
@@ -44,6 +50,8 @@ type Props = {
 
 const inputClass =
   'w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100'
+const selectClass =
+  'w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 disabled:bg-gray-100 disabled:text-gray-400 disabled:cursor-not-allowed dark:disabled:bg-gray-800 dark:disabled:text-gray-500'
 
 // Encabezado de progreso — mismo lenguaje visual que el Checkout
 // (CheckoutStepsHeader): círculos grandes numerados, check al completar,
@@ -89,6 +97,57 @@ function StepsHeader({ current, steps }: { current: number; steps: string[] }) {
         )
       })}
     </ol>
+  )
+}
+
+// Miniatura de un adjunto (foto o video) ya subido — reutilizada en el Paso
+// 3 y en el resumen del Paso 4.
+function EvidenceThumb({
+  path,
+  preview,
+  onRemove,
+}: {
+  path: string
+  preview: string
+  onRemove?: () => void
+}) {
+  const isVideo = isReturnEvidenceVideo(path)
+  return (
+    <span className="relative shrink-0">
+      {preview ? (
+        isVideo ? (
+          <video
+            src={preview}
+            controls
+            preload="metadata"
+            className="w-20 h-20 object-cover rounded-lg border bg-black dark:border-gray-800"
+          />
+        ) : (
+          <Image
+            src={preview}
+            alt="Adjunto"
+            width={80}
+            height={80}
+            className="w-20 h-20 object-cover rounded-lg border dark:border-gray-800"
+            unoptimized
+          />
+        )
+      ) : (
+        <span className="w-20 h-20 rounded-lg border dark:border-gray-800 flex items-center justify-center text-[10px] text-gray-400">
+          {isVideo ? 'Video' : 'OK'}
+        </span>
+      )}
+      {onRemove && (
+        <button
+          type="button"
+          onClick={onRemove}
+          className="absolute -top-2 -right-2 bg-black text-white rounded-full p-0.5 dark:bg-white dark:text-black"
+          aria-label="Quitar adjunto"
+        >
+          <X size={12} />
+        </button>
+      )}
+    </span>
   )
 }
 
@@ -142,24 +201,55 @@ export default function ReturnRequestWizard({
     .filter(([, s]) => s.selected)
     .map(([id]) => id)
 
+  const totalEvidence = selectedIds.reduce((n, id) => n + sel[id].evidencePaths.length, 0)
+  const evidenceRoom = RETURN_EVIDENCE_MAX_FILES - totalEvidence
+
   function patch(id: string, next: Partial<SelectionState>) {
     setSel((prev) => ({ ...prev, [id]: { ...prev[id], ...next } }))
   }
 
+  function fileTooBig(file: File): boolean {
+    const isVideo = file.type.startsWith('video/') || isReturnEvidenceVideo(file.name)
+    const max = isVideo ? RETURN_EVIDENCE_VIDEO_MAX_BYTES : RETURN_EVIDENCE_IMAGE_MAX_BYTES
+    return file.size > max
+  }
+
   async function handleUpload(id: string, files: FileList | null) {
     if (!files || files.length === 0) return
-    const state = sel[id]
-    const room = MAX_EVIDENCE_PER_ITEM - state.evidencePaths.length
-    const toUpload = Array.from(files).slice(0, Math.max(0, room))
-    if (toUpload.length === 0) return
 
-    patch(id, { uploading: true, uploadError: null })
+    // Límite GLOBAL de 5 archivos (cualquier combinación de fotos y videos)
+    // — se cuenta contra el total ya subido en todas las líneas.
+    const room = RETURN_EVIDENCE_MAX_FILES - totalEvidence
+    if (room <= 0) {
+      patch(id, { uploadError: `Ya alcanzaste el máximo de ${RETURN_EVIDENCE_MAX_FILES} archivos en total.` })
+      return
+    }
+
+    const picked = Array.from(files)
+    let notice: string | null = null
+    let toUpload = picked
+    if (picked.length > room) {
+      toUpload = picked.slice(0, room)
+      notice = `Solo puedes adjuntar ${room} archivo${room === 1 ? '' : 's'} más (máximo ${RETURN_EVIDENCE_MAX_FILES} en total).`
+    }
+
+    const oversized = toUpload.filter(fileTooBig)
+    if (oversized.length > 0) {
+      toUpload = toUpload.filter((f) => !fileTooBig(f))
+      notice = 'Algunos archivos superan el tamaño permitido (10 MB para fotos, 50 MB para videos) y no se adjuntaron.'
+    }
+    if (toUpload.length === 0) {
+      patch(id, { uploadError: notice ?? 'No se pudo adjuntar el archivo.' })
+      return
+    }
+
+    patch(id, { uploading: true, uploadError: notice })
     try {
       for (const file of toUpload) {
-        const ext = file.name.split('.').pop() ?? 'jpg'
+        const ext = (file.name.split('.').pop() ?? 'jpg').toLowerCase()
         const path = `${userId}/${crypto.randomUUID()}.${ext}`
         const { error: upErr } = await supabase.storage.from(EVIDENCE_BUCKET).upload(path, file, {
-          contentType: file.type || 'image/jpeg',
+          contentType: file.type || returnEvidenceMimeFromExt(ext),
           upsert: false,
         })
         if (upErr) throw upErr
@@ -176,7 +266,7 @@ export default function ReturnRequestWizard({
         }))
       }
     } catch {
-      patch(id, { uploadError: 'No se pudo subir la imagen. Intenta de nuevo.' })
+      patch(id, { uploadError: 'No se pudo subir el archivo. Intenta de nuevo.' })
     } finally {
       patch(id, { uploading: false })
     }
@@ -194,14 +284,15 @@ export default function ReturnRequestWizard({
 
   // --- Validación por paso ---
   const step1Valid = selectedIds.length > 0
-  const step2Valid = selectedIds.every((id) => sel[id].reason !== '')
-  const step3Valid = selectedIds.every(
-    (id) => !reasonRequiresEvidence(sel[id].reason as ReturnReason) || sel[id].evidencePaths.length > 0
+  const step2Valid = selectedIds.every(
+    (id) => sel[id].reason !== '' && sel[id].reasonDetail.trim() !== ''
   )
+  const step3Valid = totalEvidence >= 1 && !selectedIds.some((id) => sel[id].uploading)
+  const pickupMunicipalities = getMunicipalitiesByDepartment(pickup.department)
   const step4Valid =
     pickup.address.trim() !== '' &&
-    pickup.city.trim() !== '' &&
     pickup.department.trim() !== '' &&
+    pickupMunicipalities.includes(pickup.city) &&
     accepted &&
     !selectedIds.some((id) => sel[id].uploading)
 
@@ -218,7 +309,7 @@ export default function ReturnRequestWizard({
         productName: meta.product_name,
         quantity: s.quantity,
         reason: s.reason as ReturnReason,
-        reasonDetail: s.reasonDetail,
+        reasonDetail: s.reasonDetail.trim(),
         evidencePaths: s.evidencePaths,
       }
     })
@@ -247,16 +338,16 @@ export default function ReturnRequestWizard({
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-8 text-center">
         <h2 className="text-lg font-semibold">Solicitud de devolución registrada</h2>
         <p className="mt-2 text-sm text-gray-600 dark:text-gray-400">
-          Tu número de devolución es <strong>{done.number}</strong>. Te contactaremos para coordinar
-          la recogida.
+          Te contactaremos para coordinar la recogida.
         </p>
+        <div className="mt-4 inline-flex items-center gap-2 rounded-lg border border-gray-200 dark:border-gray-800 px-4 py-2">
+          <span className="font-mono font-semibold text-black dark:text-gray-100">{done.number}</span>
+          <CopyReferenceButton reference={done.number} entityLabel="Número de devolución" />
+        </div>
         {done.emailWarning && (
-          <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{done.emailWarning}</p>
+          <p className="mt-3 text-xs text-amber-600 dark:text-amber-400">{done.emailWarning}</p>
         )}
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <span className="inline-flex items-center rounded-full border border-gray-300 px-4 py-2 text-sm dark:border-gray-700">
-            <CopyReferenceButton reference={done.number} entityLabel="Número de devolución" variant="label" />
-          </span>
           <Link
             href="/mi-cuenta/devoluciones"
             className="rounded-full bg-black px-5 py-2 text-sm font-medium text-white dark:bg-white dark:text-black"
@@ -347,7 +438,10 @@ export default function ReturnRequestWizard({
                     <ComboComposition combo={it.combo} className="mt-2" />
                   )}
                   <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
-                    {formatMoney(it.unit_price)} c/u
+                    <span className="font-bold text-gray-900 dark:text-gray-100">
+                      {formatMoney(it.unit_price)}
+                    </span>{' '}
+                    c/u
                   </p>
                   {s.selected && (
                     <div className="mt-2 flex items-center gap-2">
@@ -375,12 +469,13 @@ export default function ReturnRequestWizard({
         </div>
       )}
 
-      {/* Paso 2 — motivo */}
+      {/* Paso 2 — motivo + "Cuéntanos más" (obligatorio) */}
       {step === 2 && (
         <div className="flex flex-col gap-5">
           {selectedIds.map((id) => {
             const meta = eligibleItems.find((it) => it.order_item_id === id)!
             const s = sel[id]
+            const detailMissing = s.reasonDetail.trim() === ''
             return (
               <div key={id} className="border rounded-xl p-4 dark:border-gray-800">
                 <p className="text-sm font-medium mb-1">
@@ -402,72 +497,77 @@ export default function ReturnRequestWizard({
                     </option>
                   ))}
                 </select>
+
+                <label className="block text-sm font-medium mt-3 mb-1">
+                  Cuéntanos más sobre lo ocurrido{' '}
+                  <span className="text-red-600 dark:text-red-400">*</span>
+                </label>
+                <p className="text-xs text-gray-500 dark:text-gray-400 mb-1.5">
+                  Describe detalladamente el motivo de tu devolución. Sé lo más explícito posible para
+                  que podamos entender tu caso y ayudarte de la mejor manera.
+                </p>
                 <textarea
                   value={s.reasonDetail}
                   onChange={(e) => patch(id, { reasonDetail: e.target.value })}
-                  rows={2}
-                  placeholder="Cuéntanos más (opcional)"
-                  className={`${inputClass} mt-2`}
+                  rows={3}
+                  placeholder="Ej: la costura del lado izquierdo viene descosida y el estampado tiene una mancha…"
+                  className={inputClass}
                 />
+                {detailMissing && (
+                  <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                    Este campo es obligatorio. Explica con detalle lo ocurrido.
+                  </p>
+                )}
               </div>
             )
           })}
         </div>
       )}
 
-      {/* Paso 3 — evidencias */}
+      {/* Paso 3 — evidencias (fotos + videos) */}
       {step === 3 && (
         <div className="flex flex-col gap-5">
-          <p className="text-sm text-gray-600 dark:text-gray-400">
-            Adjunta fotos del producto. Es obligatorio para motivos como producto averiado,
-            equivocado o con defecto de fábrica.
-          </p>
+          <div className="text-sm text-gray-600 dark:text-gray-400 flex flex-col gap-1.5">
+            <p>
+              Adjunta al menos <strong>1 archivo</strong> y hasta un{' '}
+              <strong>máximo de {RETURN_EVIDENCE_MAX_FILES}</strong> en total (cualquier combinación
+              de fotos y videos).
+            </p>
+            <p>
+              También puedes grabar un video del producto explicando el caso con más detalle. Esto
+              puede ayudarnos a entender mejor lo ocurrido.
+            </p>
+            <p className="text-xs text-gray-500 dark:text-gray-500">
+              {totalEvidence} de {RETURN_EVIDENCE_MAX_FILES} archivos adjuntados.
+            </p>
+          </div>
           {selectedIds.map((id) => {
             const meta = eligibleItems.find((it) => it.order_item_id === id)!
             const s = sel[id]
-            const required = reasonRequiresEvidence(s.reason as ReturnReason)
             return (
               <div key={id} className="border rounded-xl p-4 dark:border-gray-800">
-                <p className="text-sm font-medium">
-                  {meta.product_name}{' '}
-                  {required && <span className="text-red-600 dark:text-red-400">*</span>}
-                </p>
+                <p className="text-sm font-medium">{meta.product_name}</p>
                 <div className="flex flex-wrap gap-2 mt-2">
                   {s.evidencePreviews.map((src, i) => (
-                    <span key={s.evidencePaths[i]} className="relative">
-                      {src ? (
-                        <Image
-                          src={src}
-                          alt="Evidencia"
-                          width={64}
-                          height={64}
-                          className="w-16 h-16 object-cover rounded-lg border dark:border-gray-800"
-                          unoptimized
-                        />
-                      ) : (
-                        <span className="w-16 h-16 rounded-lg border dark:border-gray-800 flex items-center justify-center text-[10px] text-gray-400">
-                          OK
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => removeEvidence(id, i)}
-                        className="absolute -top-2 -right-2 bg-black text-white rounded-full p-0.5 dark:bg-white dark:text-black"
-                        aria-label="Quitar imagen"
-                      >
-                        <X size={12} />
-                      </button>
-                    </span>
+                    <EvidenceThumb
+                      key={s.evidencePaths[i]}
+                      path={s.evidencePaths[i]}
+                      preview={src}
+                      onRemove={() => removeEvidence(id, i)}
+                    />
                   ))}
-                  {s.evidencePaths.length < MAX_EVIDENCE_PER_ITEM && (
-                    <label className="w-16 h-16 rounded-lg border border-dashed dark:border-gray-700 flex items-center justify-center cursor-pointer text-xs text-gray-400 hover:border-gray-400">
+                  {evidenceRoom > 0 && (
+                    <label className="w-20 h-20 rounded-lg border border-dashed dark:border-gray-700 flex items-center justify-center cursor-pointer text-xs text-gray-400 hover:border-gray-400">
                       {s.uploading ? <Loader2 size={16} className="animate-spin" /> : '+'}
                       <input
                         type="file"
-                        accept="image/jpeg,image/png,image/webp"
+                        accept={RETURN_EVIDENCE_ACCEPT_ATTR}
                         multiple
                         className="hidden"
-                        onChange={(e) => handleUpload(id, e.target.files)}
+                        onChange={(e) => {
+                          handleUpload(id, e.target.files)
+                          e.target.value = ''
+                        }}
                       />
                     </label>
                   )}
@@ -483,54 +583,141 @@ export default function ReturnRequestWizard({
 
       {/* Paso 4 — recogida + resumen */}
       {step === 4 && (
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-6">
           <div>
             <h3 className="text-sm font-semibold mb-3">Dirección de recogida</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1">
+                  Departamento <span className="text-red-600 dark:text-red-400">*</span>
+                </label>
+                <select
+                  value={pickup.department}
+                  onChange={(e) => setPickup({ ...pickup, department: e.target.value, city: '' })}
+                  className={selectClass}
+                >
+                  <option value="" disabled>
+                    Seleccione departamento
+                  </option>
+                  {DEPARTMENTS.map((d) => (
+                    <option key={d.name} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  className={`block text-xs font-medium mb-1 ${
+                    pickup.department ? 'text-gray-500 dark:text-gray-400' : 'text-gray-400 dark:text-gray-600'
+                  }`}
+                >
+                  Municipio <span className="text-red-600 dark:text-red-400">*</span>
+                </label>
+                <select
+                  value={pickup.city}
+                  onChange={(e) => setPickup({ ...pickup, city: e.target.value })}
+                  disabled={!pickup.department}
+                  className={selectClass}
+                >
+                  <option value="" disabled>
+                    Seleccione municipio
+                  </option>
+                  {pickupMunicipalities.map((m) => (
+                    <option key={m} value={m}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+              </div>
               <input
                 value={pickup.address}
                 onChange={(e) => setPickup({ ...pickup, address: e.target.value })}
                 placeholder="Dirección *"
-                className={inputClass}
-              />
-              <input
-                value={pickup.city}
-                onChange={(e) => setPickup({ ...pickup, city: e.target.value })}
-                placeholder="Municipio *"
-                className={inputClass}
-              />
-              <input
-                value={pickup.department}
-                onChange={(e) => setPickup({ ...pickup, department: e.target.value })}
-                placeholder="Departamento *"
-                className={inputClass}
+                className={`${inputClass} sm:col-span-2`}
               />
               <input
                 value={pickup.notes}
                 onChange={(e) => setPickup({ ...pickup, notes: e.target.value })}
                 placeholder="Indicaciones para la recogida (opcional)"
-                className={inputClass}
+                className={`${inputClass} sm:col-span-2`}
               />
             </div>
           </div>
 
           <div>
-            <h3 className="text-sm font-semibold mb-3">Resumen</h3>
-            <ul className="text-sm text-gray-700 dark:text-gray-300 flex flex-col gap-1">
+            <h3 className="text-sm font-semibold mb-3">Revisa tu solicitud</h3>
+            <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 border border-gray-100 dark:border-gray-800 rounded-xl px-4">
               {selectedIds.map((id) => {
                 const meta = eligibleItems.find((it) => it.order_item_id === id)!
                 const s = sel[id]
                 const reasonLabel =
                   RETURN_REASON_OPTIONS.find((r) => r.value === s.reason)?.label ?? ''
                 return (
-                  <li key={id}>
-                    {meta.product_name}
-                    {meta.product_reference ? ` (${meta.product_reference})` : ''} × {s.quantity} —{' '}
-                    {reasonLabel}
-                  </li>
+                  <div key={id} className="py-4 first:pt-4 last:pb-4">
+                    <div className="flex items-start gap-4">
+                      {meta.image_url ? (
+                        <Image
+                          src={meta.image_url}
+                          alt={meta.product_name}
+                          width={56}
+                          height={56}
+                          className="w-14 h-14 object-cover rounded-lg shrink-0"
+                        />
+                      ) : (
+                        <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
+                      )}
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium">{meta.product_name}</p>
+                        {meta.product_reference && (
+                          <TshirtReferenceBadge
+                            reference={meta.product_reference}
+                            size="sm"
+                            className="mt-0.5"
+                          />
+                        )}
+                        <div className="mt-1.5">
+                          <VariantDisplay
+                            color={meta.color || null}
+                            size={meta.size || null}
+                            displaySize="md"
+                          />
+                        </div>
+                        {meta.product_type === 'combo' && meta.combo && (
+                          <ComboComposition combo={meta.combo} className="mt-2" />
+                        )}
+                        <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+                          Cantidad: {s.quantity} ·{' '}
+                          <span className="font-bold text-gray-900 dark:text-gray-100">
+                            {formatMoney(meta.unit_price)}
+                          </span>{' '}
+                          c/u
+                        </p>
+                        <p className="text-sm mt-2">
+                          <span className="text-gray-400 dark:text-gray-500">Motivo: </span>
+                          {reasonLabel}
+                        </p>
+                        {s.reasonDetail.trim() && (
+                          <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">
+                            {s.reasonDetail.trim()}
+                          </p>
+                        )}
+                        {s.evidencePaths.length > 0 && (
+                          <div className="flex flex-wrap gap-2 mt-3">
+                            {s.evidencePreviews.map((src, i) => (
+                              <EvidenceThumb key={s.evidencePaths[i]} path={s.evidencePaths[i]} preview={src} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                      <p className="text-sm font-bold shrink-0">
+                        {formatMoney(meta.unit_price * s.quantity)}
+                      </p>
+                    </div>
+                  </div>
                 )
               })}
-            </ul>
+            </div>
           </div>
 
           <label className="flex items-start gap-3 text-sm cursor-pointer">

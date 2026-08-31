@@ -1,6 +1,6 @@
 import Image from 'next/image'
 import { formatMoney } from '@/lib/utils/format_money'
-import { RETURN_REASON_LABELS } from '@/lib/returns/return_constants'
+import { RETURN_REASON_LABELS, isReturnEvidenceVideo } from '@/lib/returns/return_constants'
 import type { ReturnDetailItem } from '@/types/database'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
@@ -12,8 +12,8 @@ import ComboComposition from '@/components/ui/ComboComposition'
 // (TshirtReferenceBadge), círculo de color + talla en negrilla
 // (VariantDisplay) y, si es un Combo, el desglose real de sus componentes
 // (ComboComposition). Encima de eso, lo propio de una devolución: motivo,
-// detalle y evidencias. Compartido por el detalle de Mi Cuenta y el del
-// Panel Admin — nunca una segunda representación de la fila.
+// detalle y evidencias (fotos y videos). Compartido por el detalle de Mi
+// Cuenta y el del Panel Admin — nunca una segunda representación de la fila.
 export default function ReturnItemDetail({ item }: { item: ReturnDetailItem }) {
   return (
     <div className="py-4 first:pt-0 last:pb-0">
@@ -44,7 +44,11 @@ export default function ReturnItemDetail({ item }: { item: ReturnDetailItem }) {
           )}
 
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-2">
-            Cantidad: {item.quantity} · {formatMoney(item.unit_price)} c/u
+            Cantidad: {item.quantity} ·{' '}
+            <span className="font-bold text-gray-900 dark:text-gray-100">
+              {formatMoney(item.unit_price)}
+            </span>{' '}
+            c/u
           </p>
 
           <p className="text-sm mt-2">
@@ -59,27 +63,41 @@ export default function ReturnItemDetail({ item }: { item: ReturnDetailItem }) {
 
           {item.evidence.length > 0 && (
             <div className="flex flex-wrap gap-2 mt-3">
-              {item.evidence.map((ev) =>
-                ev.signed_url ? (
+              {item.evidence.map((ev) => {
+                if (!ev.signed_url) {
+                  return (
+                    <span
+                      key={ev.id}
+                      className="text-xs text-gray-400 dark:text-gray-500 border dark:border-gray-800 rounded-lg px-2 py-1"
+                    >
+                      Adjunto no disponible
+                    </span>
+                  )
+                }
+                if (isReturnEvidenceVideo(ev.storage_path)) {
+                  return (
+                    <video
+                      key={ev.id}
+                      src={ev.signed_url}
+                      controls
+                      preload="metadata"
+                      className="w-28 h-28 object-cover rounded-lg border bg-black dark:border-gray-800"
+                    />
+                  )
+                }
+                return (
                   <a key={ev.id} href={ev.signed_url} target="_blank" rel="noopener noreferrer" className="block">
                     <Image
                       src={ev.signed_url}
                       alt="Evidencia"
-                      width={72}
-                      height={72}
-                      className="w-16 h-16 object-cover rounded-lg border dark:border-gray-800"
+                      width={112}
+                      height={112}
+                      className="w-20 h-20 object-cover rounded-lg border dark:border-gray-800"
                       unoptimized
                     />
                   </a>
-                ) : (
-                  <span
-                    key={ev.id}
-                    className="text-xs text-gray-400 dark:text-gray-500 border dark:border-gray-800 rounded-lg px-2 py-1"
-                  >
-                    Evidencia no disponible
-                  </span>
                 )
-              )}
+              })}
             </div>
           )}
         </div>

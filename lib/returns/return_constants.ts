@@ -54,6 +54,63 @@ export function reasonRequiresEvidence(reason: ReturnReason): boolean {
   return RETURN_REASONS_REQUIRING_EVIDENCE.includes(reason)
 }
 
+// ---------- Adjuntos (fotos + videos) ----------
+// Límite TOTAL de archivos por devolución — cualquier combinación de fotos
+// y videos (no 5 de cada uno). Espejo del check en create_return
+// (20261009000003) y en createReturnAction.
+export const RETURN_EVIDENCE_MIN_FILES = 1
+export const RETURN_EVIDENCE_MAX_FILES = 5
+
+// Mime types aceptados por el bucket privado `return-evidence`
+// (20261009000003_returns_evidence_media.sql) — se usan tal cual en el
+// atributo `accept` del <input type="file"> del asistente.
+export const RETURN_EVIDENCE_IMAGE_MIME = ['image/jpeg', 'image/png', 'image/webp'] as const
+export const RETURN_EVIDENCE_VIDEO_MIME = ['video/mp4', 'video/quicktime', 'video/webm'] as const
+export const RETURN_EVIDENCE_ACCEPT_ATTR = [
+  ...RETURN_EVIDENCE_IMAGE_MIME,
+  ...RETURN_EVIDENCE_VIDEO_MIME,
+].join(',')
+
+// Topes de tamaño por tipo (el bucket topa a 50 MB globalmente; para las
+// imágenes se conserva el límite histórico de 10 MB).
+export const RETURN_EVIDENCE_IMAGE_MAX_BYTES = 10 * 1024 * 1024
+export const RETURN_EVIDENCE_VIDEO_MAX_BYTES = 50 * 1024 * 1024
+
+const RETURN_EVIDENCE_VIDEO_EXTS = ['mp4', 'mov', 'm4v', 'qt', 'webm']
+
+// ¿La ruta de un objeto de `return-evidence` corresponde a un video? Se
+// decide por extensión (return_item_evidence solo guarda storage_path;
+// las rutas se crean como `<uid>/<uuid>.<ext>`).
+export function isReturnEvidenceVideo(pathOrUrl: string): boolean {
+  const withoutQuery = pathOrUrl.split('?')[0]
+  const ext = withoutQuery.split('.').pop()?.toLowerCase() ?? ''
+  return RETURN_EVIDENCE_VIDEO_EXTS.includes(ext)
+}
+
+// Mime type a partir de la extensión, para el `contentType` del upload
+// cuando el navegador no lo informa (File.type vacío en algunos casos).
+export function returnEvidenceMimeFromExt(ext: string): string {
+  switch (ext.toLowerCase()) {
+    case 'png':
+      return 'image/png'
+    case 'webp':
+      return 'image/webp'
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg'
+    case 'mp4':
+    case 'm4v':
+      return 'video/mp4'
+    case 'mov':
+    case 'qt':
+      return 'video/quicktime'
+    case 'webm':
+      return 'video/webm'
+    default:
+      return 'application/octet-stream'
+  }
+}
+
 // ---------- Estados ----------
 export const RETURN_STATUS_OPTIONS: { value: ReturnStatus; label: string }[] = [
   { value: 'solicitud_recibida', label: 'Solicitud recibida' },

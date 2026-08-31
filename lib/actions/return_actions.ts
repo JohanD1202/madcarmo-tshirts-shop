@@ -18,6 +18,8 @@ import type {
   ReturnStatusEmailStatus,
 } from '@/lib/email/templates/return_status_update_email'
 import {
+  RETURN_EVIDENCE_MAX_FILES,
+  RETURN_EVIDENCE_MIN_FILES,
   RETURN_REASON_VALUES,
   RETURN_STATUS_VALUES,
   returnStatusSendsCustomerEmail,
@@ -78,6 +80,7 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
     if (!Array.isArray(payload.items) || payload.items.length === 0) {
       return { ok: false, error: 'Selecciona al menos un producto para devolver.' }
     }
+    let totalEvidence = 0
     for (const item of payload.items) {
       if (!item.orderItemId || !Number.isInteger(item.quantity) || item.quantity <= 0) {
         return { ok: false, error: 'Revisa las cantidades a devolver.' }
@@ -85,6 +88,19 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
       if (!RETURN_REASON_VALUES.includes(item.reason as ReturnReason)) {
         return { ok: false, error: 'Selecciona un motivo válido para cada producto.' }
       }
+      if (!(item.reasonDetail ?? '').trim()) {
+        return {
+          ok: false,
+          error: 'Describe con detalle el motivo de la devolución en "Cuéntanos más" para cada producto.',
+        }
+      }
+      totalEvidence += Array.isArray(item.evidencePaths) ? item.evidencePaths.length : 0
+    }
+    if (totalEvidence < RETURN_EVIDENCE_MIN_FILES) {
+      return { ok: false, error: 'Adjunta al menos 1 archivo (foto o video) a tu solicitud.' }
+    }
+    if (totalEvidence > RETURN_EVIDENCE_MAX_FILES) {
+      return { ok: false, error: 'Puedes adjuntar como máximo 5 archivos en total.' }
     }
     if (
       !payload.pickupAddress.trim() ||

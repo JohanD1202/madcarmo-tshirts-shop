@@ -156,10 +156,16 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
         </Column>
 
         <Column>
+          {/* El proceso de devolución se inicia desde un pedido entregado en
+              "Mis Pedidos" — no hay una página de devoluciones propia acá.
+              accountHref: con sesión navega directo; sin sesión pasa por
+              /login?next=... (mismo mecanismo que el resto de cards de
+              /mi-cuenta/*). */}
           <HelpCard
             icon={RotateCcw}
             title="Devoluciones"
             subtitle={['Realiza devoluciones', 'Historial de devoluciones']}
+            href={accountHref('/mi-cuenta/pedidos')}
           />
           {/* Reutiliza el modal de Guía de Tallas Unisex del storefront. */}
           <HelpCard
