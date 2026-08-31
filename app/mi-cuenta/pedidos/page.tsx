@@ -1,5 +1,9 @@
+import Link from 'next/link'
+import { RotateCcw } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth/get_current_user'
 import { getOrdersByProfile } from '@/lib/services/orders_service'
+import { isOrderReturnEligible } from '@/lib/returns/return_eligibility'
+import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
 import OrdersSection from '@/components/account/OrdersSection'
 
 export default async function PedidosPage() {
@@ -10,5 +14,25 @@ export default async function PedidosPage() {
 
   const orders = await getOrdersByProfile(user.id)
 
-  return <OrdersSection orders={orders} />
+  return (
+    <OrdersSection
+      orders={orders}
+      renderOrderFooter={(order) =>
+        isOrderReturnEligible(order.status, order.delivered_at) ? (
+          <Link
+            href={`/mi-cuenta/devoluciones/nueva?pedido=${order.id}`}
+            className="inline-flex items-center gap-2 rounded-full border border-gray-300 px-4 py-2 text-sm font-medium transition hover:border-black hover:bg-gray-50 dark:border-gray-700 dark:hover:border-gray-300 dark:hover:bg-gray-800"
+          >
+            <RotateCcw size={14} />
+            Solicitar devolución
+          </Link>
+        ) : order.status === 'delivered' ? (
+          <p className="text-xs text-gray-400 dark:text-gray-500">
+            El plazo para solicitar la devolución de este pedido ({RETURN_WINDOW_BUSINESS_DAYS} días
+            hábiles desde la entrega) ya venció.
+          </p>
+        ) : null
+      }
+    />
+  )
 }

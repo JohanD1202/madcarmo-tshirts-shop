@@ -71,7 +71,7 @@ export default function TerminosYCondicionesPage() {
       <div className="flex flex-col gap-12">
         <Section id="identificacion" title="1. Identificación y aceptación de los términos">
           <p>
-            Madcarmo (en adelante, «Madcarmo», «la tienda» o «nosotros») es una tienda en línea
+            Fundada en 2024, Madcarmo es una tienda en línea
             colombiana dedicada a la comercialización de camisetas, gorras y combos a través del sitio
             web <span className="font-medium">madcarmo.com</span> y de los canales de atención que en él
             se publican.

@@ -46,9 +46,9 @@ const STEPS: TutorialStep[] = [
     title: 'Paso 2.',
     body: (
       <p>
-        Selecciona los artículos que quieres comprar. Elige la talla, el color y la cantidad que
-        deseas y haz clic en <strong>“Agregar al carrito”</strong>. Así podrás añadirlos a tu carrito
-        de compras y seguir explorando otros productos antes de finalizar tu pedido.
+        Selecciona los artículos que quieres comprar. Elige la talla y la cantidad que deseas y haz
+        clic en <strong>“Agregar al carrito”</strong>. Así podrás añadirlos a tu carrito de compras y
+        seguir explorando otros productos antes de finalizar tu pedido.
       </p>
     ),
   },
@@ -136,8 +136,8 @@ const STEPS: TutorialStep[] = [
           ))}
         </ul>
         <p>
-          Una vez selecciones el método de pago, haz clic en{' '}
-          <strong>“Continuar con el pago”</strong>. ¡Y listo!
+          Una vez selecciones el método de pago, haz clic en <strong>“Finalizar compra”</strong>. ¡Y
+          listo!
         </p>
       </>
     ),
@@ -161,6 +161,7 @@ export default function ComoRedimirUnCuponPage() {
       }
       subtitle="Aplicar tu cupón de descuento es muy fácil. Solo sigue estos pasos:"
       steps={STEPS}
+      noteAlign="left"
       note={
         <>
           <strong>Nota:</strong> recibirás una confirmación de tu pedido en el correo registrado

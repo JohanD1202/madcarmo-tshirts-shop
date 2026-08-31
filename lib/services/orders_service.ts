@@ -308,7 +308,7 @@ export async function getOrdersByProfile(profileId: string): Promise<MyOrderWith
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('orders')
-    .select('id, reference, created_at, status, total')
+    .select('id, reference, created_at, status, total, delivered_at')
     .eq('profile_id', profileId)
     .order('created_at', { ascending: false })
 

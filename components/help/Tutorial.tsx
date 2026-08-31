@@ -25,6 +25,7 @@ export default function Tutorial({
   subtitle,
   steps,
   note,
+  noteAlign = 'center',
 }: {
   title: ReactNode
   subtitle: ReactNode
@@ -32,6 +33,11 @@ export default function Tutorial({
   // Aclaración opcional que se muestra centrada al final, después del
   // último paso (ej. qué pasa tras completar la compra).
   note?: ReactNode
+  // El bloque de la nota SIEMPRE va centrado en la página (mx-auto +
+  // max-w-2xl). `noteAlign` solo controla la alineación del texto dentro
+  // del bloque: 'center' (por defecto, como en "¿Cómo comprar…?") o 'left'
+  // (bloque centrado, texto a la izquierda).
+  noteAlign?: 'center' | 'left'
 }) {
   return (
     // Mismo gutter horizontal (px-6) que el resto del sitio; centrado con
@@ -78,7 +84,11 @@ export default function Tutorial({
       </div>
 
       {note && (
-        <p className="mx-auto mt-16 max-w-2xl text-center leading-relaxed text-gray-600 dark:text-gray-400 md:mt-24">
+        <p
+          className={`mx-auto mt-16 max-w-2xl leading-relaxed text-gray-600 dark:text-gray-400 md:mt-24 ${
+            noteAlign === 'left' ? 'text-left' : 'text-center'
+          }`}
+        >
           {note}
         </p>
       )}

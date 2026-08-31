@@ -779,6 +779,158 @@ export type PublicPqrsfLookup = Pick<
 // dos evoluciona.
 export type PqrsfPdfData = PublicPqrsfLookup
 
+// ============================================================
+// Sistema de devoluciones (ver 20261009000000_returns_system.sql)
+// ============================================================
+
+// Motivo por línea de devolución (return_items.reason). Slugs estables; las
+// etiquetas viven en RETURN_REASON_OPTIONS (lib/returns/return_constants.ts).
+export type ReturnReason =
+  | 'talla_incorrecta'
+  | 'color_incorrecto'
+  | 'producto_equivocado'
+  | 'producto_averiado'
+  | 'defecto_fabrica'
+  | 'no_cumple_descripcion'
+  | 'retracto'
+  | 'otro'
+
+// Ciclo de vida (returns.status). Nace en 'solicitud_recibida'; solo un
+// admin lo mueve, y solo hacia adelante (ver RETURN_STATUS_TRANSITIONS en
+// lib/returns/return_constants.ts y el trigger returns_prevent_status_regression).
+export type ReturnStatus =
+  | 'solicitud_recibida'
+  | 'en_revision'
+  | 'informacion_adicional_requerida'
+  | 'aprobada'
+  | 'recogida_pendiente'
+  | 'en_transito'
+  | 'recibida'
+  | 'en_inspeccion'
+  | 'aceptada'
+  | 'no_aceptada'
+  | 'reembolso_pendiente'
+  | 'reembolsada'
+  | 'rechazada'
+  | 'cerrada'
+
+export type ReturnInspectionResult = 'aceptada' | 'no_aceptada'
+
+export type ReturnRow = {
+  id: string
+  number: string
+  order_id: string
+  profile_id: string
+  customer_name: string
+  customer_email: string
+  customer_phone: string
+  pickup_address: string
+  pickup_city: string
+  pickup_department: string
+  pickup_notes: string
+  status: ReturnStatus
+  admin_notes: string
+  pickup_scheduled_at: string | null
+  tracking_number: string | null
+  carrier_info: string | null
+  received_at: string | null
+  inspection_result: ReturnInspectionResult | null
+  inspection_notes: string
+  refund_amount: number | null
+  refund_method: string | null
+  refund_reference: string | null
+  refunded_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ReturnItemRow = {
+  id: string
+  return_id: string
+  order_item_id: string
+  product_type: string
+  product_name: string
+  color: string
+  size: string
+  image_url: string
+  unit_price: number
+  quantity: number
+  reason: ReturnReason
+  reason_detail: string
+}
+
+// return_item_evidence.storage_path resuelto a una URL firmada (server-side).
+export type ReturnItemEvidence = {
+  id: string
+  return_item_id: string
+  storage_path: string
+  signed_url: string | null
+}
+
+export type ReturnStatusHistoryRow = {
+  id: string
+  return_id: string
+  status: ReturnStatus
+  previous_status: ReturnStatus | null
+  created_at: string
+}
+
+// Fila de get_returnable_order_items (RPC): una línea del pedido con el dato
+// de made_to_order y la cantidad ya comprometida en otras devoluciones.
+export type ReturnableOrderItem = {
+  order_item_id: string
+  product_type: string
+  product_id: string
+  product_name: string
+  color: string
+  size: string
+  image_url: string
+  unit_price: number
+  quantity: number
+  already_returned: number
+  made_to_order: boolean
+}
+
+// Una línea que el cliente pide devolver, tal como la envía el asistente a
+// createReturnAction / la RPC create_return.
+export type CreateReturnItemInput = {
+  orderItemId: string
+  quantity: number
+  reason: ReturnReason
+  reasonDetail: string
+  // Rutas en el bucket return-evidence (prefijo <uid>/...), ya subidas por
+  // el cliente antes de enviar el formulario.
+  evidencePaths: string[]
+}
+
+export type CreateReturnParams = {
+  orderId: string
+  items: CreateReturnItemInput[]
+  pickupAddress: string
+  pickupCity: string
+  pickupDepartment: string
+  pickupNotes: string
+}
+
+export type CreateReturnResult = { id: string; number: string }
+
+// Fila del listado de Admin → Devoluciones y de "Mis devoluciones".
+export type ReturnListItem = Pick<
+  ReturnRow,
+  'id' | 'number' | 'order_id' | 'customer_name' | 'status' | 'created_at'
+> & { order_reference: string | null; items_count: number }
+
+// Detalle completo: la fila + líneas + evidencias + historial + referencia
+// del pedido.
+export type ReturnDetail = ReturnRow & {
+  order_reference: string | null
+  items: (ReturnItemRow & { evidence: ReturnItemEvidence[] })[]
+  history: ReturnStatusHistoryRow[]
+}
+
+// Fila de "Devoluciones activas" en la ficha de Cliente (Admin → Clientes).
+export type CustomerReturnItem = Pick<ReturnRow, 'id' | 'number' | 'status' | 'created_at'>
+
 export type Address = {
   id: string
   profile_id: string
@@ -1135,6 +1287,10 @@ export type MyOrderListItem = {
   created_at: string
   status: OrderStatus
   total: number
+  // Momento en que el pedido pasó a 'delivered' (orders.delivered_at) —
+  // null si todavía no. Alimenta la ventana de solicitud de devolución
+  // (ver lib/returns/return_eligibility.ts).
+  delivered_at: string | null
 }
 
 // Producto comprado dentro de un pedido, tal como se muestra en

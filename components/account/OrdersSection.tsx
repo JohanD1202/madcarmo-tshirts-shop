@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import Image from 'next/image'
 import Link from 'next/link'
 import type { MyOrderWithItems } from '@/types/database'
@@ -34,7 +35,15 @@ function OrderItemRow({ item }: { item: MyOrderWithItems['items'][number] }) {
   )
 }
 
-function OrderCard({ order, href }: { order: MyOrderWithItems; href?: string }) {
+function OrderCard({
+  order,
+  href,
+  footer,
+}: {
+  order: MyOrderWithItems
+  href?: string
+  footer?: ReactNode
+}) {
   // Encabezado del pedido: enlace al detalle cuando se pasa `href` (Admin ->
   // Clientes reutiliza el detalle existente en /admin/pedidos/[id]); texto
   // plano en /mi-cuenta.
@@ -68,6 +77,8 @@ function OrderCard({ order, href }: { order: MyOrderWithItems; href?: string }) 
         <span className="text-sm font-medium text-gray-500 dark:text-gray-400">Total</span>
         <span className="text-sm font-bold">{formatMoney(order.total)}</span>
       </div>
+
+      {footer && <div className="mt-4 pt-4 border-t border-gray-100 dark:border-gray-800">{footer}</div>}
     </div>
   )
 }
@@ -81,6 +92,10 @@ type OrdersSectionProps = {
   // Si se pasa, cada pedido enlaza a hrefBase + order.id (ej.
   // '/admin/pedidos/' -> detalle de pedido existente).
   hrefBase?: string
+  // Contenido opcional al pie de cada card (ej. botón "Solicitar
+  // devolución" en /mi-cuenta/pedidos). Devuelve null para no mostrar nada
+  // en un pedido concreto.
+  renderOrderFooter?: (order: MyOrderWithItems) => ReactNode
 }
 
 export default function OrdersSection({
@@ -88,6 +103,7 @@ export default function OrdersSection({
   title = 'Pedidos',
   emptyText = 'Aún no tienes pedidos.',
   hrefBase,
+  renderOrderFooter,
 }: OrdersSectionProps) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
@@ -98,7 +114,12 @@ export default function OrdersSection({
       ) : (
         <div className="flex flex-col gap-4">
           {orders.map((order) => (
-            <OrderCard key={order.id} order={order} href={hrefBase ? `${hrefBase}${order.id}` : undefined} />
+            <OrderCard
+              key={order.id}
+              order={order}
+              href={hrefBase ? `${hrefBase}${order.id}` : undefined}
+              footer={renderOrderFooter?.(order)}
+            />
           ))}
         </div>
       )}
