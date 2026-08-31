@@ -1,13 +1,13 @@
 import Link from 'next/link'
-import Image from 'next/image'
 import { notFound } from 'next/navigation'
 import { ArrowLeft } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth/get_current_user'
 import { getReturnDetailForProfile } from '@/lib/services/return_service'
 import { formatOrderDate } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
-import { RETURN_REASON_LABELS, RETURN_STATUS_LABELS } from '@/lib/returns/return_constants'
+import { RETURN_STATUS_LABELS } from '@/lib/returns/return_constants'
 import { ReturnStatusBadge } from '@/components/returns/ReturnStatusBadge'
+import ReturnItemDetail from '@/components/returns/ReturnItemDetail'
 
 export default async function MiDevolucionDetallePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -54,55 +54,7 @@ export default async function MiDevolucionDetallePage({ params }: { params: Prom
         </h3>
         <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800">
           {ret.items.map((item) => (
-            <div key={item.id} className="py-4 first:pt-0 last:pb-0">
-              <div className="flex items-start gap-4">
-                {item.image_url ? (
-                  <Image
-                    src={item.image_url}
-                    alt={item.product_name}
-                    width={56}
-                    height={56}
-                    className="w-14 h-14 object-cover rounded-lg shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
-                )}
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm font-medium">{item.product_name}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5">
-                    {[item.color, item.size].filter(Boolean).join(' · ') || '—'} · Cantidad:{' '}
-                    {item.quantity}
-                  </p>
-                  <p className="text-sm mt-1">
-                    <span className="text-gray-400 dark:text-gray-500">Motivo: </span>
-                    {RETURN_REASON_LABELS[item.reason] ?? item.reason}
-                  </p>
-                  {item.reason_detail && (
-                    <p className="text-sm text-gray-600 dark:text-gray-400 whitespace-pre-line">
-                      {item.reason_detail}
-                    </p>
-                  )}
-                  {item.evidence.length > 0 && (
-                    <div className="flex flex-wrap gap-2 mt-2">
-                      {item.evidence.map((ev) =>
-                        ev.signed_url ? (
-                          <a key={ev.id} href={ev.signed_url} target="_blank" rel="noopener noreferrer">
-                            <Image
-                              src={ev.signed_url}
-                              alt="Evidencia"
-                              width={64}
-                              height={64}
-                              className="w-16 h-16 object-cover rounded-lg border dark:border-gray-800"
-                              unoptimized
-                            />
-                          </a>
-                        ) : null
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
+            <ReturnItemDetail key={item.id} item={item} />
           ))}
         </div>
         <div className="flex items-center justify-between pt-3 mt-1 border-t border-gray-100 dark:border-gray-800 text-sm">

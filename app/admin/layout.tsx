@@ -34,13 +34,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             Pedidos
           </Link>
           <Link
-            href="/admin/devoluciones"
-            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
-          >
-            <RotateCcw size={18} />
-            Devoluciones
-          </Link>
-          <Link
             href="/admin/stock"
             className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
           >
@@ -96,7 +89,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
             <PartyPopper size={18} />
             Campañas
           </Link>
-          {/* PQRSF va de último a propósito (FASE 5) — no reordenar el resto. */}
+          {/* Devoluciones y PQRSF van al final a propósito, en ese orden
+              (Devoluciones penúltimo, PQRSF último) — no reordenar el resto. */}
+          <Link
+            href="/admin/devoluciones"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+          >
+            <RotateCcw size={18} />
+            Devoluciones
+          </Link>
           <Link
             href="/admin/pqrsf"
             className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"

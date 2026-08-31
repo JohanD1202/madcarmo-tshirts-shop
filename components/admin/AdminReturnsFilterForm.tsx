@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { Search } from 'lucide-react'
-import { RETURN_STATUS_OPTIONS } from '@/lib/returns/return_constants'
+import { RETURN_ACTIVE_STATUS_OPTIONS } from '@/lib/returns/return_constants'
 import type { ReturnStatus } from '@/types/database'
 
 const SEARCH_DEBOUNCE_MS = 300
@@ -68,7 +68,7 @@ export default function AdminReturnsFilterForm({ initialQuery, initialStatus }: 
         aria-label="Filtrar por estado"
       >
         <option value="">Todos los estados</option>
-        {RETURN_STATUS_OPTIONS.map((option) => (
+        {RETURN_ACTIVE_STATUS_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>

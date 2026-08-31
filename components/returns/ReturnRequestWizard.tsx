@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Loader2, X } from 'lucide-react'
+import { Check, Loader2, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { createReturnAction, type CreateReturnPayloadItem } from '@/lib/actions/return_actions'
 import { formatMoney } from '@/lib/utils/format_money'
@@ -15,6 +15,10 @@ import {
 } from '@/lib/returns/return_constants'
 import { returnableQuantity } from '@/lib/returns/return_eligibility'
 import type { ReturnableOrderItem, ReturnReason } from '@/types/database'
+import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
+import VariantDisplay from '@/components/ui/VariantDisplay'
+import ComboComposition from '@/components/ui/ComboComposition'
+import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
 const EVIDENCE_BUCKET = 'return-evidence'
 const MAX_EVIDENCE_PER_ITEM = 5
@@ -40,6 +44,53 @@ type Props = {
 
 const inputClass =
   'w-full border rounded-lg px-3 py-2 text-sm outline-none focus:ring-2 focus:ring-black border-gray-300 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100'
+
+// Encabezado de progreso — mismo lenguaje visual que el Checkout
+// (CheckoutStepsHeader): círculos grandes numerados, check al completar,
+// líneas conectoras. Solo presentación; la navegación sigue por los
+// botones Atrás / Continuar.
+function StepsHeader({ current, steps }: { current: number; steps: string[] }) {
+  return (
+    <ol className="flex items-center gap-2 sm:gap-3 mb-10 overflow-x-auto pb-1 -mx-6 px-6 sm:mx-0 sm:px-0">
+      {steps.map((label, i) => {
+        const n = i + 1
+        const isActive = current === n
+        const isDone = current > n
+        return (
+          <li key={label} className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div className="flex items-center gap-2 sm:gap-3">
+              <span
+                className={`w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-sm font-semibold transition ${
+                  isActive
+                    ? 'bg-black text-white dark:bg-white dark:text-black'
+                    : isDone
+                      ? 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
+                      : 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500'
+                }`}
+              >
+                {isDone ? <Check size={16} /> : n}
+              </span>
+              <span
+                className={`text-sm font-medium whitespace-nowrap transition ${
+                  isActive
+                    ? 'text-black dark:text-gray-100'
+                    : isDone
+                      ? 'text-gray-500 dark:text-gray-400'
+                      : 'text-gray-400 dark:text-gray-500'
+                }`}
+              >
+                {label}
+              </span>
+            </div>
+            {i < steps.length - 1 && (
+              <span className="w-5 sm:w-10 h-px bg-gray-200 dark:bg-gray-700" aria-hidden="true" />
+            )}
+          </li>
+        )
+      })}
+    </ol>
+  )
+}
 
 export default function ReturnRequestWizard({
   orderId,
@@ -202,7 +253,10 @@ export default function ReturnRequestWizard({
         {done.emailWarning && (
           <p className="mt-2 text-xs text-amber-600 dark:text-amber-400">{done.emailWarning}</p>
         )}
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <span className="inline-flex items-center rounded-full border border-gray-300 px-4 py-2 text-sm dark:border-gray-700">
+            <CopyReferenceButton reference={done.number} entityLabel="Número de devolución" variant="label" />
+          </span>
           <Link
             href="/mi-cuenta/devoluciones"
             className="rounded-full bg-black px-5 py-2 text-sm font-medium text-white dark:bg-white dark:text-black"
@@ -236,26 +290,7 @@ export default function ReturnRequestWizard({
 
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
-      <ol className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-8 text-xs">
-        {steps.map((label, i) => (
-          <li key={label} className="flex items-center gap-2">
-            <span
-              className={`w-5 h-5 rounded-full flex items-center justify-center font-medium ${
-                step === i + 1
-                  ? 'bg-black text-white dark:bg-white dark:text-black'
-                  : step > i + 1
-                    ? 'bg-gray-200 text-gray-600 dark:bg-gray-700 dark:text-gray-300'
-                    : 'bg-gray-100 text-gray-400 dark:bg-gray-800 dark:text-gray-500'
-              }`}
-            >
-              {i + 1}
-            </span>
-            <span className={step === i + 1 ? 'font-medium' : 'text-gray-400 dark:text-gray-500'}>
-              {label}
-            </span>
-          </li>
-        ))}
-      </ol>
+      <StepsHeader current={step} steps={steps} />
 
       {/* Paso 1 — productos */}
       {step === 1 && (
@@ -264,7 +299,7 @@ export default function ReturnRequestWizard({
             Selecciona los productos que quieres devolver y la cantidad.
           </p>
           {hasMadeToOrder && (
-            <p className="text-xs text-gray-400 dark:text-gray-500">
+            <p className="text-xs text-gray-500 dark:text-gray-400">
               Los productos <strong>Bajo Pedido</strong> no admiten devolución y no aparecen en esta
               lista.
             </p>
@@ -289,18 +324,30 @@ export default function ReturnRequestWizard({
                   <Image
                     src={it.image_url}
                     alt={it.product_name}
-                    width={48}
-                    height={48}
-                    className="w-12 h-12 object-cover rounded-lg shrink-0"
+                    width={56}
+                    height={56}
+                    className="w-14 h-14 object-cover rounded-lg shrink-0"
                   />
                 ) : (
-                  <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
+                  <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
                 )}
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-medium">{it.product_name}</p>
-                  <p className="text-xs text-gray-500 dark:text-gray-400">
-                    {[it.color, it.size].filter(Boolean).join(' · ') || '—'} ·{' '}
-                    {formatMoney(it.unit_price)}
+                  {it.product_reference && (
+                    <TshirtReferenceBadge
+                      reference={it.product_reference}
+                      size="sm"
+                      className="mt-0.5"
+                    />
+                  )}
+                  <div className="mt-1.5">
+                    <VariantDisplay color={it.color || null} size={it.size || null} displaySize="md" />
+                  </div>
+                  {it.product_type === 'combo' && it.combo && (
+                    <ComboComposition combo={it.combo} className="mt-2" />
+                  )}
+                  <p className="text-xs text-gray-500 dark:text-gray-400 mt-1.5">
+                    {formatMoney(it.unit_price)} c/u
                   </p>
                   {s.selected && (
                     <div className="mt-2 flex items-center gap-2">
@@ -336,10 +383,13 @@ export default function ReturnRequestWizard({
             const s = sel[id]
             return (
               <div key={id} className="border rounded-xl p-4 dark:border-gray-800">
-                <p className="text-sm font-medium mb-2">
+                <p className="text-sm font-medium mb-1">
                   {meta.product_name}{' '}
                   <span className="text-gray-400 dark:text-gray-500">× {s.quantity}</span>
                 </p>
+                {meta.product_reference && (
+                  <TshirtReferenceBadge reference={meta.product_reference} size="sm" className="mb-2" />
+                )}
                 <select
                   value={s.reason}
                   onChange={(e) => patch(id, { reason: e.target.value as ReturnReason })}
@@ -474,7 +524,9 @@ export default function ReturnRequestWizard({
                   RETURN_REASON_OPTIONS.find((r) => r.value === s.reason)?.label ?? ''
                 return (
                   <li key={id}>
-                    {meta.product_name} × {s.quantity} — {reasonLabel}
+                    {meta.product_name}
+                    {meta.product_reference ? ` (${meta.product_reference})` : ''} × {s.quantity} —{' '}
+                    {reasonLabel}
                   </li>
                 )
               })}

@@ -848,6 +848,12 @@ export type ReturnItemRow = {
   id: string
   return_id: string
   order_item_id: string
+  // Snapshot congelado al crear la solicitud (ver
+  // 20261009000002_returns_flow_simplification.sql). product_id es
+  // referencia BLANDA — se usa para resolver EN VIVO la composición de un
+  // Combo. NULL en líneas de devoluciones anteriores a esa migración.
+  product_id: string | null
+  product_reference: string | null
   product_type: string
   product_name: string
   color: string
@@ -881,6 +887,9 @@ export type ReturnableOrderItem = {
   order_item_id: string
   product_type: string
   product_id: string
+  // Referencia congelada (MDC-0001... / referencia del combo). null en
+  // pedidos anteriores a 20260808000000.
+  product_reference: string | null
   product_name: string
   color: string
   size: string
@@ -889,6 +898,10 @@ export type ReturnableOrderItem = {
   quantity: number
   already_returned: number
   made_to_order: boolean
+  // Composición real de un Combo, resuelta EN VIVO contra `combo` por
+  // product_id (ver getReturnableOrderItems / resolveOrderItemsDetail).
+  // Solo presente cuando product_type === 'combo'.
+  combo?: AdminOrderItemCombo | null
 }
 
 // Una línea que el cliente pide devolver, tal como la envía el asistente a
@@ -921,10 +934,16 @@ export type ReturnListItem = Pick<
 > & { order_reference: string | null; items_count: number }
 
 // Detalle completo: la fila + líneas + evidencias + historial + referencia
-// del pedido.
+// del pedido. `combo` de cada línea: composición real resuelta EN VIVO
+// (buildDetail en return_service.ts), solo para product_type === 'combo'.
+export type ReturnDetailItem = ReturnItemRow & {
+  evidence: ReturnItemEvidence[]
+  combo?: AdminOrderItemCombo | null
+}
+
 export type ReturnDetail = ReturnRow & {
   order_reference: string | null
-  items: (ReturnItemRow & { evidence: ReturnItemEvidence[] })[]
+  items: ReturnDetailItem[]
   history: ReturnStatusHistoryRow[]
 }
 

@@ -2,15 +2,38 @@ import { createClient } from '@/lib/supabase/server'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { RETURN_STATUS_VALUES } from '@/lib/returns/return_constants'
 import { isValidReturnStatusTransition, validateReturnStatusChangeFields } from '@/lib/returns/return_status_rules'
+import { getComboCompositions } from '@/lib/services/combos_service'
 import type {
+  AdminOrderItemCombo,
   CreateReturnParams,
   CreateReturnResult,
   ReturnableOrderItem,
   ReturnListItem,
   ReturnDetail,
+  ReturnDetailItem,
   ReturnStatus,
   ReturnItemEvidence,
 } from '@/types/database'
+
+// Composición real de un Combo (Camisetas/Gorras, cantidad + referencia +
+// color) resuelta EN VIVO contra `combo` por product_id — MISMA resolución
+// que Admin → Pedidos / correos de pedido (getComboCompositions en
+// combos_service.ts), nunca un segundo mapeo. Se aplica a las líneas de
+// devolución con product_type === 'combo'; el resto queda igual.
+async function attachReturnItemCombos<T extends { product_type: string; product_id: string | null }>(
+  items: T[]
+): Promise<(T & { combo?: AdminOrderItemCombo | null })[]> {
+  const comboIds = items
+    .filter((it) => it.product_type === 'combo' && it.product_id)
+    .map((it) => it.product_id as string)
+  if (comboIds.length === 0) {
+    return items.map((it) => (it.product_type === 'combo' ? { ...it, combo: null } : it))
+  }
+  const byId = await getComboCompositions(comboIds)
+  return items.map((it) =>
+    it.product_type === 'combo' && it.product_id ? { ...it, combo: byId.get(it.product_id) ?? null } : it
+  )
+}
 
 const EVIDENCE_BUCKET = 'return-evidence'
 const SIGNED_URL_TTL_SECONDS = 60 * 60 // 1 h — se re-firma en cada render de servidor
@@ -27,7 +50,7 @@ export async function getReturnableOrderItems(orderId: string): Promise<Returnab
   const supabase = await createClient()
   const { data, error } = await supabase.rpc('get_returnable_order_items', { p_order_id: orderId })
   handleError(error)
-  return (data ?? []) as ReturnableOrderItem[]
+  return attachReturnItemCombos((data ?? []) as ReturnableOrderItem[])
 }
 
 // ============================================================
@@ -148,10 +171,22 @@ async function buildDetail(row: RawDetailRow): Promise<ReturnDetail> {
     .eq('id', row.order_id)
     .maybeSingle()
 
+  // Composición de Combo por línea (product_type === 'combo'), resuelta EN
+  // VIVO — misma lógica que Admin → Pedidos / correos, ver
+  // attachReturnItemCombos.
+  const rawItems = (row.return_items ?? []) as (RawDetailRow['return_items'][number] &
+    { product_type?: string; product_id?: string | null })[]
+  const comboByItemId = new Map<string, AdminOrderItemCombo | null>()
+  const comboRows = rawItems.filter((it) => it.product_type === 'combo' && it.product_id)
+  if (comboRows.length > 0) {
+    const byProductId = await getComboCompositions(comboRows.map((it) => it.product_id as string))
+    for (const it of comboRows) comboByItemId.set(it.id, byProductId.get(it.product_id as string) ?? null)
+  }
+
   // Firma las evidencias. createSignedUrl falla silenciosamente si la ruta
   // no existe / sin permiso -> signed_url null, la UI muestra "no disponible".
   const items = await Promise.all(
-    (row.return_items ?? []).map(async (item) => {
+    rawItems.map(async (item) => {
       const evidence: ReturnItemEvidence[] = await Promise.all(
         (item.return_item_evidence ?? []).map(async (ev) => {
           const { data: signed } = await supabase.storage
@@ -167,7 +202,11 @@ async function buildDetail(row: RawDetailRow): Promise<ReturnDetail> {
       )
       const { return_item_evidence: _drop, ...rest } = item
       void _drop
-      return { ...(rest as ReturnDetail['items'][number]), evidence }
+      return {
+        ...(rest as unknown as ReturnDetailItem),
+        evidence,
+        combo: item.product_type === 'combo' ? comboByItemId.get(item.id) ?? null : undefined,
+      }
     })
   )
 
@@ -302,6 +341,7 @@ export async function updateReturnStatus(
     carrierInfo: fields.carrierInfo,
     refundAmount: fields.refundAmount,
     refundMethod: fields.refundMethod,
+    note: fields.note,
   })
   if (fieldError) throw new AppError(fieldError, 'RETURN_STATUS_FIELDS_MISSING')
 
@@ -311,7 +351,13 @@ export async function updateReturnStatus(
   if (fields.trackingNumber?.trim()) patch.tracking_number = fields.trackingNumber.trim()
   if (fields.carrierInfo?.trim()) patch.carrier_info = fields.carrierInfo.trim()
   if (fields.pickupScheduledAt) patch.pickup_scheduled_at = fields.pickupScheduledAt
-  if (fields.inspectionNotes?.trim()) patch.inspection_notes = fields.inspectionNotes.trim()
+  // Nota de inspección: la explícita si viene; si no, la nota del avance
+  // (obligatoria para aceptada/no_aceptada) también queda en inspection_notes
+  // para que el detalle la muestre en su sección propia.
+  const inspectionNote = fields.inspectionNotes?.trim() || (
+    (status === 'aceptada' || status === 'no_aceptada') ? fields.note?.trim() : undefined
+  )
+  if (inspectionNote) patch.inspection_notes = inspectionNote
   if (fields.refundMethod?.trim()) patch.refund_method = fields.refundMethod.trim()
   if (fields.refundReference?.trim()) patch.refund_reference = fields.refundReference.trim()
   if (fields.refundAmount != null && !Number.isNaN(fields.refundAmount)) {

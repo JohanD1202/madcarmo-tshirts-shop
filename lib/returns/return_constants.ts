@@ -87,24 +87,74 @@ export const RETURN_ACTIVE_STATUSES: ReturnStatus[] = RETURN_STATUS_VALUES.filte
 )
 
 // ---------- Flujo forward-only ----------
-// Espejo EXACTO del trigger returns_prevent_status_regression en Postgres y
-// del check de la Server Action (lib/returns/return_status_rules.ts). Solo
-// avanza; 'cerrada' es terminal.
+// Espejo EXACTO del trigger returns_prevent_status_regression en Postgres
+// (ver 20261009000002_returns_flow_simplification.sql) y del check de la
+// Server Action (lib/returns/return_status_rules.ts). Solo avanza; 'cerrada'
+// es terminal.
+//
+// Flujo ACTIVO (el que ve un admin en devoluciones nuevas):
+//   solicitud_recibida → en_revision → (aprobada | rechazada)
+//   aprobada → en_transito → recibida → (aceptada | no_aceptada)
+//   aceptada → reembolsada → cerrada
+//   no_aceptada → cerrada ; rechazada → cerrada
+//
+// Estados RETIRADOS del flujo activo (informacion_adicional_requerida,
+// recogida_pendiente, en_inspeccion, reembolso_pendiente): ninguna
+// transición nueva entra a ellos, pero se conserva una salida para
+// devoluciones históricas que ya estén ahí (no se borran de la BD ni del
+// historial — ver migración).
 export const RETURN_STATUS_TRANSITIONS: Record<ReturnStatus, ReturnStatus[]> = {
   solicitud_recibida: ['en_revision'],
-  en_revision: ['informacion_adicional_requerida', 'aprobada', 'rechazada'],
-  informacion_adicional_requerida: ['aprobada', 'rechazada'],
-  aprobada: ['recogida_pendiente'],
-  recogida_pendiente: ['en_transito'],
+  en_revision: ['aprobada', 'rechazada'],
+  aprobada: ['en_transito'],
   en_transito: ['recibida'],
-  recibida: ['en_inspeccion'],
-  en_inspeccion: ['aceptada', 'no_aceptada'],
-  aceptada: ['reembolso_pendiente'],
+  recibida: ['aceptada', 'no_aceptada'],
+  aceptada: ['reembolsada'],
   no_aceptada: ['cerrada'],
-  reembolso_pendiente: ['reembolsada'],
   reembolsada: ['cerrada'],
   rechazada: ['cerrada'],
   cerrada: [],
+  // --- Salidas de estados retirados (solo devoluciones históricas) ---
+  informacion_adicional_requerida: ['aprobada', 'rechazada'],
+  recogida_pendiente: ['en_transito'],
+  en_inspeccion: ['aceptada', 'no_aceptada'],
+  reembolso_pendiente: ['reembolsada'],
+}
+
+// Estados retirados del flujo activo: no se ofrecen como destino en el
+// selector de una devolución nueva y no aparecen en el filtro del Panel
+// Admin, pero SIGUEN teniendo etiqueta/badge para poder mostrar
+// devoluciones históricas que los tengan.
+export const RETURN_RETIRED_STATUSES: ReturnStatus[] = [
+  'informacion_adicional_requerida',
+  'recogida_pendiente',
+  'en_inspeccion',
+  'reembolso_pendiente',
+]
+
+// Opciones de estado para filtros/selectores de devoluciones NUEVAS — la
+// lista completa menos los estados retirados (esos solo se ven en el
+// detalle de una devolución histórica).
+export const RETURN_ACTIVE_STATUS_OPTIONS = RETURN_STATUS_OPTIONS.filter(
+  (o) => !RETURN_RETIRED_STATUSES.includes(o.value)
+)
+
+// Cambios de estado que disparan un correo AL CLIENTE (nunca a admins). El
+// contenido de cada uno vive en RETURN_STATUS_EMAIL_COPY
+// (lib/email/templates/return_status_update_email.ts). 'cerrada' y
+// 'rechazada' NO envían correo — ver requisito 15 ("no tocar 'Cerrada'").
+export const RETURN_STATUS_CUSTOMER_EMAIL: ReturnStatus[] = [
+  'en_revision',
+  'aprobada',
+  'en_transito',
+  'recibida',
+  'aceptada',
+  'no_aceptada',
+  'reembolsada',
+]
+
+export function returnStatusSendsCustomerEmail(status: ReturnStatus): boolean {
+  return RETURN_STATUS_CUSTOMER_EMAIL.includes(status)
 }
 
 // Clases de badge por estado — mismo lenguaje visual que

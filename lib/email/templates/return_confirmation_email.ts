@@ -1,29 +1,41 @@
-import { escapeHtml, renderEmailLayout, type RenderedEmail } from './layout'
+import { escapeHtml, renderButton, renderEmailLayout, renderItemsTable, type RenderedEmail } from './layout'
+import { formatMoney } from '@/lib/utils/format_money'
+import { RETURN_REASON_LABELS } from '@/lib/returns/return_constants'
+import type { ReturnReason } from '@/types/database'
+import type { ReturnEmailItem } from './return_status_update_email'
 
 export type ReturnConfirmationEmailData = {
+  id: string
   number: string
   orderReference: string | null
-  // Líneas resumidas, ya formateadas por el llamador.
-  items: { name: string; quantity: number; reasonLabel: string }[]
+  // Mismas columnas resueltas que el resto del módulo (snapshot congelado +
+  // composición de Combo en vivo) — se pasan a renderItemsTable, el MISMO
+  // componente HTML de productos de los correos de pedido.
+  items: ReturnEmailItem[]
 }
 
 export type { RenderedEmail }
 
 // Correo al cliente confirmando que su solicitud de devolución quedó
 // registrada, con el número DEV-MDC-... Reutiliza el layout compartido de
-// Madcarmo (misma identidad visual que los correos de pedido / PQRSF).
+// Madcarmo y la tabla de productos con el mismo nivel de detalle que Admin →
+// Pedidos (nombre + referencia + color + talla + "Incluye:" para Combos).
 export function renderReturnConfirmationEmail({
+  id,
   number,
   orderReference,
   items,
 }: ReturnConfirmationEmailData): RenderedEmail {
-  const rowsHtml = items
+  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
+  const detailUrl = `${siteUrl}/mi-cuenta/devoluciones/${id}`
+
+  const reasonsList = items
+    .filter((it) => it.reason)
     .map(
-      (item) => `
-      <tr>
-        <td style="padding:4px 0; font-size:13px; color:#000000;">${escapeHtml(item.name)} × ${item.quantity}</td>
-        <td style="padding:4px 0; font-size:13px; color:#6b7280; text-align:right;">${escapeHtml(item.reasonLabel)}</td>
-      </tr>`
+      (it) =>
+        `<li style="margin:2px 0;">${escapeHtml(it.product_name ?? 'Producto')} × ${it.quantity}: ${escapeHtml(
+          RETURN_REASON_LABELS[it.reason as ReturnReason] ?? String(it.reason)
+        )}${it.reason_detail ? ` — ${escapeHtml(it.reason_detail)}` : ''}</li>`
     )
     .join('')
 
@@ -48,14 +60,16 @@ export function renderReturnConfirmationEmail({
       </tr>
     </table>
 
-    <table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="margin-bottom:20px;">
-      ${rowsHtml}
-    </table>
+    <p style="margin:16px 0 4px; font-size:12px; color:#6b7280; text-transform:uppercase; letter-spacing:0.05em;">Productos a devolver</p>
+    ${renderItemsTable(items, formatMoney)}
+    ${reasonsList ? `<ul style="margin:0 0 20px; padding-left:18px; font-size:13px; line-height:1.6; color:#6b7280;">${reasonsList}</ul>` : ''}
 
-    <p style="margin:0; font-size:13px; line-height:1.6; color:#6b7280;">
+    <p style="margin:0 0 20px; font-size:13px; line-height:1.6; color:#6b7280;">
       Puedes consultar el estado de tu devolución desde "Mi Cuenta → Devoluciones". Conserva este
       número para futuras consultas.
     </p>
+
+    <div style="margin-top:8px;">${renderButton(detailUrl, 'Ver mi devolución')}</div>
   `
 
   return {

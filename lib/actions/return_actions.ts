@@ -3,16 +3,50 @@
 import { revalidatePath } from 'next/cache'
 import { requireUser } from '@/lib/auth/require_user'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import { createReturn, updateReturnStatus, saveReturnAdminNotes, type ReturnAdminFields } from '@/lib/services/return_service'
-import { sendReturnConfirmationEmail } from '@/lib/email/return_email_service'
 import {
-  RETURN_REASON_LABELS,
+  createReturn,
+  updateReturnStatus,
+  saveReturnAdminNotes,
+  getAdminReturnDetail,
+  getReturnDetailForProfile,
+  type ReturnAdminFields,
+} from '@/lib/services/return_service'
+import { sendReturnConfirmationEmail, sendReturnStatusUpdateEmail } from '@/lib/email/return_email_service'
+import { sendReturnCreatedAdminNotifications } from '@/lib/notifications/return_notifications_service'
+import type {
+  ReturnEmailItem,
+  ReturnStatusEmailStatus,
+} from '@/lib/email/templates/return_status_update_email'
+import {
   RETURN_REASON_VALUES,
   RETURN_STATUS_VALUES,
+  returnStatusSendsCustomerEmail,
 } from '@/lib/returns/return_constants'
 import { AppError } from '@/lib/errors/app_error'
 import { errorMessage } from './action_state'
-import type { CreateReturnItemInput, ReturnReason, ReturnStatus } from '@/types/database'
+import type {
+  CreateReturnItemInput,
+  ReturnDetailItem,
+  ReturnReason,
+  ReturnStatus,
+} from '@/types/database'
+
+// Líneas de devolución resueltas (snapshot + composición de Combo en vivo)
+// -> forma que consumen las plantillas de correo (renderItemsTable).
+function toReturnEmailItems(items: ReturnDetailItem[]): ReturnEmailItem[] {
+  return items.map((it) => ({
+    product_name: it.product_name,
+    product_reference: it.product_reference,
+    product_type: (it.product_type as 'tshirt' | 'cap' | 'combo' | undefined) ?? undefined,
+    color: it.color,
+    size: it.size,
+    quantity: it.quantity,
+    unit_price: it.unit_price,
+    combo: it.combo,
+    reason: it.reason,
+    reason_detail: it.reason_detail,
+  }))
+}
 
 // ============================================================
 // Cliente — crear solicitud (Mi Cuenta → asistente de devolución)
@@ -60,7 +94,7 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
       return { ok: false, error: 'Completa la dirección de recogida.' }
     }
 
-    const { number } = await createReturn({
+    const { id: returnId, number } = await createReturn({
       orderId: payload.orderId,
       items: payload.items.map((item) => ({
         orderItemId: item.orderItemId,
@@ -80,14 +114,14 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
     try {
       const email = user.email
       if (email) {
+        // Ítems resueltos (referencia + composición de Combo) para que el
+        // correo tenga el mismo detalle que Admin → Pedidos.
+        const detail = await getReturnDetailForProfile(user.id, returnId)
         const result = await sendReturnConfirmationEmail(email, {
+          id: returnId,
           number,
           orderReference: payload.orderReference,
-          items: payload.items.map((item) => ({
-            name: item.productName,
-            quantity: item.quantity,
-            reasonLabel: RETURN_REASON_LABELS[item.reason as ReturnReason] ?? item.reason,
-          })),
+          items: toReturnEmailItems(detail?.items ?? []),
         })
         if (!result.ok) {
           emailWarning =
@@ -98,6 +132,10 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
       emailWarning =
         'Tu solicitud quedó registrada, pero no pudimos enviarte el correo de confirmación. Guarda tu número de devolución.'
     }
+
+    // Notificación a administradores (best-effort, nunca lanza — igual que
+    // el flujo de PQRSF / pedido nuevo).
+    await sendReturnCreatedAdminNotifications(returnId)
 
     revalidatePath('/mi-cuenta/devoluciones')
     revalidatePath('/admin/devoluciones')
@@ -114,7 +152,7 @@ export async function createReturnAction(payload: CreateReturnPayload): Promise<
 // ============================================================
 // Admin — gestión de la devolución
 // ============================================================
-export type UpdateReturnStatusResult = { error?: string }
+export type UpdateReturnStatusResult = { error?: string; emailWarning?: string }
 
 export async function updateReturnStatusAction(
   id: string,
@@ -131,8 +169,40 @@ export async function updateReturnStatusAction(
     revalidatePath('/admin/devoluciones')
     revalidatePath(`/admin/devoluciones/${id}`)
     revalidatePath('/mi-cuenta/devoluciones')
+    revalidatePath(`/mi-cuenta/devoluciones/${id}`)
 
-    return {}
+    // Correo AL CLIENTE por este cambio de estado (nunca a admins; nunca en
+    // 'cerrada' ni 'rechazada' — ver requisito 15). La devolución ya quedó
+    // actualizada: un fallo de correo se reporta como aviso, no revierte
+    // nada. Mismo criterio que createReturnAction.
+    let emailWarning: string | undefined
+    if (returnStatusSendsCustomerEmail(status)) {
+      try {
+        const detail = await getAdminReturnDetail(id)
+        if (detail?.customer_email) {
+          const result = await sendReturnStatusUpdateEmail(detail.customer_email, {
+            id: detail.id,
+            number: detail.number,
+            status: status as ReturnStatusEmailStatus,
+            orderReference: detail.order_reference,
+            items: toReturnEmailItems(detail.items),
+            adminNote: fields.note ?? null,
+            trackingNumber: detail.tracking_number,
+            carrierInfo: detail.carrier_info,
+            refundAmount: detail.refund_amount,
+          })
+          if (!result.ok) {
+            emailWarning =
+              'El estado se actualizó, pero no se pudo enviar el correo al cliente. Revisa e informa manualmente si es necesario.'
+          }
+        }
+      } catch {
+        emailWarning =
+          'El estado se actualizó, pero no se pudo enviar el correo al cliente. Revisa e informa manualmente si es necesario.'
+      }
+    }
+
+    return { emailWarning }
   } catch (err) {
     return { error: errorMessage(err, 'No se pudo actualizar la devolución') }
   }
