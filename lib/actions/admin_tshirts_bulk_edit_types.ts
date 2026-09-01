@@ -29,6 +29,8 @@ export type BulkEditItemInput = {
   tagIds?: string[]
   variants?: BulkEditVariantInput[]
   promotionId?: string | null
+  // AUSENTE = no tocar; PRESENTE = fijar made_to_order a este valor.
+  madeToOrder?: boolean
 }
 
 export type BulkEditInput = {

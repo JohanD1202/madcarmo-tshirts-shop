@@ -81,11 +81,14 @@ function ReferenceSlotRow({
   onChange,
   onRemove,
   placeholder,
+  productNoun,
 }: {
   slot: ReferenceSlot
   onChange: (value: string) => void
   onRemove: () => void
   placeholder: string
+  // 'camiseta' | 'gorra' — usado en el mensaje de "Bajo Pedido".
+  productNoun: string
 }) {
   return (
     <div className="flex flex-col gap-1">
@@ -99,7 +102,9 @@ function ReferenceSlotRow({
         />
         {slot.status === 'pending' && <Loader2 size={16} className="animate-spin text-gray-400 dark:text-gray-500 shrink-0" />}
         {slot.status === 'valid' && <Check size={16} className="text-green-600 dark:text-green-400 shrink-0" />}
-        {(slot.status === 'invalid' || slot.status === 'duplicate') && <X size={16} className="text-red-600 dark:text-red-400 shrink-0" />}
+        {(slot.status === 'invalid' || slot.status === 'duplicate' || slot.status === 'made_to_order') && (
+          <X size={16} className="text-red-600 dark:text-red-400 shrink-0" />
+        )}
         <button
           type="button"
           onClick={onRemove}
@@ -127,6 +132,11 @@ function ReferenceSlotRow({
       {slot.status === 'duplicate' && (
         <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
           <X size={12} /> Esta referencia ya está aplicada a este combo.
+        </p>
+      )}
+      {slot.status === 'made_to_order' && (
+        <p className="text-xs text-red-600 dark:text-red-400 flex items-center gap-1.5">
+          <X size={12} /> Esta {productNoun} es Bajo Pedido y no puede agregarse a un combo.
         </p>
       )}
     </div>
@@ -485,6 +495,7 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
               <ReferenceSlotRow
                 slot={slot}
                 placeholder="MDC-0001"
+                productNoun="camiseta"
                 onChange={(value) => tshirtSlots.updateSlot(slot.key, value)}
                 onRemove={() => tshirtSlots.removeSlot(slot.key)}
               />
@@ -543,6 +554,7 @@ const ComboProductsPicker = forwardRef<ComboProductsPickerHandle, ComboProductsP
               <ReferenceSlotRow
                 slot={slot}
                 placeholder="MDCG-0001"
+                productNoun="gorra"
                 onChange={(value) => capSlots.updateSlot(slot.key, value)}
                 onRemove={() => capSlots.removeSlot(slot.key)}
               />

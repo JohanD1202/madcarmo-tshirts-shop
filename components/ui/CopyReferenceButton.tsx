@@ -11,6 +11,10 @@ type CopyReferenceButtonProps = {
   // Pedidos). Mismo componente en todos los casos, sin duplicar la lógica
   // de copiado.
   variant?: 'icon' | 'label'
+  // Nombre de lo que se copia — se usa en el título, el aria-label, el texto
+  // del botón (variant 'label') y el toast. Por defecto 'Referencia' (uso
+  // histórico en Admin -> Pedidos). El Centro de PQRSF pasa 'Radicado'.
+  entityLabel?: string
 }
 
 // navigator.clipboard requiere un contexto seguro (https/localhost) y no
@@ -43,8 +47,13 @@ async function copyToClipboard(text: string): Promise<boolean> {
   }
 }
 
-export default function CopyReferenceButton({ reference, variant = 'icon' }: CopyReferenceButtonProps) {
+export default function CopyReferenceButton({
+  reference,
+  variant = 'icon',
+  entityLabel = 'Referencia',
+}: CopyReferenceButtonProps) {
   const { showToast } = useToast()
+  const lower = entityLabel.toLowerCase()
 
   async function handleClick(e: React.MouseEvent) {
     // Defensivo: si en algún punto este botón termina anidado dentro de un
@@ -53,20 +62,20 @@ export default function CopyReferenceButton({ reference, variant = 'icon' }: Cop
     e.stopPropagation()
 
     const copied = await copyToClipboard(reference)
-    if (copied) showToast(`Referencia ${reference} copiada`)
-    else showToast('No se pudo copiar la referencia', 'error')
+    if (copied) showToast(`${entityLabel} ${reference} ${entityLabel.endsWith('a') ? 'copiada' : 'copiado'}`)
+    else showToast(`No se pudo copiar ${lower === 'radicado' ? 'el' : 'la'} ${lower}`, 'error')
   }
 
   return (
     <button
       type="button"
       onClick={handleClick}
-      title="Copiar referencia"
-      aria-label={`Copiar referencia ${reference}`}
+      title={`Copiar ${lower}`}
+      aria-label={`Copiar ${lower} ${reference}`}
       className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-black dark:hover:text-gray-100 transition"
     >
       <Copy size={14} />
-      {variant === 'label' && 'Copiar referencia'}
+      {variant === 'label' && `Copiar ${lower}`}
     </button>
   )
 }

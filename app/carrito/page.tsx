@@ -8,7 +8,7 @@ import { useCheckoutBuyerInfo } from '@/hooks/useCheckoutBuyerInfo'
 import { useSavedAddresses } from '@/hooks/useSavedAddresses'
 import { useCheckoutProfileAutofill } from '@/hooks/useCheckoutProfileAutofill'
 import { useDiscountCode } from '@/hooks/useDiscountCode'
-import { computeCheckoutSummary } from '@/lib/checkout/checkout_utils'
+import { computeCheckoutSummary, computeRecipientName } from '@/lib/checkout/checkout_utils'
 import { syncBuyerInfoToProfile } from '@/lib/checkout/checkout_profile_sync'
 import { loadCheckoutStep, saveCheckoutStep, clearCheckoutStep } from '@/lib/checkout/checkout_step_storage'
 import {
@@ -17,9 +17,11 @@ import {
   clearPendingAddressSaveIntent,
 } from '@/lib/checkout/checkout_address_intent_storage'
 import { addAddressAction } from '@/lib/actions/account_actions'
+import { subscribeNewsletterFromCheckoutAction } from '@/lib/actions/newsletter_actions'
 import type { Address } from '@/types/database'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
+import CartLoading from '@/components/cart/CartLoading'
 import Accordion from '@/components/ui/Accordion'
 import CheckoutStepCard from '@/components/checkout/CheckoutStepCard'
 import CheckoutSummaryStep from '@/components/checkout/CheckoutSummaryStep'
@@ -86,7 +88,13 @@ export default function CarritoPage() {
   // renderiza varias veces a la vez (sidebar desktop + acordeón mobile +
   // paso 1), y todas deben reflejar el mismo cupón aplicado.
   const discountCode = useDiscountCode()
-  const summary = useMemo(() => computeCheckoutSummary(items, discountCode.applied), [items, discountCode.applied])
+  // La ciudad de envío alimenta el cálculo de envío (ver computeCheckoutSummary
+  // -> lib/shipping): recalcula solo, sin efectos, al cambiarla en el paso 3.
+  const shippingCity = buyerInfo.data.shippingAddress.city
+  const summary = useMemo(
+    () => computeCheckoutSummary(items, discountCode.applied, shippingCity),
+    [items, discountCode.applied, shippingCity]
+  )
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
   // predeterminada apenas ambas fuentes de datos están listas.
@@ -132,6 +140,10 @@ export default function CarritoPage() {
   // — mismo patrón "pristine + ref de una sola vez" que el efecto de
   // dirección de arriba, nunca pisa datos ya tipeados a mano o ya
   // guardados en localStorage de una sesión de checkout anterior.
+  // Último correo ya enviado a la suscripción del Newsletter en esta sesión
+  // de checkout (ver subscribeNewsletterIfOptedIn más abajo).
+  const newsletterSubscribedEmailRef = useRef<string | null>(null)
+
   const appliedProfileInfoRef = useRef(false)
   useEffect(() => {
     if (appliedProfileInfoRef.current) return
@@ -197,7 +209,14 @@ export default function CarritoPage() {
     clearCheckoutStep()
   }
 
-  if (isHydrated && items.length === 0) {
+  // Fase 2: el carrito se hidrata desde el servidor (cart_get). Mientras
+  // tanto se muestra un estado de carga en vez de un "carrito vacío" falso
+  // o un resumen en $0.
+  if (!isHydrated) {
+    return <CartLoading />
+  }
+
+  if (items.length === 0) {
     return <EmptyCart />
   }
 
@@ -237,6 +256,23 @@ export default function CarritoPage() {
     setCurrentStep(2)
   }
 
+  // Newsletter (Paso 2, primer checkbox "Quiero recibir el boletín
+  // informativo con promociones"). Se recuerda el último correo ya suscrito
+  // en esta sesión de checkout para no repetir la llamada si el comprador
+  // vuelve al paso 2 y pulsa "Continuar" otra vez (la suscripción es
+  // idempotente igual, esto solo evita la llamada de red redundante). Si
+  // cambia el correo, se vuelve a intentar.
+  function subscribeNewsletterIfOptedIn() {
+    if (!buyerInfo.data.newsletterOptIn) return
+    const email = buyerInfo.data.customer.email.trim().toLowerCase()
+    if (!email || newsletterSubscribedEmailRef.current === email) return
+    newsletterSubscribedEmailRef.current = email
+    // Sin await: suscribirse es un efecto secundario opcional, nunca un
+    // requisito para avanzar. Un fallo se registra en el servidor y no se
+    // le muestra al comprador (no es una acción que él haya "enviado").
+    void subscribeNewsletterFromCheckoutAction(email, computeRecipientName(buyerInfo.data.customer))
+  }
+
   function handleContinueBuyerInfo() {
     buyerInfo.markSubmitted()
     if (buyerInfo.isValid) {
@@ -267,6 +303,10 @@ export default function CarritoPage() {
       // envío al combinarlo con el autocompletado del documento del
       // destinatario (ver applyStep3Defaults en useCheckoutBuyerInfo.ts).
       buyerInfo.applyStep3Defaults()
+
+      // Suscripción al Newsletter si marcó el checkbox — independiente del
+      // pedido, no bloquea el avance al paso 3.
+      subscribeNewsletterIfOptedIn()
 
       setCurrentStep(3)
     }
@@ -361,6 +401,7 @@ export default function CarritoPage() {
                 setDocumentType={buyerInfo.setDocumentType}
                 setAgeConfirmed={buyerInfo.setAgeConfirmed}
                 setHabeasDataAccepted={buyerInfo.setHabeasDataAccepted}
+                setNewsletterOptIn={buyerInfo.setNewsletterOptIn}
                 handleBlur={buyerInfo.handleBlur}
                 onContinue={handleContinueBuyerInfo}
               />
@@ -420,7 +461,6 @@ export default function CarritoPage() {
             <CheckoutStepCard step={4} title={STEP_TITLES[3]} status={stepStatus(4)}>
               <PaymentMethodStep
                 buyerInfo={buyerInfo.data}
-                items={items}
                 onRedirecting={handleRedirecting}
                 discountCode={discountCode.applied?.code ?? null}
               />

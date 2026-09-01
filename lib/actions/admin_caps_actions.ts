@@ -55,6 +55,7 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
     const secondaryImageUrl = (formData.get('secondary_image_url') as string | null) || ''
     const extraImageUrls = formData.getAll('extra_image_urls').map(String).filter(Boolean)
     const isVisible = formData.has('is_visible') ? formData.get('is_visible') === 'true' : true
+    const madeToOrder = formData.has('made_to_order') ? formData.get('made_to_order') === 'true' : false
     const seoAuto = formData.has('seo_auto') ? formData.get('seo_auto') === 'true' : true
 
     const stockRaw = (formData.get('stock') as string | null) ?? ''
@@ -97,6 +98,7 @@ export async function createCapAction(_prevState: ActionState, formData: FormDat
       color_hex: colorHex,
       category_ids: categoryIds,
       tag_ids: tagIds,
+      made_to_order: madeToOrder,
     })
 
     await setCapVariantStock(cap.variant.id, stock)
@@ -148,6 +150,7 @@ export async function updateCapAction(_prevState: ActionState, formData: FormDat
       category_ids?: string[]
       tag_ids?: string[]
       is_visible?: boolean
+      made_to_order?: boolean
     } = {}
 
     if (formData.has('name')) {
@@ -197,6 +200,10 @@ export async function updateCapAction(_prevState: ActionState, formData: FormDat
 
     if (formData.has('is_visible')) {
       updates.is_visible = (formData.get('is_visible') as string) === 'true'
+    }
+
+    if (formData.has('made_to_order')) {
+      updates.made_to_order = (formData.get('made_to_order') as string) === 'true'
     }
 
     // Una gorra solo tiene una variante — el inventario siempre viaja en el
@@ -271,6 +278,36 @@ export async function toggleCapVisibilityAction(id: string, isVisible: boolean):
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'Ocurrió un error al actualizar el estado de la gorra') }
+  }
+}
+
+// "Cambiar Variante" de Admin -> Stock -> Actualizar Stock (gorras): una
+// gorra tiene una única variante (talla 'U' fija) y su único eje editable es
+// el color (columna cap.color/cap.color_hex, ver 20260828000002_cap_color.sql).
+// Wrapper enfocado sobre el MISMO servicio updateCap que usa updateCapAction
+// —sin lógica nueva ni de inventario—, análogo a toggleCapVisibilityAction.
+// Revalida también /admin/stock porque desde ahí se dispara.
+export async function changeCapColorAction(
+  id: string,
+  color: string,
+  colorHex: string
+): Promise<{ error?: string }> {
+  try {
+    await requireAdmin()
+
+    const trimmedColor = color.trim()
+    if (!trimmedColor || !colorHex) return { error: 'Selecciona un color' }
+
+    await updateCap(id, { color: trimmedColor, color_hex: colorHex })
+
+    revalidatePath('/admin/stock')
+    revalidatePath('/admin/gorras')
+    revalidatePath(`/admin/gorras/${id}`)
+    revalidateCapsStorefront()
+
+    return {}
+  } catch (err) {
+    return { error: errorMessage(err, 'Ocurrió un error al cambiar la variante de la gorra') }
   }
 }
 

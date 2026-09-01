@@ -8,7 +8,7 @@ import {
 } from '@/lib/actions/admin_combos_actions'
 import type { TshirtVariantInventoryRow } from '@/lib/services/stock_service'
 
-export type ReferenceSlotStatus = 'empty' | 'pending' | 'valid' | 'invalid' | 'duplicate'
+export type ReferenceSlotStatus = 'empty' | 'pending' | 'valid' | 'invalid' | 'duplicate' | 'made_to_order'
 
 export type ReferenceSlot = {
   key: string
@@ -252,39 +252,61 @@ export function useReferenceSlots(
             // respuesta (evita pisar un estado más nuevo con uno viejo).
             if (!current || current.input.trim() !== trimmed) return prev
 
-            return prev.map((slot) =>
-              slot.key === key
-                ? result
-                  ? {
-                      key,
-                      input: slot.input,
-                      status: 'valid',
-                      resolvedId: result.id,
-                      resolvedName: result.name,
-                      resolvedReference: result.reference,
-                      crossComboInfo: formatCrossComboInfo(result.belongsToCombos),
-                      colors: result.colors,
-                      selectedColor: resolveColor(null, result.colors),
-                      colorsLoading: false,
-                      inventory: result.inventory,
-                      capColor: result.capColor,
-                    }
-                  : {
-                      key,
-                      input: slot.input,
-                      status: 'invalid',
-                      resolvedId: null,
-                      resolvedName: null,
-                      resolvedReference: null,
-                      crossComboInfo: null,
-                      colors: [],
-                      selectedColor: null,
-                      colorsLoading: false,
-                      inventory: [],
-                      capColor: null,
-                    }
-                : slot
-            )
+            return prev.map((slot) => {
+              if (slot.key !== key) return slot
+
+              // Producto Bajo Pedido: no puede agregarse a un combo. Slot
+              // bloqueado (resolvedId null) con status propio para que
+              // ComboProductsPicker muestre el mensaje amigable específico.
+              if (result && result.madeToOrder) {
+                return {
+                  key,
+                  input: slot.input,
+                  status: 'made_to_order' as const,
+                  resolvedId: null,
+                  resolvedName: null,
+                  resolvedReference: null,
+                  crossComboInfo: null,
+                  colors: [],
+                  selectedColor: null,
+                  colorsLoading: false,
+                  inventory: [],
+                  capColor: null,
+                }
+              }
+
+              if (result) {
+                return {
+                  key,
+                  input: slot.input,
+                  status: 'valid' as const,
+                  resolvedId: result.id,
+                  resolvedName: result.name,
+                  resolvedReference: result.reference,
+                  crossComboInfo: formatCrossComboInfo(result.belongsToCombos),
+                  colors: result.colors,
+                  selectedColor: resolveColor(null, result.colors),
+                  colorsLoading: false,
+                  inventory: result.inventory,
+                  capColor: result.capColor,
+                }
+              }
+
+              return {
+                key,
+                input: slot.input,
+                status: 'invalid' as const,
+                resolvedId: null,
+                resolvedName: null,
+                resolvedReference: null,
+                crossComboInfo: null,
+                colors: [],
+                selectedColor: null,
+                colorsLoading: false,
+                inventory: [],
+                capColor: null,
+              }
+            })
           })
         })
       }, DEBOUNCE_MS)
@@ -336,7 +358,9 @@ export function useReferenceSlots(
   // sobra que el admin no llenó). La validación de "color faltante/inválido"
   // vive en ComboProductsPicker.tsx (getData), que sí puede mensajear cuál
   // camiseta puntual quedó sin color — acá no se distingue caso por caso.
-  const hasBlockingIssues = slots.some((slot) => slot.status === 'pending' || slot.status === 'invalid' || slot.status === 'duplicate')
+  const hasBlockingIssues = slots.some(
+    (slot) => slot.status === 'pending' || slot.status === 'invalid' || slot.status === 'duplicate' || slot.status === 'made_to_order'
+  )
 
   const resolvedItems = useMemo(
     () =>

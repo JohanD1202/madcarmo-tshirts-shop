@@ -16,6 +16,9 @@ export type CapsPageFilters = {
   categoryIds?: string[]
   tagIds?: string[]
   visibility?: CapVisibilityFilter
+  // Checkbox "Bajo Pedido": true -> .eq('made_to_order', true). false/undefined
+  // no filtra. Columna directa de `cap`.
+  madeToOrder?: boolean
   // Restringe a is_visible = true (uso storefront).
   onlyPublic?: boolean
   ids?: string[]

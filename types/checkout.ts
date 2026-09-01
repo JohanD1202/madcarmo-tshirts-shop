@@ -1,4 +1,5 @@
 import type { DocumentType } from './database'
+import type { ShippingReason } from '@/lib/shipping/shipping_engine'
 
 export type CheckoutDocumentType = DocumentType
 
@@ -70,6 +71,16 @@ export type CheckoutBuyerInfo = {
   // decide si CarritoPage llama a addAddressAction al continuar/volver
   // autenticado.
   saveAddressForFuture: boolean
+  // Checkbox "Quiero recibir el boletín informativo con promociones" (Paso 2,
+  // primer checkbox — ver BuyerInfoForm.tsx). No tiene columna propia ni se
+  // envía al pedido: al continuar del paso 2, si está marcado, CarritoPage
+  // dispara la MISMA suscripción al Newsletter que el modal del Footer y el
+  // formulario de /contacto (subscribeEmailToNewsletter -> MailerLite), como
+  // efecto secundario independiente que nunca bloquea el checkout. Opcional
+  // en el tipo: los consumidores del pedido (payload, validación, creación)
+  // no lo necesitan ni deben depender de él. Un blob de una sesión anterior
+  // a este campo no lo trae — checkout_storage.ts lo normaliza a false.
+  newsletterOptIn?: boolean
 }
 
 export type CheckoutSummary = {
@@ -87,11 +98,16 @@ export type CheckoutSummary = {
   discountCodeAmount: number
   discountCodePercent: number
   discountCodeApplied: string | null
-  // true si algún item tiene envío gratis vigente o si el subtotal alcanza
-  // el umbral automático (ver freeShipping en types/cart.ts / computeCartTotals).
+  // true si el envío es gratis por CUALQUIER motivo: promoción de envío
+  // gratis vigente, subtotal ≥ umbral, o ciudad con envío gratis (ej. Tuluá).
+  // Ver resolveShipping en lib/shipping/shipping_engine.ts.
   freeShipping: boolean
-  // null representa "se calculará" (aún no hay lógica de envío)
+  // Costo de envío a mostrar. null = "por calcular" (todavía no se eligió
+  // ciudad y no es gratis por promoción/umbral). 0 cuando freeShipping es true.
   shippingCost: number | null
+  // Por qué se calculó así el envío (separado de cómo se muestra). null
+  // mientras shippingCost es null.
+  shippingReason: ShippingReason | null
   // Total final a mostrar al comprador (ya con discountCodeAmount restado).
   total: number
 }

@@ -6,11 +6,13 @@ import {
   getAdminCustomerOrders,
   getAdminCustomerAbandonedCarts,
 } from '@/lib/services/admin_customer_detail_service'
+import { getActivePqrsfByCustomer } from '@/lib/services/pqrsf_service'
 import { USER_ROLE_LABELS } from '@/lib/constants/user_roles'
 import { formatOrderDate } from '@/lib/utils/format_date'
 import OrdersSection from '@/components/account/OrdersSection'
 import AdminCustomerQuickActions from '@/components/admin/AdminCustomerQuickActions'
 import AdminCustomerAbandonedCartsSection from '@/components/admin/AdminCustomerAbandonedCartsSection'
+import AdminCustomerPqrsfSection from '@/components/admin/AdminCustomerPqrsfSection'
 import CustomerRoleControl from '@/components/admin/CustomerRoleControl'
 
 // Node runtime: getAdminCustomerDetail usa el cliente service_role (auth.users
@@ -42,9 +44,10 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
   if (!customer) notFound()
 
   const identityOpts = { profileId: customer.profileId, email: customer.email }
-  const [orders, abandonedCarts] = await Promise.all([
+  const [orders, abandonedCarts, activePqrsf] = await Promise.all([
     getAdminCustomerOrders(identityOpts),
     getAdminCustomerAbandonedCarts(identityOpts),
+    getActivePqrsfByCustomer(identityOpts),
   ])
 
   return (
@@ -96,16 +99,22 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
         hrefBase="/admin/pedidos/"
       />
 
-      {/* Carrito actual — NO disponible: el carrito de Madcarmo es 100%
-          client-side (localStorage/sessionStorage, ver lib/cart/cart_storage.ts).
-          No hay tabla ni sesión server-side que consultar. */}
+      {/* PQRS activas del cliente (FASE 11) — reutiliza el detalle de
+          /admin/pqrsf/[id] para ver/gestionar cada solicitud. */}
+      <AdminCustomerPqrsfSection items={activePqrsf} />
+
+      {/* Carrito actual — desde la Fase 2 el contenido del carrito activo SÍ
+          se persiste server-side (public.carts / public.cart_items), pero el
+          visor para consultarlo desde el panel es trabajo de una fase
+          posterior. Hasta entonces, el primer rastro visible acá sigue
+          siendo el intento de pago («Carritos abandonados»). */}
       <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
         <h2 className="text-lg font-semibold mb-1">Carrito actual</h2>
         <p className="text-sm text-gray-500 dark:text-gray-400">
-          No disponible. El carrito de Madcarmo se guarda solo en el navegador del cliente
-          (localStorage / sessionStorage) — no se persiste en el servidor, así que no puede
-          consultarse desde el panel. El primer rastro server-side de una intención de compra es
-          el intento de pago, que se muestra abajo en «Carritos abandonados».
+          Todavía no disponible en el panel. El carrito activo del cliente ya se guarda en el
+          servidor, pero la vista para consultarlo llega en una fase posterior. El primer rastro
+          de una intención de compra que sí puedes ver aquí es el intento de pago, abajo en
+          «Carritos abandonados».
         </p>
       </div>
 

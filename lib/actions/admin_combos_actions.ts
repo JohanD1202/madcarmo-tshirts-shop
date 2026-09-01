@@ -227,6 +227,11 @@ export async function resolveProductReferenceAction(
   // ComboProductsPicker.tsx lo muestra de solo lectura, nunca se envía como
   // input editable.
   capColor: string | null
+  // Si es true, el producto está marcado como "Bajo Pedido" y NO puede
+  // agregarse a un Combo (ver 20261001000000_combo_no_made_to_order_items.sql
+  // + la validación en combos_service.ts). useReferenceSlots lo traduce a un
+  // status 'made_to_order' que bloquea el slot con un mensaje amigable.
+  madeToOrder: boolean
 } | null> {
   await requireAdmin()
 
@@ -236,15 +241,25 @@ export async function resolveProductReferenceAction(
     const product = await getTshirtByReference(reference)
     if (!product) return null
 
+    // Bajo Pedido: se corta acá sin resolver combos/inventario — el slot
+    // queda bloqueado, no hay nada más que mostrar.
+    if (product.made_to_order) {
+      return { id: product.id, name: product.name, reference: product.reference, belongsToCombos: [], colors: [], inventory: [], capColor: null, madeToOrder: true }
+    }
+
     const belongsToCombos = await getCombosContainingTshirt(product.id, excludeComboId)
     const inventory = await getTshirtVariantInventory(product.id)
     const colors = Array.from(new Set(inventory.map((row) => row.color)))
 
-    return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors, inventory, capColor: null }
+    return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors, inventory, capColor: null, madeToOrder: false }
   }
 
   const product = await getCapByReference(reference)
   if (!product) return null
+
+  if (product.made_to_order) {
+    return { id: product.id, name: product.name, reference: product.reference, belongsToCombos: [], colors: [], inventory: [], capColor: product.color, madeToOrder: true }
+  }
 
   const belongsToCombos = await getCombosContainingCap(product.id, excludeComboId)
   // Inventario real de la única variante de esta gorra — usado por
@@ -253,7 +268,7 @@ export async function resolveProductReferenceAction(
   // hace con `inventory` para camisetas.
   const inventory = await getCapVariantInventory(product.id)
 
-  return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors: [], inventory, capColor: product.color }
+  return { id: product.id, name: product.name, reference: product.reference, belongsToCombos, colors: [], inventory, capColor: product.color, madeToOrder: false }
 }
 
 // Colores reales de una camiseta ya resuelta — usado por ComboProductsPicker

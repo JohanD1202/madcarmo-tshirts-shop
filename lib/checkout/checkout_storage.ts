@@ -19,6 +19,7 @@ export const EMPTY_BUYER_INFO: CheckoutBuyerInfo = {
   ageConfirmed: false,
   habeasDataAccepted: false,
   saveAddressForFuture: false,
+  newsletterOptIn: false,
 }
 
 function isValidBuyerInfo(value: unknown): value is CheckoutBuyerInfo {
@@ -64,13 +65,19 @@ function parseBuyerInfo(raw: string | null): CheckoutBuyerInfo {
     const parsed: unknown = JSON.parse(raw)
     if (!isValidBuyerInfo(parsed)) return EMPTY_BUYER_INFO
 
-    // saveAddressForFuture se agregó después de que este storage ya
-    // existiera — un blob guardado por una sesión anterior a este cambio no
-    // lo trae. Se normaliza acá (en vez de exigirlo en isValidBuyerInfo)
-    // para no invalidar y descartar TODO el resto de un checkout ya en
-    // progreso solo por la ausencia de este campo nuevo.
-    const saveAddressForFuture = (parsed as Record<string, unknown>).saveAddressForFuture
-    return { ...parsed, saveAddressForFuture: typeof saveAddressForFuture === 'boolean' ? saveAddressForFuture : false }
+    // saveAddressForFuture y newsletterOptIn se agregaron después de que
+    // este storage ya existiera — un blob guardado por una sesión anterior a
+    // esos cambios no los trae. Se normalizan acá (en vez de exigirlos en
+    // isValidBuyerInfo) para no invalidar y descartar TODO el resto de un
+    // checkout ya en progreso solo por la ausencia de un campo nuevo.
+    const record = parsed as Record<string, unknown>
+    const saveAddressForFuture = record.saveAddressForFuture
+    const newsletterOptIn = record.newsletterOptIn
+    return {
+      ...parsed,
+      saveAddressForFuture: typeof saveAddressForFuture === 'boolean' ? saveAddressForFuture : false,
+      newsletterOptIn: typeof newsletterOptIn === 'boolean' ? newsletterOptIn : false,
+    }
   } catch {
     return EMPTY_BUYER_INFO
   }

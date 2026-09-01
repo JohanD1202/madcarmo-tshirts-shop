@@ -35,6 +35,7 @@ function emptyGlobalConfig(): BulkCapEditGlobalConfig {
     price: { enabled: false, value: '' },
     stock: { enabled: false, value: '' },
     details: { enabled: false, genderIds: [], color: '', colorHex: '', categoryIds: [], tagIds: [] },
+    madeToOrder: { enabled: false, value: true },
   }
 }
 
@@ -74,7 +75,9 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
        derivada de props/estado. */
     setDrafts(draft.drafts)
     setOverridesByCapId(draft.overridesByCapId)
-    setGlobalConfig(draft.globalConfig)
+    // Merge sobre la forma vigente: un borrador guardado antes de agregar un
+    // campo nuevo (ej. `madeToOrder`) no lo trae.
+    setGlobalConfig({ ...emptyGlobalConfig(), ...draft.globalConfig })
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [idsKey])
 
@@ -182,6 +185,10 @@ export default function BulkEditCapForm({ caps, categories, genders, tags, tagCa
             item.color = globalConfig.details.color
             item.colorHex = globalConfig.details.colorHex
             item.tagIds = globalConfig.details.tagIds
+          }
+
+          if (globalConfig.madeToOrder.enabled) {
+            item.madeToOrder = globalConfig.madeToOrder.value
           }
 
           return item

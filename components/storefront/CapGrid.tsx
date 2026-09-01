@@ -1,5 +1,5 @@
 import CapCard from '@/components/ui/CapCard'
-import type { Cap, VariantAvailability } from '@/types/database'
+import type { Cap, Promotion, VariantAvailability } from '@/types/database'
 
 type CapGridProps = {
   caps: Cap[]
@@ -8,6 +8,10 @@ type CapGridProps = {
   // Ver comentario equivalente en ProductGrid.tsx (mismo motivo: encoger la
   // grilla dentro de un contenedor más angosto que max-w-7xl).
   preserveCardSize?: boolean
+  // Promociones vigentes por gorra (getActivePromotionsForCaps) — opcional:
+  // un llamador que no las pasa (ej. Favoritos, un client component) deja
+  // las CapCard a precio base, igual que antes.
+  promotionsByCap?: Map<string, Promotion[]>
   // Fase 4A (corrección "límite de cantidad de gorras"): disponibilidad
   // real por variante, resuelta server-side por el llamador (ver
   // app/gorras/page.tsx). Opcional — un llamador que no la pasa (ej.
@@ -17,10 +21,9 @@ type CapGridProps = {
 }
 
 // Reducido de ProductGrid.tsx (ver ese archivo) para Cap[] en vez de
-// Tshirt[]: mismo layout de grilla, pero sin promotionsByProduct (Gorras no
-// participa del sistema de promociones en este alcance) y renderizando
-// CapCard en vez de ProductCard. Usado por /gorras.
-export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByVariantId }: CapGridProps) {
+// Tshirt[]: mismo layout de grilla, renderizando CapCard en vez de
+// ProductCard. Usado por /gorras y /sale.
+export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByVariantId, promotionsByCap }: CapGridProps) {
   if (caps.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -43,6 +46,7 @@ export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserve
           price={cap.price}
           color={cap.color}
           variant={cap.cap_variants[0]}
+          promotions={promotionsByCap?.get(cap.id) ?? []}
           preload={index < preloadCount}
           availability={cap.cap_variants[0] ? availabilityByVariantId?.get(cap.cap_variants[0].id) : undefined}
         />

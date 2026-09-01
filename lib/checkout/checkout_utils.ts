@@ -1,6 +1,7 @@
 import type { CartItem } from '@/types/cart'
 import type { CheckoutCustomer, CheckoutSummary } from '@/types/checkout'
 import { computeCartTotals } from '@/lib/cart/cart_utils'
+import { resolveShipping } from '@/lib/shipping/shipping_engine'
 
 // Cupón ya validado por applyDiscountCodeAction (ver hooks/useDiscountCode.ts)
 // — nunca autoritativo por sí solo, ver comentario de computeCheckoutSummary.
@@ -19,14 +20,39 @@ export type AppliedDiscountCode = { code: string; discountType: 'percentage' | '
 // sobre `total` (ya neto de promociones de producto, ver computeCartTotals)
 // — mismo criterio que el servidor: subtotal - descuento de promociones,
 // nunca sobre el precio original.
-export function computeCheckoutSummary(items: CartItem[], appliedDiscountCode: AppliedDiscountCode | null = null): CheckoutSummary {
-  const { itemCount, originalSubtotal, discount, discountPercent, freeShipping, total } = computeCartTotals(items)
+export function computeCheckoutSummary(
+  items: CartItem[],
+  appliedDiscountCode: AppliedDiscountCode | null = null,
+  // Ciudad de envío elegida (orders.shipping_city). '' mientras el comprador
+  // no llega al paso de entrega — en ese caso el envío queda "por calcular"
+  // salvo que ya sea gratis por promoción o umbral.
+  shippingCity = ''
+): CheckoutSummary {
+  const { itemCount, originalSubtotal, discount, discountPercent, total } = computeCartTotals(items)
 
   const discountCodeAmount = !appliedDiscountCode
     ? 0
     : appliedDiscountCode.discountType === 'percentage'
       ? Math.round((total * appliedDiscountCode.discountValue) / 100)
       : Math.min(appliedDiscountCode.discountValue, total)
+
+  const totalAfterCode = Math.max(total - discountCodeAmount, 0)
+
+  // Envío resuelto por el motor único (lib/shipping) — la misma regla que
+  // prepare_wompi_payment vuelve a aplicar de forma autoritativa al cobrar.
+  // `subtotal` para el umbral = `total` de computeCartTotals (ya neto de
+  // promociones de producto), igual criterio que la regla vigente.
+  const quote = resolveShipping({
+    subtotal: total,
+    city: shippingCity,
+    hasFreeShippingPromo: items.some((item) => item.freeShipping),
+  })
+
+  // Vista previa: "por calcular" (null) hasta que se elija ciudad, salvo que
+  // ya sea gratis por promoción/umbral (esos no dependen de la ciudad). Con
+  // el carrito vacío no hay nada que enviar: sin costo de envío.
+  const hasItems = items.length > 0
+  const shippingCost = !hasItems ? null : quote.isFree ? 0 : quote.cityResolved ? quote.shippingCost : null
 
   return {
     itemCount,
@@ -36,9 +62,10 @@ export function computeCheckoutSummary(items: CartItem[], appliedDiscountCode: A
     discountCodeAmount,
     discountCodePercent: appliedDiscountCode?.discountType === 'percentage' ? appliedDiscountCode.discountValue : 0,
     discountCodeApplied: appliedDiscountCode?.code ?? null,
-    freeShipping,
-    shippingCost: null,
-    total: Math.max(total - discountCodeAmount, 0),
+    freeShipping: hasItems && quote.isFree,
+    shippingCost,
+    shippingReason: shippingCost === null ? null : quote.reason,
+    total: totalAfterCode + (shippingCost ?? 0),
   }
 }
 

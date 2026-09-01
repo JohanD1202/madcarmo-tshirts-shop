@@ -8,6 +8,7 @@ import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import CartItemRow from './CartItemRow'
 import EmptyCart from './EmptyCart'
+import CartLoading from './CartLoading'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -19,7 +20,7 @@ function lineKey(productType: CartItem['productType'], productId: string, varian
 }
 
 export default function CartDrawer() {
-  const { items, totals, setQuantity, removeItem, refreshStock } = useCart()
+  const { items, totals, isHydrated, setQuantity, removeItem, refreshStock } = useCart()
   const { isOpen, close } = useCartDrawer()
   const panelRef = useRef<HTMLDivElement>(null)
   const [leavingKeys, setLeavingKeys] = useState<Set<string>>(new Set())
@@ -136,7 +137,11 @@ export default function CartDrawer() {
           </button>
         </div>
 
-        {items.length === 0 ? (
+        {!isHydrated ? (
+          <div className="flex-1 overflow-y-auto">
+            <CartLoading />
+          </div>
+        ) : items.length === 0 ? (
           <div className="flex-1 overflow-y-auto">
             <EmptyCart onLinkClick={close} />
           </div>
@@ -173,24 +178,30 @@ export default function CartDrawer() {
 
               {totals.discount > 0 && (
                 <div className="flex items-center justify-between text-sm text-gray-600 dark:text-gray-400 mb-2">
-                  <span className="flex items-center gap-2">
-                    Descuento aplicado
-                    <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
-                      {totals.discountPercent}%
-                    </span>
-                  </span>
+                  <span>Descuentos</span>
                   <span className="text-red-600 font-bold">
                     -${totals.discount.toLocaleString('es-CO')}
                   </span>
                 </div>
               )}
 
-              {totals.freeShipping && (
-                <div className="flex items-center justify-between text-sm mb-2">
-                  <span className="text-gray-600 dark:text-gray-400">Envío</span>
+              {/* Estado del envío — debajo de "Descuentos", encima de "Total".
+                  El drawer todavía no conoce la ciudad de entrega (se elige en
+                  el checkout), así que solo puede afirmar "gratis" cuando ya lo
+                  determinó la única fuente de verdad: computeCartTotals.freeShipping
+                  (promoción de envío gratis vigente o subtotal ≥ umbral, ver
+                  cart_utils.ts) — mismo criterio que resolveShipping usa en el
+                  checkout para los motivos que no dependen de la ciudad. En
+                  cualquier otro caso queda "Por calcular": no se inventa $0 ni
+                  se suma nada al total (sigue siendo totals.total = subtotal). */}
+              <div className="flex items-center justify-between text-sm mb-2">
+                <span className="text-gray-600 dark:text-gray-400">Envío</span>
+                {totals.freeShipping ? (
                   <span className="uppercase text-red-600 font-semibold">Envío gratis</span>
-                </div>
-              )}
+                ) : (
+                  <span className="text-gray-600 dark:text-gray-400">Por calcular</span>
+                )}
+              </div>
 
               <div className="flex items-center justify-between text-base font-bold border-t border-gray-200 dark:border-gray-800 mt-4 pt-4 mb-6">
                 <span>Total</span>

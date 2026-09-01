@@ -38,6 +38,7 @@ export default async function AdminGorrasPage({
   const sp = await searchParams
   const q = typeof sp.q === 'string' ? sp.q : ''
   const genderIds = toArray(sp.gender)
+  const madeToOrder = sp.made_to_order === '1'
   const page = Math.max(1, Number(sp.page) || 1)
 
   const [{ items: gorras, total }, genders, ranks] = await Promise.all([
@@ -45,6 +46,7 @@ export default async function AdminGorrasPage({
       {
         search: q || undefined,
         genderIds: genderIds.length ? genderIds : undefined,
+        madeToOrder: madeToOrder || undefined,
       },
       { page, pageSize: PAGE_SIZE }
     ),
@@ -57,6 +59,7 @@ export default async function AdminGorrasPage({
   const currentParams = {
     q,
     gender: genderIds,
+    made_to_order: madeToOrder ? '1' : '',
   }
   const listHref = buildPageHref(currentParams, page)
   const fromParam = encodeURIComponent(listHref)
@@ -87,6 +90,7 @@ export default async function AdminGorrasPage({
         genders={genders}
         initialQuery={q}
         initialGenderIds={genderIds}
+        initialMadeToOrder={madeToOrder}
       />
 
       {gorras.length === 0 ? (

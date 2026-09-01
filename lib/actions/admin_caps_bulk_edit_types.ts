@@ -32,6 +32,8 @@ export type BulkEditCapItemInput = {
   colorHex?: string
   categoryIds?: string[]
   tagIds?: string[]
+  // AUSENTE = no tocar; PRESENTE = fijar made_to_order a este valor.
+  madeToOrder?: boolean
 }
 
 export type BulkEditCapInput = {

@@ -19,9 +19,19 @@ function hydrate(): void {
   hydrated = true
 }
 
-if (typeof window !== 'undefined') {
+let storeInitialized = false
+
+// Mismo criterio que initCartStore (cart_store.ts): el arranque lo dispara
+// useCheckoutBuyerInfo desde un useEffect de montaje, no un side-effect de
+// módulo — así ningún emit() puede alcanzar un consumidor sin montar durante
+// un render del App Router. Idempotente (Strict Mode).
+export function initCheckoutBuyerInfoStore(): void {
+  if (storeInitialized || typeof window === 'undefined') return
+  storeInitialized = true
+
   if (isIdentityResolved()) {
     hydrate()
+    emit()
   } else {
     onIdentityResolved(() => {
       hydrate()

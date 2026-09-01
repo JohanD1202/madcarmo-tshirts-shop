@@ -80,7 +80,7 @@ export default function LoginPage() {
         />
         <Link
           href="/recuperar-contrasena"
-          className="block text-sm underline hover:text-black dark:hover:text-gray-300 mb-4"
+          className="block text-sm underline hover:text-black dark:hover:text-gray-300 pt-3 mb-4"
         >
           Olvidé mi Contraseña
         </Link>

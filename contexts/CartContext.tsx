@@ -3,25 +3,37 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { CartItem, CartTotals } from '@/types/cart'
 import type { AdminOrderItemCombo } from '@/types/database'
-import { computeCartTotals, comboAvailabilityKey } from '@/lib/cart/cart_utils'
-import { getVariantAvailabilityAction, getComboAvailabilityAction, getComboCompositionsAction } from '@/lib/actions/stock_availability_actions'
+import { computeCartTotals } from '@/lib/cart/cart_utils'
+import { getComboCompositionsAction } from '@/lib/actions/stock_availability_actions'
 import {
+  initCartStore,
   subscribeCartStore,
   getCartItemsSnapshot,
   getServerCartItemsSnapshot,
   getCartHydratedSnapshot,
   getServerCartHydratedSnapshot,
+  getCartStatusSnapshot,
+  getServerCartStatusSnapshot,
+  getCartErrorSnapshot,
+  getServerCartErrorSnapshot,
   addCartItem,
   setCartItemQuantity,
   removeCartItemFromStore,
   clearCartStore,
-  refreshCartItemsStock,
+  refreshCartFromServer,
+  type CartStatus,
 } from '@/lib/cart/cart_store'
 
 type CartContextValue = {
   items: CartItem[]
   totals: CartTotals
   isHydrated: boolean
+  // Fase 2: estado de la sincronización con el carrito server-side.
+  // 'loading' durante la hidratación inicial; 'error' si el servidor no
+  // respondió (la UI puede seguir usando lo último conocido). Los
+  // consumidores actuales solo necesitan `isHydrated`; esto es aditivo.
+  status: CartStatus
+  error: string | null
   addItem: (item: CartItem) => void
   setQuantity: (
     productType: CartItem['productType'],
@@ -35,86 +47,46 @@ type CartContextValue = {
   // Composición (camisetas/gorras incluidas) de cada Combo distinto
   // presente en el carrito — resuelta UNA vez acá y compartida por el
   // drawer (CartItemRow) y el checkout (CheckoutSummaryItem/
-  // OrderSummarySidebar), que muestran el mismo carrito a la vez: sin esto,
-  // cada fila de combo disparaba su propia consulta repetida. undefined
-  // = todavía sin resolver para ese comboId (recién agregado, o carga
-  // inicial en curso); null = el combo ya no existe.
+  // OrderSummarySidebar). undefined = todavía sin resolver para ese
+  // comboId; null = el combo ya no existe.
   comboCompositions: Map<string, AdminOrderItemCombo | null>
-  // Fase 3 (camisetas) / Fase 4A (gorras) / Combos: vuelve a consultar
-  // disponibilidad real para las variantes/combos que hay AHORA en el
-  // carrito (los tres tipos a la vez, en dos llamadas en paralelo) y
-  // recorta/retira
-  // líneas cuyo stock cambió desde que se agregaron — nunca reserva nada
-  // (eso sigue ocurriendo exclusivamente en prepare_wompi_payment, ver
-  // PaymentMethodStep.tsx), solo corrige lo que el cliente ve. Expuesto
-  // para que el checkout pueda llamarlo explícitamente tras un fallo de
-  // reserva (sección 5 de la especificación de Fase 3), además del
-  // refresco automático al montar.
+  // Fase 2: re-lee el carrito desde el servidor (el enriquecimiento ya
+  // resuelve precio y stock actuales — reemplaza al viejo refresco de
+  // disponibilidad local). Lo llama /carrito al montar, el drawer al
+  // abrirse, y el checkout tras un fallo de reserva.
   refreshStock: () => Promise<void>
 }
 
 const CartContext = createContext<CartContextValue | null>(null)
 
 export function CartProvider({ children }: { children: React.ReactNode }) {
+  // Arranca el store del carrito DESPUÉS del montaje (no como side-effect de
+  // módulo): así el primer hydrate()/emit() ocurre con este provider ya
+  // montado y suscrito — sin el warning "state update on a component that
+  // hasn't mounted yet". initCartStore es idempotente (Strict Mode).
+  useEffect(() => {
+    initCartStore()
+  }, [])
+
   const items = useSyncExternalStore(subscribeCartStore, getCartItemsSnapshot, getServerCartItemsSnapshot)
   const isHydrated = useSyncExternalStore(
     subscribeCartStore,
     getCartHydratedSnapshot,
     getServerCartHydratedSnapshot
   )
+  const status = useSyncExternalStore(subscribeCartStore, getCartStatusSnapshot, getServerCartStatusSnapshot)
+  const error = useSyncExternalStore(subscribeCartStore, getCartErrorSnapshot, getServerCartErrorSnapshot)
 
   const refreshStock = useCallback(async () => {
-    const cartItems = getCartItemsSnapshot()
-    const tshirtVariantIds = cartItems.filter((item) => item.productType === 'tshirt').map((item) => item.variantId)
-    const capVariantIds = cartItems.filter((item) => item.productType === 'cap').map((item) => item.variantId)
-    // El variantId de una línea de combo es el propio combo.id (ver
-    // types/cart.ts) — se deduplica porque un mismo combo puede tener
-    // varias líneas en el carrito, una por talla elegida.
-    const comboIds = Array.from(new Set(cartItems.filter((item) => item.productType === 'combo').map((item) => item.variantId)))
-
-    if (tshirtVariantIds.length === 0 && capVariantIds.length === 0 && comboIds.length === 0) return
-
-    const [rows, comboRows] = await Promise.all([
-      getVariantAvailabilityAction(tshirtVariantIds, capVariantIds),
-      getComboAvailabilityAction(comboIds),
-    ])
-
-    const availabilityByVariant = new Map(rows.map((row) => [row.variant_id, { available: row.available, isLowStock: row.is_low_stock }]))
-    // Una fila con available=null (ningún componente del combo está
-    // gestionado todavía en esa talla) se descarta acá — mismo criterio
-    // "sin dato = no gestionada" que ya aplica a tshirt/cap cuando el
-    // variantId simplemente está ausente del mapa (ver refreshItemsStock en
-    // cart_utils.ts).
-    const availabilityByComboSize = new Map(
-      comboRows
-        .filter((row): row is typeof row & { available: number } => row.available !== null)
-        .map((row) => [comboAvailabilityKey(row.combo_id, row.size), { available: row.available, isLowStock: row.is_low_stock }])
-    )
-
-    refreshCartItemsStock(availabilityByVariant, availabilityByComboSize)
+    await refreshCartFromServer()
   }, [])
-
-  // Refresco automático una vez por carga de la app (drawer, /carrito y el
-  // checkout comparten este mismo CartProvider montado en el layout raíz,
-  // así que este único efecto los cubre a los tres) — no se repite en cada
-  // mutación del carrito para no disparar una petición por cada +/-.
-  useEffect(() => {
-    if (!isHydrated) return
-    refreshStock()
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr una vez, cuando el carrito termina de hidratarse desde localStorage.
-  }, [isHydrated])
 
   const [comboCompositions, setComboCompositions] = useState<Map<string, AdminOrderItemCombo | null>>(new Map())
 
   // Resuelve la composición de cada Combo distinto del carrito UNA vez acá
-  // (CartProvider está montado una sola vez en el layout raíz, ver
-  // comentario de arriba) en vez de que cada CartItemRow/CheckoutSummaryItem
-  // dispare su propia consulta — CartDrawer y /carrito (CheckoutSummaryStep +
-  // OrderSummarySidebar) muestran el mismo carrito a la vez, así que sin
-  // esto un mismo comboId podía resolverse 2-3 veces en paralelo. Solo pide
-  // los ids que todavía no están en el mapa (nunca vuelve a pedir uno ya
-  // resuelto, la composición de un Combo no cambia mientras sigue en el
-  // carrito).
+  // (CartProvider está montado una sola vez en el layout raíz) en vez de
+  // que cada CartItemRow/CheckoutSummaryItem dispare su propia consulta.
+  // Solo pide los ids que todavía no están en el mapa.
   useEffect(() => {
     const comboIds = Array.from(new Set(items.filter((item) => item.productType === 'combo').map((item) => item.productId)))
     const missingIds = comboIds.filter((id) => !comboCompositions.has(id))
@@ -139,6 +111,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       items,
       totals: computeCartTotals(items),
       isHydrated,
+      status,
+      error,
       addItem: addCartItem,
       setQuantity: setCartItemQuantity,
       removeItem: removeCartItemFromStore,
@@ -146,7 +120,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       refreshStock,
       comboCompositions,
     }),
-    [items, isHydrated, refreshStock, comboCompositions]
+    [items, isHydrated, status, error, refreshStock, comboCompositions]
   )
 
   return <CartContext.Provider value={value}>{children}</CartContext.Provider>

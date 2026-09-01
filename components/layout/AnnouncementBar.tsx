@@ -133,32 +133,53 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
     </div>
   )
 
-  // Toda la barra es clickeable, pero el destino depende de cuál mensaje
-  // está visible en este momento (requisito: nunca ambas acciones a la
-  // vez) — por eso el elemento raíz cambia de tipo (Link vs button) según
+  // Toda la ZONA DEL TICKER es clickeable, pero el destino depende de cuál
+  // mensaje está visible en este momento (requisito: nunca ambas acciones a
+  // la vez) — por eso ese elemento cambia de tipo (Link vs button) según
   // `current.key` en vez de tener dos handlers superpuestos. Ese cambio de
   // tipo solo ocurre cuando `sliding` vuelve a false (la transición ya
   // terminó y `index` ya avanzó), así que nunca interrumpe una animación en
   // curso.
-  // sticky top-0 (ver requisito "debe comportarse como la barra principal
-  // del Home"): esta barra ahora queda pegada arriba del todo durante el
-  // scroll, igual que la fila del navbar de abajo (ver Header.tsx) — mismo
-  // z-50 que esa fila (no hay solapamiento real entre ambas: ocupan franjas
-  // verticales distintas, ver el `top-[...]` que Header.tsx calcula para el
-  // navbar a partir de la altura fija de esta barra, h-[40px] en barContent).
-  const wrapperClassName = 'sticky top-0 z-50 block w-full bg-gray-300 text-left dark:bg-black'
-
-  if (current.key === 'newsletter') {
-    return (
-      <button type="button" onClick={openNewsletterModal} aria-label={current.text} className={wrapperClassName}>
+  const tickerClassName = 'block w-full text-left'
+  const ticker =
+    current.key === 'newsletter' ? (
+      <button type="button" onClick={openNewsletterModal} aria-label={current.text} className={tickerClassName}>
         {barContent}
       </button>
+    ) : (
+      <Link href="/sale" aria-label={current.text} className={tickerClassName}>
+        {barContent}
+      </Link>
     )
-  }
 
+  // sticky top-0 (ver requisito "debe comportarse como la barra principal
+  // del Home"): esta barra queda pegada arriba del todo durante el scroll,
+  // igual que la fila del navbar de abajo (ver Header.tsx) — mismo z-50 que
+  // esa fila (no hay solapamiento real entre ambas: ocupan franjas
+  // verticales distintas, ver el `top-[...]` que Header.tsx calcula para el
+  // navbar a partir de la altura fija de esta barra, h-[40px] en barContent).
+  // El contenedor pasó de <a>/<button> a <div> SOLO para poder colgarle el
+  // botón "Ayuda" como hermano del ticker (un <a>/<button> no puede anidar
+  // otro elemento interactivo); sigue siendo el hijo directo que el Header
+  // monta a nivel de <body>, así que su bloque contenedor sticky no cambia y
+  // el pegado durante el scroll se mantiene idéntico. La animación
+  // (barContent, `sliding`, @keyframes announcement-slide-*) queda intacta.
   return (
-    <Link href="/sale" aria-label={current.text} className={wrapperClassName}>
-      {barContent}
-    </Link>
+    <div className="sticky top-0 z-50 w-full bg-gray-300 text-left dark:bg-black">
+      {ticker}
+
+      {/* "Ayuda" — estático y fuera de la animación del ticker: es hermano
+          del contenedor animado, nunca hijo, así que ningún desplazamiento lo
+          alcanza. Anclado al extremo derecho con fondo propio opaco (mismo
+          token gris/negro de la barra) para que el mensaje rotativo se
+          deslice por detrás sin encimarse. Navega con el sistema existente
+          (<Link> de next). */}
+      <Link
+        href="/centro-de-ayuda"
+        className="absolute inset-y-0 right-0 z-10 flex items-center bg-gray-300 px-4 text-xs font-medium tracking-wide text-gray-700 underline-offset-2 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black dark:bg-black dark:text-gray-200 dark:focus-visible:ring-white sm:px-10 sm:text-sm"
+      >
+        Ayuda
+      </Link>
+    </div>
   )
 }

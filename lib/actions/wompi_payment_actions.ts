@@ -2,9 +2,9 @@
 
 import { createClient } from '@/lib/supabase/server'
 import { prepareWompiPayment } from '@/lib/checkout/checkout_order'
+import { getServerCart } from '@/lib/cart/cart_service'
 import { buildWompiCheckoutUrl, fetchWompiTransaction } from '@/lib/payments/wompi_client'
 import { processWompiTransactionUpdate } from '@/lib/payments/wompi_payment_service'
-import type { CartItem } from '@/types/cart'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 import type { WompiPaymentAttemptStatusResult } from '@/types/database'
 
@@ -26,12 +26,23 @@ export type StartWompiPaymentResult = { ok: true; checkoutUrl: string } | { ok: 
 // lib/actions/admin_orders_actions.ts) — acá interesa además preservar el
 // mensaje real de validación (carrito vacío, producto ya no disponible,
 // etc.), así que se captura todo dentro de la función.
+//
+// Fase 2: las LÍNEAS del pedido se obtienen del carrito SERVER-SIDE
+// (getServerCart -> cart_get + enriquecimiento), NUNCA del navegador. El
+// cliente solo envía datos del comprador y el cupón. Así no hay ninguna
+// vía por la que se pueda manipular producto, cantidad, precio, subtotal,
+// descuento o total desde el frontend — prepare_wompi_payment además
+// vuelve a resolver el precio de forma autoritativa.
 export async function startWompiPaymentAction(
   buyerInfo: CheckoutBuyerInfo,
-  items: CartItem[],
   discountCode?: string | null
 ): Promise<StartWompiPaymentResult> {
   try {
+    const items = await getServerCart()
+    if (items.length === 0) {
+      return { ok: false, error: 'Tu carrito está vacío o cambió. Vuelve al carrito y revísalo.' }
+    }
+
     const attempt = await prepareWompiPayment({ buyerInfo, items, discountCode })
 
     const redirectUrl = siteUrl(`/carrito/retorno?ref=${encodeURIComponent(attempt.reference)}`)

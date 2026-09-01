@@ -23,6 +23,7 @@ import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { useSeoDraft } from '@/lib/hooks/useSeoDraft'
 import TshirtVariantsManager from './TshirtVariantsManager'
 import type { DraftVariant } from './BulkVariantsPicker'
+import { variantKey, diffVariants } from '@/lib/admin/tshirt_variants_persist'
 import NewProductImagesManager from './NewProductImagesManager'
 import NewPromotionPicker from './NewPromotionPicker'
 import SeoManageDraftButton from './SeoManageDraftButton'
@@ -81,27 +82,10 @@ function sameIds(a: string[], b: string[]): boolean {
   return a.every((id) => setB.has(id))
 }
 
-function variantKey(color: string, size: string): string {
-  return `${color.trim().toLowerCase()}::${size}`
-}
-
-// Compara el borrador de variantes (editado libremente en pantalla, sin
-// tocar el servidor) contra las variantes reales de la camiseta — mismo
-// criterio de igualdad (color normalizado + talla) que ya usa
-// BulkVariantsPicker/TshirtVariantsManager para agrupar. Se llama una sola
-// vez, al enviar "Guardar cambios" (ver handleSubmit), nunca en cada click.
-function diffVariants(
-  original: { id: string; color: string; size: string }[],
-  draft: DraftVariant[]
-): { toAdd: DraftVariant[]; toRemove: { id: string; color: string; size: string }[] } {
-  const draftKeys = new Set(draft.map((v) => variantKey(v.color, v.size)))
-  const originalKeys = new Set(original.map((v) => variantKey(v.color, v.size)))
-
-  return {
-    toAdd: draft.filter((v) => !originalKeys.has(variantKey(v.color, v.size))),
-    toRemove: original.filter((v) => !draftKeys.has(variantKey(v.color, v.size))),
-  }
-}
+// `variantKey` (color normalizado + talla) y `diffVariants` (borrador vs.
+// variantes reales) viven en lib/admin/tshirt_variants_persist.ts — el mismo
+// módulo que usa el modal "Nueva variante" de Admin -> Stock, para que
+// ambos puntos de entrada compartan idéntico criterio sin duplicarlo.
 
 const DEFAULT_CREATE_VARIANTS: DraftVariant[] = DEFAULT_TSHIRT_CREATE_COLORS.flatMap((color) =>
   SIZE_ORDER.map((size) => ({ color, size, stock: '' }))
@@ -140,6 +124,10 @@ export default function TshirtForm(props: TshirtFormProps) {
   const [genderIds, setGenderIds] = useState<string[]>(initial ? initial.genders.map((g) => g.id) : [])
   const [tagIds, setTagIds] = useState<string[]>(initial ? initial.tags.map((t) => t.id) : [])
   const [isVisible, setIsVisible] = useState(initial?.is_visible ?? true)
+  // "Bajo pedido": propiedad independiente de "Visible en la tienda". Si el
+  // producto no está marcado, se comporta exactamente igual que hoy — el
+  // default es false (mismo default que la columna en base de datos).
+  const [madeToOrder, setMadeToOrder] = useState(initial?.made_to_order ?? false)
   // Borrador de variantes: vive acá, junto con el resto del formulario, y
   // solo se persiste en handleSubmit — en creación arranca precargado con la
   // misma matriz por defecto que antes generaba el servidor
@@ -228,6 +216,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       extraImageUrls.forEach((url) => formData.append('extra_image_urls', url))
       formData.set('variants', JSON.stringify(variantsDraft))
       formData.set('is_visible', String(isVisible))
+      formData.set('made_to_order', String(madeToOrder))
       formData.set('seo_auto', String(seoDraft.seoAuto))
       if (!seoDraft.seoAuto) {
         formData.set('slug', seoDraft.slug.trim())
@@ -269,6 +258,7 @@ export default function TshirtForm(props: TshirtFormProps) {
       formData.set('tag_ids_touched', '1')
     }
     if (isVisible !== initial!.is_visible) formData.set('is_visible', String(isVisible))
+    if (madeToOrder !== initial!.made_to_order) formData.set('made_to_order', String(madeToOrder))
 
     // Variantes: se diffea el borrador contra las variantes reales recién
     // acá, al enviar — nunca antes. addVariantAction/deleteVariantAction son
@@ -409,15 +399,26 @@ export default function TshirtForm(props: TshirtFormProps) {
             />
           </div>
 
-          <label className="flex items-center gap-2 text-sm pb-3">
-            <input
-              type="checkbox"
-              checked={isVisible}
-              onChange={(e) => setIsVisible(e.target.checked)}
-              className="rounded"
-            />
-            Visible en la tienda
-          </label>
+          <div className="flex flex-col gap-2 pb-3">
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={isVisible}
+                onChange={(e) => setIsVisible(e.target.checked)}
+                className="rounded"
+              />
+              Visible en la tienda
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input
+                type="checkbox"
+                checked={madeToOrder}
+                onChange={(e) => setMadeToOrder(e.target.checked)}
+                className="rounded"
+              />
+              Bajo pedido
+            </label>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">

@@ -3,12 +3,10 @@
 import { useState } from 'react'
 import { startWompiPaymentAction } from '@/lib/actions/wompi_payment_actions'
 import { useCart } from '@/contexts/CartContext'
-import type { CartItem } from '@/types/cart'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 
 type PaymentMethodStepProps = {
   buyerInfo: CheckoutBuyerInfo
-  items: CartItem[]
   onRedirecting: () => void
   // Código de cupón ya aplicado en el checkout (ver useDiscountCode), o
   // null si no se aplicó ninguno. Se reenvía tal cual a
@@ -32,7 +30,7 @@ type PaymentMethodStepProps = {
 // 20260908010000_prepare_wompi_payment_stock_error_detail.sql) — nunca se
 // redirige a Wompi en ese caso, y se refresca el carrito (Fase 3) para que
 // la cantidad/disponibilidad visibles queden correctas de inmediato.
-export default function PaymentMethodStep({ buyerInfo, items, onRedirecting, discountCode }: PaymentMethodStepProps) {
+export default function PaymentMethodStep({ buyerInfo, onRedirecting, discountCode }: PaymentMethodStepProps) {
   const { refreshStock } = useCart()
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -43,7 +41,12 @@ export default function PaymentMethodStep({ buyerInfo, items, onRedirecting, dis
     setLoading(true)
     setError(null)
 
-    const result = await startWompiPaymentAction(buyerInfo, items, discountCode)
+    // Fase 2: el carrito lo lee el servidor (getServerCart) — no se le pasa
+    // `items` desde el cliente. Antes de iniciar el pago se re-sincroniza el
+    // carrito local para que el resumen refleje exactamente lo que el
+    // servidor va a cobrar.
+    await refreshStock()
+    const result = await startWompiPaymentAction(buyerInfo, discountCode)
 
     if (!result.ok) {
       setError(result.error)

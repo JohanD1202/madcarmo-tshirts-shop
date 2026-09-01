@@ -88,6 +88,13 @@ export type Tshirt = {
   // directamente — solo vía reorderTshirtsSubset/moveTshirtToPosition (ver
   // lib/services/tshirts_service.ts).
   display_order: number
+  // "Bajo pedido": producto que se fabrica cuando se compra. Independiente
+  // de is_visible y de la lógica de stock/reservas/checkout — solo cambia el
+  // texto "En Stock" -> "Bajo Pedido" en la ficha de tienda y habilita el
+  // filtro homónimo en Admin. DEFAULT FALSE en base de datos (ver
+  // 20260930000000_tshirt_cap_made_to_order.sql): toda camiseta existente
+  // queda como antes.
+  made_to_order: boolean
   image: TshirtImage[]
   tshirt_variants: TshirtVariant[]
 }
@@ -128,6 +135,8 @@ export type TshirtInsert = {
   // Siempre generado por el servicio al crear (getNextDisplayOrder, ver
   // tshirts_service.ts) — nunca a mano, igual que en CategoryInsert/TagInsert.
   display_order?: number
+  // Opcional: si se omite, la columna toma su DEFAULT FALSE en base de datos.
+  made_to_order?: boolean
 }
 
 export type TshirtUpdate = Partial<{
@@ -142,6 +151,7 @@ export type TshirtUpdate = Partial<{
   gender_ids: string[]
   tag_ids: string[]
   is_visible: boolean
+  made_to_order: boolean
 }>
 
 export type TshirtVariantInsert = {
@@ -175,6 +185,9 @@ export type Cap = {
   meta_description: string | null
   seo_auto: boolean
   display_order: number
+  // "Bajo pedido": mismo contrato que Tshirt.made_to_order (ver ahí). DEFAULT
+  // FALSE en base de datos — toda gorra existente queda como antes.
+  made_to_order: boolean
   gender_id: string
   genders: Gender
   color: string
@@ -225,6 +238,8 @@ export type CapInsert = {
   // etiquetas, igual que Tshirt.tag_ids.
   tag_ids?: string[]
   display_order?: number
+  // Opcional: si se omite, la columna toma su DEFAULT FALSE en base de datos.
+  made_to_order?: boolean
 }
 
 export type CapUpdate = Partial<{
@@ -241,6 +256,7 @@ export type CapUpdate = Partial<{
   category_ids: string[]
   tag_ids: string[]
   is_visible: boolean
+  made_to_order: boolean
 }>
 
 // Tercer tipo de producto (ver 20260829000000_combos.sql /
@@ -428,6 +444,12 @@ export type Promotion = {
   // campaign_id (ver syncPromotionsToCampaignSchedule en
   // promotions_service.ts). Sin efecto si campaign_id es null.
   use_campaign_schedule: boolean
+  // "Aplicar a todas las camisetas / gorras" — banderas globales de
+  // aplicación (ver 20261003000000_promotion_targets_cap_and_all_flags.sql).
+  // Excluyentes con la selección manual del mismo tipo en promotion_products
+  // (la capa de aplicación la vacía al activar la bandera).
+  applies_to_all_tshirts: boolean
+  applies_to_all_caps: boolean
 }
 
 export type PromotionInsert = {
@@ -451,6 +473,8 @@ export type PromotionUpdate = Partial<{
   active: boolean
   campaign_id: string | null
   use_campaign_schedule: boolean
+  applies_to_all_tshirts: boolean
+  applies_to_all_caps: boolean
 }>
 
 // Fila única (id = 1) de public.newsletter_settings (ver
@@ -654,6 +678,292 @@ export type NewsletterSubscriber = {
   created_at: string
   updated_at: string
 }
+
+// ============================================================
+// PQRSF — Peticiones, Quejas, Reclamos, Sugerencias, Felicitaciones
+// ============================================================
+// Fila de public.pqrsf (ver 20261007000000_pqrsf_system.sql). Se crea desde
+// /contacto (vía la RPC create_pqrsf) y se gestiona desde el Panel Admin.
+
+// Slug estable guardado en pqrsf.case_type. Etiquetas y lista runtime en
+// lib/pqrsf/pqrsf_constants.ts.
+export type PqrsfCaseType = 'peticion' | 'queja' | 'reclamo' | 'sugerencia' | 'felicitacion'
+
+// Ciclo de vida (pqrsf.status). Nace en 'recibida'; solo un admin lo mueve, y
+// solo hacia adelante: recibida -> en_revision -> respondida -> cerrada (ver
+// PQRSF_STATUS_TRANSITIONS en lib/pqrsf/pqrsf_constants.ts y el trigger
+// pqrsf_prevent_status_regression). El antiguo 'en_gestion' se retiró (migración
+// 20261008000000): las filas históricas se remapearon a 'en_revision'.
+export type PqrsfStatus = 'recibida' | 'en_revision' | 'respondida' | 'cerrada'
+
+export type Pqrsf = {
+  id: string
+  radicado: string
+  // NULL para solicitudes de visitantes sin cuenta.
+  profile_id: string | null
+  full_name: string
+  document_type: string
+  document_number: string
+  email: string
+  phone: string
+  case_type: PqrsfCaseType
+  reason: string
+  subject: string
+  details: string
+  status: PqrsfStatus
+  // Respuesta al cliente (la registra la RPC respond_pqrsf al pasar de
+  // En revisión a Respondida). NULL mientras no se haya respondido.
+  response_message: string | null
+  responded_at: string | null
+  // auth.users.id del administrador que respondió.
+  responded_by: string | null
+  created_at: string
+  updated_at: string
+}
+
+// Bitácora de estados de una PQRSF (public.pqrsf_status_history). Append-only,
+// la escribe sola un trigger. Espejo de ReturnStatusHistoryRow.
+export type PqrsfStatusHistoryRow = {
+  id: string
+  pqrsf_id: string
+  status: PqrsfStatus
+  previous_status: PqrsfStatus | null
+  created_at: string
+}
+
+// Parámetros que acepta la RPC create_pqrsf. profile_id y radicado NO van
+// acá: los pone el servidor (auth.uid() / secuencia).
+export type CreatePqrsfParams = {
+  fullName: string
+  documentType: string
+  documentNumber: string
+  email: string
+  phone: string
+  caseType: PqrsfCaseType
+  reason: string
+  subject: string
+  details: string
+}
+
+export type CreatePqrsfResult = { id: string; radicado: string }
+
+// Fila del listado de Admin → PQRSF (subconjunto de columnas). `subject` NO
+// se incluye: el card/resumen dejó de mostrarlo (sigue en la tabla y en el
+// detalle). `created_at` alimenta el semáforo de "Plazo Máximo" del card.
+export type PqrsfListItem = Pick<
+  Pqrsf,
+  'id' | 'radicado' | 'full_name' | 'case_type' | 'reason' | 'status' | 'created_at'
+>
+
+// Detalle de Admin → PQRSF: la fila completa + la bitácora de estados
+// (resuelta aparte, no es columna de pqrsf).
+export type PqrsfDetail = Pqrsf & {
+  history: PqrsfStatusHistoryRow[]
+}
+
+// Fila de "PQRS activas" en la ficha de Cliente (Admin → Clientes).
+export type CustomerPqrsfItem = Pick<
+  Pqrsf,
+  'id' | 'radicado' | 'case_type' | 'reason' | 'status' | 'created_at'
+>
+
+// Resultado de la consulta pública de estado (/contacto → "Consulta el estado
+// de tu PQRSF"). Es EXACTAMENTE el whitelist que devuelve la RPC
+// get_pqrsf_status (SECURITY DEFINER, ver 20261008000000): nunca incluye
+// identidad del solicitante (full_name/email/phone/document_*), ids internos
+// (id/profile_id/order_id) ni nada administrativo. La combinación
+// identificación + radicado se valida en el servidor, no acá.
+export type PublicPqrsfLookup = Pick<
+  Pqrsf,
+  | 'radicado'
+  | 'case_type'
+  | 'reason'
+  | 'subject'
+  | 'details'
+  | 'status'
+  | 'created_at'
+  | 'updated_at'
+>
+
+// Datos que consume downloadPqrsfPdf (lib/pdf/pqrsf_pdf.ts). Hoy coincide con
+// PublicPqrsfLookup — se mantiene como alias con nombre propio para que el
+// generador de PDF no dependa del tipo de la consulta pública si alguno de los
+// dos evoluciona.
+export type PqrsfPdfData = PublicPqrsfLookup
+
+// ============================================================
+// Sistema de devoluciones (ver 20261009000000_returns_system.sql)
+// ============================================================
+
+// Motivo por línea de devolución (return_items.reason). Slugs estables; las
+// etiquetas viven en RETURN_REASON_OPTIONS (lib/returns/return_constants.ts).
+export type ReturnReason =
+  | 'talla_incorrecta'
+  | 'color_incorrecto'
+  | 'producto_equivocado'
+  | 'producto_averiado'
+  | 'defecto_fabrica'
+  | 'no_cumple_descripcion'
+  | 'retracto'
+  | 'otro'
+
+// Ciclo de vida (returns.status). Nace en 'solicitud_recibida'; solo un
+// admin lo mueve, y solo hacia adelante (ver RETURN_STATUS_TRANSITIONS en
+// lib/returns/return_constants.ts y el trigger returns_prevent_status_regression).
+export type ReturnStatus =
+  | 'solicitud_recibida'
+  | 'en_revision'
+  | 'informacion_adicional_requerida'
+  | 'aprobada'
+  | 'recogida_pendiente'
+  | 'en_transito'
+  | 'recibida'
+  | 'en_inspeccion'
+  | 'aceptada'
+  // Estado activo definitivo: une "Aceptada" + "Reembolsada" (ver
+  // 20261010000000_returns_flow_warranty.sql). Solo alcanzable desde 'recibida'.
+  | 'aceptada_y_reembolsada'
+  | 'no_aceptada'
+  | 'reembolso_pendiente'
+  | 'reembolsada'
+  | 'rechazada'
+  | 'cerrada'
+
+export type ReturnInspectionResult = 'aceptada' | 'no_aceptada'
+
+export type ReturnRow = {
+  id: string
+  number: string
+  order_id: string
+  profile_id: string
+  customer_name: string
+  customer_email: string
+  customer_phone: string
+  pickup_address: string
+  pickup_city: string
+  pickup_department: string
+  pickup_notes: string
+  status: ReturnStatus
+  admin_notes: string
+  pickup_scheduled_at: string | null
+  tracking_number: string | null
+  carrier_info: string | null
+  received_at: string | null
+  inspection_result: ReturnInspectionResult | null
+  inspection_notes: string
+  refund_amount: number | null
+  refund_method: string | null
+  refund_reference: string | null
+  refunded_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+export type ReturnItemRow = {
+  id: string
+  return_id: string
+  order_item_id: string
+  // Snapshot congelado al crear la solicitud (ver
+  // 20261009000002_returns_flow_simplification.sql). product_id es
+  // referencia BLANDA — se usa para resolver EN VIVO la composición de un
+  // Combo. NULL en líneas de devoluciones anteriores a esa migración.
+  product_id: string | null
+  product_reference: string | null
+  product_type: string
+  product_name: string
+  color: string
+  size: string
+  image_url: string
+  unit_price: number
+  quantity: number
+  reason: ReturnReason
+  reason_detail: string
+}
+
+// return_item_evidence.storage_path resuelto a una URL firmada (server-side).
+export type ReturnItemEvidence = {
+  id: string
+  return_item_id: string
+  storage_path: string
+  signed_url: string | null
+}
+
+export type ReturnStatusHistoryRow = {
+  id: string
+  return_id: string
+  status: ReturnStatus
+  previous_status: ReturnStatus | null
+  created_at: string
+}
+
+// Fila de get_returnable_order_items (RPC): una línea del pedido con el dato
+// de made_to_order y la cantidad ya comprometida en otras devoluciones.
+export type ReturnableOrderItem = {
+  order_item_id: string
+  product_type: string
+  product_id: string
+  // Referencia congelada (MDC-0001... / referencia del combo). null en
+  // pedidos anteriores a 20260808000000.
+  product_reference: string | null
+  product_name: string
+  color: string
+  size: string
+  image_url: string
+  unit_price: number
+  quantity: number
+  already_returned: number
+  made_to_order: boolean
+  // Composición real de un Combo, resuelta EN VIVO contra `combo` por
+  // product_id (ver getReturnableOrderItems / resolveOrderItemsDetail).
+  // Solo presente cuando product_type === 'combo'.
+  combo?: AdminOrderItemCombo | null
+}
+
+// Una línea que el cliente pide devolver, tal como la envía el asistente a
+// createReturnAction / la RPC create_return.
+export type CreateReturnItemInput = {
+  orderItemId: string
+  quantity: number
+  reason: ReturnReason
+  reasonDetail: string
+  // Rutas en el bucket return-evidence (prefijo <uid>/...), ya subidas por
+  // el cliente antes de enviar el formulario.
+  evidencePaths: string[]
+}
+
+export type CreateReturnParams = {
+  orderId: string
+  items: CreateReturnItemInput[]
+  pickupAddress: string
+  pickupCity: string
+  pickupDepartment: string
+  pickupNotes: string
+}
+
+export type CreateReturnResult = { id: string; number: string }
+
+// Fila del listado de Admin → Devoluciones y de "Mis devoluciones".
+export type ReturnListItem = Pick<
+  ReturnRow,
+  'id' | 'number' | 'order_id' | 'customer_name' | 'status' | 'created_at'
+> & { order_reference: string | null; items_count: number }
+
+// Detalle completo: la fila + líneas + evidencias + historial + referencia
+// del pedido. `combo` de cada línea: composición real resuelta EN VIVO
+// (buildDetail en return_service.ts), solo para product_type === 'combo'.
+export type ReturnDetailItem = ReturnItemRow & {
+  evidence: ReturnItemEvidence[]
+  combo?: AdminOrderItemCombo | null
+}
+
+export type ReturnDetail = ReturnRow & {
+  order_reference: string | null
+  items: ReturnDetailItem[]
+  history: ReturnStatusHistoryRow[]
+}
+
+// Fila de "Devoluciones activas" en la ficha de Cliente (Admin → Clientes).
+export type CustomerReturnItem = Pick<ReturnRow, 'id' | 'number' | 'status' | 'created_at'>
 
 export type Address = {
   id: string
@@ -1011,6 +1321,10 @@ export type MyOrderListItem = {
   created_at: string
   status: OrderStatus
   total: number
+  // Momento en que el pedido pasó a 'delivered' (orders.delivered_at) —
+  // null si todavía no. Alimenta la ventana de solicitud de devolución
+  // (ver lib/returns/return_eligibility.ts).
+  delivered_at: string | null
 }
 
 // Producto comprado dentro de un pedido, tal como se muestra en
@@ -1379,6 +1693,13 @@ export type InventoryMovement = {
   created_by: string | null
   note: string | null
   created_at: string
+  // Instantánea inmutable de la variante al momento del movimiento (ver
+  // 20261002000000_inventory_movements_variant_snapshot.sql). El historial
+  // de Admin -> Stock las usa en vez de resolver el estado actual de la
+  // variante. NULL solo en filas históricas cuya variante ya no existía al
+  // hacer el backfill.
+  variant_color: string | null
+  variant_size: string | null
 }
 
 // ============================================================
@@ -1465,6 +1786,17 @@ export type AdminStockFilters = {
   genderIds?: string[]
   categoryIds?: string[]
   tagIds?: string[]
+  // Checkbox "Bajo Pedido": true -> solo productos con made_to_order = true.
+  // false/undefined no filtra. Solo aplica a camisetas y gorras (los Combos
+  // no tienen esta propiedad): con el checkbox activo, getAdminStockProductsPage
+  // deja de listar Combos.
+  madeToOrder?: boolean
+  // "Solo en Sale": restringe a productos con una promoción vigente ahora
+  // mismo, reutilizando getTshirtIdsOnSale() / getCapIdsOnSale() /
+  // getComboIdsOnSale() (la misma lógica del storefront). Con este filtro
+  // activo, getAdminStockProductsPage lista camisetas, gorras y combos que
+  // tengan una promoción vigente.
+  onlySale?: boolean
 }
 
 export type AdminStockPageParams = { page: number; pageSize: number }

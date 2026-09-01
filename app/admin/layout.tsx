@@ -1,5 +1,5 @@
 import Link from 'next/link'
-import { LayoutDashboard, Users, Package, Warehouse, Shirt, HardHat, Gift, Tag, Tags, BadgePercent, PartyPopper } from 'lucide-react'
+import { LayoutDashboard, Users, Package, RotateCcw, MessageSquareText, Warehouse, Shirt, HardHat, Gift, Tag, Tags, BadgePercent, PartyPopper } from 'lucide-react'
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -88,6 +88,22 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           >
             <PartyPopper size={18} />
             Campañas
+          </Link>
+          {/* Devoluciones y PQRSF van al final a propósito, en ese orden
+              (Devoluciones penúltimo, PQRSF último) — no reordenar el resto. */}
+          <Link
+            href="/admin/devoluciones"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+          >
+            <RotateCcw size={18} />
+            Devoluciones
+          </Link>
+          <Link
+            href="/admin/pqrsf"
+            className="flex items-center gap-3 px-4 py-3 rounded-lg text-sm text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-800 transition"
+          >
+            <MessageSquareText size={18} />
+            PQRSF
           </Link>
         </nav>
       </aside>

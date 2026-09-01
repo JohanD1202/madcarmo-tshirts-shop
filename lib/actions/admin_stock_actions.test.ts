@@ -263,6 +263,8 @@ describe('getProductInventoryMovementsAction', () => {
         created_by: null,
         note: null,
         created_at: '2026-08-20T10:00:00Z',
+        variant_color: 'Negro',
+        variant_size: 'M',
       },
     ]
     getProductInventoryMovementsMock.mockResolvedValue(movements)

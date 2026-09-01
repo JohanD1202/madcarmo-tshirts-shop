@@ -13,6 +13,10 @@ export type BulkGlobalConfig = {
   tagIds: string[]
   variants: DraftVariant[]
   promotionId: string | null
+  // Se aplican a TODAS las camisetas del lote, igual que el resto de la
+  // config global. Independientes entre sí (ver CapForm/TshirtForm).
+  isVisible: boolean
+  madeToOrder: boolean
 }
 
 type BulkGlobalConfigFormProps = {
@@ -113,6 +117,27 @@ export default function BulkGlobalConfigForm({
           />
         </div>
       )}
+
+      <div className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.isVisible}
+            onChange={(e) => onChange({ ...value, isVisible: e.target.checked })}
+            className="rounded"
+          />
+          Visible en la tienda
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.madeToOrder}
+            onChange={(e) => onChange({ ...value, madeToOrder: e.target.checked })}
+            className="rounded"
+          />
+          Bajo pedido
+        </label>
+      </div>
 
       <div className="border-t dark:border-gray-800 pt-6">
         <BulkVariantsPicker value={value.variants} onChange={(variants) => onChange({ ...value, variants })} />

@@ -4,6 +4,7 @@ import { handleError } from '@/lib/errors/app_error'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
 import { getSortedPublicCapsPage } from '@/lib/services/caps_service'
 import { getSortedPublicCombosPage } from '@/lib/services/combos_service'
+import { getActivePromotionsForCaps } from '@/lib/services/promotions_service'
 import type { Cap, Combo, Promotion, Tshirt } from '@/types/database'
 
 export type FavoriteTshirt = {
@@ -13,6 +14,7 @@ export type FavoriteTshirt = {
 
 export type FavoriteCap = {
   cap: Cap
+  promotions: Promotion[]
 }
 
 export type FavoriteCombo = {
@@ -91,20 +93,23 @@ export async function getFavoriteTshirts(profileId: string): Promise<FavoriteTsh
 // Gorras favoritas del perfil, listas para el mismo CapGrid/CapCard del
 // catálogo (ver FavoritesSection.tsx) — mismo criterio que
 // getFavoriteTshirts, reutilizando getSortedPublicCapsPage en vez de
-// duplicar el join de imágenes/variantes. Sin promociones: Gorras no
-// participa del sistema de promociones en este alcance (ver
-// caps_service.ts).
+// duplicar el join de imágenes/variantes. Las promociones vigentes de cada
+// gorra (targets cap_id + applies_to_all_caps) se resuelven con
+// getActivePromotionsForCaps, igual que getFavoriteTshirts hace para
+// camisetas — así la tarjeta de Favoritos muestra el mismo precio con
+// descuento que /gorras.
 export async function getFavoriteCaps(profileId: string): Promise<FavoriteCap[]> {
   const ids = await getFavoriteProductIds(profileId, 'cap_id')
   if (ids.length === 0) return []
 
   const { items } = await getSortedPublicCapsPage({ ids }, { pageSize: ids.length })
+  const promotionsByCap = await getActivePromotionsForCaps(items.map((item) => item.id))
 
   const itemById = new Map(items.map((item) => [item.id, item]))
   return ids
     .map((id) => itemById.get(id))
     .filter((cap): cap is Cap => Boolean(cap))
-    .map((cap) => ({ cap }))
+    .map((cap) => ({ cap, promotions: promotionsByCap.get(cap.id) ?? [] }))
 }
 
 // Combos favoritos del perfil, listos para el mismo ComboGrid/ComboCard del

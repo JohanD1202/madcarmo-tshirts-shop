@@ -1,4 +1,8 @@
-import type { InventoryMovementType, AdminStockAvailabilityFilter, AdminStockProductTypeFilter } from '@/types/database'
+import type {
+  InventoryMovementType,
+  AdminStockAvailabilityFilter,
+  AdminStockProductTypeFilter,
+} from '@/types/database'
 
 // Valores reales del CHECK inventory_movements_movement_type_check (ver
 // 20260906000000_stock_reservations_schema.sql). Mismo patrón que

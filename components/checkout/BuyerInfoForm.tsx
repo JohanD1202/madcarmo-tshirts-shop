@@ -14,6 +14,7 @@ type BuyerInfoFormProps = {
   setDocumentType: (value: CheckoutDocumentType) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
+  setNewsletterOptIn: (value: boolean) => void
   handleBlur: (field: CheckoutBuyerInfoField) => void
   onContinue: () => void
 }
@@ -91,6 +92,7 @@ export default function BuyerInfoForm({
   setDocumentType,
   setAgeConfirmed,
   setHabeasDataAccepted,
+  setNewsletterOptIn,
   handleBlur,
   onContinue,
 }: BuyerInfoFormProps) {
@@ -207,6 +209,21 @@ export default function BuyerInfoForm({
       </div>
 
       <div className="flex flex-col gap-3 pt-2 border-t border-gray-100 dark:border-gray-800">
+        {/* Primer checkbox del paso: suscripción al Newsletter. Al marcarlo y
+            pulsar "Continuar", CarritoPage dispara exactamente la misma
+            suscripción que el modal del Footer (MailerLite + grupo), como
+            efecto secundario opcional que nunca bloquea la compra. No es
+            obligatorio: no participa en la validación del paso. */}
+        <label className="flex items-start gap-3 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={data.newsletterOptIn ?? false}
+            onChange={(e) => setNewsletterOptIn(e.target.checked)}
+            className="mt-0.5 accent-black"
+          />
+          <span>Quiero recibir el boletín informativo con promociones</span>
+        </label>
+
         <CheckboxField
           checked={data.ageConfirmed}
           onChange={setAgeConfirmed}

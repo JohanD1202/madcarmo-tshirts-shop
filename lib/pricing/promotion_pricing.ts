@@ -14,7 +14,12 @@ export type DiscountedPrice = {
   freeShipping: boolean
 }
 
-function formatDiscountLabel(promotion: Promotion): string {
+// Etiqueta corta de un descuento ("20% OFF", "$10.000 OFF", "Envío gratis").
+// Exportada para que el aviso de "producto ya en otra promoción" del editor
+// de Promociones muestre exactamente el mismo texto que el badge de la
+// tienda — sin una segunda forma de nombrar los descuentos.
+export function formatDiscountLabel(promotion: Pick<Promotion, 'discount_type' | 'discount_value'>): string {
+  if (promotion.discount_type === 'free_shipping') return 'Envío gratis'
   if (promotion.discount_type === 'percentage') return `${promotion.discount_value}% OFF`
   return `$${promotion.discount_value.toLocaleString('es-CO')} OFF`
 }

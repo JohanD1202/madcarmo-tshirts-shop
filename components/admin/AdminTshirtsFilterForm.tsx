@@ -19,6 +19,7 @@ type AdminTshirtsFilterFormProps = {
   initialGenderIds: string[]
   initialTagIds: string[]
   initialVisibility: TshirtVisibilityFilter
+  initialMadeToOrder: boolean
   initialSale: boolean
 }
 
@@ -32,6 +33,7 @@ export default function AdminTshirtsFilterForm({
   initialGenderIds,
   initialTagIds,
   initialVisibility,
+  initialMadeToOrder,
   initialSale,
 }: AdminTshirtsFilterFormProps) {
   const router = useRouter()
@@ -40,6 +42,7 @@ export default function AdminTshirtsFilterForm({
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
   const [tagIds, setTagIds] = useState<string[]>(initialTagIds)
   const [visibility, setVisibility] = useState<TshirtVisibilityFilter>(initialVisibility)
+  const [madeToOrder, setMadeToOrder] = useState(initialMadeToOrder)
   const [sale, setSale] = useState(initialSale)
 
   // Sin categoría seleccionada: ninguna etiqueta. Con una seleccionada: solo
@@ -75,6 +78,7 @@ export default function AdminTshirtsFilterForm({
     genderIds.forEach((id) => params.append('gender', id))
     tagIds.forEach((id) => params.append('tag', id))
     if (visibility !== 'all') params.set('visibility', visibility)
+    if (madeToOrder) params.set('made_to_order', '1')
     if (sale) params.set('sale', '1')
 
     router.push(`/admin/camisetas?${params.toString()}`)
@@ -133,15 +137,27 @@ export default function AdminTshirtsFilterForm({
       )}
 
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <input
-            type="checkbox"
-            checked={sale}
-            onChange={(e) => setSale(e.target.checked)}
-            className="rounded"
-          />
-          Solo en Sale
-        </label>
+        <div className="flex items-center gap-4 flex-wrap">
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={madeToOrder}
+              onChange={(e) => setMadeToOrder(e.target.checked)}
+              className="rounded"
+            />
+            Bajo Pedido
+          </label>
+
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={sale}
+              onChange={(e) => setSale(e.target.checked)}
+              className="rounded"
+            />
+            Solo en Sale
+          </label>
+        </div>
 
         <button
           type="submit"

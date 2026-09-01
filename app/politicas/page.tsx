@@ -3,7 +3,7 @@ import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: 'Políticas',
-  description: 'Política de Tratamiento de Datos Personales y Términos y Condiciones de Compra de Madcarmo.',
+  description: 'Política de Tratamiento de Datos Personales (Habeas Data) de Madcarmo.',
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -25,7 +25,8 @@ export default function PoliticasPage() {
         <p className="text-sm font-medium mb-3">Contenido</p>
         <ul className="text-sm text-gray-600 dark:text-gray-400 flex flex-col gap-2 list-disc list-inside">
           <li><Link href="#tratamiento-datos" className="hover:text-black dark:hover:text-gray-200 underline">Política de Tratamiento de Datos Personales (Habeas Data)</Link></li>
-          <li><Link href="#terminos-compra" className="hover:text-black dark:hover:text-gray-200 underline">Términos y condiciones de compra</Link></li>
+          <li><Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-gray-200 underline">Términos y Condiciones</Link></li>
+          <li><Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-gray-200 underline">Política de Entregas y Devoluciones</Link></li>
         </ul>
       </nav>
 
@@ -98,81 +99,6 @@ export default function PoliticasPage() {
             en esta política y las obligaciones legales, contables y tributarias aplicables. Madcarmo adopta medidas
             técnicas, humanas y administrativas razonables para proteger los datos personales contra pérdida, uso
             indebido, acceso no autorizado o alteración.
-          </p>
-        </Section>
-
-        <Section id="terminos-compra" title="2. Términos y condiciones de compra">
-          <h3 className="font-medium mt-2">2.1 Aceptación de los términos</h3>
-          <p>
-            El uso del sitio web de Madcarmo y la realización de compras a través de él implican la aceptación plena
-            de los presentes términos y condiciones. Si no estás de acuerdo con alguno de los puntos aquí descritos,
-            te recomendamos no continuar con el proceso de compra.
-          </p>
-
-          <h3 className="font-medium mt-2">2.2 Capacidad para contratar</h3>
-          <p>
-            Los productos ofrecidos por Madcarmo están dirigidos a personas mayores de edad, con capacidad legal
-            para celebrar contratos de compraventa conforme a la legislación colombiana. Al confirmar una compra, el
-            comprador declara ser mayor de edad y contar con dicha capacidad.
-          </p>
-
-          <h3 className="font-medium mt-2">2.3 Productos fabricados bajo pedido</h3>
-          <p>
-            Las camisetas de Madcarmo se producen bajo pedido y no provienen de un inventario físico preexistente.
-            Por esta razón, la disponibilidad de una combinación de color y talla puede variar, y los tiempos de
-            entrega incluyen tanto el tiempo de producción como el tiempo de envío, los cuales serán informados
-            durante el proceso de compra.
-          </p>
-
-          <h3 className="font-medium mt-2">2.4 Precios y medios de pago</h3>
-          <p>
-            Todos los precios publicados en el sitio están expresados en pesos colombianos (COP) e incluyen los
-            impuestos aplicables, salvo que se indique lo contrario. Madcarmo se reserva el derecho de modificar los
-            precios en cualquier momento, sin que ello afecte los pedidos ya confirmados y pagados.
-          </p>
-
-          <h3 className="font-medium mt-2">2.5 Proceso de pedido</h3>
-          <p>
-            Un pedido se considera confirmado únicamente cuando el pago ha sido aprobado por la pasarela de pagos
-            correspondiente. Madcarmo podrá comunicarse con el comprador a través del correo electrónico o teléfono
-            suministrados para confirmar o aclarar información relacionada con el pedido.
-          </p>
-
-          <h3 className="font-medium mt-2">2.6 Envíos y entrega</h3>
-          <p>
-            El costo y tiempo estimado de envío se calculan según el departamento y la ciudad de destino indicados
-            en el proceso de compra. Madcarmo entregará los productos en la dirección proporcionada por el
-            comprador, quien es responsable de asegurarse de que dicha información sea correcta y completa.
-          </p>
-
-          <h3 className="font-medium mt-2">2.7 Derecho de retracto</h3>
-          <p>
-            De conformidad con el artículo 47 de la Ley 1480 de 2011 (Estatuto del Consumidor), en las ventas que
-            utilizan métodos no tradicionales o a distancia, el consumidor tiene derecho a retractarse de la compra
-            dentro de los cinco (5) días hábiles siguientes a la entrega del producto, siempre que el producto no
-            haya sido usado y conserve las condiciones en que fue entregado. Para ejercer este derecho, el
-            comprador debe informar a Madcarmo a través de los canales de contacto dispuestos para tal fin.
-          </p>
-
-          <h3 className="font-medium mt-2">2.8 Cambios y garantía legal</h3>
-          <p>
-            Los productos cuentan con garantía legal frente a defectos de fabricación, en los términos previstos
-            por el Estatuto del Consumidor. Si un producto presenta un defecto de fábrica, el comprador puede
-            solicitar su cambio o reparación a través de los canales de contacto de Madcarmo, describiendo el
-            inconveniente presentado.
-          </p>
-
-          <h3 className="font-medium mt-2">2.9 Modificaciones</h3>
-          <p>
-            Madcarmo podrá actualizar estos términos y condiciones en cualquier momento para reflejar cambios
-            legales, operativos o del servicio. La versión vigente será siempre la publicada en esta página, junto
-            con la fecha de la última actualización.
-          </p>
-
-          <h3 className="font-medium mt-2">2.10 Contacto</h3>
-          <p>
-            Para preguntas relacionadas con estas políticas, el tratamiento de datos personales o el estado de un
-            pedido, puedes comunicarte a través de los canales de contacto publicados en el sitio de Madcarmo.
           </p>
         </Section>
       </div>

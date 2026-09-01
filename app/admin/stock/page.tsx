@@ -3,8 +3,14 @@ import { getAdminStockProductsPage, getLowStockThreshold } from '@/lib/services/
 import { getCategories } from '@/lib/services/categories_service'
 import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
-import { ADMIN_STOCK_AVAILABILITY_VALUES, ADMIN_STOCK_PRODUCT_TYPE_VALUES } from '@/lib/constants/inventory_movements'
-import type { AdminStockAvailabilityFilter, AdminStockProductTypeFilter } from '@/types/database'
+import {
+  ADMIN_STOCK_AVAILABILITY_VALUES,
+  ADMIN_STOCK_PRODUCT_TYPE_VALUES,
+} from '@/lib/constants/inventory_movements'
+import type {
+  AdminStockAvailabilityFilter,
+  AdminStockProductTypeFilter,
+} from '@/types/database'
 import AdminStockFilterForm from '@/components/admin/AdminStockFilterForm'
 import LowStockThresholdForm from '@/components/admin/LowStockThresholdForm'
 import StockTable from '@/components/admin/StockTable'
@@ -50,6 +56,8 @@ export default async function AdminStockPage({
   )
     ? (productTypeRaw as AdminStockProductTypeFilter)
     : 'all'
+  const madeToOrder = sp.made_to_order === '1'
+  const onlySale = sp.sale === '1'
   const categoryIds = toArray(sp.category)
   const genderIds = toArray(sp.gender)
   const tagIds = toArray(sp.tag)
@@ -64,6 +72,8 @@ export default async function AdminStockPage({
         categoryIds: categoryIds.length ? categoryIds : undefined,
         genderIds: genderIds.length ? genderIds : undefined,
         tagIds: tagIds.length ? tagIds : undefined,
+        madeToOrder: madeToOrder || undefined,
+        onlySale: onlySale || undefined,
       },
       { page, pageSize: PAGE_SIZE }
     ),
@@ -79,12 +89,21 @@ export default async function AdminStockPage({
     q,
     availability: availability === 'all' ? '' : availability,
     product_type: productType === 'all' ? '' : productType,
+    made_to_order: madeToOrder ? '1' : '',
+    sale: onlySale ? '1' : '',
     category: categoryIds,
     gender: genderIds,
     tag: tagIds,
   }
   const hasActiveFilters =
-    Boolean(q) || availability !== 'all' || productType !== 'all' || categoryIds.length > 0 || genderIds.length > 0 || tagIds.length > 0
+    Boolean(q) ||
+    availability !== 'all' ||
+    productType !== 'all' ||
+    madeToOrder ||
+    onlySale ||
+    categoryIds.length > 0 ||
+    genderIds.length > 0 ||
+    tagIds.length > 0
 
   return (
     <div>
@@ -102,6 +121,8 @@ export default async function AdminStockPage({
         initialQuery={q}
         initialAvailability={availability}
         initialProductType={productType}
+        initialMadeToOrder={madeToOrder}
+        initialOnlySale={onlySale}
         initialCategoryIds={categoryIds}
         initialGenderIds={genderIds}
         initialTagIds={tagIds}

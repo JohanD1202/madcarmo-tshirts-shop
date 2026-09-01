@@ -10,15 +10,16 @@ type AdminCapsFilterFormProps = {
   genders: Gender[]
   initialQuery: string
   initialGenderIds: string[]
+  initialMadeToOrder: boolean
 }
 
-// Mismo componente que AdminTshirtsFilterForm, reducido: por ahora el único
-// filtro de Gorras es género (ver requisito "por ahora será el único
-// filtro") — sin colección/etiquetas/visibilidad/Sale.
-export default function AdminCapsFilterForm({ genders, initialQuery, initialGenderIds }: AdminCapsFilterFormProps) {
+// Mismo componente que AdminTshirtsFilterForm, reducido: los filtros de
+// Gorras son género y "Bajo Pedido" — sin colección/etiquetas/visibilidad/Sale.
+export default function AdminCapsFilterForm({ genders, initialQuery, initialGenderIds, initialMadeToOrder }: AdminCapsFilterFormProps) {
   const router = useRouter()
   const [q, setQ] = useState(initialQuery)
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
+  const [madeToOrder, setMadeToOrder] = useState(initialMadeToOrder)
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
@@ -26,6 +27,7 @@ export default function AdminCapsFilterForm({ genders, initialQuery, initialGend
     const params = new URLSearchParams()
     if (q) params.set('q', q)
     genderIds.forEach((id) => params.append('gender', id))
+    if (madeToOrder) params.set('made_to_order', '1')
 
     router.push(`/admin/gorras?${params.toString()}`)
   }
@@ -49,6 +51,16 @@ export default function AdminCapsFilterForm({ genders, initialQuery, initialGend
           singleSelect
         />
       </div>
+
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={madeToOrder}
+          onChange={(e) => setMadeToOrder(e.target.checked)}
+          className="rounded"
+        />
+        Bajo Pedido
+      </label>
 
       <div className="flex items-center justify-end">
         <button

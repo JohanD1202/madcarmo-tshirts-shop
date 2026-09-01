@@ -10,7 +10,13 @@ import {
   ADMIN_STOCK_PRODUCT_TYPE_LABELS,
 } from '@/lib/constants/inventory_movements'
 import ChipMultiSelect from '@/components/ui/ChipMultiSelect'
-import type { AdminStockAvailabilityFilter, AdminStockProductTypeFilter, Category, Gender, Tag } from '@/types/database'
+import type {
+  AdminStockAvailabilityFilter,
+  AdminStockProductTypeFilter,
+  Category,
+  Gender,
+  Tag,
+} from '@/types/database'
 
 type AdminStockFilterFormProps = {
   categories: Category[]
@@ -23,6 +29,8 @@ type AdminStockFilterFormProps = {
   initialQuery: string
   initialAvailability: AdminStockAvailabilityFilter
   initialProductType: AdminStockProductTypeFilter
+  initialMadeToOrder: boolean
+  initialOnlySale: boolean
   initialCategoryIds: string[]
   initialGenderIds: string[]
   initialTagIds: string[]
@@ -44,6 +52,8 @@ export default function AdminStockFilterForm({
   initialQuery,
   initialAvailability,
   initialProductType,
+  initialMadeToOrder,
+  initialOnlySale,
   initialCategoryIds,
   initialGenderIds,
   initialTagIds,
@@ -52,6 +62,8 @@ export default function AdminStockFilterForm({
   const [q, setQ] = useState(initialQuery)
   const [availability, setAvailability] = useState<AdminStockAvailabilityFilter>(initialAvailability)
   const [productType, setProductType] = useState<AdminStockProductTypeFilter>(initialProductType)
+  const [madeToOrder, setMadeToOrder] = useState(initialMadeToOrder)
+  const [onlySale, setOnlySale] = useState(initialOnlySale)
   const [categoryIds, setCategoryIds] = useState<string[]>(initialCategoryIds)
   const [genderIds, setGenderIds] = useState<string[]>(initialGenderIds)
   const [tagIds, setTagIds] = useState<string[]>(initialTagIds)
@@ -82,6 +94,8 @@ export default function AdminStockFilterForm({
     if (q) params.set('q', q)
     if (availability !== 'all') params.set('availability', availability)
     if (productType !== 'all') params.set('product_type', productType)
+    if (madeToOrder) params.set('made_to_order', '1')
+    if (onlySale) params.set('sale', '1')
     categoryIds.forEach((id) => params.append('category', id))
     genderIds.forEach((id) => params.append('gender', id))
     tagIds.forEach((id) => params.append('tag', id))
@@ -126,6 +140,26 @@ export default function AdminStockFilterForm({
             </option>
           ))}
         </select>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={madeToOrder}
+            onChange={(e) => setMadeToOrder(e.target.checked)}
+            className="rounded"
+          />
+          Bajo Pedido
+        </label>
+
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={onlySale}
+            onChange={(e) => setOnlySale(e.target.checked)}
+            className="rounded"
+          />
+          Solo en Sale
+        </label>
       </div>
 
       <div>

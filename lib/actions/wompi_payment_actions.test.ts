@@ -4,19 +4,17 @@ import type { CheckoutBuyerInfo } from '@/types/checkout'
 import type { CartItem } from '@/types/cart'
 
 const {
-  rpcResultMock,
   maybeSingleMock,
-  rpcMock,
   createClientMock,
   fetchWompiTransactionMock,
   processWompiTransactionUpdateMock,
   buildWompiCheckoutUrlMock,
   prepareWompiPaymentMock,
+  getServerCartMock,
 } = vi.hoisted(() => {
   const maybeSingleMock = vi.fn()
   const rpcMock = vi.fn(() => ({ maybeSingle: maybeSingleMock }))
   return {
-    rpcResultMock: maybeSingleMock,
     maybeSingleMock,
     rpcMock,
     createClientMock: vi.fn(async () => ({ rpc: rpcMock })),
@@ -24,6 +22,7 @@ const {
     processWompiTransactionUpdateMock: vi.fn(),
     buildWompiCheckoutUrlMock: vi.fn(),
     prepareWompiPaymentMock: vi.fn(),
+    getServerCartMock: vi.fn(),
   }
 })
 
@@ -37,6 +36,10 @@ vi.mock('@/lib/payments/wompi_payment_service', () => ({
 }))
 vi.mock('@/lib/checkout/checkout_order', () => ({
   prepareWompiPayment: prepareWompiPaymentMock,
+}))
+// Fase 2: las líneas del pedido salen del carrito server-side, no del cliente.
+vi.mock('@/lib/cart/cart_service', () => ({
+  getServerCart: getServerCartMock,
 }))
 
 const { getWompiReturnStatusAction, startWompiPaymentAction } = await import('./wompi_payment_actions')
@@ -100,7 +103,8 @@ describe('startWompiPaymentAction', () => {
     vi.clearAllMocks()
   })
 
-  it('camino feliz: arma la URL de retorno con la referencia y devuelve { ok: true, checkoutUrl }', async () => {
+  it('camino feliz: toma las líneas del carrito SERVER-SIDE, arma la URL de retorno y devuelve { ok: true, checkoutUrl }', async () => {
+    getServerCartMock.mockResolvedValue([makeItem()])
     prepareWompiPaymentMock.mockResolvedValue({
       attemptId: 'attempt-1',
       reference: 'PAY-abc123',
@@ -109,9 +113,14 @@ describe('startWompiPaymentAction', () => {
     })
     buildWompiCheckoutUrlMock.mockReturnValue('https://checkout.wompi.co/p/abc')
 
-    const result = await startWompiPaymentAction(makeBuyerInfo(), [makeItem()])
+    const result = await startWompiPaymentAction(makeBuyerInfo())
 
     expect(result).toEqual({ ok: true, checkoutUrl: 'https://checkout.wompi.co/p/abc' })
+    // prepareWompiPayment recibe EXACTAMENTE lo que devolvió getServerCart,
+    // nunca algo pasado por el cliente.
+    expect(prepareWompiPaymentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ items: [makeItem()] })
+    )
     expect(buildWompiCheckoutUrlMock).toHaveBeenCalledWith(
       expect.objectContaining({
         reference: 'PAY-abc123',
@@ -122,10 +131,21 @@ describe('startWompiPaymentAction', () => {
     )
   })
 
-  it('si prepareWompiPayment falla (ej. sin stock, carrito vacío, RPC caída), devuelve { ok: false, error } en vez de lanzar', async () => {
+  it('carrito server-side vacío: devuelve { ok: false } sin llamar a prepareWompiPayment', async () => {
+    getServerCartMock.mockResolvedValue([])
+
+    const result = await startWompiPaymentAction(makeBuyerInfo())
+
+    expect(result.ok).toBe(false)
+    expect(prepareWompiPaymentMock).not.toHaveBeenCalled()
+    expect(buildWompiCheckoutUrlMock).not.toHaveBeenCalled()
+  })
+
+  it('si prepareWompiPayment falla (ej. sin stock, RPC caída), devuelve { ok: false, error } en vez de lanzar', async () => {
+    getServerCartMock.mockResolvedValue([makeItem()])
     prepareWompiPaymentMock.mockRejectedValue(new Error('No hay suficiente stock para completar tu pedido.'))
 
-    const result = await startWompiPaymentAction(makeBuyerInfo(), [makeItem()])
+    const result = await startWompiPaymentAction(makeBuyerInfo())
 
     expect(result).toEqual({ ok: false, error: 'No hay suficiente stock para completar tu pedido.' })
     expect(buildWompiCheckoutUrlMock).not.toHaveBeenCalled()

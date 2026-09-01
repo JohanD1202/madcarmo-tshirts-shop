@@ -1,10 +1,11 @@
 'use client'
 
-import { useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import type { CheckoutBuyerInfo, CheckoutDocumentType } from '@/types/checkout'
 import type { Address } from '@/types/database'
 import type { CheckoutProfileAutofill } from './useCheckoutProfileAutofill'
 import {
+  initCheckoutBuyerInfoStore,
   subscribeCheckoutBuyerInfoStore,
   getCheckoutBuyerInfoSnapshot,
   getServerCheckoutBuyerInfoSnapshot,
@@ -48,6 +49,7 @@ type UseCheckoutBuyerInfoResult = {
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
+  setNewsletterOptIn: (value: boolean) => void
   setSaveAddressForFuture: (value: boolean) => void
   applySavedAddress: (address: Address) => void
   clearSavedAddress: () => void
@@ -58,6 +60,12 @@ type UseCheckoutBuyerInfoResult = {
 }
 
 export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
+  // Arranca el store tras el montaje, no como side-effect de módulo (ver
+  // initCheckoutBuyerInfoStore). Idempotente.
+  useEffect(() => {
+    initCheckoutBuyerInfoStore()
+  }, [])
+
   const data = useSyncExternalStore(
     subscribeCheckoutBuyerInfoStore,
     getCheckoutBuyerInfoSnapshot,
@@ -166,6 +174,10 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, habeasDataAccepted: value })
   }
 
+  function setNewsletterOptIn(value: boolean) {
+    setCheckoutBuyerInfo({ ...data, newsletterOptIn: value })
+  }
+
   function setSaveAddressForFuture(value: boolean) {
     setCheckoutBuyerInfo({ ...data, saveAddressForFuture: value })
   }
@@ -269,6 +281,7 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,
+    setNewsletterOptIn,
     setSaveAddressForFuture,
     applySavedAddress,
     clearSavedAddress,

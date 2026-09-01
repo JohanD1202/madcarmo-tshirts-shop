@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState, useTransition } from 'react'
 import { useRouter } from 'next/navigation'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Plus } from 'lucide-react'
 import {
   getAdminVariantStockRowsForProductAction,
   getProductInventoryMovementsAction,
@@ -22,6 +22,8 @@ import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 import Modal from './Modal'
 import ConfirmDialog from './ConfirmDialog'
+import TshirtVariantsManagerModal from './TshirtVariantsManagerModal'
+import CapVariantChangeModal from './CapVariantChangeModal'
 import VariantStockInput, { STOCK_FIELD_LABEL_CLASS, STOCK_FIELD_INPUT_CLASS } from './VariantStockInput'
 
 type ProductStockAdjustModalProps = {
@@ -119,7 +121,15 @@ function MovementsHistory({
   return (
     <div className="flex flex-col gap-2 max-h-[40vh] overflow-y-auto">
       {movements.map((movement) => {
-        const variant = variantsById.get(movement.variant_id)
+        // Historial inmutable: se usa la instantánea guardada en el propio
+        // movimiento (variant_color/variant_size, ver
+        // 20261002000000_inventory_movements_variant_snapshot.sql) — NO el
+        // estado actual de la variante. La resolución en vivo
+        // (variantsById) queda solo como fallback para filas históricas sin
+        // snapshot cuya variante todavía existe.
+        const liveVariant = variantsById.get(movement.variant_id)
+        const displayColor = movement.variant_color ?? liveVariant?.color
+        const displaySize = movement.variant_size ?? liveVariant?.size
         return (
           <div key={movement.id} className="border dark:border-gray-800 rounded-lg p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between gap-2">
@@ -131,7 +141,7 @@ function MovementsHistory({
                 {movement.quantity_delta}
               </span>
             </div>
-            <VariantDisplay color={variant?.color} size={variant?.size} layout="inline" displaySize="sm" />
+            <VariantDisplay color={displayColor} size={displaySize} layout="inline" displaySize="sm" />
             <p className="text-xs text-gray-400 dark:text-gray-500">
               {formatOrderDate(movement.created_at)} · {formatOrderTime(movement.created_at)} ·{' '}
               {movement.created_by ? 'Administrador' : 'Sistema (venta)'}
@@ -214,6 +224,11 @@ function ProductStockAdjustModalContent({
   const [note, setNote] = useState('')
   const [confirming, setConfirming] = useState(false)
   const [isPending, startTransition] = useTransition()
+  // "Nueva variante" (solo camisetas) — abre el mismo panel de variantes que
+  // usa Camisetas. reloadNonce fuerza a re-cargar variantes/movimientos tras
+  // guardar en ese panel.
+  const [newVariantOpen, setNewVariantOpen] = useState(false)
+  const [reloadNonce, setReloadNonce] = useState(0)
 
   useEffect(() => {
     let cancelled = false
@@ -245,7 +260,7 @@ function ProductStockAdjustModalContent({
       cancelled = true
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- showToast es estable; el remount por key ya cubre el cambio de producto.
-  }, [row.product_id, productType])
+  }, [row.product_id, productType, reloadNonce])
 
   const pendingChanges = useMemo<PendingChange[]>(() => {
     if (!variants) return []
@@ -270,9 +285,10 @@ function ProductStockAdjustModalContent({
     [variants, draft]
   )
 
-  // Para resolver color/talla de cada movimiento del historial (InventoryMovement
-  // solo trae variant_id, ver types/database.ts) contra las variantes ya
-  // cargadas del mismo producto — evita otra consulta.
+  // Fallback para el historial: cada movimiento ya trae su instantánea
+  // inmutable de color/talla (variant_color/variant_size). Este mapa solo se
+  // usa para filas históricas sin snapshot cuya variante aún existe — evita
+  // una consulta extra reutilizando las variantes ya cargadas del producto.
   const variantsById = useMemo(() => new Map((variants ?? []).map((v) => [v.variant_id, v])), [variants])
 
   function resetAndClose() {
@@ -337,9 +353,20 @@ function ProductStockAdjustModalContent({
         }
       >
         <div className="flex flex-col gap-5">
-          <div>
-            <p className="text-sm font-medium">{row.product_name}</p>
-            <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <p className="text-sm font-medium">{row.product_name}</p>
+              <TshirtReferenceBadge reference={row.product_reference} size="sm" className="mt-0.5" />
+            </div>
+            <button
+              type="button"
+              onClick={() => setNewVariantOpen(true)}
+              disabled={loading || isPending}
+              className="shrink-0 px-3 py-1.5 rounded-lg text-sm border dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50 flex items-center gap-1.5"
+            >
+              <Plus size={14} />
+              {productType === 'cap' ? 'Cambiar Variante' : 'Nueva variante'}
+            </button>
           </div>
 
           {loading ? (
@@ -419,6 +446,28 @@ function ProductStockAdjustModalContent({
           </div>
         }
       />
+
+      {productType === 'tshirt' && (
+        <TshirtVariantsManagerModal
+          open={newVariantOpen}
+          tshirtId={row.product_id}
+          tshirtName={row.product_name}
+          currentVariants={variants ?? []}
+          onClose={() => setNewVariantOpen(false)}
+          onSaved={() => setReloadNonce((n) => n + 1)}
+        />
+      )}
+
+      {productType === 'cap' && (
+        <CapVariantChangeModal
+          open={newVariantOpen}
+          capId={row.product_id}
+          capName={row.product_name}
+          currentColor={variants?.[0]?.color ?? ''}
+          onClose={() => setNewVariantOpen(false)}
+          onSaved={() => setReloadNonce((n) => n + 1)}
+        />
+      )}
     </>
   )
 }

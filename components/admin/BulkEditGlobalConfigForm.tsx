@@ -11,6 +11,9 @@ export type BulkEditGlobalConfig = {
   category: { enabled: boolean; categoryIds: string[]; genderIds: string[]; tagIds: string[] }
   variants: { enabled: boolean; value: DraftVariant[] }
   promotion: { enabled: boolean; value: string | null }
+  // Opt-in como el resto: si enabled, todas las camisetas seleccionadas
+  // quedan con made_to_order = value.
+  madeToOrder: { enabled: boolean; value: boolean }
 }
 
 type BulkEditGlobalConfigFormProps = {
@@ -165,6 +168,22 @@ export default function BulkEditGlobalConfigForm({
           value={value.promotion.value}
           onChange={(promotionId) => onChange({ ...value, promotion: { ...value.promotion, value: promotionId } })}
         />
+      </ToggleSection>
+
+      <ToggleSection
+        label="Bajo pedido"
+        enabled={value.madeToOrder.enabled}
+        onToggle={(enabled) => onChange({ ...value, madeToOrder: { ...value.madeToOrder, enabled } })}
+      >
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.madeToOrder.value}
+            onChange={(e) => onChange({ ...value, madeToOrder: { ...value.madeToOrder, value: e.target.checked } })}
+            className="rounded"
+          />
+          Marcar como bajo pedido (desmarcar = quitar bajo pedido)
+        </label>
       </ToggleSection>
     </div>
   )

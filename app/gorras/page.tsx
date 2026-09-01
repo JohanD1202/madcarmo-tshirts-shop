@@ -5,6 +5,7 @@ import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicCapsPage } from '@/lib/services/caps_service'
 import { getCapFilterData } from '@/lib/services/storefront_filters_service'
 import { getVariantAvailability } from '@/lib/services/stock_availability_service'
+import { getActivePromotionsForCaps } from '@/lib/services/promotions_service'
 import { toParamArray, buildQueryPrefix } from '@/lib/utils/search_params'
 
 export const revalidate = 60
@@ -31,10 +32,11 @@ type PageProps = {
 // única página (no una ruta por género) — el género se resuelve acá como un
 // filtro más, con el mismo nivel opcional que ya usa /buscar (ver
 // getCapFilterData en storefront_filters_service.ts), en vez de un
-// GENDER_SLUG fijo. Sin promotionsByProduct: Gorras no participa del
-// sistema de promociones en este alcance, así que getSortedPublicCapsPage
-// no calcula ranking por promoción vigente (a diferencia de
-// getSortedPublicTshirtsPage).
+// GENDER_SLUG fijo. Las promociones vigentes por gorra (targets cap_id +
+// applies_to_all_caps) se resuelven aparte con getActivePromotionsForCaps y
+// se pasan a CapGrid; getSortedPublicCapsPage sigue sin fase de "ranking"
+// por promoción (a diferencia de getSortedPublicTshirtsPage) — el orden es
+// el display_order del admin.
 export default async function GorrasPage({ searchParams }: PageProps) {
   const sp = await searchParams
   const page = Math.max(1, Number(sp.page) || 1)
@@ -67,6 +69,8 @@ export default async function GorrasPage({ searchParams }: PageProps) {
     caps.map((cap) => cap.cap_variants[0]?.id).filter((id): id is string => Boolean(id))
   )
 
+  const promotionsByCap = await getActivePromotionsForCaps(caps.map((cap) => cap.id))
+
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE))
   const queryPrefix = buildQueryPrefix([
     ...generoSlugs.map((slug): [string, string] => ['genero', slug]),
@@ -98,6 +102,7 @@ export default async function GorrasPage({ searchParams }: PageProps) {
         caps={caps}
         emptyMessage="Todavía no hay gorras publicadas."
         availabilityByVariantId={availabilityByVariantId}
+        promotionsByCap={promotionsByCap}
       />
 
       <Pagination

@@ -18,12 +18,7 @@ export default function CheckoutTotals({ summary, discountCode, customerEmail }:
 
       {summary.discount > 0 && (
         <div className="flex items-center justify-between text-gray-600 dark:text-gray-400 py-1">
-          <span className="flex items-center gap-2">
-            Descuento aplicado
-            <span className="bg-red-600 text-white text-xs px-2 py-0.5 rounded-md leading-none">
-              {summary.discountPercent}%
-            </span>
-          </span>
+          <span>Descuentos</span>
           <span className="text-red-600 font-bold">
             -${summary.discount.toLocaleString('es-CO')}
           </span>

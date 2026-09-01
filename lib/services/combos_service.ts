@@ -10,6 +10,7 @@ import { slugify, ensureUniqueSlug } from '@/lib/utils/slugify'
 import { generateComboSeoText } from '@/lib/seo/seo_generator'
 import { sanitizeDescriptionHtml } from '@/lib/utils/rich_description'
 import { persistDisplayOrder, getNextDisplayOrder } from '@/lib/utils/reorder'
+import { getComboIdsOnSale } from '@/lib/services/promotions_service'
 
 // Input del panel "Modificar SEO" — mismo contrato que CapSeoInput en
 // caps_service.ts.
@@ -83,8 +84,7 @@ export async function getComboCompositions(ids: string[]): Promise<Map<string, A
 }
 
 // Lista liviana {id, name} para selects (ver getTshirtsLite en
-// tshirts_service.ts) — usada por el picker "Aplicar a combo" de
-// Promociones (PromotionTargetPicker).
+// tshirts_service.ts).
 export async function getCombosLite(): Promise<{ id: string; name: string }[]> {
   const supabase = await createClient()
   const { data, error } = await supabase.from('combo').select('id, name').order('name')
@@ -92,6 +92,29 @@ export async function getCombosLite(): Promise<{ id: string; name: string }[]> {
   handleError(error)
 
   return data ?? []
+}
+
+// Resuelve un Combo por su referencia (COMBO-MDC-0001...) — mismo contrato
+// case-insensitive que getTshirtByReference/getCapByReference. Usada por
+// "Aplicar a Combo" del editor de Promociones (resolvePromotionProductAction).
+// `price` es la fuente OFICIAL del precio del Combo (columna combo.price, ver
+// 20260829000000_combos.sql: nunca se recalcula sumando componentes).
+export async function getComboByReference(
+  reference: string
+): Promise<{ id: string; name: string; reference: string; price: number } | null> {
+  const normalized = reference.trim().toUpperCase()
+  if (!normalized) return null
+
+  const supabase = await createClient()
+  const { data, error } = await supabase
+    .from('combo')
+    .select('id, name, reference, price')
+    .eq('reference', normalized)
+    .maybeSingle()
+
+  handleError(error)
+
+  return data
 }
 
 // Listado público: solo Combos visibles — mismo contrato que
@@ -117,6 +140,18 @@ export async function getSortedPublicCombosPage(
   params: Partial<CombosPageParams> = {}
 ): Promise<CombosPageResult> {
   return getPublicCombosPage({ ...filters, orderBy: 'display_order' }, params)
+}
+
+// Combos en Sale — mismo contrato exacto que getSaleCapsPage en
+// caps_service.ts: los ids salen de getComboIdsOnSale() (targets combo_id de
+// promociones vigentes; Combos solo admite targeting directo, ver
+// 20260830010000_combo_promotion_targets.sql). Sin ninguna promoción vigente
+// apuntando a un combo, el listado va vacío — nunca de un flag manual.
+export async function getSaleCombosPage(params: Partial<CombosPageParams> = {}): Promise<CombosPageResult> {
+  const ids = Array.from(await getComboIdsOnSale())
+  if (ids.length === 0) return { items: [], total: 0 }
+
+  return getPublicCombosPage({ ids, orderBy: 'display_order' }, params)
 }
 
 // Ficha pública de Combo: mismo criterio que getCapBySlug (visibilidad
@@ -198,6 +233,47 @@ export async function generateUniqueComboSlug(base: string, excludeId?: string):
   return ensureUniqueSlug(slugify(base), (candidate) => repo.slugExists(candidate, excludeId))
 }
 
+// Un Combo nunca puede contener una Camiseta o Gorra marcada como "Bajo
+// Pedido" (ver 20260930000000_tshirt_cap_made_to_order.sql). Se valida acá
+// —capa de aplicación, antes de escribir— para devolver un error amigable;
+// el trigger de base de datos (20261001000000_combo_no_made_to_order_items.sql)
+// es la red de seguridad final. Solo consulta si hay ids que revisar.
+async function assertNoMadeToOrderComboItems(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  tshirtIds: string[],
+  capIds: string[]
+): Promise<void> {
+  if (tshirtIds.length > 0) {
+    const { data, error } = await supabase
+      .from('tshirt')
+      .select('reference')
+      .in('id', tshirtIds)
+      .eq('made_to_order', true)
+    handleError(error)
+    if (data && data.length > 0) {
+      throw new AppError(
+        `No se puede guardar el combo: la camiseta ${data[0].reference} es Bajo Pedido y no puede agregarse a un combo.`,
+        'COMBO_CONTAINS_MADE_TO_ORDER'
+      )
+    }
+  }
+
+  if (capIds.length > 0) {
+    const { data, error } = await supabase
+      .from('cap')
+      .select('reference')
+      .in('id', capIds)
+      .eq('made_to_order', true)
+    handleError(error)
+    if (data && data.length > 0) {
+      throw new AppError(
+        `No se puede guardar el combo: la gorra ${data[0].reference} es Bajo Pedido y no puede agregarse a un combo.`,
+        'COMBO_CONTAINS_MADE_TO_ORDER'
+      )
+    }
+  }
+}
+
 // Creación: nombre/descripción/precio/género/talla/colección(+etiquetas
 // opcionales)/productos incluidos + imagen principal. Mismo contrato/flujo
 // que createCap: SEO siempre automático al crear (seo_auto = true),
@@ -207,6 +283,13 @@ export async function createCombo(
   combo: Omit<ComboInsert, 'slug' | 'meta_title' | 'meta_description' | 'seo_auto' | 'display_order'>
 ) {
   const supabase = await createClient()
+
+  await assertNoMadeToOrderComboItems(
+    supabase,
+    combo.tshirt_items.map((item) => item.tshirt_id),
+    combo.cap_items.map((item) => item.cap_id)
+  )
+
   const slug = await generateUniqueComboSlug(combo.name)
   const seo = generateComboSeoText(combo.name)
   const displayOrder = await getNextDisplayOrder(supabase, 'combo')
@@ -229,6 +312,15 @@ export async function createCombo(
 // Mismo contrato que updateCap: si `name` cambia y el Combo sigue en
 // seo_auto, regenera slug/meta_title/meta_description junto con el nombre.
 export async function updateCombo(id: string, updates: ComboUpdate) {
+  if (updates.tshirt_items !== undefined || updates.cap_items !== undefined) {
+    const supabase = await createClient()
+    await assertNoMadeToOrderComboItems(
+      supabase,
+      (updates.tshirt_items ?? []).map((item) => item.tshirt_id),
+      (updates.cap_items ?? []).map((item) => item.cap_id)
+    )
+  }
+
   const payload: ComboUpdate = { ...updates }
 
   if (updates.description !== undefined) {

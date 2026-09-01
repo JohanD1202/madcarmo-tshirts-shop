@@ -98,6 +98,7 @@ export default function Footer({ navData }: FooterProps) {
           <div className="grid grid-cols-1 md:grid-cols-4 md:gap-8 md:flex-1">
             <FooterAccordion title="Centro de ayuda" isOpen={openSection === 'ayuda'} onToggle={() => toggle('ayuda')}>
               <Link href="/rastrear-pedido" className="hover:text-black dark:hover:text-white transition">Rastrea tu pedido</Link>
+              <Link href="/como-hacer-una-devolucion" className="hover:text-black dark:hover:text-white transition">Cómo hacer las devoluciones</Link>
               <Link href="/mi-cuenta" className="hover:text-black dark:hover:text-white transition">Mi Cuenta</Link>
             </FooterAccordion>
 
@@ -122,6 +123,8 @@ export default function Footer({ navData }: FooterProps) {
 
             <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
               <Link href="/politicas#tratamiento-datos" className="hover:text-black dark:hover:text-white transition">Tratamiento de datos</Link>
+              <Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-white transition">Términos y condiciones</Link>
+              <Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-white transition">Política de entregas y devoluciones</Link>
             </FooterAccordion>
           </div>
         </div>

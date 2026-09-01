@@ -14,6 +14,9 @@ export type BulkCapGlobalConfig = {
   colorHex: string
   categoryIds: string[]
   tagIds: string[]
+  // Se aplican a TODAS las gorras del lote. Independientes entre sí.
+  isVisible: boolean
+  madeToOrder: boolean
 }
 
 type BulkCapGlobalConfigFormProps = {
@@ -139,6 +142,27 @@ export default function BulkCapGlobalConfigForm({
           />
         </div>
       )}
+
+      <div className="flex flex-col gap-2">
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.isVisible}
+            onChange={(e) => onChange({ ...value, isVisible: e.target.checked })}
+            className="rounded"
+          />
+          Visible en la tienda
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={value.madeToOrder}
+            onChange={(e) => onChange({ ...value, madeToOrder: e.target.checked })}
+            className="rounded"
+          />
+          Bajo pedido
+        </label>
+      </div>
     </div>
   )
 }
