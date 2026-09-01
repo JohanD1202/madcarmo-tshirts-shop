@@ -31,9 +31,12 @@ export default function ProductGrid({ products, promotionsByProduct, emptyMessag
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
 
+  // Celular (< sm): 2 tarjetas por fila con gap reducido (gap-3) para que
+  // quepan sin desbordar. sm+ (tablet/escritorio) queda EXACTAMENTE igual
+  // que antes (gap-8 y el mismo número de columnas por breakpoint).
   const gridClassName = preserveCardSize
-    ? 'grid gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
-    : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8 pt-5'
+    ? 'grid gap-3 sm:gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
+    : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5'
 
   return (
     <div className={gridClassName}>

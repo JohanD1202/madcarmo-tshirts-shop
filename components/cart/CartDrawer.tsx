@@ -9,6 +9,7 @@ import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import CartItemRow from './CartItemRow'
 import EmptyCart from './EmptyCart'
 import CartLoading from './CartLoading'
+import FreeShippingProgress from './FreeShippingProgress'
 
 const FOCUSABLE_SELECTOR =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
@@ -113,7 +114,7 @@ export default function CartDrawer() {
         aria-modal="true"
         aria-labelledby="cart-drawer-title"
         tabIndex={-1}
-        className={`absolute right-0 top-0 h-full w-full max-w-md bg-white dark:bg-gray-900 shadow-2xl flex flex-col transition-transform duration-300 ease-out outline-none ${
+        className={`absolute right-0 top-0 h-full w-4/5 max-w-md sm:w-full bg-white dark:bg-gray-900 shadow-2xl flex flex-col transition-transform duration-300 ease-out outline-none ${
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
@@ -147,6 +148,12 @@ export default function CartDrawer() {
           </div>
         ) : (
           <>
+            {/* Contador de envío gratis — arriba del primer producto.
+                Deriva de totals (subtotal + freeShipping), así que se
+                actualiza solo al agregar/quitar/cambiar cantidades o
+                descuentos. */}
+            <FreeShippingProgress subtotal={totals.subtotal} freeShipping={totals.freeShipping} />
+
             <div className="flex-1 overflow-y-auto px-6">
               {items.map((item) => {
                 const key = lineKey(item.productType, item.productId, item.variantId, item.size)

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react'
 import Link from 'next/link'
-import { ShoppingCart } from 'lucide-react'
+import { Plus, ShoppingCart } from 'lucide-react'
 import { pickDefaultSize } from '@/lib/constants/size_order'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
 import { useCart } from '@/contexts/CartContext'
@@ -16,6 +16,7 @@ import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
+import MobileQuickAddSheet from './MobileQuickAddSheet'
 
 type ProductCardProps = {
   id: string
@@ -54,6 +55,9 @@ export default function ProductCard({
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
+  // Bottom sheet de compra rápida en celular (sm:hidden) — reemplaza al
+  // hover que no existe en táctil. Ver MobileQuickAddSheet.
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   // Tallas mostradas en el hover: SOLO las que realmente se pueden comprar
   // ahora mismo (ver pickCardAvailableSizes) — exclusivo del hover de la
@@ -119,9 +123,13 @@ export default function ProductCard({
     setSelectedSize(pickDefaultSize(sizes))
   }
 
-  function handleAddToCart(e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  // `e` es opcional: desde el hover llega el MouseEvent del botón (dentro
+  // del <Link>, hay que frenar la navegación); desde el bottom sheet de
+  // celular se llama sin evento. La lógica de agregado es EXACTAMENTE la
+  // misma en ambos casos.
+  function handleAddToCart(e?: React.MouseEvent) {
+    e?.preventDefault()
+    e?.stopPropagation()
 
     // La UI ya garantiza una talla válida por defecto (ver pickDefaultSize):
     // esto solo puede ser null si NINGUNA variante de esta tarjeta está
@@ -179,14 +187,40 @@ export default function ProductCard({
   return (
     <Link href={`/producto/${slug}`} className="block bg-white dark:bg-gray-900 rounded-2xl overflow-hidden">
 
-      {/* Imagen */}
+      {/* Imagen — alto responsive: en celular (2 tarjetas por fila) baja a
+          260px para conservar una proporción de retrato razonable; sm+
+          (tablet/escritorio) mantiene los 420px de siempre. */}
       <div
-        className="relative w-full h-[420px] overflow-hidden"
+        className="relative w-full h-[260px] sm:h-[420px] overflow-hidden"
         onMouseEnter={() => setShowOverlay(true)}
         onMouseLeave={handleMouseLeave}
       >
 
         <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
+
+        {/* Compra rápida en CELULAR — botón carrito+"+" en la esquina
+            inferior derecha (sm:hidden). Abre el bottom sheet con las tallas
+            y el botón AGREGAR AL CARRITO. En sm+ este botón no existe: ahí
+            sigue funcionando el hover de siempre. */}
+        <button
+          type="button"
+          onClick={(e) => {
+            e.preventDefault()
+            e.stopPropagation()
+            setSheetOpen(true)
+          }}
+          aria-label={`Agregar ${name} al carrito`}
+          className="sm:hidden absolute bottom-2 right-2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-black shadow-md ring-1 ring-black/10 backdrop-blur-sm transition active:scale-95 dark:bg-gray-900/95 dark:text-white dark:ring-white/15"
+        >
+          <span className="relative flex items-center justify-center">
+            <ShoppingCart size={16} />
+            <Plus
+              size={9}
+              strokeWidth={3}
+              className="absolute -right-1.5 -top-1.5 rounded-full bg-black text-white dark:bg-white dark:text-black"
+            />
+          </span>
+        </button>
 
         {/* Selector de cantidad — esquina superior derecha, solo durante el
             hover de la tarjeta. Mismo timing (duration-200) que el propio
@@ -203,6 +237,7 @@ export default function ProductCard({
         {selectedSize && (
           <div
             className={`
+              hidden sm:block
               absolute top-3 right-3 z-20
               transition-opacity duration-200
               ${showOverlay || quantity > 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}
@@ -212,11 +247,13 @@ export default function ProductCard({
           </div>
         )}
 
-        {/* Panel bottom */}
+        {/* Panel bottom — hover de escritorio/tablet (oculto en celular, que
+            usa el bottom sheet). */}
         <div
           className={`
+            hidden sm:flex
             absolute bottom-0 left-0 w-full p-5
-            flex flex-col items-center
+            flex-col items-center
             transition-all duration-300
             ${showOverlay ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0'}
           `}
@@ -283,12 +320,29 @@ export default function ProductCard({
 
       {/* Info */}
       <div className="py-4 pl-[3px]">
-        <h3 className="text-lg font-medium truncate">{name}</h3>
+        <h3 className="text-base sm:text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
           <PriceDisplay pricing={pricing} />
           <FavoriteButton productType="tshirt" productId={id} size={18} />
         </div>
       </div>
+
+      {sheetOpen && (
+        <MobileQuickAddSheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          productName={name}
+          sizes={sizes.map((v) => ({ size: v.size, available: v.available }))}
+          selectedSize={selectedSize}
+          onSelectSize={setSelectedSize}
+          onAddToCart={() => {
+            handleAddToCart()
+            setSheetOpen(false)
+          }}
+          canAdd={canPurchase}
+          soldOut={sizes.length === 0}
+        />
+      )}
 
     </Link>
   )

@@ -2,7 +2,7 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import { ShoppingCart } from 'lucide-react'
+import { Plus, ShoppingCart } from 'lucide-react'
 import { compareSizes } from '@/lib/constants/size_order'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
@@ -20,6 +20,7 @@ import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
 import ProductCardQuantityControl from './ProductCardQuantityControl'
 import ProductCardImage from './ProductCardImage'
+import MobileQuickAddSheet from './MobileQuickAddSheet'
 
 type ComboCardProps = {
   id: string
@@ -99,6 +100,9 @@ export default function ComboCard({
   // ProductCard.tsx cuando ninguna variante está disponible).
   const [selectedSize, setSelectedSize] = useState<string | null>(() => pickDefaultAvailableComboSize(sizes, availability))
   const [quantity, setQuantity] = useState(1)
+  // Bottom sheet de compra rápida en celular (sm:hidden) — ver
+  // MobileQuickAddSheet.
+  const [sheetOpen, setSheetOpen] = useState(false)
 
   const { addItem } = useCart()
   const { open: openCartDrawer } = useCartDrawer()
@@ -113,9 +117,12 @@ export default function ComboCard({
   // del propio handler de click (no en un useEffect ni leyendo un ref
   // durante el render, ver mismo criterio en ComboPurchasePanel.tsx: evita
   // el patrón que dispara la regla react-hooks/refs).
-  function handleSelectSize(e: React.MouseEvent, size: string) {
-    e.preventDefault()
-    e.stopPropagation()
+  // `e` opcional: desde el hover llega el MouseEvent (dentro del <Link>, hay
+  // que frenar la navegación); desde el bottom sheet de celular se llama sin
+  // evento. El recorte de cantidad por stock de la nueva talla es idéntico.
+  function handleSelectSize(e: React.MouseEvent | undefined, size: string) {
+    e?.preventDefault()
+    e?.stopPropagation()
 
     setSelectedSize(size)
 
@@ -149,9 +156,11 @@ export default function ComboCard({
     }
   }
 
-  function handleAddToCart(e: React.MouseEvent) {
-    e.preventDefault()
-    e.stopPropagation()
+  // `e` opcional: hover pasa el MouseEvent, el bottom sheet de celular llama
+  // sin evento. Misma lógica de agregado en ambos casos.
+  function handleAddToCart(e?: React.MouseEvent) {
+    e?.preventDefault()
+    e?.stopPropagation()
 
     // La UI ya garantiza una talla válida por defecto (pickDefaultAvailableComboSize)
     // y deshabilita las agotadas — esto solo puede fallar si NINGUNA talla
@@ -202,24 +211,48 @@ export default function ComboCard({
   return (
     <Link href={`/combos/${slug}`} className="block bg-white dark:bg-gray-900 rounded-2xl overflow-hidden">
 
-      {/* Imagen */}
+      {/* Imagen — alto responsive (ver ProductCard): 260px en celular,
+          420px en sm+. */}
       <div
-        className="relative w-full h-[420px] overflow-hidden"
+        className="relative w-full h-[260px] sm:h-[420px] overflow-hidden"
         onMouseEnter={() => setShowOverlay(true)}
         onMouseLeave={handleMouseLeave}
       >
 
         <ProductCardImage image={image} secondaryImage={secondaryImage} alt={name} preload={preload} active={showOverlay} />
 
+        {/* Compra rápida en CELULAR — botón carrito+"+" (sm:hidden). Abre el
+            bottom sheet con las tallas del combo y el botón AGREGAR AL
+            CARRITO. Solo cuando hay alguna talla ofrecible. */}
+        {selectedSize && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.preventDefault()
+              e.stopPropagation()
+              setSheetOpen(true)
+            }}
+            aria-label={`Agregar ${name} al carrito`}
+            className="sm:hidden absolute bottom-2 right-2 z-20 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-black shadow-md ring-1 ring-black/10 backdrop-blur-sm transition active:scale-95 dark:bg-gray-900/95 dark:text-white dark:ring-white/15"
+          >
+            <span className="relative flex items-center justify-center">
+              <ShoppingCart size={16} />
+              <Plus
+                size={9}
+                strokeWidth={3}
+                className="absolute -right-1.5 -top-1.5 rounded-full bg-black text-white dark:bg-white dark:text-black"
+              />
+            </span>
+          </button>
+        )}
+
         {/* Selector de cantidad — esquina superior derecha, solo durante el
-            hover de la tarjeta (mismo control que ProductCard/CapCard).
-            Oculto si ninguna talla de este combo está disponible (agotado
-            o sin datos de disponibilidad) — mismo criterio que ProductCard:
-            el hover en sí nunca se oculta por falta de stock de la talla
-            YA seleccionada, solo cuando no hay ninguna talla que ofrecer. */}
+            hover de la tarjeta. Oculto en celular (usa el bottom sheet) y si
+            ninguna talla de este combo está disponible. */}
         {selectedSize && (
           <div
             className={`
+              hidden sm:block
               absolute top-3 right-3 z-20
               transition-opacity duration-200
               ${showOverlay || quantity > 1 ? 'opacity-100' : 'opacity-0 pointer-events-none'}
@@ -229,11 +262,12 @@ export default function ComboCard({
           </div>
         )}
 
-        {/* Panel bottom */}
+        {/* Panel bottom — hover de escritorio/tablet (oculto en celular). */}
         <div
           className={`
+            hidden sm:flex
             absolute bottom-0 left-0 w-full p-5
-            flex flex-col items-center
+            flex-col items-center
             transition-all duration-300
             ${showOverlay ? 'translate-y-0 opacity-100' : 'translate-y-full opacity-0'}
           `}
@@ -298,12 +332,36 @@ export default function ComboCard({
 
       {/* Info */}
       <div className="py-4 pl-[3px]">
-        <h3 className="text-lg font-medium truncate">{name}</h3>
+        <h3 className="text-base sm:text-lg font-medium truncate">{name}</h3>
         <div className="mt-1 flex items-center justify-between gap-2">
           <PriceDisplay pricing={pricing} />
           <FavoriteButton productType="combo" productId={id} size={18} />
         </div>
       </div>
+
+      {sheetOpen && (
+        <MobileQuickAddSheet
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          productName={name}
+          sizes={
+            hasSizeChoice
+              ? sortedSizes.map((size) => ({
+                  size,
+                  available: availability ? isComboSizeAvailable(availability, size) : false,
+                }))
+              : []
+          }
+          selectedSize={selectedSize}
+          onSelectSize={(size) => handleSelectSize(undefined, size)}
+          onAddToCart={() => {
+            handleAddToCart()
+            setSheetOpen(false)
+          }}
+          canAdd={canPurchase}
+          soldOut={!selectedSize}
+        />
+      )}
 
     </Link>
   )

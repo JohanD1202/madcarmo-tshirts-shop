@@ -26,7 +26,7 @@ export default function ProductCardImage({ image, secondaryImage, alt, preload =
         src={image}
         alt={alt}
         fill
-        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         quality={90}
         preload={preload}
         className={`object-cover transition-opacity duration-500 ${active ? 'opacity-0' : 'opacity-100'}`}
@@ -35,7 +35,7 @@ export default function ProductCardImage({ image, secondaryImage, alt, preload =
         src={secondaryImage}
         alt={alt}
         fill
-        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+        sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         quality={90}
         className={`object-cover transition-opacity duration-500 ${active ? 'opacity-100' : 'opacity-0'}`}
       />

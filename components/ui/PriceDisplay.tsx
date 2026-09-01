@@ -7,7 +7,10 @@ type PriceDisplayProps = {
 
 export default function PriceDisplay({ pricing, size = 'sm' }: PriceDisplayProps) {
   const { originalPrice, finalPrice, hasDiscount, discountType, discountValue, discountLabel, freeShipping } = pricing
-  const priceClass = size === 'lg' ? 'text-2xl font-bold' : 'text-lg font-bold'
+  // Variante 'sm' (tarjetas de grilla): en celular baja a text-base para que
+  // el precio + tachado + "Envío gratis" quepan en una tarjeta de 2 por
+  // fila sin desbordar; sm+ vuelve a text-lg (sin cambio en tablet/escritorio).
+  const priceClass = size === 'lg' ? 'text-2xl font-bold' : 'text-base sm:text-lg font-bold'
 
   const badgeText = discountType === 'percentage' ? `${discountValue}%` : discountLabel
 

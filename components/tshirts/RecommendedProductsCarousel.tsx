@@ -187,13 +187,14 @@ export default function RecommendedProductsCarousel({
     >
       <div
         ref={trackRef}
-        className={`no-scrollbar flex gap-8 overflow-x-auto overflow-y-hidden snap-x snap-mandatory ${loop ? '' : 'justify-center'}`}
+        className={`no-scrollbar flex gap-4 sm:gap-8 overflow-x-auto overflow-y-hidden snap-x snap-mandatory ${loop ? '' : 'justify-center'}`}
       >
         {extendedProducts.map((product, i) => (
           <div
             key={`slot-${i}`}
             ref={i === realStartIndex ? realStartRef : i === trailingCloneStartIndex ? trailingCloneStartRef : undefined}
-            className="w-full shrink-0 snap-start sm:w-[calc(50%-1rem)] lg:w-[calc(25%-1.5rem)]"
+            // Celular: 2 tarjetas por fila (antes 1). sm+/lg+ sin cambios.
+            className="w-[calc(50%-0.5rem)] shrink-0 snap-start sm:w-[calc(50%-1rem)] lg:w-[calc(25%-1.5rem)]"
           >
             <ProductCard
               id={product.id}
