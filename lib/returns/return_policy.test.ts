@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest'
+import {
+  RETRACTO_WINDOW_BUSINESS_DAYS,
+  WARRANTY_WINDOW_CALENDAR_DAYS,
+  claimTypeForReason,
+  isReasonWithinWindow,
+  isWithinRetractoWindow,
+  isWithinWarrantyWindow,
+  anyReturnWindowOpen,
+} from './return_policy'
+
+// Fechas de pared de Bogotá (UTC-5, sin DST). 2026-08-03 = lunes.
+const DELIVERED_MON = '2026-08-03T14:00:00-05:00'
+
+describe('constantes de ventana', () => {
+  it('retracto = 5 días hábiles, garantía = 90 días calendario', () => {
+    expect(RETRACTO_WINDOW_BUSINESS_DAYS).toBe(5)
+    expect(WARRANTY_WINDOW_CALENDAR_DAYS).toBe(90)
+  })
+})
+
+describe('claimTypeForReason', () => {
+  it('talla/color/retracto/otro -> retracto', () => {
+    expect(claimTypeForReason('talla_incorrecta')).toBe('retracto')
+    expect(claimTypeForReason('color_incorrecto')).toBe('retracto')
+    expect(claimTypeForReason('retracto')).toBe('retracto')
+    expect(claimTypeForReason('otro')).toBe('retracto')
+  })
+
+  it('equivocado/averiado/defecto/no_cumple -> garantía', () => {
+    expect(claimTypeForReason('producto_equivocado')).toBe('garantia')
+    expect(claimTypeForReason('producto_averiado')).toBe('garantia')
+    expect(claimTypeForReason('defecto_fabrica')).toBe('garantia')
+    expect(claimTypeForReason('no_cumple_descripcion')).toBe('garantia')
+  })
+})
+
+describe('ventana de retracto (5 días hábiles)', () => {
+  it('dentro de los 5 días hábiles -> abierta; al 6º -> cerrada', () => {
+    expect(isWithinRetractoWindow(DELIVERED_MON, '2026-08-10T09:00:00-05:00')).toBe(true) // 5 hábiles
+    expect(isWithinRetractoWindow(DELIVERED_MON, '2026-08-11T09:00:00-05:00')).toBe(false) // 6 hábiles
+  })
+})
+
+describe('ventana de garantía (90 días calendario)', () => {
+  it('a los 8 días de calendario sigue abierta', () => {
+    expect(isWithinWarrantyWindow(DELIVERED_MON, '2026-08-11T09:00:00-05:00')).toBe(true)
+  })
+
+  it('exactamente al día 90 sigue abierta; al 91 se cierra', () => {
+    expect(isWithinWarrantyWindow(DELIVERED_MON, '2026-11-01T09:00:00-05:00')).toBe(true) // 90 días
+    expect(isWithinWarrantyWindow(DELIVERED_MON, '2026-11-02T09:00:00-05:00')).toBe(false) // 91 días
+  })
+
+  it('sin fecha de entrega -> cerrada', () => {
+    expect(isWithinWarrantyWindow(null)).toBe(false)
+    expect(isWithinWarrantyWindow('no-es-fecha')).toBe(false)
+  })
+})
+
+describe('isReasonWithinWindow — cada motivo con SU ventana', () => {
+  it('pasados 5 días hábiles: retracto cerrado, garantía abierta', () => {
+    const now = '2026-08-11T09:00:00-05:00'
+    expect(isReasonWithinWindow('talla_incorrecta', DELIVERED_MON, now)).toBe(false)
+    expect(isReasonWithinWindow('defecto_fabrica', DELIVERED_MON, now)).toBe(true)
+  })
+
+  it('pasados 90 días: ambas cerradas', () => {
+    const now = '2026-12-01T09:00:00-05:00'
+    expect(isReasonWithinWindow('talla_incorrecta', DELIVERED_MON, now)).toBe(false)
+    expect(isReasonWithinWindow('defecto_fabrica', DELIVERED_MON, now)).toBe(false)
+  })
+})
+
+describe('anyReturnWindowOpen', () => {
+  it('true mientras cualquiera de las dos ventanas siga abierta', () => {
+    expect(anyReturnWindowOpen(DELIVERED_MON, '2026-08-04T09:00:00-05:00')).toBe(true) // ambas
+    expect(anyReturnWindowOpen(DELIVERED_MON, '2026-08-11T09:00:00-05:00')).toBe(true) // solo garantía
+    expect(anyReturnWindowOpen(DELIVERED_MON, '2026-12-01T09:00:00-05:00')).toBe(false) // ninguna
+  })
+})

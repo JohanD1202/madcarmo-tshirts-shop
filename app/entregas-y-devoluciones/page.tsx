@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { WARRANTY_WINDOW_CALENDAR_DAYS } from '@/lib/returns/return_policy'
 
 export const metadata: Metadata = {
   title: 'Política de Entregas y Devoluciones',
@@ -237,7 +238,9 @@ export default function EntregasYDevolucionesPage() {
             Todos los productos cuentan con garantía legal frente a defectos de calidad, idoneidad o
             fabricación, en los términos del Estatuto del Consumidor. Si tu producto presenta un
             defecto de fábrica (costuras abiertas, estampado defectuoso, materiales en mal estado,
-            entre otros), repórtalo con fotos y tu número de pedido.
+            entre otros), repórtalo con fotos y tu número de pedido dentro de los{' '}
+            {WARRANTY_WINDOW_CALENDAR_DAYS} días calendario siguientes a la entrega. Esta ventana de
+            garantía es independiente del plazo de retracto del punto 12.
           </p>
           <p>
             Cuando la garantía procede, Madcarmo asume los costos de transporte y ofrece, según el

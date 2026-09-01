@@ -701,9 +701,6 @@ export type Pqrsf = {
   radicado: string
   // NULL para solicitudes de visitantes sin cuenta.
   profile_id: string | null
-  // NULL si la solicitud no referencia un pedido (o el pedido no es del
-  // usuario autenticado — create_pqrsf lo verifica).
-  order_id: string | null
   full_name: string
   document_type: string
   document_number: string
@@ -714,8 +711,24 @@ export type Pqrsf = {
   subject: string
   details: string
   status: PqrsfStatus
+  // Respuesta al cliente (la registra la RPC respond_pqrsf al pasar de
+  // En revisión a Respondida). NULL mientras no se haya respondido.
+  response_message: string | null
+  responded_at: string | null
+  // auth.users.id del administrador que respondió.
+  responded_by: string | null
   created_at: string
   updated_at: string
+}
+
+// Bitácora de estados de una PQRSF (public.pqrsf_status_history). Append-only,
+// la escribe sola un trigger. Espejo de ReturnStatusHistoryRow.
+export type PqrsfStatusHistoryRow = {
+  id: string
+  pqrsf_id: string
+  status: PqrsfStatus
+  previous_status: PqrsfStatus | null
+  created_at: string
 }
 
 // Parámetros que acepta la RPC create_pqrsf. profile_id y radicado NO van
@@ -730,7 +743,6 @@ export type CreatePqrsfParams = {
   reason: string
   subject: string
   details: string
-  orderId?: string | null
 }
 
 export type CreatePqrsfResult = { id: string; radicado: string }
@@ -743,10 +755,10 @@ export type PqrsfListItem = Pick<
   'id' | 'radicado' | 'full_name' | 'case_type' | 'reason' | 'status' | 'created_at'
 >
 
-// Detalle de Admin → PQRSF: la fila completa + la referencia del pedido
-// relacionado (resuelta aparte, no es columna de pqrsf).
+// Detalle de Admin → PQRSF: la fila completa + la bitácora de estados
+// (resuelta aparte, no es columna de pqrsf).
 export type PqrsfDetail = Pqrsf & {
-  order_reference: string | null
+  history: PqrsfStatusHistoryRow[]
 }
 
 // Fila de "PQRS activas" en la ficha de Cliente (Admin → Clientes).
@@ -808,6 +820,9 @@ export type ReturnStatus =
   | 'recibida'
   | 'en_inspeccion'
   | 'aceptada'
+  // Estado activo definitivo: une "Aceptada" + "Reembolsada" (ver
+  // 20261010000000_returns_flow_warranty.sql). Solo alcanzable desde 'recibida'.
+  | 'aceptada_y_reembolsada'
   | 'no_aceptada'
   | 'reembolso_pendiente'
   | 'reembolsada'

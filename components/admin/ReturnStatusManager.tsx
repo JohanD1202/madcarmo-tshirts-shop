@@ -66,9 +66,8 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
 
   const nextOptions = RETURN_STATUS_TRANSITIONS[current] ?? []
   const needsTracking = pendingTarget === 'en_transito'
-  const needsRefund = pendingTarget === 'reembolsada'
-  const noteRequired =
-    pendingTarget === 'aceptada' || pendingTarget === 'no_aceptada' || pendingTarget === 'reembolsada'
+  const needsRefund = pendingTarget === 'aceptada_y_reembolsada'
+  const noteRequired = pendingTarget === 'aceptada_y_reembolsada' || pendingTarget === 'no_aceptada'
   const willEmailCustomer = pendingTarget != null && returnStatusSendsCustomerEmail(pendingTarget)
 
   const parsedRefund = refundAmount.trim() === '' ? Number.NaN : Number(refundAmount)
@@ -98,6 +97,7 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
       trackingNumber: needsTracking ? tracking.trim() : undefined,
       carrierInfo: needsTracking ? carrier.trim() : undefined,
       refundAmount: needsRefund ? parsedRefund : undefined,
+      refundMethod: needsRefund ? refundMethod.trim() : undefined,
       note: note.trim() || undefined,
     })
     if (fieldsError) {
@@ -281,7 +281,7 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
                   </div>
                   <div>
                     <label className="block text-xs font-medium text-gray-500 dark:text-gray-400 mb-1" htmlFor="return-refund-method">
-                      Medio de reembolso (opcional)
+                      Medio de reembolso <span className="text-red-600 dark:text-red-400">*</span>
                     </label>
                     <input
                       id="return-refund-method"
@@ -317,11 +317,9 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
                   placeholder={
                     pendingTarget === 'no_aceptada'
                       ? 'Explica el motivo por el que la devolución no fue aceptada'
-                      : pendingTarget === 'aceptada'
-                        ? 'Resultado de la inspección'
-                        : pendingTarget === 'reembolsada'
-                          ? 'Detalle del reembolso'
-                          : 'Información para el cliente sobre este cambio'
+                      : pendingTarget === 'aceptada_y_reembolsada'
+                        ? 'Resultado de la inspección y detalle del reembolso'
+                        : 'Información para el cliente sobre este cambio'
                   }
                   className={inputClass}
                 />

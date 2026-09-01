@@ -9,7 +9,10 @@ const {
   createPqrsfMock,
   updatePqrsfStatusMock,
   getPqrsfStatusLookupMock,
+  getAdminPqrsfDetailMock,
+  respondPqrsfMock,
   sendPqrsfConfirmationEmailMock,
+  sendPqrsfResponseEmailMock,
   sendPqrsfCreatedAdminNotificationsMock,
   subscribeEmailToNewsletterMock,
   getUserMock,
@@ -19,7 +22,10 @@ const {
   createPqrsfMock: vi.fn(),
   updatePqrsfStatusMock: vi.fn(),
   getPqrsfStatusLookupMock: vi.fn(),
+  getAdminPqrsfDetailMock: vi.fn(),
+  respondPqrsfMock: vi.fn(),
   sendPqrsfConfirmationEmailMock: vi.fn(),
+  sendPqrsfResponseEmailMock: vi.fn(),
   sendPqrsfCreatedAdminNotificationsMock: vi.fn(),
   subscribeEmailToNewsletterMock: vi.fn(),
   getUserMock: vi.fn(),
@@ -35,9 +41,12 @@ vi.mock('@/lib/services/pqrsf_service', () => ({
   createPqrsf: createPqrsfMock,
   updatePqrsfStatus: updatePqrsfStatusMock,
   getPqrsfStatusLookup: getPqrsfStatusLookupMock,
+  getAdminPqrsfDetail: getAdminPqrsfDetailMock,
+  respondPqrsf: respondPqrsfMock,
 }))
 vi.mock('@/lib/email/pqrsf_email_service', () => ({
   sendPqrsfConfirmationEmail: sendPqrsfConfirmationEmailMock,
+  sendPqrsfResponseEmail: sendPqrsfResponseEmailMock,
 }))
 vi.mock('@/lib/notifications/pqrsf_notifications_service', () => ({
   sendPqrsfCreatedAdminNotifications: sendPqrsfCreatedAdminNotificationsMock,
@@ -46,7 +55,8 @@ vi.mock('@/lib/services/newsletter_service', () => ({
   subscribeEmailToNewsletter: subscribeEmailToNewsletterMock,
 }))
 
-const { submitPqrsfAction, updatePqrsfStatusAction, lookupPqrsfAction } = await import('./pqrsf_actions')
+const { submitPqrsfAction, updatePqrsfStatusAction, lookupPqrsfAction, respondPqrsfAction } =
+  await import('./pqrsf_actions')
 
 const VALID_FIELDS: Record<string, string> = {
   fullName: 'Juan David Pérez',
@@ -75,6 +85,16 @@ beforeEach(() => {
   sendPqrsfCreatedAdminNotificationsMock.mockResolvedValue(undefined)
   subscribeEmailToNewsletterMock.mockResolvedValue({ ok: true, alreadySubscribed: false })
   requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+  respondPqrsfMock.mockResolvedValue(undefined)
+  getAdminPqrsfDetailMock.mockResolvedValue({
+    id: 'pqrsf-1',
+    radicado: 'PQRSF-MDC-0001',
+    case_type: 'reclamo',
+    subject: 'Falta un producto',
+    email: 'juan@example.com',
+    response_message: 'Resolvimos tu caso enviando el producto faltante.',
+  })
+  sendPqrsfResponseEmailMock.mockResolvedValue({ ok: true })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -94,7 +114,6 @@ describe('submitPqrsfAction — envío válido', () => {
         email: 'juan@example.com', // minúsculas + trim
         caseType: 'reclamo',
         reason: 'Pedido incompleto',
-        orderId: null,
       })
     )
     expect(sendPqrsfConfirmationEmailMock).toHaveBeenCalledWith(
@@ -296,5 +315,47 @@ describe('lookupPqrsfAction', () => {
     const result = await lookupPqrsfAction('1020304050', 'PQRSF-MDC-0001')
 
     expect('error' in result && result.error).toContain('Inténtalo de nuevo')
+  })
+})
+
+describe('respondPqrsfAction', () => {
+  it('guarda la respuesta (respondPqrsf), envía el correo y revalida', async () => {
+    const result = await respondPqrsfAction('pqrsf-1', '  Resolvimos tu caso enviando el faltante.  ')
+
+    expect(requireAdminMock).toHaveBeenCalledTimes(1)
+    expect(respondPqrsfMock).toHaveBeenCalledWith('pqrsf-1', 'Resolvimos tu caso enviando el faltante.')
+    expect(sendPqrsfResponseEmailMock).toHaveBeenCalledWith(
+      'juan@example.com',
+      expect.objectContaining({ radicado: 'PQRSF-MDC-0001', caseTypeLabel: 'Reclamo' })
+    )
+    expect(revalidatePathMock).toHaveBeenCalledWith('/admin/pqrsf/pqrsf-1')
+    expect(result).toEqual({ emailWarning: undefined })
+  })
+
+  it('rechaza una respuesta vacía / demasiado corta sin tocar la base', async () => {
+    const result = await respondPqrsfAction('pqrsf-1', '   ')
+
+    expect(respondPqrsfMock).not.toHaveBeenCalled()
+    expect(result.error).toBeDefined()
+  })
+
+  it('si el correo falla, la respuesta YA guardada no se revierte: emailWarning, sin error', async () => {
+    sendPqrsfResponseEmailMock.mockResolvedValue({ ok: false, error: 'Resend 500' })
+
+    const result = await respondPqrsfAction('pqrsf-1', 'Una respuesta suficientemente larga.')
+
+    expect(respondPqrsfMock).toHaveBeenCalled()
+    expect(result.error).toBeUndefined()
+    expect(result.emailWarning).toBeDefined()
+  })
+
+  it('propaga el error si respondPqrsf rechaza (p. ej. no está "en_revision")', async () => {
+    respondPqrsfMock.mockRejectedValue(
+      new AppError('Solo puedes responder una PQRSF que esté En revisión', 'PQRSF_NOT_IN_REVIEW')
+    )
+
+    const result = await respondPqrsfAction('pqrsf-1', 'Una respuesta suficientemente larga.')
+
+    expect(result.error).toContain('En revisión')
   })
 })

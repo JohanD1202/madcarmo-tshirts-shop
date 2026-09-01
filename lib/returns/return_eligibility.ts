@@ -1,4 +1,5 @@
 import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
+import { anyReturnWindowOpen } from '@/lib/returns/return_policy'
 import { businessDaysElapsed } from '@/lib/utils/business_days'
 import type { OrderStatus } from '@/types/database'
 
@@ -29,14 +30,17 @@ export function isWithinReturnWindow(
 }
 
 // Un pedido admite iniciar una solicitud de devolución si está entregado y
-// dentro de la ventana. (Que además QUEDEN unidades no-Bajo-Pedido por
-// devolver lo resuelve get_returnable_order_items.)
+// TODAVÍA hay alguna ventana abierta: retracto (5 días hábiles) o garantía
+// (90 días calendario). La ventana concreta se valida por MOTIVO en el
+// asistente y, de forma autoritativa, en la RPC create_return. (Que además
+// QUEDEN unidades no-Bajo-Pedido por devolver lo resuelve
+// get_returnable_order_items.)
 export function isOrderReturnEligible(
   status: OrderStatus,
   deliveredAt: string | null | undefined,
   nowISO: string = new Date().toISOString()
 ): boolean {
-  return status === 'delivered' && isWithinReturnWindow(deliveredAt, nowISO)
+  return status === 'delivered' && anyReturnWindowOpen(deliveredAt, nowISO)
 }
 
 // Cantidad de una línea que todavía puede devolverse.

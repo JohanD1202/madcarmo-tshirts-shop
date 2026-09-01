@@ -83,16 +83,19 @@ export const PQRSF_INITIAL_STATUS: PqrsfStatus = 'recibida'
 export const PQRSF_ACTIVE_STATUSES: PqrsfStatus[] = PQRSF_STATUS_VALUES.filter((s) => s !== 'cerrada')
 
 // ---------- Flujo de estados (FASE 3) ----------
-// Única fuente de verdad de qué transición es válida — reutilizada por el
-// <select> del detalle admin (PqrsfStatusManager, para no ofrecer un estado
-// inalcanzable / hacia atrás), por la validación de servidor
-// (lib/pqrsf/pqrsf_status_rules.ts / updatePqrsfStatus) y espejada por el
-// trigger pqrsf_prevent_status_regression en Postgres. Solo hacia adelante:
-// recibida -> en_revision -> respondida -> cerrada. 'cerrada' es terminal.
-// Mismo patrón EXACTO que ORDER_STATUS_TRANSITIONS (lib/constants/order_status.ts).
+// Única fuente de verdad de qué transición MANUAL (vía <select>) es válida.
+// Reutilizada por el <select> del detalle admin (PqrsfStatusManager), por la
+// validación de servidor (lib/pqrsf/pqrsf_status_rules.ts / updatePqrsfStatus)
+// y espejada parcialmente por el trigger pqrsf_prevent_status_regression.
+//
+// IMPORTANTE: 'en_revision' NO tiene transición manual. El paso
+// En revisión -> Respondida ocurre EXCLUSIVAMENTE al redactar y enviar la
+// respuesta al cliente ("Responder solicitud" -> RPC respond_pqrsf, que
+// además exige respuesta no vacía). Así no se puede llegar a "Respondida"
+// moviendo el selector a mano. 'cerrada' es terminal.
 export const PQRSF_STATUS_TRANSITIONS: Record<PqrsfStatus, PqrsfStatus[]> = {
   recibida: ['en_revision'],
-  en_revision: ['respondida'],
+  en_revision: [],
   respondida: ['cerrada'],
   cerrada: [],
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import Link from 'next/link'
+import { WARRANTY_WINDOW_CALENDAR_DAYS } from '@/lib/returns/return_policy'
 
 export const metadata: Metadata = {
   title: 'Términos y Condiciones',
@@ -343,7 +344,9 @@ export default function TerminosYCondicionesPage() {
             Todos los productos cuentan con la garantía legal prevista en el Estatuto del Consumidor
             frente a defectos de calidad, idoneidad o fabricación. Si un producto presenta un defecto
             de fábrica, el comprador puede solicitar su cambio, reparación o la devolución del dinero,
-            en los términos de ley, a través de los canales de atención de Madcarmo.
+            en los términos de ley, a través de los canales de atención de Madcarmo, dentro de los{' '}
+            {WARRANTY_WINDOW_CALENDAR_DAYS} días calendario siguientes a la entrega. Este plazo de
+            garantía es independiente del derecho de retracto.
           </p>
           <p>
             La garantía no cubre el desgaste normal por el uso, ni los daños ocasionados por mal uso,

@@ -8,6 +8,8 @@ import {
   RETURN_STATUS_LABELS,
   isReturnEvidenceVideo,
 } from '@/lib/returns/return_constants'
+import { RETURN_CLAIM_TYPE_LABELS, claimTypeForReason } from '@/lib/returns/return_policy'
+import { returnsRecipientLines } from '@/lib/config/business'
 
 // Genera y descarga el PDF de una devolución. MISMA infraestructura jsPDF
 // que lib/pdf/order_pdf.ts / lib/pdf/pqrsf_pdf.ts (import dinámico de jsPDF,
@@ -158,6 +160,11 @@ export async function downloadReturnPdf(ret: ReturnDetail, context: ReturnPdfCon
   if (ret.received_at) field('Recibida en bodega', formatOrderDate(ret.received_at))
   y += 2
 
+  // ---- Destinatario de la devolución (rotulado del paquete) ----
+  heading('Destinatario de la devolución')
+  for (const line of returnsRecipientLines()) field(line.label, line.value)
+  y += 2
+
   // ---- Productos ----
   heading('Productos a devolver')
   let itemsTotal = 0
@@ -192,6 +199,8 @@ export async function downloadReturnPdf(ret: ReturnDetail, context: ReturnPdfCon
     }
 
     text(`Motivo: ${RETURN_REASON_LABELS[item.reason] ?? item.reason}`, marginX, { size: 9.5, bold: true })
+    y += 5
+    text(`Tipo: ${RETURN_CLAIM_TYPE_LABELS[claimTypeForReason(item.reason)]}`, marginX, { size: 9, color: [107, 114, 128] })
     y += 5
     if (item.reason_detail) field('Detalle del cliente', item.reason_detail)
 

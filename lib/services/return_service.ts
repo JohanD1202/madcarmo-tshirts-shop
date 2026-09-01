@@ -352,10 +352,10 @@ export async function updateReturnStatus(
   if (fields.carrierInfo?.trim()) patch.carrier_info = fields.carrierInfo.trim()
   if (fields.pickupScheduledAt) patch.pickup_scheduled_at = fields.pickupScheduledAt
   // Nota de inspección: la explícita si viene; si no, la nota del avance
-  // (obligatoria para aceptada/no_aceptada) también queda en inspection_notes
-  // para que el detalle la muestre en su sección propia.
+  // (obligatoria para aceptada_y_reembolsada / no_aceptada) también queda en
+  // inspection_notes para que el detalle la muestre en su sección propia.
   const inspectionNote = fields.inspectionNotes?.trim() || (
-    (status === 'aceptada' || status === 'no_aceptada') ? fields.note?.trim() : undefined
+    (status === 'aceptada_y_reembolsada' || status === 'no_aceptada') ? fields.note?.trim() : undefined
   )
   if (inspectionNote) patch.inspection_notes = inspectionNote
   if (fields.refundMethod?.trim()) patch.refund_method = fields.refundMethod.trim()
@@ -365,9 +365,14 @@ export async function updateReturnStatus(
   }
 
   // Sellos automáticos por estado destino.
-  if (status === 'aceptada' || status === 'no_aceptada') patch.inspection_result = status
   if (status === 'recibida') patch.received_at = new Date().toISOString()
-  if (status === 'reembolsada') patch.refunded_at = new Date().toISOString()
+  if (status === 'no_aceptada') patch.inspection_result = 'no_aceptada'
+  // "Aceptada y reembolsada" combina los sellos que antes hacían 'aceptada'
+  // y 'reembolsada': resultado de inspección + fecha de reembolso.
+  if (status === 'aceptada_y_reembolsada') {
+    patch.inspection_result = 'aceptada'
+    patch.refunded_at = new Date().toISOString()
+  }
 
   if (fields.note?.trim()) {
     const prev = (current as { admin_notes: string }).admin_notes ?? ''

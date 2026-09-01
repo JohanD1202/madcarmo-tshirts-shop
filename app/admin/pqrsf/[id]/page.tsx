@@ -4,7 +4,7 @@ import { ArrowLeft } from 'lucide-react'
 import { getAdminPqrsfDetail } from '@/lib/services/pqrsf_service'
 import { sanitizeReturnTo } from '@/lib/utils/return_to'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
-import { PQRSF_CASE_TYPE_LABELS } from '@/lib/pqrsf/pqrsf_constants'
+import { PQRSF_CASE_TYPE_LABELS, PQRSF_STATUS_LABELS } from '@/lib/pqrsf/pqrsf_constants'
 import PqrsfStatusManager from '@/components/admin/PqrsfStatusManager'
 import PqrsfReplyActions from '@/components/admin/PqrsfReplyActions'
 import DownloadPqrsfPdfButton from '@/components/admin/DownloadPqrsfPdfButton'
@@ -86,10 +86,12 @@ export default async function AdminPqrsfDetailPage({
         <div className="mt-4 pt-4 border-t dark:border-gray-800">
           <p className="text-xs text-gray-400 dark:text-gray-500 mb-2">Responder</p>
           <PqrsfReplyActions
+            pqrsfId={pqrsf.id}
             email={pqrsf.email}
             phone={pqrsf.phone}
             radicado={pqrsf.radicado}
             subject={pqrsf.subject}
+            status={pqrsf.status}
           />
         </div>
       </Section>
@@ -110,21 +112,6 @@ export default async function AdminPqrsfDetailPage({
             <Field label="Tipo de caso" value={PQRSF_CASE_TYPE_LABELS[pqrsf.case_type]} />
             <Field label="Motivo" value={pqrsf.reason} />
             <Field label="Asunto" value={pqrsf.subject} />
-            <Field
-              label="Pedido relacionado"
-              value={
-                pqrsf.order_id ? (
-                  <Link
-                    href={`/admin/pedidos/${pqrsf.order_id}`}
-                    className="underline hover:text-black dark:hover:text-gray-100"
-                  >
-                    {pqrsf.order_reference ?? 'Ver pedido'}
-                  </Link>
-                ) : (
-                  'Ninguno'
-                )
-              }
-            />
           </div>
         </Section>
       </div>
@@ -133,6 +120,41 @@ export default async function AdminPqrsfDetailPage({
         <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">
           {pqrsf.details}
         </p>
+      </Section>
+
+      {pqrsf.response_message && (
+        <Section title="Respuesta al cliente">
+          <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">
+            {pqrsf.response_message}
+          </p>
+          <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">
+            {pqrsf.responded_at
+              ? `Enviada el ${formatOrderDate(pqrsf.responded_at)} ${formatOrderTime(pqrsf.responded_at)}`
+              : 'Respuesta registrada'}
+            {pqrsf.responded_by ? ` · por ${pqrsf.responded_by}` : ''}
+          </p>
+        </Section>
+      )}
+
+      <Section title="Historial de estados">
+        {pqrsf.history.length > 0 ? (
+          <ol className="flex flex-col gap-3">
+            {pqrsf.history.map((entry) => (
+              <li key={entry.id} className="flex items-center gap-3 text-sm">
+                <span className="text-xs text-gray-400 dark:text-gray-500 w-40 shrink-0">
+                  {formatOrderDate(entry.created_at)} {formatOrderTime(entry.created_at)}
+                </span>
+                <span>
+                  {entry.previous_status
+                    ? `${PQRSF_STATUS_LABELS[entry.previous_status]} → ${PQRSF_STATUS_LABELS[entry.status]}`
+                    : PQRSF_STATUS_LABELS[entry.status]}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="text-sm text-gray-500 dark:text-gray-400">Sin cambios de estado registrados.</p>
+        )}
       </Section>
     </div>
   )

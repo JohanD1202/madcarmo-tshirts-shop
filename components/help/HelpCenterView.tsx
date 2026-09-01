@@ -208,12 +208,11 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
         </Column>
       </section>
 
-      {/* ── INSTRUCTIVOS — solo "Cómo Comprar en Madcarmo" está publicado;
-          los demás siguen sin funcionalidad hasta que existan. ── */}
+      {/* ── INSTRUCTIVOS ── */}
       <SectionHeading>Instructivos</SectionHeading>
       <section className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
         <HelpCard title="Cómo Comprar en Madcarmo" href="/como-comprar" />
-        <HelpCard title="Cómo hacer devoluciones" />
+        <HelpCard title="Cómo hacer las devoluciones" href="/como-hacer-una-devolucion" />
         <HelpCard title="Cómo redimir un cupón" href="/como-redimir-un-cupon" />
       </section>
 

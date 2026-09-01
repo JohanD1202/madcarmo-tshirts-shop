@@ -18,7 +18,7 @@ const DEFAULT_PAGE_SIZE = 20
 
 const LIST_COLUMNS = 'id, radicado, full_name, case_type, reason, status, created_at'
 const DETAIL_COLUMNS =
-  'id, radicado, profile_id, order_id, full_name, document_type, document_number, email, phone, case_type, reason, subject, details, status, created_at, updated_at'
+  'id, radicado, profile_id, full_name, document_type, document_number, email, phone, case_type, reason, subject, details, status, response_message, responded_at, responded_by, created_at, updated_at'
 
 // ============================================================
 // Creación (formulario /contacto)
@@ -42,7 +42,6 @@ export async function createPqrsf(params: CreatePqrsfParams): Promise<CreatePqrs
     p_reason: params.reason,
     p_subject: params.subject,
     p_details: params.details,
-    p_order_id: params.orderId ?? null,
   })
 
   handleError(error)
@@ -118,23 +117,39 @@ export async function getAdminPqrsfDetail(id: string): Promise<PqrsfDetail | nul
   handleError(error)
   if (!data) return null
 
-  const row = data as Omit<PqrsfDetail, 'order_reference'>
+  const row = data as Omit<PqrsfDetail, 'history'>
 
-  // La referencia del pedido relacionado (MDC-...) no es columna de pqrsf:
-  // se resuelve aparte, solo si hay order_id. Un admin puede leer
-  // cualquier pedido (policy de admin sobre orders), igual que
-  // /admin/pedidos.
-  let orderReference: string | null = null
-  if (row.order_id) {
-    const { data: orderRow } = await supabase
-      .from('orders')
-      .select('reference')
-      .eq('id', row.order_id)
-      .maybeSingle()
-    orderReference = (orderRow?.reference as string | undefined) ?? null
+  // Bitácora de estados (public.pqrsf_status_history) — la escribe sola un
+  // trigger. Mismo criterio que el historial de devoluciones. Best-effort:
+  // si la consulta falla (p. ej. la migración aún no se aplicó), el detalle
+  // se muestra igual con el historial vacío en vez de romper la página.
+  let history: PqrsfDetail['history'] = []
+  try {
+    const { data: historyRows, error: historyError } = await supabase
+      .from('pqrsf_status_history')
+      .select('id, pqrsf_id, status, previous_status, created_at')
+      .eq('pqrsf_id', id)
+      .order('created_at', { ascending: true })
+    if (!historyError && historyRows) history = historyRows as PqrsfDetail['history']
+  } catch {
+    // sin historial disponible
   }
 
-  return { ...row, order_reference: orderReference }
+  return { ...row, history }
+}
+
+// ============================================================
+// Panel Admin — responder la PQRSF (En revisión -> Respondida)
+// ============================================================
+// Única vía para pasar a "Respondida": la RPC respond_pqrsf (SECURITY
+// DEFINER) exige is_admin(), estado actual 'en_revision' y respuesta no
+// vacía; registra response_message/responded_at/responded_by y mueve el
+// estado en un solo UPDATE. La autorización real la refuerza requireAdmin()
+// en la Server Action.
+export async function respondPqrsf(id: string, message: string): Promise<void> {
+  const supabase = await createClient()
+  const { error } = await supabase.rpc('respond_pqrsf', { p_id: id, p_message: message })
+  handleError(error)
 }
 
 // ============================================================

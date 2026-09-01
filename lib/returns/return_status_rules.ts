@@ -21,7 +21,7 @@ export type ReturnStatusChangeFields = {
   refundMethod?: string | null
   // Nota que el admin escribe al avanzar el estado: va al historial y, si el
   // estado destino genera correo, también al cliente (ver requisito 16).
-  // Obligatoria para 'aceptada' / 'no_aceptada' / 'reembolsada'.
+  // Obligatoria para 'aceptada_y_reembolsada' y 'no_aceptada'.
   note?: string | null
 }
 
@@ -43,20 +43,23 @@ export function validateReturnStatusChangeFields(
     }
   }
 
-  if (to === 'aceptada' || to === 'no_aceptada') {
+  if (to === 'no_aceptada') {
     if (!fields.note?.trim()) {
-      return to === 'aceptada'
-        ? 'Debes registrar el resultado de la inspección para marcar la devolución como "Aceptada"'
-        : 'Debes registrar el motivo para marcar la devolución como "No aceptada"'
+      return 'Debes registrar el motivo para marcar la devolución como "No aceptada"'
     }
   }
 
-  if (to === 'reembolsada') {
+  // "Aceptada y reembolsada" reúne aceptación + reembolso en un solo paso:
+  // valor y medio de reembolso + nota de resultado, todos obligatorios.
+  if (to === 'aceptada_y_reembolsada') {
     if (fields.refundAmount == null || Number.isNaN(fields.refundAmount) || fields.refundAmount < 0) {
-      return 'El valor reembolsado es obligatorio para marcar la devolución como "Reembolsada"'
+      return 'El valor reembolsado es obligatorio para marcar la devolución como "Aceptada y reembolsada"'
+    }
+    if (!fields.refundMethod?.trim()) {
+      return 'El medio de reembolso es obligatorio para marcar la devolución como "Aceptada y reembolsada"'
     }
     if (!fields.note?.trim()) {
-      return 'Debes registrar una nota con el detalle del reembolso para marcar la devolución como "Reembolsada"'
+      return 'Debes registrar una nota con el resultado de la inspección y el detalle del reembolso'
     }
   }
 

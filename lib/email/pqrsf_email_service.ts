@@ -4,6 +4,10 @@ import {
   type PqrsfConfirmationEmailData,
 } from './templates/pqrsf_confirmation_email'
 import {
+  renderPqrsfResponseEmail,
+  type PqrsfResponseEmailData,
+} from './templates/pqrsf_response_email'
+import {
   renderAdminNewPqrsfEmail,
   type AdminNewPqrsfEmailData,
 } from './templates/admin_new_pqrsf_email'
@@ -18,6 +22,16 @@ export async function sendPqrsfConfirmationEmail(
   data: PqrsfConfirmationEmailData
 ): Promise<SendResult> {
   const { subject, html } = renderPqrsfConfirmationEmail(data)
+  return sendEmail(to, subject, html)
+}
+
+// Correo al cliente con la respuesta a su PQRSF (lo dispara respondPqrsfAction
+// después de que respond_pqrsf ya persistió la respuesta y movió el estado).
+export async function sendPqrsfResponseEmail(
+  to: string,
+  data: PqrsfResponseEmailData
+): Promise<SendResult> {
+  const { subject, html } = renderPqrsfResponseEmail(data)
   return sendEmail(to, subject, html)
 }
 

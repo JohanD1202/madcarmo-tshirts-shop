@@ -3,7 +3,10 @@ import { RotateCcw } from 'lucide-react'
 import { getCurrentUser } from '@/lib/auth/get_current_user'
 import { getOrdersByProfile } from '@/lib/services/orders_service'
 import { isOrderReturnEligible } from '@/lib/returns/return_eligibility'
-import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
+import {
+  RETRACTO_WINDOW_BUSINESS_DAYS,
+  WARRANTY_WINDOW_CALENDAR_DAYS,
+} from '@/lib/returns/return_policy'
 import OrdersSection from '@/components/account/OrdersSection'
 
 export default async function PedidosPage() {
@@ -28,8 +31,9 @@ export default async function PedidosPage() {
           </Link>
         ) : order.status === 'delivered' ? (
           <p className="text-sm text-gray-600 dark:text-gray-400">
-            El plazo para solicitar la devolución de este pedido ({RETURN_WINDOW_BUSINESS_DAYS} días
-            hábiles desde la entrega) ya venció.
+            El plazo para solicitar la devolución de este pedido ya venció (retracto:{' '}
+            {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega; garantía:{' '}
+            {WARRANTY_WINDOW_CALENDAR_DAYS} días).
           </p>
         ) : null
       }

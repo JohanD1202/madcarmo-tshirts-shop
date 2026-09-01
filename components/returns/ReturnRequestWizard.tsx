@@ -14,11 +14,17 @@ import {
   RETURN_EVIDENCE_MAX_FILES,
   RETURN_EVIDENCE_VIDEO_MAX_BYTES,
   RETURN_REASON_OPTIONS,
-  RETURN_WINDOW_BUSINESS_DAYS,
   isReturnEvidenceVideo,
   returnEvidenceMimeFromExt,
 } from '@/lib/returns/return_constants'
 import { returnableQuantity } from '@/lib/returns/return_eligibility'
+import {
+  RETRACTO_WINDOW_BUSINESS_DAYS,
+  WARRANTY_WINDOW_CALENDAR_DAYS,
+  claimTypeForReason,
+  isReasonWithinWindow,
+} from '@/lib/returns/return_policy'
+import { returnsRecipientLines } from '@/lib/config/business'
 import { getDepartments, getMunicipalitiesByDepartment } from '@/lib/data/colombia_locations'
 import type { ReturnableOrderItem, ReturnReason } from '@/types/database'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
@@ -45,6 +51,9 @@ type Props = {
   orderReference: string | null
   userId: string
   items: ReturnableOrderItem[]
+  // Instante exacto en que el pedido pasó a "Entregado" — punto de partida de
+  // AMBAS ventanas (retracto 5 días hábiles / garantía 90 días calendario).
+  deliveredAt: string | null
   defaultPickup: { address: string; city: string; department: string } | null
 }
 
@@ -156,6 +165,7 @@ export default function ReturnRequestWizard({
   orderReference,
   userId,
   items,
+  deliveredAt,
   defaultPickup,
 }: Props) {
   const router = useRouter()
@@ -282,10 +292,20 @@ export default function ReturnRequestWizard({
     })
   }
 
+  // Un motivo de retracto (talla/color/retracto/otro) exige estar dentro de
+  // los 5 días hábiles desde la entrega; uno de garantía, dentro de los 90
+  // días calendario. Espejo de la validación de create_return.
+  function reasonOutOfWindow(reason: ReturnReason | ''): boolean {
+    return reason !== '' && !isReasonWithinWindow(reason, deliveredAt)
+  }
+
   // --- Validación por paso ---
   const step1Valid = selectedIds.length > 0
   const step2Valid = selectedIds.every(
-    (id) => sel[id].reason !== '' && sel[id].reasonDetail.trim() !== ''
+    (id) =>
+      sel[id].reason !== '' &&
+      sel[id].reasonDetail.trim() !== '' &&
+      !reasonOutOfWindow(sel[id].reason)
   )
   const step3Valid = totalEvidence >= 1 && !selectedIds.some((id) => sel[id].uploading)
   const pickupMunicipalities = getMunicipalitiesByDepartment(pickup.department)
@@ -498,13 +518,21 @@ export default function ReturnRequestWizard({
                   ))}
                 </select>
 
+                {s.reason !== '' && reasonOutOfWindow(s.reason) && (
+                  <p className="text-xs text-red-600 dark:text-red-400 mt-2">
+                    {claimTypeForReason(s.reason) === 'retracto'
+                      ? `El plazo de retracto (${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega) para este motivo ya venció. Si el producto presenta un defecto de fábrica o llegó averiado, elige uno de esos motivos (cubiertos por garantía).`
+                      : `El plazo de garantía (${WARRANTY_WINDOW_CALENDAR_DAYS} días desde la entrega) para este motivo ya venció.`}
+                  </p>
+                )}
+
                 <label className="block text-sm font-medium mt-3 mb-1">
-                  Cuéntanos más sobre lo ocurrido{' '}
+                  Cuéntanos más sobre el motivo de tu devolución{' '}
                   <span className="text-red-600 dark:text-red-400">*</span>
                 </label>
                 <p className="text-xs text-gray-500 dark:text-gray-400 mb-1.5">
-                  Describe detalladamente el motivo de tu devolución. Sé lo más explícito posible para
-                  que podamos entender tu caso y ayudarte de la mejor manera.
+                  Describe tu caso de la manera más detallada y explícita posible para que podamos
+                  revisarlo adecuadamente.
                 </p>
                 <textarea
                   value={s.reasonDetail}
@@ -528,14 +556,16 @@ export default function ReturnRequestWizard({
       {step === 3 && (
         <div className="flex flex-col gap-5">
           <div className="text-sm text-gray-600 dark:text-gray-400 flex flex-col gap-1.5">
+            <p className="text-black dark:text-gray-100 font-medium">Adjunta las evidencias de tu caso.</p>
+            <p>
+              Puedes subir fotografías o videos del producto. Si lo consideras necesario, puedes
+              grabar un video mostrando el producto y explicando con mayor detalle lo ocurrido. Esto
+              nos ayudará a comprender mejor tu caso durante la revisión.
+            </p>
             <p>
               Adjunta al menos <strong>1 archivo</strong> y hasta un{' '}
               <strong>máximo de {RETURN_EVIDENCE_MAX_FILES}</strong> en total (cualquier combinación
               de fotos y videos).
-            </p>
-            <p>
-              También puedes grabar un video del producto explicando el caso con más detalle. Esto
-              puede ayudarnos a entender mejor lo ocurrido.
             </p>
             <p className="text-xs text-gray-500 dark:text-gray-500">
               {totalEvidence} de {RETURN_EVIDENCE_MAX_FILES} archivos adjuntados.
@@ -645,6 +675,50 @@ export default function ReturnRequestWizard({
             </div>
           </div>
 
+          {/* Rotulado del paquete: remitente (datos del cliente) + destinatario
+              (config central RETURNS_RECIPIENT — mostrará "XXXX" hasta tener
+              los datos reales de Madcarmo). Mismo dato que el tutorial y el PDF. */}
+          <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm dark:border-amber-800 dark:bg-amber-950/30">
+            <p className="font-semibold text-amber-900 dark:text-amber-200">
+              Es muy importante que el paquete esté correctamente rotulado antes de entregarlo a la
+              transportadora.
+            </p>
+            <div className="mt-3 grid gap-4 sm:grid-cols-2">
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                  Remitente
+                </p>
+                <p className="mt-1 text-amber-900 dark:text-amber-100">
+                  Tu nombre completo, número de cédula, teléfono y dirección.
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                  Destinatario
+                </p>
+                <ul className="mt-1 space-y-0.5 text-amber-900 dark:text-amber-100">
+                  {returnsRecipientLines().map((line) => (
+                    <li key={line.label}>
+                      <span className="text-amber-700 dark:text-amber-300">{line.label}: </span>
+                      {line.value}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+            <p className="mt-3 text-xs text-amber-800 dark:text-amber-300">
+              ¿Dudas? Revisa el{' '}
+              <Link
+                href="/como-hacer-una-devolucion"
+                target="_blank"
+                className="underline hover:text-amber-900 dark:hover:text-amber-100"
+              >
+                tutorial «Cómo hacer las devoluciones»
+              </Link>
+              .
+            </p>
+          </div>
+
           <div>
             <h3 className="text-sm font-semibold mb-3">Revisa tu solicitud</h3>
             <div className="flex flex-col divide-y divide-gray-100 dark:divide-gray-800 border border-gray-100 dark:border-gray-800 rounded-xl px-4">
@@ -720,6 +794,21 @@ export default function ReturnRequestWizard({
             </div>
           </div>
 
+          <div>
+            <h3 className="text-sm font-semibold mb-2">Dirección de recogida</h3>
+            <div className="rounded-xl border border-gray-100 dark:border-gray-800 p-4 text-sm text-gray-700 dark:text-gray-300">
+              <p>{pickup.address || '—'}</p>
+              <p className="text-gray-500 dark:text-gray-400">
+                {[pickup.city, pickup.department].filter(Boolean).join(', ') || '—'}
+              </p>
+              {pickup.notes.trim() && (
+                <p className="mt-1 text-gray-500 dark:text-gray-400">
+                  Indicaciones: {pickup.notes.trim()}
+                </p>
+              )}
+            </div>
+          </div>
+
           <label className="flex items-start gap-3 text-sm cursor-pointer">
             <input
               type="checkbox"
@@ -736,9 +825,10 @@ export default function ReturnRequestWizard({
               >
                 Política de Entregas y Devoluciones
               </Link>
-              . Entiendo que la solicitud debe hacerse dentro de {RETURN_WINDOW_BUSINESS_DAYS} días
-              hábiles desde la entrega y que los productos deben devolverse sin uso y en su empaque
-              original.
+. Entiendo que el derecho de retracto se ejerce dentro de{' '}
+              {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega y la garantía dentro de{' '}
+              {WARRANTY_WINDOW_CALENDAR_DAYS} días, y que los productos deben devolverse sin uso y en
+              su empaque original.
             </span>
           </label>
 

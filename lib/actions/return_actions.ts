@@ -206,6 +206,7 @@ export async function updateReturnStatusAction(
             trackingNumber: detail.tracking_number,
             carrierInfo: detail.carrier_info,
             refundAmount: detail.refund_amount,
+            refundMethod: detail.refund_method,
           })
           if (!result.ok) {
             emailWarning =

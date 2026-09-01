@@ -23,10 +23,19 @@ export type ReturnEmailItem = {
 }
 
 // Estados que generan correo al cliente (ver RETURN_STATUS_CUSTOMER_EMAIL en
-// return_constants.ts). 'cerrada' y 'rechazada' NO están — no envían correo.
+// return_constants.ts). Hoy solo se disparan en_transito / recibida /
+// aceptada_y_reembolsada / no_aceptada; los demás valores del Extract se
+// conservan para renderizar correos de devoluciones históricas.
 export type ReturnStatusEmailStatus = Extract<
   ReturnStatus,
-  'en_revision' | 'aprobada' | 'en_transito' | 'recibida' | 'aceptada' | 'no_aceptada' | 'reembolsada'
+  | 'en_revision'
+  | 'aprobada'
+  | 'en_transito'
+  | 'recibida'
+  | 'aceptada'
+  | 'aceptada_y_reembolsada'
+  | 'no_aceptada'
+  | 'reembolsada'
 >
 
 export type ReturnStatusUpdateEmailData = {
@@ -42,8 +51,9 @@ export type ReturnStatusUpdateEmailData = {
   // Solo 'en_transito'.
   trackingNumber?: string | null
   carrierInfo?: string | null
-  // Solo 'reembolsada'.
+  // Solo 'aceptada_y_reembolsada' (y 'reembolsada' histórico).
   refundAmount?: number | null
+  refundMethod?: string | null
 }
 
 export type { RenderedEmail }
@@ -116,6 +126,16 @@ function copyFor(status: ReturnStatusEmailStatus, number: string): StatusCopy {
           'Si tienes dudas sobre esta decisión, respóndenos a este correo o escríbenos por los canales de atención de Madcarmo.',
         noteLabel: 'Motivo',
       }
+    case 'aceptada_y_reembolsada':
+      return {
+        subject: `Tu devolución ${number} fue aceptada y reembolsada — Madcarmo`,
+        heading: 'Tu devolución fue aceptada y reembolsada',
+        intro:
+          'Terminamos la inspección de los productos y tu devolución fue aceptada. Procesamos el reembolso correspondiente por el medio indicado; según tu entidad financiera puede tardar unos días hábiles en verse reflejado. A continuación te dejamos el detalle:',
+        closing:
+          'Gracias por confiar en Madcarmo. Lamentamos los inconvenientes que hayan podido presentarse y agradecemos tu comprensión.',
+        noteLabel: 'Resultado de la inspección y del reembolso',
+      }
     case 'reembolsada':
       return {
         subject: `Reembolsamos tu devolución ${number} — Madcarmo`,
@@ -133,7 +153,7 @@ function copyFor(status: ReturnStatusEmailStatus, number: string): StatusCopy {
 // solo lo necesario). Reutiliza el layout, la tabla de productos y el botón
 // compartidos de Madcarmo.
 export function renderReturnStatusUpdateEmail(data: ReturnStatusUpdateEmailData): RenderedEmail {
-  const { id, number, status, orderReference, items, adminNote, trackingNumber, carrierInfo, refundAmount } = data
+  const { id, number, status, orderReference, items, adminNote, trackingNumber, carrierInfo, refundAmount, refundMethod } = data
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000'
   const detailUrl = `${siteUrl}/mi-cuenta/devoluciones/${id}`
   const copy = copyFor(status, number)
@@ -150,15 +170,23 @@ export function renderReturnStatusUpdateEmail(data: ReturnStatusUpdateEmailData)
         </table>`
       : ''
 
-  const refundBlock =
-    status === 'reembolsada' && refundAmount != null
-      ? `<table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="background-color:#f9fafb; border-radius:8px; margin-bottom:20px;">
+  const showRefund =
+    (status === 'reembolsada' || status === 'aceptada_y_reembolsada') && refundAmount != null
+  const refundBlock = showRefund
+    ? `<table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="background-color:#f9fafb; border-radius:8px; margin-bottom:20px;">
           <tr><td style="padding:16px 20px;">
             <p style="margin:0; font-size:12px; color:#6b7280; text-transform:uppercase; letter-spacing:0.05em;">Valor reembolsado</p>
-            <p style="margin:4px 0 0; font-size:20px; font-weight:600; color:#000000;">${escapeHtml(formatMoney(refundAmount))}</p>
+            <p style="margin:4px 0 0; font-size:20px; font-weight:600; color:#000000;">${escapeHtml(formatMoney(refundAmount as number))}</p>
+            ${
+              refundMethod?.trim()
+                ? `<p style="margin:12px 0 0; font-size:12px; color:#6b7280; text-transform:uppercase; letter-spacing:0.05em;">Medio de reembolso</p>
+                   <p style="margin:4px 0 0; font-size:14px; color:#000000;">${escapeHtml(refundMethod.trim())}</p>`
+                : ''
+            }
+            <p style="margin:12px 0 0; font-size:12px; color:#6b7280; line-height:1.5;">El tiempo en que se vea reflejado depende de tu entidad financiera y del medio de pago.</p>
           </td></tr>
         </table>`
-      : ''
+    : ''
 
   const noteBlock = adminNote?.trim()
     ? `<table role="presentation" width="100%" cellPadding="0" cellSpacing="0" style="border:1px solid #e5e5e5; border-radius:8px; margin-bottom:20px;">

@@ -5,7 +5,10 @@ import { createClient } from '@/lib/supabase/server'
 import { getReturnableOrderItems } from '@/lib/services/return_service'
 import { getAddressesByProfile } from '@/lib/services/addresses_service'
 import { isOrderReturnEligible } from '@/lib/returns/return_eligibility'
-import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
+import {
+  RETRACTO_WINDOW_BUSINESS_DAYS,
+  WARRANTY_WINDOW_CALENDAR_DAYS,
+} from '@/lib/returns/return_policy'
 import type { OrderStatus } from '@/types/database'
 import ReturnRequestWizard from '@/components/returns/ReturnRequestWizard'
 
@@ -44,7 +47,9 @@ export default async function NuevaDevolucionPage({
   const supabase = await createClient()
   const { data: order } = await supabase
     .from('orders')
-    .select('reference, status, delivered_at')
+    .select(
+      'reference, status, delivered_at, shipping_address, shipping_city, shipping_department'
+    )
     .eq('id', orderId)
     .eq('profile_id', user.id)
     .maybeSingle()
@@ -65,7 +70,7 @@ export default async function NuevaDevolucionPage({
   ) {
     return notEligible(
       order.status === 'delivered'
-        ? `El plazo para solicitar la devolución de este pedido (${RETURN_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega) ya venció.`
+        ? `El plazo para solicitar la devolución de este pedido ya venció (retracto: ${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega; garantía: ${WARRANTY_WINDOW_CALENDAR_DAYS} días).`
         : 'Solo puedes solicitar la devolución de un pedido entregado.'
     )
   }
@@ -75,7 +80,24 @@ export default async function NuevaDevolucionPage({
     getAddressesByProfile(user.id),
   ])
 
+  // Dirección de recogida por defecto: la de ENVÍO del pedido (como ya ocurre
+  // en Checkout con la dirección predeterminada); si el pedido no la tiene,
+  // la dirección predeterminada de la cuenta.
   const defaultAddress = addresses.find((a) => a.is_default) ?? addresses[0] ?? null
+  const defaultPickup =
+    (order.shipping_address as string | null)?.trim()
+      ? {
+          address: order.shipping_address as string,
+          city: order.shipping_city as string,
+          department: order.shipping_department as string,
+        }
+      : defaultAddress
+        ? {
+            address: defaultAddress.address,
+            city: defaultAddress.city,
+            department: defaultAddress.department,
+          }
+        : null
 
   return (
     <div className="flex flex-col gap-4">
@@ -92,15 +114,8 @@ export default async function NuevaDevolucionPage({
         orderReference={(order.reference as string | null) ?? null}
         userId={user.id}
         items={items}
-        defaultPickup={
-          defaultAddress
-            ? {
-                address: defaultAddress.address,
-                city: defaultAddress.city,
-                department: defaultAddress.department,
-              }
-            : null
-        }
+        deliveredAt={(order.delivered_at as string | null) ?? null}
+        defaultPickup={defaultPickup}
       />
     </div>
   )

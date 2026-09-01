@@ -81,7 +81,7 @@ describe('isWithinReturnWindow — plazo anclado a delivered_at', () => {
   })
 })
 
-describe('isOrderReturnEligible — estado + ventana', () => {
+describe('isOrderReturnEligible — estado + ventana (retracto O garantía)', () => {
   it('solo un pedido "delivered" dentro de la ventana es elegible', () => {
     expect(isOrderReturnEligible('delivered', DELIVERED_MON, '2026-08-04T09:00:00-05:00')).toBe(true)
   })
@@ -91,8 +91,13 @@ describe('isOrderReturnEligible — estado + ventana', () => {
     expect(isOrderReturnEligible('confirmed', null, '2026-08-04T09:00:00-05:00')).toBe(false)
   })
 
-  it('pedido entregado pero fuera de la ventana -> no elegible', () => {
-    expect(isOrderReturnEligible('delivered', DELIVERED_MON, '2026-08-11T09:00:00-05:00')).toBe(false)
+  it('vencida la ventana de retracto pero dentro de los 90 días -> sigue elegible (garantía)', () => {
+    // 8 días de calendario después de la entrega: retracto vencido, garantía viva.
+    expect(isOrderReturnEligible('delivered', DELIVERED_MON, '2026-08-11T09:00:00-05:00')).toBe(true)
+  })
+
+  it('pedido entregado pero fuera de AMBAS ventanas (>90 días) -> no elegible', () => {
+    expect(isOrderReturnEligible('delivered', DELIVERED_MON, '2026-12-01T09:00:00-05:00')).toBe(false)
   })
 })
 

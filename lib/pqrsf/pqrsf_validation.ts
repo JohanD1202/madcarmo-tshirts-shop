@@ -20,12 +20,9 @@ export type PqrsfFormInput = {
   subject: string
   details: string
   acceptedTerms: boolean
-  // Opcional — solo si el formulario ofrece relacionar un pedido. Hoy no lo
-  // hace; el campo existe para no cambiar la firma cuando se agregue.
-  orderId?: string | null
 }
 
-export type PqrsfFieldKey = Exclude<keyof PqrsfFormInput, 'orderId'>
+export type PqrsfFieldKey = keyof PqrsfFormInput
 
 export type PqrsfValidationErrors = Partial<Record<PqrsfFieldKey, string>>
 

@@ -3,9 +3,18 @@
 import { revalidatePath } from 'next/cache'
 import { createClient } from '@/lib/supabase/server'
 import { requireAdmin } from '@/lib/auth/require_admin'
-import { createPqrsf, updatePqrsfStatus, getPqrsfStatusLookup } from '@/lib/services/pqrsf_service'
+import {
+  createPqrsf,
+  updatePqrsfStatus,
+  getPqrsfStatusLookup,
+  getAdminPqrsfDetail,
+  respondPqrsf,
+} from '@/lib/services/pqrsf_service'
 import { subscribeEmailToNewsletter } from '@/lib/services/newsletter_service'
-import { sendPqrsfConfirmationEmail } from '@/lib/email/pqrsf_email_service'
+import {
+  sendPqrsfConfirmationEmail,
+  sendPqrsfResponseEmail,
+} from '@/lib/email/pqrsf_email_service'
 import { sendPqrsfCreatedAdminNotifications } from '@/lib/notifications/pqrsf_notifications_service'
 import {
   validatePqrsfInput,
@@ -95,7 +104,6 @@ export async function submitPqrsfAction(
       reason: input.reason.trim(),
       subject: input.subject.trim(),
       details: input.details.trim(),
-      orderId: input.orderId ?? null,
     })
 
     // --- A partir de acá la PQRSF YA está persistida. Nada de lo que sigue
@@ -181,6 +189,64 @@ export async function updatePqrsfStatusAction(
     return {}
   } catch (err) {
     return { error: errorMessage(err, 'No se pudo actualizar el estado de la PQRSF') }
+  }
+}
+
+// ============================================================
+// Panel Admin — responder la PQRSF (En revisión -> Respondida)
+// ============================================================
+// Única acción que pasa una PQRSF a "Respondida": guarda la respuesta (RPC
+// respond_pqrsf, que exige texto no vacío y estado 'en_revision') y LUEGO
+// envía el correo al cliente. Igual criterio que updateReturnStatusAction:
+// la respuesta ya quedó persistida, un fallo de correo se reporta como
+// aviso (emailWarning), nunca revierte el cambio.
+export type RespondPqrsfResult = { error?: string; emailWarning?: string }
+
+const PQRSF_RESPONSE_MIN_LENGTH = 10
+const PQRSF_RESPONSE_MAX_LENGTH = 5000
+
+export async function respondPqrsfAction(id: string, message: string): Promise<RespondPqrsfResult> {
+  try {
+    await requireAdmin()
+
+    const text = (message ?? '').trim()
+    if (text.length < PQRSF_RESPONSE_MIN_LENGTH) {
+      return { error: 'La respuesta es obligatoria. Redáctala con el detalle suficiente para el cliente.' }
+    }
+    if (text.length > PQRSF_RESPONSE_MAX_LENGTH) {
+      return { error: `La respuesta es demasiado larga (máximo ${PQRSF_RESPONSE_MAX_LENGTH} caracteres).` }
+    }
+
+    await respondPqrsf(id, text)
+
+    // --- La respuesta YA está persistida y el estado es 'respondida'. ---
+    revalidatePath('/admin/pqrsf')
+    revalidatePath(`/admin/pqrsf/${id}`)
+    revalidatePath('/admin/clientes', 'layout')
+
+    let emailWarning: string | undefined
+    try {
+      const pqrsf = await getAdminPqrsfDetail(id)
+      if (pqrsf?.email) {
+        const result = await sendPqrsfResponseEmail(pqrsf.email, {
+          radicado: pqrsf.radicado,
+          caseTypeLabel: PQRSF_CASE_TYPE_LABELS[pqrsf.case_type],
+          subject: pqrsf.subject,
+          responseMessage: pqrsf.response_message ?? text,
+        })
+        if (!result.ok) {
+          emailWarning =
+            'La respuesta quedó registrada, pero no se pudo enviar el correo al cliente. Contáctalo manualmente si es necesario.'
+        }
+      }
+    } catch {
+      emailWarning =
+        'La respuesta quedó registrada, pero no se pudo enviar el correo al cliente. Contáctalo manualmente si es necesario.'
+    }
+
+    return { emailWarning }
+  } catch (err) {
+    return { error: errorMessage(err, 'No se pudo enviar la respuesta de la PQRSF') }
   }
 }
 

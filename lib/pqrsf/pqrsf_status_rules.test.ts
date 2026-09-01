@@ -3,15 +3,22 @@ import { isValidPqrsfStatusTransition } from './pqrsf_status_rules'
 import { PQRSF_STATUS_VALUES } from './pqrsf_constants'
 import type { PqrsfStatus } from '@/types/database'
 
-// Flujo forward-only (FASE 3): recibida -> en_revision -> respondida ->
-// cerrada. Esta misma máquina la usa el <select> del admin, la validación de
-// servidor (updatePqrsfStatus) y el trigger pqrsf_prevent_status_regression.
+// Flujo forward-only: recibida -> en_revision -> respondida -> cerrada. El
+// paso en_revision -> respondida NO es una transición manual: ocurre solo al
+// redactar y enviar la respuesta (RPC respond_pqrsf), por lo que
+// PQRSF_STATUS_TRANSITIONS.en_revision está vacío y esta función devuelve
+// false para ese salto. Esta misma máquina la usa el <select> del admin y la
+// validación de servidor (updatePqrsfStatus).
 
 describe('isValidPqrsfStatusTransition', () => {
-  it('permite avanzar un paso en el flujo', () => {
+  it('permite avanzar un paso en el flujo (transiciones manuales)', () => {
     expect(isValidPqrsfStatusTransition('recibida', 'en_revision')).toBe(true)
-    expect(isValidPqrsfStatusTransition('en_revision', 'respondida')).toBe(true)
     expect(isValidPqrsfStatusTransition('respondida', 'cerrada')).toBe(true)
+  })
+
+  it('NO permite pasar a "respondida" a mano: solo vía "Responder solicitud"', () => {
+    expect(isValidPqrsfStatusTransition('en_revision', 'respondida')).toBe(false)
+    expect(isValidPqrsfStatusTransition('recibida', 'respondida')).toBe(false)
   })
 
   it('NO permite retroceder', () => {
@@ -22,7 +29,6 @@ describe('isValidPqrsfStatusTransition', () => {
   })
 
   it('NO permite saltarse estados', () => {
-    expect(isValidPqrsfStatusTransition('recibida', 'respondida')).toBe(false)
     expect(isValidPqrsfStatusTransition('recibida', 'cerrada')).toBe(false)
     expect(isValidPqrsfStatusTransition('en_revision', 'cerrada')).toBe(false)
   })
