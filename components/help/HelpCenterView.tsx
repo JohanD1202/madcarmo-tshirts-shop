@@ -210,7 +210,7 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
 
       {/* ── INSTRUCTIVOS ── */}
       <SectionHeading>Instructivos</SectionHeading>
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-3 sm:gap-5">
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 md:grid-cols-3">
         <HelpCard title="Cómo Comprar en Madcarmo" href="/como-comprar" />
         <HelpCard title="Cómo hacer las devoluciones" href="/como-hacer-una-devolucion" />
         <HelpCard title="Cómo redimir un cupón" href="/como-redimir-un-cupon" />

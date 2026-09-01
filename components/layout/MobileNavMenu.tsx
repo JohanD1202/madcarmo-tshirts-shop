@@ -245,6 +245,12 @@ export default function MobileNavMenu({ navData }: MobileNavMenuProps) {
               <Link href="/combos" onClick={handleClose} className="border-b border-gray-100 py-3 text-base font-medium dark:border-gray-800">
                 Combos
               </Link>
+              {/* "Ayuda": en móvil sustituye al botón que en tablet/escritorio
+                  vive en la AnnouncementBar. Mismo destino (/centro-de-ayuda) y
+                  mismo estilo de fila que Gorras/Combos. */}
+              <Link href="/centro-de-ayuda" onClick={handleClose} className="border-b border-gray-100 py-3 text-base font-medium dark:border-gray-800">
+                Ayuda
+              </Link>
               <Link href="/sale" onClick={handleClose} className="py-3 text-base font-medium text-red-600 dark:text-red-500">
                 Sale
               </Link>

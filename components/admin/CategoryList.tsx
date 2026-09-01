@@ -90,7 +90,7 @@ export default function CategoryList({ categories }: CategoryListProps) {
           No hay colecciones aún
         </div>
       ) : (
-        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-hidden">
+        <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-x-auto">
           <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
             <SortableContext items={items.map((c) => c.id)} strategy={verticalListSortingStrategy}>
               <table className="w-full text-sm">

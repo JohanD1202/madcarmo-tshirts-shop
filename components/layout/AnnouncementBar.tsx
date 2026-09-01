@@ -173,10 +173,13 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
           alcanza. Anclado al extremo derecho con fondo propio opaco (mismo
           token gris/negro de la barra) para que el mensaje rotativo se
           deslice por detrás sin encimarse. Navega con el sistema existente
-          (<Link> de next). */}
+          (<Link> de next).
+          En móvil (< md) se oculta: su acceso pasa al menú hamburguesa
+          (ver components/layout/MobileNavMenu.tsx). En tablet y escritorio
+          (md+) se mantiene exactamente igual que antes. */}
       <Link
         href="/centro-de-ayuda"
-        className="absolute inset-y-0 right-0 z-10 flex items-center bg-gray-300 px-4 text-xs font-medium tracking-wide text-gray-700 underline-offset-2 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black dark:bg-black dark:text-gray-200 dark:focus-visible:ring-white sm:px-10 sm:text-sm"
+        className="absolute inset-y-0 right-0 z-10 hidden items-center bg-gray-300 px-4 text-xs font-medium tracking-wide text-gray-700 underline-offset-2 transition hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-black dark:bg-black dark:text-gray-200 dark:focus-visible:ring-white sm:px-10 sm:text-sm md:flex"
       >
         Ayuda
       </Link>

@@ -49,7 +49,7 @@ export default function TagList({ tags }: TagListProps) {
       {error && <FormAlert error={error} />}
       {reorderError && <FormAlert error={reorderError} />}
 
-      <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-hidden">
+      <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-x-auto">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={items.map((tag) => tag.id)} strategy={verticalListSortingStrategy}>
             <table className="w-full text-sm">

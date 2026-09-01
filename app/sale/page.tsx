@@ -193,7 +193,7 @@ export default async function SalePage({ searchParams }: PageProps) {
           {products.length > 0 && (
             <>
               <h2 className="text-2xl mt-10">Camisetas</h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8 pt-5">
                 {products.map((product, index) => (
                   <ProductCard
                     key={product.id}

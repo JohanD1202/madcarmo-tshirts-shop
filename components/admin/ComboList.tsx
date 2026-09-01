@@ -128,7 +128,7 @@ export default function ComboList({ combos, ranksById, totalCount, fromParam }: 
       {reorderError && <FormAlert error={reorderError} />}
 
       {/* Tabla — desktop */}
-      <div className="hidden md:block bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-hidden">
+      <div className="hidden md:block bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 overflow-x-auto">
         <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handleDragEnd}>
           <SortableContext items={items.map((c) => c.id)} strategy={verticalListSortingStrategy}>
             <table className="w-full text-sm">

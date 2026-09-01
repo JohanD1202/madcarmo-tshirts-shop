@@ -36,7 +36,7 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, pres
 
   const gridClassName = preserveCardSize
     ? 'grid gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
-    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 pt-5'
+    : 'grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-8 pt-5'
 
   return (
     <div className={gridClassName}>
