@@ -7,6 +7,7 @@ import { formatMoney } from '@/lib/utils/format_money'
 import { RETURN_STATUS_LABELS } from '@/lib/returns/return_constants'
 import ReturnStatusManager from '@/components/admin/ReturnStatusManager'
 import ReturnItemDetail from '@/components/returns/ReturnItemDetail'
+import { ReturnClaimTypeBadge } from '@/components/returns/ReturnClaimTypeBadge'
 import DownloadReturnPdfButton from '@/components/returns/DownloadReturnPdfButton'
 import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
 
@@ -65,6 +66,10 @@ export default async function AdminReturnDetailPage({ params }: { params: Promis
       <Section title="Gestión">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
           <Field label="Número" value={ret.number} />
+          <Field
+            label="Tipo de solicitud"
+            value={<ReturnClaimTypeBadge reasons={ret.items.map((item) => item.reason)} />}
+          />
           <Field
             label="Pedido"
             value={

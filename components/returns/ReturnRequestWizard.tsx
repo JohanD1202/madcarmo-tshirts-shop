@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Check, Loader2, X } from 'lucide-react'
+import { Check, Loader2, Play, X } from 'lucide-react'
 import { createClient } from '@/lib/supabase/client'
 import { createReturnAction, type CreateReturnPayloadItem } from '@/lib/actions/return_actions'
 import { formatMoney } from '@/lib/utils/format_money'
@@ -35,6 +35,12 @@ import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import VariantDisplay from '@/components/ui/VariantDisplay'
 import ComboComposition from '@/components/ui/ComboComposition'
 import CopyReferenceButton from '@/components/ui/CopyReferenceButton'
+import ImageLightbox from '@/components/ui/ImageLightbox'
+
+// Media (foto/video) que se puede abrir en el visor ampliado compartido
+// (ImageLightbox). `type` decide si el visor la muestra como <img> o como
+// <video> reproducible.
+type EvidencePreview = { src: string; type: 'image' | 'video' }
 
 const EVIDENCE_BUCKET = 'return-evidence'
 const DEPARTMENTS = getDepartments()
@@ -114,42 +120,58 @@ function StepsHeader({ current, steps }: { current: number; steps: string[] }) {
 }
 
 // Miniatura de un adjunto (foto o video) ya subido — reutilizada en el Paso
-// 3 y en el resumen del Paso 4.
+// 3 y en el resumen del Paso 4. Al hacer clic se abre el visor ampliado
+// compartido (ImageLightbox), que para un video lo reproduce con controles.
+// El video se muestra como miniatura muda con un icono de play encima (no
+// con `controls` en línea) para que el clic siempre lleve al visor ampliado.
 function EvidenceThumb({
   path,
   preview,
+  onOpen,
   onRemove,
 }: {
   path: string
   preview: string
+  onOpen?: () => void
   onRemove?: () => void
 }) {
   const isVideo = isReturnEvidenceVideo(path)
+  const canOpen = !!onOpen && !!preview
   return (
     <span className="relative shrink-0">
-      {preview ? (
-        isVideo ? (
-          <video
-            src={preview}
-            controls
-            preload="metadata"
-            className="w-20 h-20 object-cover rounded-lg border bg-black dark:border-gray-800"
-          />
+      <button
+        type="button"
+        onClick={onOpen}
+        disabled={!canOpen}
+        aria-label={isVideo ? 'Ampliar y reproducir el video' : 'Ampliar la imagen'}
+        className={`block w-20 h-20 rounded-lg border overflow-hidden dark:border-gray-800 ${
+          canOpen ? 'cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-black' : 'cursor-default'
+        }`}
+      >
+        {preview ? (
+          isVideo ? (
+            <span className="relative block w-full h-full bg-black">
+              <video src={preview} preload="metadata" muted playsInline className="w-full h-full object-cover" />
+              <span className="absolute inset-0 flex items-center justify-center">
+                <Play size={20} className="text-white drop-shadow" />
+              </span>
+            </span>
+          ) : (
+            <Image
+              src={preview}
+              alt="Adjunto"
+              width={80}
+              height={80}
+              className="w-full h-full object-cover"
+              unoptimized
+            />
+          )
         ) : (
-          <Image
-            src={preview}
-            alt="Adjunto"
-            width={80}
-            height={80}
-            className="w-20 h-20 object-cover rounded-lg border dark:border-gray-800"
-            unoptimized
-          />
-        )
-      ) : (
-        <span className="w-20 h-20 rounded-lg border dark:border-gray-800 flex items-center justify-center text-[10px] text-gray-400">
-          {isVideo ? 'Video' : 'OK'}
-        </span>
-      )}
+          <span className="w-full h-full flex items-center justify-center text-[10px] text-gray-400">
+            {isVideo ? 'Video' : 'OK'}
+          </span>
+        )}
+      </button>
       {onRemove && (
         <button
           type="button"
@@ -262,6 +284,16 @@ export default function ReturnRequestWizard({
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ number: string; emailWarning?: string } | null>(null)
+  // Media abierta en el visor ampliado (foto del producto o evidencia). null
+  // = visor cerrado.
+  const [lightbox, setLightbox] = useState<EvidencePreview | null>(null)
+
+  // Abre una evidencia en el visor ampliado, decidiendo foto/video por la
+  // extensión de su ruta en el bucket (misma lógica que la miniatura).
+  function openEvidence(path: string, url: string) {
+    if (!url) return
+    setLightbox({ src: url, type: isReturnEvidenceVideo(path) ? 'video' : 'image' })
+  }
 
   const selectedIds = Object.entries(sel)
     .filter(([, s]) => s.selected)
@@ -558,16 +590,16 @@ export default function ReturnRequestWizard({
                   1. Retracto / devolución comercial
                 </span>
                 <span className="block text-emerald-800 dark:text-emerald-300">
-                  Plazo: {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde que el pedido pasó a «Entregado».
-                  Para talla incorrecta, color incorrecto, derecho de retracto (ya no lo quieres) u otro
+                  Plazo: {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde que el pedido se entregó.
+                  Para cambio de talla, cambio de color, derecho de retracto (ya no lo quieres) u otro
                   motivo comercial.
                 </span>
               </li>
               <li className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-900 dark:bg-blue-950/30">
                 <span className="font-semibold text-blue-900 dark:text-blue-200">2. Garantía</span>
                 <span className="block text-blue-800 dark:text-blue-300">
-                  Plazo: {WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde que el pedido pasó a
-                  «Entregado». Solo para defecto de fábrica, producto averiado/dañado, producto
+                  Plazo: {WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde que el pedido se entregó.
+                  Solo para defecto de fábrica, producto averiado/dañado, producto
                   equivocado y producto que no cumple lo descrito en la página. Estos motivos pueden
                   solicitarse durante los {WARRANTY_WINDOW_CALENDAR_DAYS} días aunque ya hayan pasado los{' '}
                   {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles del retracto.
@@ -669,6 +701,7 @@ export default function ReturnRequestWizard({
                       key={s.evidencePaths[i]}
                       path={s.evidencePaths[i]}
                       preview={src}
+                      onOpen={() => openEvidence(s.evidencePaths[i], src)}
                       onRemove={() => removeEvidence(id, i)}
                     />
                   ))}
@@ -817,13 +850,20 @@ export default function ReturnRequestWizard({
                   <div key={id} className="py-4 first:pt-4 last:pb-4">
                     <div className="flex items-start gap-4">
                       {meta.image_url ? (
-                        <Image
-                          src={meta.image_url}
-                          alt={meta.product_name}
-                          width={56}
-                          height={56}
-                          className="w-14 h-14 object-cover rounded-lg shrink-0"
-                        />
+                        <button
+                          type="button"
+                          onClick={() => setLightbox({ src: meta.image_url as string, type: 'image' })}
+                          aria-label={`Ampliar la foto de ${meta.product_name}`}
+                          className="shrink-0 rounded-lg overflow-hidden cursor-zoom-in focus:outline-none focus:ring-2 focus:ring-black"
+                        >
+                          <Image
+                            src={meta.image_url}
+                            alt={meta.product_name}
+                            width={56}
+                            height={56}
+                            className="w-14 h-14 object-cover"
+                          />
+                        </button>
                       ) : (
                         <div className="w-14 h-14 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
                       )}
@@ -865,7 +905,12 @@ export default function ReturnRequestWizard({
                         {s.evidencePaths.length > 0 && (
                           <div className="flex flex-wrap gap-2 mt-3">
                             {s.evidencePreviews.map((src, i) => (
-                              <EvidenceThumb key={s.evidencePaths[i]} path={s.evidencePaths[i]} preview={src} />
+                              <EvidenceThumb
+                                key={s.evidencePaths[i]}
+                                path={s.evidencePaths[i]}
+                                preview={src}
+                                onOpen={() => openEvidence(s.evidencePaths[i], src)}
+                              />
                             ))}
                           </div>
                         )}
@@ -958,6 +1003,15 @@ export default function ReturnRequestWizard({
           </button>
         )}
       </div>
+
+      {lightbox && (
+        <ImageLightbox
+          src={lightbox.src}
+          mediaType={lightbox.type}
+          alt="Vista ampliada"
+          onClose={() => setLightbox(null)}
+        />
+      )}
     </div>
   )
 }

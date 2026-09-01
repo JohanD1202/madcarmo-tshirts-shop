@@ -25,8 +25,8 @@ export const RETURN_WINDOW_BUSINESS_DAYS = 5
 
 // ---------- Motivos (por línea) ----------
 export const RETURN_REASON_OPTIONS: { value: ReturnReason; label: string }[] = [
-  { value: 'talla_incorrecta', label: 'Talla incorrecta' },
-  { value: 'color_incorrecto', label: 'Color incorrecto' },
+  { value: 'talla_incorrecta', label: 'Cambio de talla - No me sirve la que pedí' },
+  { value: 'color_incorrecto', label: 'Cambio de color - No me gustó el color' },
   { value: 'producto_equivocado', label: 'Recibí un producto equivocado' },
   { value: 'producto_averiado', label: 'Producto averiado en el transporte' },
   { value: 'defecto_fabrica', label: 'Defecto de fábrica' },

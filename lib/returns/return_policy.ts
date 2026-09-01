@@ -56,6 +56,18 @@ export function claimTypeForReason(reason: ReturnReason): ReturnClaimType {
   return RETURN_REASON_CLAIM_TYPE[reason] ?? 'retracto'
 }
 
+// Regímenes presentes en una devolución a partir de los motivos de sus
+// líneas. Una devolución puede mezclar líneas de retracto y de garantía
+// (create_return valida cada una contra SU ventana), así que devuelve el
+// conjunto — orden estable: retracto antes que garantía. Lista vacía -> [].
+// Única fuente para clasificar una devolución entera (la usa
+// ReturnClaimTypeBadge en el detalle de Admin); nunca se reimplementa la
+// clasificación.
+export function returnClaimTypes(reasons: readonly ReturnReason[]): ReturnClaimType[] {
+  const present = new Set(reasons.map(claimTypeForReason))
+  return (['retracto', 'garantia'] as ReturnClaimType[]).filter((t) => present.has(t))
+}
+
 function isValidDate(value: string | null | undefined): value is string {
   return !!value && !Number.isNaN(new Date(value).getTime())
 }

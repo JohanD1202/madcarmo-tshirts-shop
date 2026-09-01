@@ -10,6 +10,7 @@ import {
   retractoWindowDeadline,
   warrantyWindowDeadline,
   reasonWindowDeadline,
+  returnClaimTypes,
 } from './return_policy'
 import { bogotaParts } from '@/lib/utils/bogota_time'
 
@@ -36,6 +37,24 @@ describe('claimTypeForReason', () => {
     expect(claimTypeForReason('producto_averiado')).toBe('garantia')
     expect(claimTypeForReason('defecto_fabrica')).toBe('garantia')
     expect(claimTypeForReason('no_cumple_descripcion')).toBe('garantia')
+  })
+})
+
+describe('returnClaimTypes (clasificación de una devolución entera)', () => {
+  it('solo retracto', () => {
+    expect(returnClaimTypes(['talla_incorrecta', 'color_incorrecto'])).toEqual(['retracto'])
+  })
+
+  it('solo garantía', () => {
+    expect(returnClaimTypes(['defecto_fabrica'])).toEqual(['garantia'])
+  })
+
+  it('mezcla -> ambos, retracto primero', () => {
+    expect(returnClaimTypes(['defecto_fabrica', 'talla_incorrecta'])).toEqual(['retracto', 'garantia'])
+  })
+
+  it('sin motivos -> []', () => {
+    expect(returnClaimTypes([])).toEqual([])
   })
 })
 
