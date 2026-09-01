@@ -127,7 +127,7 @@ export default async function AdminPqrsfDetailPage({
           <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-line leading-relaxed">
             {pqrsf.response_message}
           </p>
-          <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">
+          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
             {pqrsf.responded_at
               ? `Enviada el ${formatOrderDate(pqrsf.responded_at)} ${formatOrderTime(pqrsf.responded_at)}`
               : 'Respuesta registrada'}
@@ -141,7 +141,7 @@ export default async function AdminPqrsfDetailPage({
           <ol className="flex flex-col gap-3">
             {pqrsf.history.map((entry) => (
               <li key={entry.id} className="flex items-center gap-3 text-sm">
-                <span className="text-xs text-gray-400 dark:text-gray-500 w-40 shrink-0">
+                <span className="text-xs text-gray-600 dark:text-gray-400 w-40 shrink-0">
                   {formatOrderDate(entry.created_at)} {formatOrderTime(entry.created_at)}
                 </span>
                 <span>

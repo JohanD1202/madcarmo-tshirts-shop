@@ -21,9 +21,13 @@ import { returnableQuantity } from '@/lib/returns/return_eligibility'
 import {
   RETRACTO_WINDOW_BUSINESS_DAYS,
   WARRANTY_WINDOW_CALENDAR_DAYS,
+  RETURN_CLAIM_TYPE_LABELS,
+  RETURN_CLAIM_TYPE_WINDOW_LABELS,
   claimTypeForReason,
   isReasonWithinWindow,
+  reasonWindowDeadline,
 } from '@/lib/returns/return_policy'
+import { formatBogotaDate } from '@/lib/utils/bogota_time'
 import { returnsRecipientLines } from '@/lib/config/business'
 import { getDepartments, getMunicipalitiesByDepartment } from '@/lib/data/colombia_locations'
 import type { ReturnableOrderItem, ReturnReason } from '@/types/database'
@@ -157,6 +161,58 @@ function EvidenceThumb({
         </button>
       )}
     </span>
+  )
+}
+
+// Motivos agrupados por régimen — mismo catálogo y mismas etiquetas que
+// RETURN_REASON_OPTIONS, solo repartidos en dos <optgroup> para que el
+// cliente vea de una que hay dos casos distintos y qué motivo cae en cada uno.
+const RETRACTO_REASON_OPTIONS = RETURN_REASON_OPTIONS.filter(
+  (o) => claimTypeForReason(o.value) === 'retracto'
+)
+const GARANTIA_REASON_OPTIONS = RETURN_REASON_OPTIONS.filter(
+  (o) => claimTypeForReason(o.value) === 'garantia'
+)
+
+// Explica, para el motivo ya elegido en una línea, qué régimen aplica
+// (retracto o garantía), su plazo y si la solicitud sigue dentro de ese
+// plazo. Es la pieza que le muestra al cliente, de forma explícita, la
+// diferencia entre los dos casos y la ventana que le corresponde.
+function ReasonRegimeNotice({
+  reason,
+  deliveredAt,
+}: {
+  reason: ReturnReason
+  deliveredAt: string | null
+}) {
+  const claimType = claimTypeForReason(reason)
+  const withinWindow = isReasonWithinWindow(reason, deliveredAt)
+  const deadlineISO = reasonWindowDeadline(reason, deliveredAt)
+  const deadline = deadlineISO ? formatBogotaDate(deadlineISO) : null
+
+  const tone = !withinWindow
+    ? 'border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950/30 dark:text-red-300'
+    : claimType === 'garantia'
+      ? 'border-blue-300 bg-blue-50 text-blue-900 dark:border-blue-800 dark:bg-blue-950/30 dark:text-blue-200'
+      : 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200'
+
+  return (
+    <div className={`mt-2 rounded-lg border px-3 py-2 text-xs ${tone}`}>
+      <p className="font-semibold">
+        Régimen: {RETURN_CLAIM_TYPE_LABELS[claimType]} · Plazo: {RETURN_CLAIM_TYPE_WINDOW_LABELS[claimType]}
+      </p>
+      {withinWindow ? (
+        <p className="mt-0.5">
+          Tu solicitud está dentro del plazo{deadline ? ` (tienes hasta el ${deadline})` : ''}.
+        </p>
+      ) : (
+        <p className="mt-0.5">
+          {claimType === 'retracto'
+            ? `El plazo de retracto (${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega) ya venció. Si el producto tiene un defecto de fábrica, llegó averiado, es el equivocado o no cumple lo descrito, elige uno de esos motivos: están cubiertos por la garantía durante ${WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde la entrega.`
+            : `El plazo de garantía (${WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde la entrega) ya venció.`}
+        </p>
+      )}
+    </div>
   )
 }
 
@@ -492,6 +548,33 @@ export default function ReturnRequestWizard({
       {/* Paso 2 — motivo + "Cuéntanos más" (obligatorio) */}
       {step === 2 && (
         <div className="flex flex-col gap-5">
+          {/* Los dos casos de devolución, explicados antes de elegir motivo.
+              El motivo que elijas determina automáticamente cuál aplica. */}
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-4 text-sm dark:border-gray-800 dark:bg-gray-900/40">
+            <p className="font-semibold">Hay dos casos de devolución. El motivo que elijas define cuál aplica:</p>
+            <ul className="mt-2 flex flex-col gap-2">
+              <li className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 dark:border-emerald-900 dark:bg-emerald-950/30">
+                <span className="font-semibold text-emerald-900 dark:text-emerald-200">
+                  1. Retracto / devolución comercial
+                </span>
+                <span className="block text-emerald-800 dark:text-emerald-300">
+                  Plazo: {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde que el pedido pasó a «Entregado».
+                  Para talla incorrecta, color incorrecto, derecho de retracto (ya no lo quieres) u otro
+                  motivo comercial.
+                </span>
+              </li>
+              <li className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-900 dark:bg-blue-950/30">
+                <span className="font-semibold text-blue-900 dark:text-blue-200">2. Garantía</span>
+                <span className="block text-blue-800 dark:text-blue-300">
+                  Plazo: {WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde que el pedido pasó a
+                  «Entregado». Solo para defecto de fábrica, producto averiado/dañado, producto
+                  equivocado y producto que no cumple lo descrito en la página. Estos motivos pueden
+                  solicitarse durante los {WARRANTY_WINDOW_CALENDAR_DAYS} días aunque ya hayan pasado los{' '}
+                  {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles del retracto.
+                </span>
+              </li>
+            </ul>
+          </div>
           {selectedIds.map((id) => {
             const meta = eligibleItems.find((it) => it.order_item_id === id)!
             const s = sel[id]
@@ -511,20 +594,23 @@ export default function ReturnRequestWizard({
                   className={inputClass}
                 >
                   <option value="">Selecciona un motivo…</option>
-                  {RETURN_REASON_OPTIONS.map((r) => (
-                    <option key={r.value} value={r.value}>
-                      {r.label}
-                    </option>
-                  ))}
+                  <optgroup label={`Retracto / devolución comercial — ${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles`}>
+                    {RETRACTO_REASON_OPTIONS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label={`Garantía — ${WARRANTY_WINDOW_CALENDAR_DAYS} días calendario`}>
+                    {GARANTIA_REASON_OPTIONS.map((r) => (
+                      <option key={r.value} value={r.value}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
 
-                {s.reason !== '' && reasonOutOfWindow(s.reason) && (
-                  <p className="text-xs text-red-600 dark:text-red-400 mt-2">
-                    {claimTypeForReason(s.reason) === 'retracto'
-                      ? `El plazo de retracto (${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega) para este motivo ya venció. Si el producto presenta un defecto de fábrica o llegó averiado, elige uno de esos motivos (cubiertos por garantía).`
-                      : `El plazo de garantía (${WARRANTY_WINDOW_CALENDAR_DAYS} días desde la entrega) para este motivo ya venció.`}
-                  </p>
-                )}
+                {s.reason !== '' && <ReasonRegimeNotice reason={s.reason} deliveredAt={deliveredAt} />}
 
                 <label className="block text-sm font-medium mt-3 mb-1">
                   Cuéntanos más sobre el motivo de tu devolución{' '}

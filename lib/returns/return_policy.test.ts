@@ -7,7 +7,11 @@ import {
   isWithinRetractoWindow,
   isWithinWarrantyWindow,
   anyReturnWindowOpen,
+  retractoWindowDeadline,
+  warrantyWindowDeadline,
+  reasonWindowDeadline,
 } from './return_policy'
+import { bogotaParts } from '@/lib/utils/bogota_time'
 
 // Fechas de pared de Bogotá (UTC-5, sin DST). 2026-08-03 = lunes.
 const DELIVERED_MON = '2026-08-03T14:00:00-05:00'
@@ -69,6 +73,31 @@ describe('isReasonWithinWindow — cada motivo con SU ventana', () => {
     const now = '2026-12-01T09:00:00-05:00'
     expect(isReasonWithinWindow('talla_incorrecta', DELIVERED_MON, now)).toBe(false)
     expect(isReasonWithinWindow('defecto_fabrica', DELIVERED_MON, now)).toBe(false)
+  })
+})
+
+describe('fechas límite de ventana (solo presentación)', () => {
+  it('retracto: entrega (lunes) + 5 días hábiles cae el lunes siguiente', () => {
+    const deadline = retractoWindowDeadline(DELIVERED_MON)
+    const parts = bogotaParts(deadline as string)
+    // 2026-08-03 lunes + 5 hábiles (mar, mié, jue, vie, lun) = 2026-08-10.
+    expect([parts.year, parts.month, parts.day]).toEqual([2026, 8, 10])
+  })
+
+  it('garantía: entrega + 90 días calendario', () => {
+    const deadline = warrantyWindowDeadline(DELIVERED_MON)
+    const parts = bogotaParts(deadline as string)
+    expect([parts.year, parts.month, parts.day]).toEqual([2026, 11, 1])
+  })
+
+  it('reasonWindowDeadline usa la ventana del régimen del motivo', () => {
+    expect(reasonWindowDeadline('talla_incorrecta', DELIVERED_MON)).toBe(retractoWindowDeadline(DELIVERED_MON))
+    expect(reasonWindowDeadline('defecto_fabrica', DELIVERED_MON)).toBe(warrantyWindowDeadline(DELIVERED_MON))
+  })
+
+  it('sin fecha de entrega -> null', () => {
+    expect(retractoWindowDeadline(null)).toBeNull()
+    expect(warrantyWindowDeadline('no-es-fecha')).toBeNull()
   })
 })
 

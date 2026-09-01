@@ -1,6 +1,6 @@
 import { RETURN_WINDOW_BUSINESS_DAYS } from '@/lib/returns/return_constants'
-import { businessDaysElapsed } from '@/lib/utils/business_days'
-import { bogotaParts } from '@/lib/utils/bogota_time'
+import { addBusinessDays, businessDaysElapsed } from '@/lib/utils/business_days'
+import { bogotaParts, bogotaWallClockToISOString } from '@/lib/utils/bogota_time'
 import type { ReturnReason } from '@/types/database'
 
 // ============================================================
@@ -41,6 +41,15 @@ export const RETURN_REASON_CLAIM_TYPE: Record<ReturnReason, ReturnClaimType> = {
 export const RETURN_CLAIM_TYPE_LABELS: Record<ReturnClaimType, string> = {
   retracto: 'Retracto / devolución comercial',
   garantia: 'Garantía',
+}
+
+// Descripción corta del plazo de cada régimen — texto reutilizado tal cual en
+// el asistente (ReturnRequestWizard), el tutorial y la política, para que el
+// número y la unidad ("días hábiles" vs "días calendario") nunca se escriban
+// dos veces distinto.
+export const RETURN_CLAIM_TYPE_WINDOW_LABELS: Record<ReturnClaimType, string> = {
+  retracto: `${RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega`,
+  garantia: `${WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde la entrega`,
 }
 
 export function claimTypeForReason(reason: ReturnReason): ReturnClaimType {
@@ -101,4 +110,45 @@ export function anyReturnWindowOpen(
   nowISO: string = new Date().toISOString()
 ): boolean {
   return isWithinRetractoWindow(deliveredAt, nowISO) || isWithinWarrantyWindow(deliveredAt, nowISO)
+}
+
+// ============================================================
+// Fecha LÍMITE de cada ventana (solo para mostrar "tienes hasta el …")
+// ============================================================
+// SOLO presentación: el corte autoritativo lo hacen isWithin*Window (y, del
+// lado servidor, within_business_days / within_calendar_days). Estas
+// funciones devuelven el ISO del último instante dentro de la ventana,
+// conservando la hora de pared de la entrega.
+
+// Último día de retracto: la entrega + 5 días hábiles (mismo modelo de
+// conteo que businessDaysElapsed: el día de la entrega es el día 0).
+export function retractoWindowDeadline(deliveredAt: string | null | undefined): string | null {
+  if (!isValidDate(deliveredAt)) return null
+  return addBusinessDays(deliveredAt, RETRACTO_WINDOW_BUSINESS_DAYS)
+}
+
+// Último día de garantía: la entrega + 90 días calendario, contados por
+// fecha de pared de Bogotá.
+export function warrantyWindowDeadline(deliveredAt: string | null | undefined): string | null {
+  if (!isValidDate(deliveredAt)) return null
+  const p = bogotaParts(deliveredAt)
+  const shifted = new Date(Date.UTC(p.year, p.month - 1, p.day + WARRANTY_WINDOW_CALENDAR_DAYS))
+  return bogotaWallClockToISOString(
+    shifted.getUTCFullYear(),
+    shifted.getUTCMonth() + 1,
+    shifted.getUTCDate(),
+    p.hours,
+    p.minutes,
+    p.seconds
+  )
+}
+
+// Fecha límite de la ventana que le corresponde a un motivo concreto.
+export function reasonWindowDeadline(
+  reason: ReturnReason,
+  deliveredAt: string | null | undefined
+): string | null {
+  return claimTypeForReason(reason) === 'retracto'
+    ? retractoWindowDeadline(deliveredAt)
+    : warrantyWindowDeadline(deliveredAt)
 }

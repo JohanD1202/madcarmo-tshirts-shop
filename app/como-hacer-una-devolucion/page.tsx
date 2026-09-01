@@ -39,8 +39,9 @@ export default async function ComoHacerUnaDevolucionPage() {
             Ubica el pedido correspondiente y haz clic en <strong>«Solicitar devolución»</strong>. El
             botón aparece solo cuando el pedido lo permite: dentro del plazo de retracto
             ({RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles desde la entrega) o de garantía
-            ({WARRANTY_WINDOW_CALENDAR_DAYS} días), con el pedido en un estado que admite devolución y
-            con productos elegibles. Los productos <strong>Bajo Pedido</strong> no admiten devolución.
+            ({WARRANTY_WINDOW_CALENDAR_DAYS} días calendario desde la entrega), con el pedido en un
+            estado que admite devolución y con productos elegibles. Los productos{' '}
+            <strong>Bajo Pedido</strong> no admiten devolución por este medio.
           </p>
         </>
       ),
@@ -52,9 +53,30 @@ export default async function ComoHacerUnaDevolucionPage() {
         <>
           <p>
             <strong>Selecciona los productos que deseas devolver</strong>, la cantidad y el motivo
-            correspondiente. Los motivos de talla o color se tramitan como retracto; los de producto
-            averiado, defecto de fábrica, producto equivocado o que no cumple lo descrito se tramitan
-            como garantía.
+            correspondiente. <strong>Hay dos casos de devolución</strong> y el motivo que elijas
+            define automáticamente cuál aplica y qué plazo tienes:
+          </p>
+          <ul className="list-disc space-y-1 pl-5">
+            <li>
+              <strong>Retracto o devolución comercial</strong>: tienes{' '}
+              <strong>{RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles</strong> desde que el pedido cambió
+              a «Entregado». Aplica cuando cambiaste de opinión, la talla no era la correcta o el color
+              no era el que querías.
+            </li>
+            <li>
+              <strong>Garantía</strong>: tienes <strong>{WARRANTY_WINDOW_CALENDAR_DAYS} días
+              calendario</strong> desde que el pedido cambió a «Entregado». Aplica únicamente a{' '}
+              <strong>defecto de fábrica</strong>, <strong>producto averiado o dañado</strong>,{' '}
+              <strong>producto equivocado</strong> y <strong>producto que no cumple lo descrito en la
+              página</strong>. Estos motivos siguen disponibles durante los{' '}
+              {WARRANTY_WINDOW_CALENDAR_DAYS} días aunque ya hayan pasado los{' '}
+              {RETRACTO_WINDOW_BUSINESS_DAYS} días hábiles del retracto.
+            </li>
+          </ul>
+          <p>
+            En ambos casos el plazo se cuenta <strong>desde el momento en que el pedido cambió a
+            «Entregado»</strong>, no desde la fecha de compra. Al elegir el motivo, el asistente te
+            muestra qué régimen aplica, el plazo y hasta qué día puedes solicitarlo.
           </p>
           <p>
             Completa el campo <strong>«Cuéntanos más sobre el motivo de tu devolución»</strong>. Es
@@ -63,7 +85,7 @@ export default async function ComoHacerUnaDevolucionPage() {
           </p>
         </>
       ),
-      imageLabel: 'Selección de productos, cantidad y motivo',
+      imageLabel: 'Selección de productos, cantidad y motivo (retracto o garantía)',
     },
     {
       title: 'Paso 3.',

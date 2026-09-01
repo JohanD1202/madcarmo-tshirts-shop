@@ -71,6 +71,16 @@ export type CheckoutBuyerInfo = {
   // decide si CarritoPage llama a addAddressAction al continuar/volver
   // autenticado.
   saveAddressForFuture: boolean
+  // Checkbox "Quiero recibir el boletín informativo con promociones" (Paso 2,
+  // primer checkbox — ver BuyerInfoForm.tsx). No tiene columna propia ni se
+  // envía al pedido: al continuar del paso 2, si está marcado, CarritoPage
+  // dispara la MISMA suscripción al Newsletter que el modal del Footer y el
+  // formulario de /contacto (subscribeEmailToNewsletter -> MailerLite), como
+  // efecto secundario independiente que nunca bloquea el checkout. Opcional
+  // en el tipo: los consumidores del pedido (payload, validación, creación)
+  // no lo necesitan ni deben depender de él. Un blob de una sesión anterior
+  // a este campo no lo trae — checkout_storage.ts lo normaliza a false.
+  newsletterOptIn?: boolean
 }
 
 export type CheckoutSummary = {

@@ -11,6 +11,7 @@ import {
   upsertConfirmedNewsletterSubscription,
   cancelNewsletterSubscription,
   getNewsletterSubscriptionStatus,
+  subscribeEmailToNewsletter,
 } from '@/lib/services/newsletter_service'
 import { getNewsletterDiscountPercentage } from '@/lib/services/newsletter_settings_service'
 import { syncNewsletterSubscriberToMailerLite } from '@/lib/newsletter/mailerlite_client'
@@ -144,6 +145,38 @@ export async function requestNewsletterSubscriptionAction(
     return { success: SUBSCRIBED_MESSAGE, discountPercentage }
   } catch (err) {
     return { error: errorMessage(err, MAILERLITE_ERROR_MESSAGE) }
+  }
+}
+
+// Checkbox "Quiero recibir el boletín informativo con promociones" del Paso 2
+// del Checkout (ver BuyerInfoForm.tsx / app/carrito/page.tsx). NO es una
+// segunda lógica de suscripción: delega en subscribeEmailToNewsletter — la
+// MISMA infraestructura (comprobación de estado + upsert +
+// sincronización/grupo de MailerLite) que usan el modal del Footer y el
+// checkbox de /contacto. Es un efecto secundario opcional del checkout: se
+// invoca sin await desde el cliente al pulsar "Continuar" en el paso 2 y
+// NUNCA bloquea ni afecta la compra. Idempotente: si el correo ya estaba
+// suscrito no se duplica ni se reenvía la bienvenida. El profile_id sale
+// SIEMPRE de la sesión del servidor (getOptionalProfileId), nunca del
+// cliente; con guest checkout queda null, igual que en el Footer.
+export async function subscribeNewsletterFromCheckoutAction(
+  rawEmail: string,
+  rawName: string
+): Promise<{ ok: boolean }> {
+  try {
+    const email = (rawEmail ?? '').trim().toLowerCase()
+    const name = (rawName ?? '').trim()
+    if (validateEmail(email) || !name) return { ok: false }
+
+    const profileId = await getOptionalProfileId()
+    const result = await subscribeEmailToNewsletter(email, name, profileId)
+    if (!result.ok) {
+      console.error(`Checkout: no se pudo suscribir ${email} al newsletter:`, result.error)
+    }
+    return { ok: result.ok }
+  } catch (err) {
+    console.error('Checkout: excepción suscribiendo al newsletter:', err)
+    return { ok: false }
   }
 }
 

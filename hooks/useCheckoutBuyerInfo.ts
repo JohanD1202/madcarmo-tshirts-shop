@@ -49,6 +49,7 @@ type UseCheckoutBuyerInfoResult = {
   setNotes: (value: string) => void
   setAgeConfirmed: (value: boolean) => void
   setHabeasDataAccepted: (value: boolean) => void
+  setNewsletterOptIn: (value: boolean) => void
   setSaveAddressForFuture: (value: boolean) => void
   applySavedAddress: (address: Address) => void
   clearSavedAddress: () => void
@@ -173,6 +174,10 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setCheckoutBuyerInfo({ ...data, habeasDataAccepted: value })
   }
 
+  function setNewsletterOptIn(value: boolean) {
+    setCheckoutBuyerInfo({ ...data, newsletterOptIn: value })
+  }
+
   function setSaveAddressForFuture(value: boolean) {
     setCheckoutBuyerInfo({ ...data, saveAddressForFuture: value })
   }
@@ -276,6 +281,7 @@ export function useCheckoutBuyerInfo(): UseCheckoutBuyerInfoResult {
     setNotes,
     setAgeConfirmed,
     setHabeasDataAccepted,
+    setNewsletterOptIn,
     setSaveAddressForFuture,
     applySavedAddress,
     clearSavedAddress,
