@@ -146,34 +146,39 @@ export const RETURN_ACTIVE_STATUSES: ReturnStatus[] = RETURN_STATUS_VALUES.filte
 
 // ---------- Flujo forward-only ----------
 // Espejo EXACTO del trigger prevent_returns_status_regression en Postgres
-// (ver 20261010000000_returns_flow_warranty.sql) y del check de la Server
-// Action (lib/returns/return_status_rules.ts). Solo avanza; 'cerrada' es
-// terminal.
+// (ver 20261010000002_returns_reject_from_review.sql) y del check de la
+// Server Action (lib/returns/return_status_rules.ts). Solo avanza; 'cerrada'
+// es terminal.
 //
 // Flujo ACTIVO definitivo (el que ve un admin en devoluciones nuevas):
-//   solicitud_recibida → en_revision → en_transito → recibida
-//   recibida → (aceptada_y_reembolsada | no_aceptada) → cerrada
+//   solicitud_recibida → en_revision
+//   en_revision → rechazada → cerrada            (la solicitud no procede;
+//                                                 sin pedir el envío del paquete)
+//   en_revision → en_transito → recibida
+//   recibida → (aceptada_y_reembolsada | rechazada) → cerrada
 //
 // Se ELIMINA 'aprobada' del flujo activo (en_revision pasa directo a
 // en_transito). 'aceptada' + 'reembolsada' se unen en 'aceptada_y_reembolsada'.
-// 'rechazada' sale del flujo activo. Todos ellos quedan como valores
-// válidos con "salida" para devoluciones históricas.
+// 'no_aceptada' se UNIFICA en 'rechazada': un rechazo tras la inspección
+// física usa el MISMO estado que un rechazo desde "En revisión" (nunca se
+// crea otro estado). 'no_aceptada' sale del flujo activo y queda solo como
+// valor válido con "salida" para devoluciones históricas.
 export const RETURN_STATUS_TRANSITIONS: Record<ReturnStatus, ReturnStatus[]> = {
   solicitud_recibida: ['en_revision'],
-  en_revision: ['en_transito'],
+  en_revision: ['en_transito', 'rechazada'],
   en_transito: ['recibida'],
-  recibida: ['aceptada_y_reembolsada', 'no_aceptada'],
+  recibida: ['aceptada_y_reembolsada', 'rechazada'],
   aceptada_y_reembolsada: ['cerrada'],
-  no_aceptada: ['cerrada'],
+  rechazada: ['cerrada'],
   cerrada: [],
   // --- Salidas de estados retirados (solo devoluciones históricas) ---
+  no_aceptada: ['cerrada'],
   aprobada: ['en_transito', 'cerrada'],
-  rechazada: ['cerrada'],
   aceptada: ['aceptada_y_reembolsada', 'reembolsada', 'cerrada'],
   reembolsada: ['cerrada'],
   informacion_adicional_requerida: ['en_transito', 'cerrada'],
   recogida_pendiente: ['en_transito', 'cerrada'],
-  en_inspeccion: ['aceptada_y_reembolsada', 'no_aceptada', 'cerrada'],
+  en_inspeccion: ['aceptada_y_reembolsada', 'no_aceptada', 'rechazada', 'cerrada'],
   reembolso_pendiente: ['cerrada'],
 }
 
@@ -189,7 +194,7 @@ export const RETURN_RETIRED_STATUSES: ReturnStatus[] = [
   'aprobada',
   'aceptada',
   'reembolsada',
-  'rechazada',
+  'no_aceptada',
 ]
 
 // Opciones de estado para filtros/selectores de devoluciones NUEVAS — la
@@ -203,13 +208,15 @@ export const RETURN_ACTIVE_STATUS_OPTIONS = RETURN_STATUS_OPTIONS.filter(
 // contenido de cada uno vive en copyFor()
 // (lib/email/templates/return_status_update_email.ts).
 //   - 'en_revision' NO envía correo (requisito: solo se registra en el historial).
-//   - 'cerrada' y 'rechazada' NO envían correo.
+//   - 'cerrada' NO envía correo.
+//   - 'rechazada' envía el correo de rechazo con el motivo (obligatorio),
+//     tanto si el rechazo ocurre desde "En revisión" como tras la inspección.
 //   - 'aceptada_y_reembolsada' envía UN solo correo con aceptación + reembolso.
 export const RETURN_STATUS_CUSTOMER_EMAIL: ReturnStatus[] = [
   'en_transito',
   'recibida',
   'aceptada_y_reembolsada',
-  'no_aceptada',
+  'rechazada',
 ]
 
 export function returnStatusSendsCustomerEmail(status: ReturnStatus): boolean {

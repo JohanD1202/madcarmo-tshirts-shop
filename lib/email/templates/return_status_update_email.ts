@@ -24,8 +24,9 @@ export type ReturnEmailItem = {
 
 // Estados que generan correo al cliente (ver RETURN_STATUS_CUSTOMER_EMAIL en
 // return_constants.ts). Hoy solo se disparan en_transito / recibida /
-// aceptada_y_reembolsada / no_aceptada; los demás valores del Extract se
-// conservan para renderizar correos de devoluciones históricas.
+// aceptada_y_reembolsada / rechazada; los demás valores del Extract se
+// conservan para renderizar correos de devoluciones históricas
+// ('no_aceptada' entre ellos: se unificó en 'rechazada').
 export type ReturnStatusEmailStatus = Extract<
   ReturnStatus,
   | 'en_revision'
@@ -35,6 +36,7 @@ export type ReturnStatusEmailStatus = Extract<
   | 'aceptada'
   | 'aceptada_y_reembolsada'
   | 'no_aceptada'
+  | 'rechazada'
   | 'reembolsada'
 >
 
@@ -45,8 +47,9 @@ export type ReturnStatusUpdateEmailData = {
   orderReference: string | null
   items: ReturnEmailItem[]
   // Nota que el admin registró en este avance de estado — va al historial y
-  // también acá (requisito 16). Puede venir vacía salvo en aceptada /
-  // no_aceptada / reembolsada, donde es obligatoria.
+  // también acá (requisito 16). Puede venir vacía salvo en
+  // aceptada_y_reembolsada / rechazada (y aceptada / no_aceptada /
+  // reembolsada históricos), donde es obligatoria.
   adminNote?: string | null
   // Solo 'en_transito'.
   trackingNumber?: string | null
@@ -125,6 +128,20 @@ function copyFor(status: ReturnStatusEmailStatus, number: string): StatusCopy {
         closing:
           'Si tienes dudas sobre esta decisión, respóndenos a este correo o escríbenos por los canales de atención de Madcarmo.',
         noteLabel: 'Motivo',
+      }
+    case 'rechazada':
+      // Sirve para los DOS momentos en que una devolución puede rechazarse:
+      // durante "En revisión" (la solicitud no cumple las condiciones, sin
+      // pedir el envío del paquete) y tras la inspección física. Por eso el
+      // texto no asume que hubo inspección.
+      return {
+        subject: `Resultado de tu solicitud de devolución ${number} — Madcarmo`,
+        heading: 'Tu solicitud de devolución no fue aceptada',
+        intro:
+          'Revisamos tu solicitud de devolución y no fue aceptada. El motivo es el siguiente:',
+        closing:
+          'Si tienes dudas sobre esta decisión, respóndenos a este correo o escríbenos por los canales de atención de Madcarmo.',
+        noteLabel: 'Motivo del rechazo',
       }
     case 'aceptada_y_reembolsada':
       return {

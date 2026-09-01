@@ -21,7 +21,8 @@ export type ReturnStatusChangeFields = {
   refundMethod?: string | null
   // Nota que el admin escribe al avanzar el estado: va al historial y, si el
   // estado destino genera correo, también al cliente (ver requisito 16).
-  // Obligatoria para 'aceptada_y_reembolsada' y 'no_aceptada'.
+  // Obligatoria para 'aceptada_y_reembolsada', 'rechazada' y 'no_aceptada'
+  // (histórico).
   note?: string | null
 }
 
@@ -43,6 +44,18 @@ export function validateReturnStatusChangeFields(
     }
   }
 
+  // Rechazo (desde "En revisión" o tras la inspección física): el motivo es
+  // obligatorio — queda en el historial de la devolución y se envía al
+  // cliente en el correo de rechazo.
+  if (to === 'rechazada') {
+    if (!fields.note?.trim()) {
+      return 'Debes registrar el motivo del rechazo para marcar la devolución como "Rechazada"'
+    }
+  }
+
+  // Histórico: 'no_aceptada' ya no es un destino del flujo activo (se unificó
+  // en 'rechazada'), pero se conserva la validación por si se renderiza/gestiona
+  // una devolución antigua que lo tenga.
   if (to === 'no_aceptada') {
     if (!fields.note?.trim()) {
       return 'Debes registrar el motivo para marcar la devolución como "No aceptada"'

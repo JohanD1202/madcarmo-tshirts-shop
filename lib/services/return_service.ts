@@ -352,10 +352,16 @@ export async function updateReturnStatus(
   if (fields.carrierInfo?.trim()) patch.carrier_info = fields.carrierInfo.trim()
   if (fields.pickupScheduledAt) patch.pickup_scheduled_at = fields.pickupScheduledAt
   // Nota de inspección: la explícita si viene; si no, la nota del avance
-  // (obligatoria para aceptada_y_reembolsada / no_aceptada) también queda en
-  // inspection_notes para que el detalle la muestre en su sección propia.
+  // (obligatoria para aceptada_y_reembolsada, no_aceptada histórico y un
+  // rechazo TRAS la inspección física) también queda en inspection_notes
+  // para que el detalle la muestre en su sección propia. Un rechazo desde
+  // "En revisión" (sin paquete recibido) NO es una nota de inspección: solo
+  // va a admin_notes + historial + correo.
+  const isPostInspectionReject = status === 'rechazada' && currentStatus === 'recibida'
   const inspectionNote = fields.inspectionNotes?.trim() || (
-    (status === 'aceptada_y_reembolsada' || status === 'no_aceptada') ? fields.note?.trim() : undefined
+    (status === 'aceptada_y_reembolsada' || status === 'no_aceptada' || isPostInspectionReject)
+      ? fields.note?.trim()
+      : undefined
   )
   if (inspectionNote) patch.inspection_notes = inspectionNote
   if (fields.refundMethod?.trim()) patch.refund_method = fields.refundMethod.trim()
@@ -367,6 +373,11 @@ export async function updateReturnStatus(
   // Sellos automáticos por estado destino.
   if (status === 'recibida') patch.received_at = new Date().toISOString()
   if (status === 'no_aceptada') patch.inspection_result = 'no_aceptada'
+  // Rechazo TRAS la inspección física (viene de 'recibida'): además del
+  // estado, sella el resultado de inspección para que el detalle muestre la
+  // sección "Inspección y reembolso" (mismo efecto que tenía 'no_aceptada').
+  // Un rechazo desde 'en_revision' NO sella inspección (nunca hubo paquete).
+  if (isPostInspectionReject) patch.inspection_result = 'no_aceptada'
   // "Aceptada y reembolsada" combina los sellos que antes hacían 'aceptada'
   // y 'reembolsada': resultado de inspección + fecha de reembolso.
   if (status === 'aceptada_y_reembolsada') {

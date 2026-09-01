@@ -67,7 +67,10 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
   const nextOptions = RETURN_STATUS_TRANSITIONS[current] ?? []
   const needsTracking = pendingTarget === 'en_transito'
   const needsRefund = pendingTarget === 'aceptada_y_reembolsada'
-  const noteRequired = pendingTarget === 'aceptada_y_reembolsada' || pendingTarget === 'no_aceptada'
+  const noteRequired =
+    pendingTarget === 'aceptada_y_reembolsada' ||
+    pendingTarget === 'rechazada' ||
+    pendingTarget === 'no_aceptada'
   const willEmailCustomer = pendingTarget != null && returnStatusSendsCustomerEmail(pendingTarget)
 
   const parsedRefund = refundAmount.trim() === '' ? Number.NaN : Number(refundAmount)
@@ -315,8 +318,8 @@ export default function ReturnStatusManager({ returnId, number, status, adminNot
                   onChange={(e) => setNote(e.target.value)}
                   rows={3}
                   placeholder={
-                    pendingTarget === 'no_aceptada'
-                      ? 'Explica el motivo por el que la devolución no fue aceptada'
+                    pendingTarget === 'rechazada' || pendingTarget === 'no_aceptada'
+                      ? 'Explica el motivo del rechazo (se envía al cliente y queda en el historial)'
                       : pendingTarget === 'aceptada_y_reembolsada'
                         ? 'Resultado de la inspección y detalle del reembolso'
                         : 'Información para el cliente sobre este cambio'

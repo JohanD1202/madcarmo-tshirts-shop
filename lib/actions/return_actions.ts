@@ -188,9 +188,10 @@ export async function updateReturnStatusAction(
     revalidatePath(`/mi-cuenta/devoluciones/${id}`)
 
     // Correo AL CLIENTE por este cambio de estado (nunca a admins; nunca en
-    // 'cerrada' ni 'rechazada' — ver requisito 15). La devolución ya quedó
-    // actualizada: un fallo de correo se reporta como aviso, no revierte
-    // nada. Mismo criterio que createReturnAction.
+    // 'cerrada'). 'rechazada' SÍ envía correo, con el motivo del rechazo
+    // (ver RETURN_STATUS_CUSTOMER_EMAIL). La devolución ya quedó actualizada:
+    // un fallo de correo se reporta como aviso, no revierte nada. Mismo
+    // criterio que createReturnAction.
     let emailWarning: string | undefined
     if (returnStatusSendsCustomerEmail(status)) {
       try {

@@ -23,9 +23,10 @@ export async function sendReturnConfirmationEmail(
   return sendEmail(to, subject, html)
 }
 
-// Correo al CLIENTE por un cambio de estado de la devolución (En revisión /
-// Aprobada / En tránsito / Recibida / Aceptada / No aceptada / Reembolsada —
-// nunca 'cerrada' ni 'rechazada'). Un único renderer parametrizado.
+// Correo al CLIENTE por un cambio de estado de la devolución (En tránsito /
+// Recibida / Aceptada y reembolsada / Rechazada — nunca 'cerrada'; los demás
+// estados solo se renderizan para devoluciones históricas). Un único
+// renderer parametrizado.
 export async function sendReturnStatusUpdateEmail(
   to: string,
   data: ReturnStatusUpdateEmailData
