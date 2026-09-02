@@ -18,10 +18,20 @@ function mapStatus(status: string | undefined): CheckoutResultStatus {
       return 'approved'
     case 'pending':
       return 'pending'
+    // Rechazo REAL de Wompi (Wompi decidió que no): el cobro no ocurrió.
     case 'declined':
     case 'voided':
-    case 'error':
       return 'declined'
+    // 'error' = fallo técnico interno DESPUÉS de que Wompi pudo haber
+    // aprobado el cobro; 'stock_conflict' = Wompi aprobó pero la reserva de
+    // stock ya no era válida (el cobro sí ocurrió). En ninguno de los dos
+    // se debe decir "tu pago fue rechazado": el pedido queda trazable en
+    // payment_attempts (con last_error) y se resuelve/contacta manualmente.
+    // 'error' además es reintentable (getWompiReturnStatusAction lo
+    // reintenta contra Wompi antes de llegar acá).
+    case 'error':
+    case 'stock_conflict':
+      return 'unknown'
     default:
       return 'unknown'
   }

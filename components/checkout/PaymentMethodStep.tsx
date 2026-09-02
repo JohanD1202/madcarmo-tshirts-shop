@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { startWompiPaymentAction } from '@/lib/actions/wompi_payment_actions'
 import { useCart } from '@/contexts/CartContext'
+import PaymentMethodsRow from '@/components/layout/PaymentMethodsRow'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 
 type PaymentMethodStepProps = {
@@ -79,6 +80,18 @@ export default function PaymentMethodStep({ buyerInfo, onRedirecting, discountCo
       >
         {loading ? 'Redirigiendo a Wompi…' : 'Pagar con Wompi'}
       </button>
+
+      {/* Métodos de pago disponibles: reutiliza el mismo row de logos del
+          Footer / fichas de producto (PaymentMethodsRow ya es responsive —
+          flex-wrap + gaps uniformes, cada logo a altura fija con ancho
+          automático, sin deformarse ni desbordarse en móvil). No afecta al
+          botón de Wompi ni al flujo de checkout. */}
+      <div className="mt-8 border-t border-gray-100 dark:border-gray-800 pt-6">
+        <p className="text-xs font-medium uppercase tracking-wide text-gray-500 dark:text-gray-400 mb-4">
+          Métodos de pago disponibles
+        </p>
+        <PaymentMethodsRow />
+      </div>
     </div>
   )
 }
