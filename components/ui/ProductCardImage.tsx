@@ -1,4 +1,7 @@
+'use client'
+
 import Image from 'next/image'
+import { useHoverCapable } from '@/lib/hooks/useHoverCapable'
 
 type ProductCardImageProps = {
   image: string
@@ -20,6 +23,14 @@ type ProductCardImageProps = {
 // (Next/Image lo trata como una imagen nueva), y precargar ambas evita el
 // parpadeo en el primer hover.
 export default function ProductCardImage({ image, secondaryImage, alt, preload = false, active }: ProductCardImageProps) {
+  // El crossfade a la imagen secundaria es una interacción de hover: en
+  // dispositivos táctiles nunca debe activarse (aunque el padre llegue a
+  // marcar `active` por un tap que sintetiza `mouseenter`). Fix centralizado
+  // acá — este componente es la base de imagen compartida por ProductCard /
+  // CapCard / ComboCard.
+  const hoverCapable = useHoverCapable()
+  const showSecondary = active && hoverCapable
+
   return (
     <>
       <Image
@@ -29,7 +40,7 @@ export default function ProductCardImage({ image, secondaryImage, alt, preload =
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         quality={90}
         preload={preload}
-        className={`object-cover transition-opacity duration-500 ${active ? 'opacity-0' : 'opacity-100'}`}
+        className={`object-cover transition-opacity duration-500 ${showSecondary ? 'opacity-0' : 'opacity-100'}`}
       />
       <Image
         src={secondaryImage}
@@ -37,7 +48,7 @@ export default function ProductCardImage({ image, secondaryImage, alt, preload =
         fill
         sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 25vw"
         quality={90}
-        className={`object-cover transition-opacity duration-500 ${active ? 'opacity-100' : 'opacity-0'}`}
+        className={`object-cover transition-opacity duration-500 ${showSecondary ? 'opacity-100' : 'opacity-0'}`}
       />
     </>
   )

@@ -64,17 +64,17 @@ export default async function GorraPage({ params }: GorraPageProps) {
   const pricing = computeDiscountedPrice(cap.price, promotionsForCap)
 
   return (
-    <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
+    <div className="max-w-6xl mx-auto px-4 md:px-6 py-8 md:py-16 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-12">
 
       <ProductGallery images={galleryImages} name={cap.name} />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 md:gap-6">
         <div>
-          <h1 className="text-3xl font-semibold">{cap.name}</h1>
+          <h1 className="text-2xl md:text-3xl font-semibold">{cap.name}</h1>
           <p className="mt-1">
             <TshirtReferenceBadge reference={cap.reference} />
           </p>
-          <div className="mt-3">
+          <div className="mt-2 md:mt-3">
             <PriceDisplay pricing={pricing} size="lg" />
           </div>
         </div>

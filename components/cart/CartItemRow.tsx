@@ -90,7 +90,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
             <h3 className="text-sm sm:text-base font-medium">{item.name}</h3>
             {item.reference && (
               <p className="mt-0.5">
-                <TshirtReferenceBadge reference={item.reference} size="sm" />
+                <TshirtReferenceBadge reference={item.reference} size="xs" />
               </p>
             )}
             <div className="mt-1.5">

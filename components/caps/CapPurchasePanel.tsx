@@ -175,7 +175,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
           Agotado
         </div>
         <div>
-          <p className="text-sm font-medium mb-3">Color</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Color</p>
           <ColorSelector colors={[color]} isSelected={() => true} onSelect={() => {}} />
         </div>
         <div className="flex gap-3">
@@ -200,7 +200,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5 md:gap-8">
 
       {madeToOrder ? (
         <div className="-mb-2 flex items-center gap-1.5 text-sm text-green-700 dark:text-green-400 font-medium">
@@ -215,12 +215,12 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
       ) : null}
 
       <div>
-        <p className="text-sm font-medium mb-3">Color</p>
+        <p className="text-sm font-medium mb-2 md:mb-3">Color</p>
         <ColorSelector colors={[color]} isSelected={() => true} onSelect={() => {}} />
       </div>
 
       <div>
-        <p className="text-sm font-medium mb-3">Talla</p>
+        <p className="text-sm font-medium mb-2 md:mb-3">Talla</p>
         <SizeSelector
           sizes={[variant.size]}
           isSelected={() => true}
@@ -247,7 +247,7 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
       )}
 
       <div>
-        <p className="text-sm font-medium mb-3">Cantidad</p>
+        <p className="text-sm font-medium mb-2 md:mb-3">Cantidad</p>
         <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
       </div>
 

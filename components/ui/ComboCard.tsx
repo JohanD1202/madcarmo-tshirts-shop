@@ -15,6 +15,7 @@ import {
   pickDefaultAvailableComboSize,
 } from '@/lib/combos/combo_stock_status'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import { useHoverCapable } from '@/lib/hooks/useHoverCapable'
 import type { ComboAvailability, Promotion, Size } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
@@ -84,6 +85,9 @@ export default function ComboCard({
   availability,
 }: ComboCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
+  // Ver useHoverCapable: en táctil el overlay de compra rápida no debe
+  // asomar por un tap.
+  const hoverCapable = useHoverCapable()
 
   // Mismo cálculo que CapCard/ProductCard: precio con promoción vigente
   // resuelto por el motor único (computeDiscountedPrice) — nunca una fórmula
@@ -215,7 +219,7 @@ export default function ComboCard({
           420px en sm+. */}
       <div
         className="relative w-full h-[260px] sm:h-[420px] overflow-hidden"
-        onMouseEnter={() => setShowOverlay(true)}
+        onMouseEnter={() => { if (hoverCapable) setShowOverlay(true) }}
         onMouseLeave={handleMouseLeave}
       >
 

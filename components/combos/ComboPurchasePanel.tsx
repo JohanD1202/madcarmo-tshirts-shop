@@ -238,7 +238,7 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5 md:gap-8">
 
       {/* "En Stock" — solo cuando la talla seleccionada está gestionada
           (available no nulo) y tiene unidades; sin selección o sin ningún
@@ -252,7 +252,7 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
 
       {hasSizeChoice && (
         <div>
-          <p className="text-sm font-medium mb-3">Talla</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Talla</p>
           <SizeSelector
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
@@ -290,7 +290,7 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
         </div>
       ) : (
         <div>
-          <p className="text-sm font-medium mb-3">Cantidad</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Cantidad</p>
           <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
         </div>
       )}

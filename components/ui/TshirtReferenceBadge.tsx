@@ -8,10 +8,10 @@ type TshirtReferenceBadgeProps = {
   reference: string
   className?: string
   // 'base' (default, sin cambios) en todos lados; 'sm' — mismo negrita,
-  // fuente ligeramente menor — pedido específicamente para carrito/checkout
-  // (ver CartItemRow/CheckoutSummaryItem), donde la fila del producto es
-  // más compacta.
-  size?: 'base' | 'sm'
+  // fuente ligeramente menor — pedido para checkout/admin, donde la fila
+  // del producto es más compacta; 'xs' — un paso más pequeño, para el
+  // drawer del carrito en móvil (columna muy angosta).
+  size?: 'base' | 'sm' | 'xs'
 }
 
 // Referencia autogenerada por el sistema (ver
@@ -34,9 +34,10 @@ type TshirtReferenceBadgeProps = {
 // Vive en components/ui/ (no components/admin/) porque se usa tanto en
 // tienda (app/producto/[slug]) como en admin — una referencia MDC-xxxx no es
 // un concepto exclusivo del panel de administración.
-const TEXT_SIZE: Record<'base' | 'sm', string> = {
+const TEXT_SIZE: Record<'base' | 'sm' | 'xs', string> = {
   base: 'text-base',
   sm: 'text-sm',
+  xs: 'text-xs',
 }
 
 export default function TshirtReferenceBadge({ reference, className = '', size = 'base' }: TshirtReferenceBadgeProps) {

@@ -287,7 +287,7 @@ export default function ProductPurchasePanel({
   }
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5 md:gap-8">
 
       {/* Producto "Bajo pedido": muestra siempre "Bajo Pedido" en vez de
           "En Stock", sin depender de la selección ni del inventario
@@ -309,7 +309,7 @@ export default function ProductPurchasePanel({
 
       {colors.length > 0 && (
         <div>
-          <p className="text-sm font-medium mb-3">Color</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Color</p>
           <ColorSelector
             colors={colors}
             isSelected={(color) => selectedColor === color}
@@ -331,7 +331,7 @@ export default function ProductPurchasePanel({
 
       {sizes.length > 0 && (
         <div className="flex flex-col">
-          <p className="text-sm font-medium mb-3">Talla</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Talla</p>
           <SizeSelector
             sizes={sizes}
             isSelected={(size) => selectedSize === size}
@@ -373,7 +373,7 @@ export default function ProductPurchasePanel({
         </div>
       ) : !selectedColorOutOfStock ? (
         <div>
-          <p className="text-sm font-medium mb-3">Cantidad</p>
+          <p className="text-sm font-medium mb-2 md:mb-3">Cantidad</p>
           <QuantitySelector value={quantity} onChange={setQuantity} max={quantityMax} />
         </div>
       ) : null}

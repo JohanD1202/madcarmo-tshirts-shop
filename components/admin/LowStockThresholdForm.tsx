@@ -43,8 +43,8 @@ export default function LowStockThresholdForm({ initialThreshold }: LowStockThre
   }
 
   return (
-    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex items-center gap-3 flex-wrap">
-      <label htmlFor="low-stock-threshold" className="text-sm text-gray-600 dark:text-gray-400 shrink-0">
+    <form onSubmit={handleSubmit} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 mb-6 flex flex-wrap items-center gap-3">
+      <label htmlFor="low-stock-threshold" className="min-w-0 text-sm text-gray-600 dark:text-gray-400">
         Mostrar &quot;Últimas unidades&quot; cuando el disponible sea menor a
       </label>
       <input

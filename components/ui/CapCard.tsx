@@ -9,6 +9,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
 import { computeDiscountedPrice } from '@/lib/pricing/promotion_pricing'
+import { useHoverCapable } from '@/lib/hooks/useHoverCapable'
 import type { CapVariant, Promotion, VariantAvailability } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
@@ -61,6 +62,9 @@ type CapCardProps = {
 // hacía con variant.available=false) cuando la variante está agotada.
 export default function CapCard({ id, slug, image, secondaryImage, name, reference, price, color, variant, promotions = [], preload = false, availability }: CapCardProps) {
   const [showOverlay, setShowOverlay] = useState(false)
+  // Ver useHoverCapable: en táctil el overlay de compra rápida no debe
+  // asomar por un tap.
+  const hoverCapable = useHoverCapable()
   const [quantity, setQuantity] = useState(1)
   // Bottom sheet de compra rápida en celular (sm:hidden) — ver
   // MobileQuickAddSheet. Gorras no tiene selección de talla, así que el
@@ -136,7 +140,7 @@ export default function CapCard({ id, slug, image, secondaryImage, name, referen
           420px en sm+. */}
       <div
         className="relative w-full h-[260px] sm:h-[420px] overflow-hidden"
-        onMouseEnter={() => setShowOverlay(true)}
+        onMouseEnter={() => { if (hoverCapable) setShowOverlay(true) }}
         onMouseLeave={handleMouseLeave}
       >
 

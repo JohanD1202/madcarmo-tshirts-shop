@@ -11,6 +11,7 @@ import { useToast } from '@/contexts/ToastContext'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
 import { pickCardAvailableSizes } from '@/lib/tshirts/card_available_sizes'
+import { useHoverCapable } from '@/lib/hooks/useHoverCapable'
 import type { Promotion, TshirtVariant, VariantAvailability } from '@/types/database'
 import PriceDisplay from './PriceDisplay'
 import FavoriteButton from './FavoriteButton'
@@ -55,6 +56,10 @@ export default function ProductCard({
 }: ProductCardProps) {
 
   const [showOverlay, setShowOverlay] = useState(false)
+  // En táctil no hay hover: el overlay/stepper de compra rápida (sm+) nunca
+  // debe asomar por un tap (ver useHoverCapable). En celular (< sm) esos
+  // paneles ya son `hidden`; el reemplazo táctil es el bottom sheet.
+  const hoverCapable = useHoverCapable()
   // Bottom sheet de compra rápida en celular (sm:hidden) — reemplaza al
   // hover que no existe en táctil. Ver MobileQuickAddSheet.
   const [sheetOpen, setSheetOpen] = useState(false)
@@ -192,7 +197,7 @@ export default function ProductCard({
           (tablet/escritorio) mantiene los 420px de siempre. */}
       <div
         className="relative w-full h-[260px] sm:h-[420px] overflow-hidden"
-        onMouseEnter={() => setShowOverlay(true)}
+        onMouseEnter={() => { if (hoverCapable) setShowOverlay(true) }}
         onMouseLeave={handleMouseLeave}
       >
 

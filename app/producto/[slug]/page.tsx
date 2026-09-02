@@ -72,17 +72,17 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
 
   return (
     <>
-    <div className="max-w-6xl mx-auto px-6 py-16 grid grid-cols-1 md:grid-cols-2 gap-12">
+    <div className="max-w-6xl mx-auto px-4 md:px-6 py-8 md:py-16 grid grid-cols-1 md:grid-cols-2 gap-6 md:gap-12">
 
       <ProductGallery images={product.image} name={product.name} />
 
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-4 md:gap-6">
         <div>
-          <h1 className="text-3xl font-semibold">{product.name}</h1>
+          <h1 className="text-2xl md:text-3xl font-semibold">{product.name}</h1>
           <p className="mt-1">
             <TshirtReferenceBadge reference={product.reference} />
           </p>
-          <div className="mt-3">
+          <div className="mt-2 md:mt-3">
             <PriceDisplay pricing={pricing} size="lg" />
           </div>
         </div>
@@ -135,8 +135,8 @@ export default async function ProductoPage({ params }: ProductoPageProps) {
         misma tipografía de título de sección que usa el Home (text-4xl
         font-semibold tracking-wide). */}
     {recommendedTshirts.length > 0 && (
-      <div className="max-w-7xl mx-auto px-6 pb-16">
-        <h2 className="text-3xl font-semibold tracking-wide text-center mb-10">PRODUCTOS RECOMENDADOS</h2>
+      <div className="max-w-7xl mx-auto px-4 md:px-6 pb-10 md:pb-16">
+        <h2 className="text-xl md:text-3xl font-semibold tracking-wide text-center mb-6 md:mb-10">PRODUCTOS RECOMENDADOS</h2>
         <RecommendedProductsCarousel
           products={recommendedTshirts}
           promotionsByProduct={recommendedPromotionsByProduct}
