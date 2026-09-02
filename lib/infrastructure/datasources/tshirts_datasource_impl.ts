@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server'
 import type { Tshirt, TshirtInsert, TshirtUpdate, TshirtImage, TshirtVariant, TshirtVariantInsert, Category, Gender, Tag } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
 import type { TshirtsDatasource, TshirtsPageFilters, TshirtsPageParams, TshirtsPageResult, TshirtRankingRow } from './tshirts_datasource'
+import { sanitizeIlikeSearchTerm } from '@/lib/utils/search_filter'
 
 const TABLE = 'tshirt'
 const IMAGE_TABLE = 'image'
@@ -11,14 +12,18 @@ const CATEGORIES_JUNCTION = 'tshirt_categories'
 const GENDERS_JUNCTION = 'tshirt_genders'
 const TAGS_JUNCTION = 'tshirt_tags'
 
-// El buscador del admin matchea tanto `name` como `reference` (ej. "MDC-0042")
-// en un único input (ver AdminTshirtsFilterForm) — un OR de dos ilike sobre la
-// misma query, sin round-trips adicionales ni segunda consulta. La coma se
-// escapa porque `.or()` la usa como separador de condiciones a nivel de
-// PostgREST: sin escapar, un término con coma (ej. un nombre parcial) cortaría
-// el filtro en dos condiciones inválidas en vez de buscarse literalmente.
-function buildNameOrReferenceFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
+// El buscador matchea tanto `name` como `reference` (ej. "MDC-0042") en un
+// único input (ver AdminTshirtsFilterForm / búsqueda pública) — un OR de dos
+// ilike sobre la misma query, sin round-trips adicionales.
+//
+// SEGURIDAD (Fase 2 · M3): el término se sanea con allowlist estricta
+// (sanitizeIlikeSearchTerm) ANTES de interpolarlo — así ningún carácter
+// puede romper la estructura del filtro `.or()` de PostgREST (inyección de
+// filtro). Devuelve null si el término saneado queda vacío: el llamador
+// omite el filtro en vez de aplicar un `.or()` que matchearía de más.
+function buildNameOrReferenceFilter(search: string): string | null {
+  const term = sanitizeIlikeSearchTerm(search)
+  if (!term) return null
   return `name.ilike.%${term}%,reference.ilike.%${term}%`
 }
 
@@ -204,7 +209,8 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
 
     let query = supabase.from(TABLE).select(FULL_SELECT_COLUMNS, { count: 'exact' })
 
-    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
+    const searchFilter = filters.search ? buildNameOrReferenceFilter(filters.search) : null
+    if (searchFilter) query = query.or(searchFilter)
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {
@@ -242,7 +248,8 @@ export class TshirtsDatasourceImpl implements TshirtsDatasource {
       .from(TABLE)
       .select('id, price, created_at, display_order, tshirt_categories(category_id), tshirt_tags(tag_id), tshirt_genders(gender_id)')
 
-    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
+    const searchFilter = filters.search ? buildNameOrReferenceFilter(filters.search) : null
+    if (searchFilter) query = query.or(searchFilter)
     if (filterIds !== null) query = query.in('id', filterIds)
 
     if (filters.onlyPublic) {

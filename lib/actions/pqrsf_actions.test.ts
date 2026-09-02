@@ -18,6 +18,7 @@ const {
   getUserMock,
   revalidatePathMock,
   withIpRateLimitMock,
+  checkRateLimitMock,
 } = vi.hoisted(() => ({
   requireAdminMock: vi.fn(),
   createPqrsfMock: vi.fn(),
@@ -32,11 +33,13 @@ const {
   getUserMock: vi.fn(),
   revalidatePathMock: vi.fn(),
   withIpRateLimitMock: vi.fn(),
+  checkRateLimitMock: vi.fn(),
 }))
 
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
 vi.mock('@/lib/security/rate_limit', () => ({
   withIpRateLimit: withIpRateLimitMock,
+  checkRateLimit: checkRateLimitMock,
   RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
 }))
 vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
@@ -102,6 +105,7 @@ beforeEach(() => {
   })
   sendPqrsfResponseEmailMock.mockResolvedValue({ ok: true })
   withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+  checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 

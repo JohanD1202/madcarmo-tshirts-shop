@@ -1,6 +1,7 @@
 'use server'
 
 import { validateDiscountCode } from '@/lib/services/discount_code_service'
+import { checkRateLimit, withIpRateLimit } from '@/lib/security/rate_limit'
 import type { DiscountCodeInvalidReason } from '@/types/database'
 
 export type ApplyDiscountCodeResult =
@@ -21,6 +22,21 @@ export type ApplyDiscountCodeResult =
 // defensivo para no filtrar un estado sin mensaje mapeado en la UI.
 export async function applyDiscountCodeAction(code: string, email: string): Promise<ApplyDiscountCodeResult> {
   try {
+    // SEGURIDAD (Fase 2 · H3): frena la fuerza bruta / enumeración de
+    // códigos. Un comprador real pulsa "APLICAR" un puñado de veces; 15/10
+    // min por IP + 30/h por email es holgado. failOpen (default): un fallo
+    // transitorio del limiter no debe impedir aplicar un cupón válido.
+    const emailKey = (email ?? '').trim().toLowerCase()
+    const [ipRl, emailRl] = await Promise.all([
+      withIpRateLimit('discount-apply', 15, 600),
+      emailKey
+        ? checkRateLimit({ key: `discount-apply-email:${emailKey}`, max: 30, windowSeconds: 3600 })
+        : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+    ])
+    if (!ipRl.allowed || !emailRl.allowed) {
+      return { status: 'invalid', reason: 'not_found' }
+    }
+
     const result = await validateDiscountCode(code, email)
 
     if (!result.is_valid || !result.code || !result.discount_type || result.discount_value == null) {

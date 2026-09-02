@@ -1,7 +1,7 @@
 import type { PublicOrderDetail } from '@/types/database'
 import { formatOrderDate, formatOrderTime } from '@/lib/utils/format_date'
 import { formatMoney } from '@/lib/utils/format_money'
-import { maskFullName, maskPhone, maskDocument, maskDocumentMiddle, maskWithPrefix } from '@/lib/utils/mask_personal_data'
+import { maskEmail, maskFullName, maskPhone, maskDocument, maskDocumentMiddle, maskWithPrefix } from '@/lib/utils/mask_personal_data'
 import { DELIVERY_METHOD_LABELS } from '@/lib/constants/order_status'
 import { OrderStatusBadge } from '@/components/admin/OrderStatusBadges'
 import OrderItemRow from '@/components/admin/OrderItemRow'
@@ -78,7 +78,7 @@ export default function OrderTrackingResult({ order }: { order: PublicOrderDetai
           <Field label="Documento" value={maskDocumentMiddle(order.customer_document)} />
         </div>
         <div className="grid grid-cols-1 gap-4 mt-4">
-          <Field label="Correo electrónico" value={order.customer_email} />
+          <Field label="Correo electrónico" value={maskEmail(order.customer_email)} />
         </div>
       </Card>
 

@@ -4,14 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 // Se mockean sus dos límites: la lectura (getOrderTracking -> RPC
 // get_order_tracking) y el rate limit por IP (Fase 1 · H3). Ningún test
 // hace red real.
-const { getOrderTrackingMock, withIpRateLimitMock } = vi.hoisted(() => ({
+const { getOrderTrackingMock, withIpRateLimitMock, checkRateLimitMock } = vi.hoisted(() => ({
   getOrderTrackingMock: vi.fn(),
   withIpRateLimitMock: vi.fn(),
+  checkRateLimitMock: vi.fn(),
 }))
 
 vi.mock('@/lib/services/orders_service', () => ({ getOrderTracking: getOrderTrackingMock }))
 vi.mock('@/lib/security/rate_limit', () => ({
   withIpRateLimit: withIpRateLimitMock,
+  checkRateLimit: checkRateLimitMock,
   RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
 }))
 
@@ -22,6 +24,7 @@ const ORDER = { reference: 'ORD-000123', status: 'shipped', customer_email: 'a@b
 beforeEach(() => {
   vi.clearAllMocks()
   withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+  checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
   getOrderTrackingMock.mockResolvedValue(ORDER)
 })
 
@@ -45,12 +48,24 @@ describe('trackOrderAction', () => {
     expect(getOrderTrackingMock).not.toHaveBeenCalled()
   })
 
-  it('rate limit superado (Fase 1 · H3) -> error, NO consulta get_order_tracking', async () => {
+  it('rate limit por IP superado (Fase 1 · H3) -> error, NO consulta get_order_tracking', async () => {
     withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 420 })
 
     const result = await trackOrderAction('ORD-000123', '1020304050')
 
     expect(withIpRateLimitMock).toHaveBeenCalledWith('track-order', 10, 600)
+    expect(getOrderTrackingMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('Demasiados intentos')
+  })
+
+  it('rate limit por referencia superado (Fase 2 · M1) -> error, NO consulta (aunque se roten IPs)', async () => {
+    checkRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 3600 })
+
+    const result = await trackOrderAction('ord-000123', '1020304050')
+
+    expect(checkRateLimitMock).toHaveBeenCalledWith(
+      expect.objectContaining({ key: 'track-order-ref:ORD-000123', max: 5, windowSeconds: 3600 })
+    )
     expect(getOrderTrackingMock).not.toHaveBeenCalled()
     expect('error' in result && result.error).toContain('Demasiados intentos')
   })

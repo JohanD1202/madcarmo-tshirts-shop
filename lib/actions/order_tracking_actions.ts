@@ -9,7 +9,7 @@ import {
   ORDER_TRACKING_NOT_FOUND_ERROR,
   ORDER_TRACKING_UNEXPECTED_ERROR,
 } from '@/lib/constants/order_reference'
-import { withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
+import { checkRateLimit, withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 import type { PublicOrderDetail } from '@/types/database'
 
 export type TrackOrderResult = { error: string } | { order: PublicOrderDetail }
@@ -28,12 +28,17 @@ export async function trackOrderAction(reference: string, customerDocument: stri
   if (!ORDER_REFERENCE_PATTERN.test(ref)) return { error: ORDER_REFERENCE_INVALID_FORMAT_ERROR }
   if (!document) return { error: CUSTOMER_DOCUMENT_EMPTY_ERROR }
 
-  // Rate limit por IP: la referencia (ORD-NNNNNN) es secuencial y la cédula
-  // de baja entropía — sin esto, es enumerable por fuerza bruta y filtra
-  // PII (nombre/email/teléfono/ciudad). Un cliente legítimo consulta 1-2
-  // veces; 10/10 min por IP es holgado.
-  const rl = await withIpRateLimit('track-order', 10, 600)
-  if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
+  // Rate limit (Fase 1 · H3 + Fase 2 · M1): la referencia (ORD-NNNNNN) es
+  // secuencial y la cédula de baja entropía — sin esto, es enumerable por
+  // fuerza bruta y filtra PII. Dos cubos:
+  //   * por IP  -> 10/10 min (un cliente real consulta 1-2 veces).
+  //   * por referencia -> 5/hora: aunque el atacante rote IPs, no puede
+  //     probar más de 5 cédulas por hora contra un mismo pedido.
+  const [ipRl, refRl] = await Promise.all([
+    withIpRateLimit('track-order', 10, 600),
+    checkRateLimit({ key: `track-order-ref:${ref.toUpperCase()}`, max: 5, windowSeconds: 3600 }),
+  ])
+  if (!ipRl.allowed || !refRl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
   try {
     const order = await getOrderTracking(ref, document)

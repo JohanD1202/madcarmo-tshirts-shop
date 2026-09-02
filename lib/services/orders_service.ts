@@ -1,4 +1,13 @@
 import { createClient } from '@/lib/supabase/server'
+import { sanitizeIlikeSearchTerm } from '@/lib/utils/search_filter'
+import {
+  maskEmail,
+  maskFullName,
+  maskPhone,
+  maskDocument,
+  maskDocumentMiddle,
+  maskWithPrefix,
+} from '@/lib/utils/mask_personal_data'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { ORDER_STATUS_VALUES, ORDER_STATUS_LABELS } from '@/lib/constants/order_status'
 import { isValidOrderStatusTransition, validateOrderStatusChangeFields } from '@/lib/orders/order_status_rules'
@@ -36,8 +45,11 @@ export type AdminOrdersPageResult = { items: AdminOrderListItem[]; total: number
 // motivo que en tshirts_datasource_impl.ts: `.or()` la usa como separador de
 // condiciones a nivel de PostgREST, y sin escapar un término con coma
 // cortaría el filtro en condiciones inválidas en vez de buscarse literalmente.
-function buildOrdersSearchFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
+// SEGURIDAD (Fase 2 · M3): término saneado con allowlist estricta antes de
+// interpolarlo en el filtro `.or()` de PostgREST. null si queda vacío.
+function buildOrdersSearchFilter(search: string): string | null {
+  const term = sanitizeIlikeSearchTerm(search)
+  if (!term) return null
   return `reference.ilike.%${term}%,customer_name.ilike.%${term}%,customer_document.ilike.%${term}%,customer_phone.ilike.%${term}%`
 }
 
@@ -100,7 +112,8 @@ export async function getAdminOrdersPage(
 
   let query = supabase.from('orders').select(LIST_COLUMNS, { count: 'exact' })
 
-  if (filters.search) query = query.or(buildOrdersSearchFilter(filters.search))
+  const searchFilter = (filters.search ?? '').trim() ? buildOrdersSearchFilter(filters.search!) : null
+  if (searchFilter) query = query.or(searchFilter)
   if (filters.status) query = query.eq('status', filters.status)
   if (paymentOrderIds !== null) query = query.in('id', paymentOrderIds)
 
@@ -271,7 +284,23 @@ export async function getOrderTracking(reference: string, customerDocument: stri
   const raw = data as Omit<PublicOrderDetail, 'items'> & { items: OrderItemRow[] }
   const items = await resolveOrderItemsDetail(raw.items ?? [])
 
-  return { ...raw, items }
+  // SEGURIDAD (Fase 2 · M1): la PII se enmascara AQUÍ, server-side, antes de
+  // que cruce al cliente — no solo en el componente. Un atacante que llame
+  // trackOrderAction / get_order_tracking directamente (saltándose la UI)
+  // recibe los mismos datos parciales. Idempotente con el masking que ya
+  // aplica OrderTrackingResult.tsx / DownloadTrackingPdfButton.tsx.
+  return {
+    ...raw,
+    customer_email: maskEmail(raw.customer_email),
+    customer_name: maskFullName(raw.customer_name),
+    customer_phone: maskPhone(raw.customer_phone),
+    customer_document: maskDocumentMiddle(raw.customer_document),
+    recipient_name: maskFullName(raw.recipient_name),
+    recipient_document_number: maskDocument(raw.recipient_document_number),
+    shipping_phone: maskPhone(raw.shipping_phone) ?? raw.shipping_phone,
+    shipping_neighborhood: maskWithPrefix(raw.shipping_neighborhood),
+    items,
+  }
 }
 
 const MY_ORDER_ITEM_COLUMNS = 'id, order_id, product_name, color, size, image_url, quantity, unit_price'

@@ -39,17 +39,25 @@ export async function startWompiPaymentAction(
   discountCode?: string | null
 ): Promise<StartWompiPaymentResult> {
   try {
-    // Rate limit del inicio de pago: prepare_wompi_payment RESERVA stock y
-    // crea un payment_attempt, está abierto a `anon` y sin límite es un
-    // vector de bloqueo de inventario y de spam de intentos. Se limita por
-    // IP y también por email del comprador. failOpen: un fallo transitorio
-    // del rate limiter no debe impedir una compra (si la BD está caída,
-    // prepare_wompi_payment falla igual por su cuenta).
+    // Rate limit del inicio de pago (Fase 2): prepare_wompi_payment RESERVA
+    // stock y crea un payment_attempt, está abierto a `anon` y sin límite es
+    // un vector de bloqueo de inventario y de spam de intentos. Se limita
+    // por IP y por email del comprador.
+    //
+    // FAIL-CLOSED a propósito (revisión Fase 2): esta operación consume
+    // recursos (reserva de stock). Si el rate limiter falla, se rechaza el
+    // intento en vez de dejarlo pasar. Riesgo residual acotado: el limiter
+    // (RPC rate_limit_hit) es un upsert de una fila sobre la MISMA base que
+    // prepare_wompi_payment — si aquél falla, este también fallaría por su
+    // cuenta un instante después, así que "fail-closed" casi nunca rechaza
+    // un pago que de otro modo se habría completado; solo un fallo aislado
+    // en rate_limit_hit podría bloquear el checkout (observable en los logs
+    // "[rate-limit] ..."). Ver lib/security/rate_limit.ts.
     const emailKey = buyerInfo.customer.email.trim().toLowerCase()
     const [ipRl, emailRl] = await Promise.all([
-      withIpRateLimit('checkout-prepare', 12, 600),
+      withIpRateLimit('checkout-prepare', 12, 600, { failOpen: false }),
       emailKey
-        ? checkRateLimit({ key: `checkout-prepare-email:${emailKey}`, max: 20, windowSeconds: 3600 })
+        ? checkRateLimit({ key: `checkout-prepare-email:${emailKey}`, max: 20, windowSeconds: 3600, failOpen: false })
         : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
     ])
     if (!ipRl.allowed || !emailRl.allowed) {

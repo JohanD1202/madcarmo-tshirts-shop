@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { sanitizeIlikeSearchTerm } from '@/lib/utils/search_filter'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { RETURN_STATUS_VALUES } from '@/lib/returns/return_constants'
 import { isValidReturnStatusTransition, validateReturnStatusChangeFields } from '@/lib/returns/return_status_rules'
@@ -248,8 +249,11 @@ export async function getReturnDetailForProfile(
 export type AdminReturnsFilters = { search?: string; status?: ReturnStatus }
 export type AdminReturnsPageResult = { items: ReturnListItem[]; total: number }
 
-function buildReturnsSearchFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
+// SEGURIDAD (Fase 2 · M3): término saneado con allowlist estricta antes de
+// interpolarlo en el filtro `.or()` de PostgREST. null si queda vacío.
+function buildReturnsSearchFilter(search: string): string | null {
+  const term = sanitizeIlikeSearchTerm(search)
+  if (!term) return null
   return `number.ilike.%${term}%,customer_name.ilike.%${term}%,customer_email.ilike.%${term}%`
 }
 
@@ -272,7 +276,8 @@ export async function getAdminReturnsPage(
     .range(from, to)
 
   if (filters.status) query = query.eq('status', filters.status)
-  if (filters.search?.trim()) query = query.or(buildReturnsSearchFilter(filters.search.trim()))
+  const searchFilter = filters.search?.trim() ? buildReturnsSearchFilter(filters.search.trim()) : null
+  if (searchFilter) query = query.or(searchFilter)
 
   const { data, error, count } = await query
   handleError(error)
