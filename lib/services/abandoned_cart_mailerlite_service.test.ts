@@ -113,6 +113,7 @@ describe('processAbandonedCarts — envío', () => {
     const orderArg = ml.createPendingEcommerceOrder.mock.calls[0][0]
     expect(orderArg.email).toBe('juan@example.com') // normalizado a minúsculas
     expect(orderArg.totalPrice).toBe(59900)
+    expect(orderArg.stage).toBe('checkout') // -> automatización "Pago Abandonado"
     // se marcó como enviado
     const updates = adminMock.from.mock.calls.filter((c) => c[0] === 'mailerlite_abandoned_cart_events')
     expect(updates.length).toBeGreaterThanOrEqual(2)

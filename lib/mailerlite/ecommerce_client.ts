@@ -121,10 +121,21 @@ export type MailerLiteOrderItemInput = {
   price: number
 }
 
+// `stage` del order — es EL discriminador entre las dos automatizaciones de
+// abandono de MailerLite (verificado contra la API real, la doc no lo
+// documenta):
+//   * 'cart'     -> dispara el trigger `abandoned_cart`     (= "Carrito Abandonado")
+//   * 'checkout' -> dispara el trigger `abandoned_checkout`  (= "Pago Abandonado")
+// (los únicos dos valores que acepta el PUT/POST; 'purchased'/'pending' dan 422.)
+// `checkout_url` NO es el discriminador: es solo el destino del botón "FINALIZAR
+// PEDIDO" del bloque de correo y hace falta en AMBOS casos.
+export type EcommerceOrderStage = 'cart' | 'checkout'
+
 export type CreateEcommerceOrderInput = {
   email: string
   items: MailerLiteOrderItemInput[]
   totalPrice: number
+  stage: EcommerceOrderStage
 }
 
 export type CreateEcommerceOrderResult = {
@@ -132,10 +143,10 @@ export type CreateEcommerceOrderResult = {
   cartId: string | null
 }
 
-// POST /ecommerce/shops/:shopId/orders con status:'pending'. MailerLite
-// crea el order + el cart y, si hay una automatización "Carrito abandonado"
-// configurada, la dispara. Crea el suscriptor por email si no existe
-// (create_subscriber:true). accepts_marketing:false — no es una
+// POST /ecommerce/shops/:shopId/orders con status:'pending' y el `stage`
+// dado. MailerLite crea el order + el cart y dispara la automatización de
+// abandono que corresponda al stage. Crea el suscriptor por email si no
+// existe (create_subscriber:true). accepts_marketing:false — no es una
 // suscripción al newsletter, es un evento de e-commerce.
 export async function createPendingEcommerceOrder(
   input: CreateEcommerceOrderInput
@@ -159,6 +170,7 @@ export async function createPendingEcommerceOrder(
         })),
       },
       status: 'pending',
+      stage: input.stage,
       total_price: input.totalPrice,
     }),
   })
@@ -166,10 +178,15 @@ export async function createPendingEcommerceOrder(
   return { orderId: res.data.id, cartId: res.data.cart?.id ?? null }
 }
 
-// PUT /ecommerce/shops/:shopId/carts/:cartId — fija el `checkout_url` (el
-// destino del botón "FINALIZAR PEDIDO" del correo) y el `cart_total`. El
-// cart no se puede modificar desde el endpoint de orders, por eso esta
-// segunda llamada.
+// PUT /ecommerce/shops/:shopId/carts/:cartId — fija el `checkout_url` y el
+// `cart_total`. El cart no se puede modificar desde el endpoint de orders,
+// por eso esta segunda llamada.
+//
+// `checkout_url` es el destino del botón "FINALIZAR PEDIDO" que el bloque de
+// correo de MailerLite GENERA AUTOMÁTICAMENTE (no hay campo de URL editable
+// en el editor). Hace falta en AMBOS pipelines — sin él el botón queda sin
+// enlace. NO influye en qué automatización dispara: eso lo decide `stage`
+// del order (ver createPendingEcommerceOrder).
 export async function setEcommerceCartCheckoutUrl(
   cartId: string,
   checkoutUrl: string,
@@ -178,5 +195,20 @@ export async function setEcommerceCartCheckoutUrl(
   await mailerliteFetch(`/ecommerce/shops/${getEcommerceShopId()}/carts/${cartId}`, {
     method: 'PUT',
     body: JSON.stringify({ checkout_url: checkoutUrl, cart_total: cartTotal }),
+  })
+}
+
+// PUT /ecommerce/shops/:shopId/orders/:orderId con status:'complete'.
+// MailerLite documenta que pasar un order a `complete` dispara las
+// automatizaciones de compra (Madcarmo no tiene ninguna) y CANCELA
+// cualquier automatización de carrito/checkout abandonado ya disparada para
+// ese order. Se usa como SUPRESIÓN: cuando el cliente termina pagando, la
+// orden `pending` que se creó para el correo de recuperación se cierra y el
+// correo no sale. `status` es el único campo actualizable del order (el
+// `cart` y el `customer` no se pueden tocar por PUT).
+export async function completeEcommerceOrder(orderId: string): Promise<void> {
+  await mailerliteFetch(`/ecommerce/shops/${getEcommerceShopId()}/orders/${orderId}`, {
+    method: 'PUT',
+    body: JSON.stringify({ status: 'complete' }),
   })
 }

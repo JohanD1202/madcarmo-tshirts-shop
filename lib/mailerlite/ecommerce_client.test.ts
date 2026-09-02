@@ -63,6 +63,7 @@ describe('createPendingEcommerceOrder', () => {
         { ecommerce_product_id: 'ml-prod-2', variant: 'Blanco · L', quantity: 1, price: 45000 },
       ],
       totalPrice: 164800,
+      stage: 'checkout',
     })
 
     expect(res).toEqual({ orderId: 'ml-order-1', cartId: 'ml-cart-1' })
@@ -70,6 +71,8 @@ describe('createPendingEcommerceOrder', () => {
     expect(url).toBe('https://connect.mailerlite.com/api/ecommerce/shops/98157/orders')
     const body = JSON.parse(init.body as string)
     expect(body.status).toBe('pending')
+    // `stage` es el discriminador entre abandoned_cart y abandoned_checkout.
+    expect(body.stage).toBe('checkout')
     expect(body.customer).toEqual({ email: 'juan@example.com', create_subscriber: true, accepts_marketing: false })
     expect(body.total_price).toBe(164800)
     expect(body.cart.items).toEqual([
@@ -81,7 +84,7 @@ describe('createPendingEcommerceOrder', () => {
   it('cartId null si la respuesta no trae data.cart.id', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(okJson({ data: { id: 'ml-order-2' } }, 201)))
     const { createPendingEcommerceOrder } = await import('./ecommerce_client')
-    const res = await createPendingEcommerceOrder({ email: 'a@b.com', items: [], totalPrice: 0 })
+    const res = await createPendingEcommerceOrder({ email: 'a@b.com', items: [], totalPrice: 0, stage: 'cart' })
     expect(res).toEqual({ orderId: 'ml-order-2', cartId: null })
   })
 })
@@ -101,6 +104,21 @@ describe('setEcommerceCartCheckoutUrl', () => {
       checkout_url: 'https://madcarmo.com/carrito/recuperar/tok123',
       cart_total: 164800,
     })
+  })
+})
+
+describe('completeEcommerceOrder', () => {
+  it('PUT /ecommerce/shops/98157/orders/:id con status:"complete"', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, text: async () => '' })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { completeEcommerceOrder } = await import('./ecommerce_client')
+    await completeEcommerceOrder('ml-order-9')
+
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toBe('https://connect.mailerlite.com/api/ecommerce/shops/98157/orders/ml-order-9')
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body as string)).toEqual({ status: 'complete' })
   })
 })
 

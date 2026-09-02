@@ -1,8 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/admin'
-import { ABANDONED_CART_STALE_AFTER_HOURS } from '@/lib/constants/abandoned_cart'
+import { ABANDONED_PAYMENT_MAILERLITE_AFTER_HOURS } from '@/lib/constants/abandoned_cart'
 import { createRecoveryToken, getProductSlugMap, PRODUCT_URL_SEGMENT } from '@/lib/services/checkout_recovery_service'
 import {
-  createEcommerceProduct,
+  resolveMailerLiteProductId,
+  variantLabel,
+  siteUrl,
+  type EcommerceSyncItem,
+} from '@/lib/mailerlite/ecommerce_sync'
+import {
   createPendingEcommerceOrder,
   setEcommerceCartCheckoutUrl,
   upsertEcommerceSubscriber,
@@ -10,8 +15,16 @@ import {
 } from '@/lib/mailerlite/ecommerce_client'
 import type { WompiCheckoutPayload, WompiCheckoutPayloadItem } from '@/types/database'
 
-// Orquesta el envío de carritos abandonados a la MailerLite E-commerce API.
-// La ÚNICA definición de "carrito abandonado" vive en la RPC
+// Pipeline "PAGO ABANDONADO" -> MailerLite E-commerce API.
+//
+// Se apoya en `payment_attempts` (fila que SOLO nace al pulsar "Pagar") y
+// SIEMPRE fija `checkout_url` en el carrito de MailerLite -> MailerLite lo
+// clasifica como "checkout iniciado" y dispara la automatización
+// `abandoned_checkout` = **Pago Abandonado**. El correo de "Carrito
+// Abandonado" (abandoned_cart) lo alimenta el otro pipeline, sobre el
+// carrito persistente (abandoned_persistent_cart_mailerlite_service.ts).
+//
+// La ÚNICA definición de "pago abandonado" vive en la RPC
 // list_abandoned_cart_attempts_for_mailerlite (misma que admin_list_customers)
 // — este servicio no la reinterpreta: consume su salida. La idempotencia la
 // da mailerlite_abandoned_cart_events (sent_at poblado = no reenviar).
@@ -19,10 +32,6 @@ import type { WompiCheckoutPayload, WompiCheckoutPayloadItem } from '@/types/dat
 // SOLO SERVIDOR. Único caller: app/api/cron/abandoned-carts/route.ts.
 
 const MAILERLITE_MAX_ATTEMPTS = 5
-
-function siteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? 'http://localhost:3000').replace(/\/+$/, '')
-}
 
 type AbandonedRow = {
   payment_attempt_id: string
@@ -37,54 +46,18 @@ export type ProcessResult = {
   failed: number
 }
 
-// Resuelve el ecommerce_product_id de MailerLite para un producto de
-// Madcarmo, creándolo (Products API) solo la primera vez y cacheando el
-// mapeo en mailerlite_ecommerce_products (sync PEREZOSA).
-async function resolveMailerLiteProductId(
-  admin: ReturnType<typeof createAdminClient>,
-  item: WompiCheckoutPayloadItem,
-  productUrl: string
-): Promise<string> {
-  const { data: existing } = await admin
-    .from('mailerlite_ecommerce_products')
-    .select('mailerlite_product_id')
-    .eq('product_type', item.product_type)
-    .eq('product_id', item.product_id)
-    .maybeSingle()
-
-  if (existing?.mailerlite_product_id) return existing.mailerlite_product_id
-
-  const mailerliteProductId = await createEcommerceProduct({
-    name: item.product_name,
-    price: item.unit_price,
-    url: productUrl,
-    image: item.image_url,
-  })
-
-  const { error } = await admin.from('mailerlite_ecommerce_products').insert({
-    product_type: item.product_type,
-    product_id: item.product_id,
-    mailerlite_product_id: mailerliteProductId,
-  })
-
-  // Carrera (otro barrido lo insertó primero): re-lee el ganador.
-  if (error) {
-    const { data: raced } = await admin
-      .from('mailerlite_ecommerce_products')
-      .select('mailerlite_product_id')
-      .eq('product_type', item.product_type)
-      .eq('product_id', item.product_id)
-      .maybeSingle()
-    if (raced?.mailerlite_product_id) return raced.mailerlite_product_id
+// Mapea una línea del snapshot preciado (snake_case) a la forma normalizada
+// que consume lib/mailerlite/ecommerce_sync.ts.
+function toSyncItem(item: WompiCheckoutPayloadItem): EcommerceSyncItem {
+  return {
+    productType: item.product_type,
+    productId: item.product_id,
+    productName: item.product_name,
+    unitPrice: item.unit_price,
+    imageUrl: item.image_url,
+    color: item.color,
+    size: item.size as string | null,
   }
-
-  return mailerliteProductId
-}
-
-// "Color · Talla" (o solo la talla para combos, que no tienen color).
-function variantLabel(item: WompiCheckoutPayloadItem): string {
-  const parts = [item.color, item.size].map((p) => (p ?? '').toString().trim()).filter(Boolean)
-  return parts.join(' · ')
 }
 
 async function sendOne(row: AbandonedRow): Promise<'sent' | 'skipped' | 'failed'> {
@@ -126,7 +99,7 @@ async function sendOne(row: AbandonedRow): Promise<'sent' | 'skipped' | 'failed'
     try {
       await upsertEcommerceSubscriber(email, { name: payload.customer_name, phone: payload.customer_phone })
     } catch (err) {
-      console.error('[abandoned-cart] no se pudieron sincronizar name/phone del suscriptor:', err)
+      console.error('[pago-abandonado] no se pudieron sincronizar name/phone del suscriptor:', err)
     }
 
     // 2. URLs públicas de producto (slug vigente) para la sync de productos.
@@ -139,10 +112,11 @@ async function sendOne(row: AbandonedRow): Promise<'sent' | 'skipped' | 'failed'
     // 3. ecommerce_product_id por línea (creación perezosa en MailerLite).
     const orderItems: MailerLiteOrderItemInput[] = []
     for (const item of items) {
-      const ecommerceProductId = await resolveMailerLiteProductId(admin, item, productUrlFor(item))
+      const syncItem = toSyncItem(item)
+      const ecommerceProductId = await resolveMailerLiteProductId(admin, syncItem, productUrlFor(item))
       orderItems.push({
         ecommerce_product_id: ecommerceProductId,
-        variant: variantLabel(item),
+        variant: variantLabel(syncItem),
         quantity: item.quantity,
         price: item.unit_price,
       })
@@ -152,21 +126,25 @@ async function sendOne(row: AbandonedRow): Promise<'sent' | 'skipped' | 'failed'
     const { token, tokenId } = await createRecoveryToken(row.payment_attempt_id)
     const recoveryUrl = `${siteUrl()}/carrito/recuperar/${token}`
 
-    // 5. Order `pending` -> dispara la automatización "Carrito abandonado".
+    // 5. Order `pending` con stage:'checkout' -> dispara `abandoned_checkout`
+    //    (= automatización "Pago Abandonado").
     const total = payload.total ?? 0
     const { orderId, cartId } = await createPendingEcommerceOrder({
       email,
       items: orderItems,
       totalPrice: total,
+      stage: 'checkout',
     })
 
-    // 6. checkout_url del carrito = enlace de recuperación. No fatal: sin
-    //    esto la automatización igual sale, solo cambia el destino del botón.
+    // 6. checkout_url del carrito = enlace de recuperación con token. Es el
+    //    destino del botón "FINALIZAR PEDIDO" (el bloque de correo lo genera
+    //    automáticamente). No fatal: sin esto la automatización igual sale,
+    //    solo queda el botón sin enlace.
     if (cartId) {
       try {
         await setEcommerceCartCheckoutUrl(cartId, recoveryUrl, total)
       } catch (err) {
-        console.error('[abandoned-cart] no se pudo fijar checkout_url del carrito:', err)
+        console.error('[pago-abandonado] no se pudo fijar checkout_url del carrito:', err)
       }
     }
 
@@ -197,11 +175,11 @@ export async function processAbandonedCarts(opts: { limit?: number } = {}): Prom
   const limit = opts.limit ?? 50
 
   const { data, error } = await admin.rpc('list_abandoned_cart_attempts_for_mailerlite', {
-    p_after_hours: ABANDONED_CART_STALE_AFTER_HOURS,
+    p_after_hours: ABANDONED_PAYMENT_MAILERLITE_AFTER_HOURS,
     p_limit: limit,
   })
 
-  if (error) throw new Error(`No se pudo listar carritos abandonados: ${error.message}`)
+  if (error) throw new Error(`No se pudo listar pagos abandonados: ${error.message}`)
 
   const rows = (data ?? []) as AbandonedRow[]
   const result: ProcessResult = { processed: rows.length, sent: 0, skipped: 0, failed: 0 }
@@ -211,7 +189,7 @@ export async function processAbandonedCarts(opts: { limit?: number } = {}): Prom
       const outcome = await sendOne(row)
       result[outcome] += 1
     } catch (err) {
-      console.error(`[abandoned-cart] fallo procesando ${row.payment_attempt_id}:`, err)
+      console.error(`[pago-abandonado] fallo procesando ${row.payment_attempt_id}:`, err)
       result.failed += 1
     }
   }
