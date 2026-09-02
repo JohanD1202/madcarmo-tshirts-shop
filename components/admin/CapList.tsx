@@ -17,6 +17,7 @@ import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import CapVisibilityToggle from './CapVisibilityToggle'
+import ImageLightbox from '@/components/ui/ImageLightbox'
 
 type CapListProps = {
   caps: Cap[]
@@ -36,6 +37,9 @@ export default function CapList({ caps, ranksById, totalCount, fromParam }: CapL
   const [moveTarget, setMoveTarget] = useState<Cap | null>(null)
   const [moveError, setMoveError] = useState('')
   const [isMoving, startMoveTransition] = useTransition()
+  // Imagen ampliada al hacer click en la foto (tabla de escritorio y card
+  // de móvil) — reutiliza el visor centralizado ImageLightbox.
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null)
 
   const { items, handleDragEnd, error: reorderError } = useDragReorder(caps, reorderCapsSubsetAction)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
@@ -99,13 +103,20 @@ export default function CapList({ caps, ranksById, totalCount, fromParam }: CapL
         <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{ranksById[cap.id] ?? '—'}</td>
         <td className="px-6 py-4">
           {cap.cap_images[0] ? (
-            <Image
-              src={cap.cap_images[0].url}
-              alt={cap.name}
-              width={48}
-              height={48}
-              className="w-12 h-12 object-cover rounded-lg"
-            />
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setZoomSrc(cap.cap_images[0].url) }}
+              aria-label={`Ampliar imagen de ${cap.name}`}
+              className="block cursor-zoom-in"
+            >
+              <Image
+                src={cap.cap_images[0].url}
+                alt={cap.name}
+                width={48}
+                height={48}
+                className="w-12 h-12 object-cover rounded-lg"
+              />
+            </button>
           ) : (
             <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-lg" />
           )}
@@ -209,13 +220,20 @@ export default function CapList({ caps, ranksById, totalCount, fromParam }: CapL
               className="mt-1 shrink-0"
             />
             {cap.cap_images[0] ? (
-              <Image
-                src={cap.cap_images[0].url}
-                alt={cap.name}
-                width={64}
-                height={64}
-                className="w-16 h-16 object-cover rounded-lg shrink-0"
-              />
+              <button
+                type="button"
+                onClick={() => setZoomSrc(cap.cap_images[0].url)}
+                aria-label={`Ampliar imagen de ${cap.name}`}
+                className="shrink-0 cursor-zoom-in"
+              >
+                <Image
+                  src={cap.cap_images[0].url}
+                  alt={cap.name}
+                  width={64}
+                  height={64}
+                  className="w-16 h-16 object-cover rounded-lg"
+                />
+              </button>
             ) : (
               <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
             )}
@@ -266,6 +284,8 @@ export default function CapList({ caps, ranksById, totalCount, fromParam }: CapL
         onCancel={() => setMoveTarget(null)}
         onConfirm={handleMoveConfirm}
       />
+
+      <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc(null)} />
     </>
   )
 }

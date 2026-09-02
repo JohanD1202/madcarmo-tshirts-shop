@@ -6,6 +6,7 @@ import { getGenders } from '@/lib/services/genders_service'
 import { getTags, getAllCategoryTagIds } from '@/lib/services/tags_service'
 import type { TshirtVisibilityFilter } from '@/lib/infrastructure/datasources/tshirts_datasource'
 import AdminTshirtsFilterForm from '@/components/admin/AdminTshirtsFilterForm'
+import AdminMobileActionsFab from '@/components/admin/AdminMobileActionsFab'
 import TshirtList from '@/components/admin/TshirtList'
 
 const PAGE_SIZE = 20
@@ -87,7 +88,7 @@ export default async function AdminCamisetasPage({
     <div>
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Camisetas</h1>
-        <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-3">
           <Link
             href={`/admin/camisetas/carga-masiva?from=${fromParam}`}
             className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:border-black dark:hover:border-gray-300 transition"
@@ -104,6 +105,13 @@ export default async function AdminCamisetasPage({
           </Link>
         </div>
       </div>
+
+      <AdminMobileActionsFab
+        actions={[
+          { href: `/admin/camisetas/carga-masiva?from=${fromParam}`, label: 'Carga masiva', icon: 'layers' },
+          { href: `/admin/camisetas/nueva?from=${fromParam}`, label: 'Nueva camiseta', icon: 'plus' },
+        ]}
+      />
 
       <AdminTshirtsFilterForm
         categories={categories}

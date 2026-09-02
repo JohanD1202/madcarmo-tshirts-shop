@@ -59,7 +59,7 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
   const isEmpty = visibleTshirts.length === 0 && visibleCaps.length === 0 && visibleCombos.length === 0
 
   return (
-    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
+    <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-4 sm:p-8">
       <h2 className="text-lg font-semibold mb-6">Mis favoritos</h2>
 
       {isEmpty ? (

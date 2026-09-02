@@ -17,6 +17,7 @@ import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import TshirtVisibilityToggle from './TshirtVisibilityToggle'
+import ImageLightbox from '@/components/ui/ImageLightbox'
 
 type TshirtListProps = {
   tshirts: Tshirt[]
@@ -30,6 +31,10 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
   const [moveTarget, setMoveTarget] = useState<Tshirt | null>(null)
   const [moveError, setMoveError] = useState('')
   const [isMoving, startMoveTransition] = useTransition()
+  // Imagen ampliada al hacer click en la foto del producto (tabla de
+  // escritorio y card de móvil) — reutiliza el visor centralizado
+  // ImageLightbox, el mismo del formulario de camisetas y el Hero de campaña.
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null)
 
   // El drag & drop siempre está activo, con o sin filtros/búsqueda: se
   // arrastra el listado visible (esta página, filtrada o no) y el nuevo
@@ -112,13 +117,20 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
         <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{ranksById[camiseta.id] ?? '—'}</td>
         <td className="px-6 py-4">
           {camiseta.image[0] ? (
-            <Image
-              src={camiseta.image[0].url}
-              alt={camiseta.name}
-              width={48}
-              height={48}
-              className="w-12 h-12 object-cover rounded-lg"
-            />
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setZoomSrc(camiseta.image[0].url) }}
+              aria-label={`Ampliar imagen de ${camiseta.name}`}
+              className="block cursor-zoom-in"
+            >
+              <Image
+                src={camiseta.image[0].url}
+                alt={camiseta.name}
+                width={48}
+                height={48}
+                className="w-12 h-12 object-cover rounded-lg"
+              />
+            </button>
           ) : (
             <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-lg" />
           )}
@@ -222,13 +234,20 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
               className="mt-1 shrink-0"
             />
             {camiseta.image[0] ? (
-              <Image
-                src={camiseta.image[0].url}
-                alt={camiseta.name}
-                width={64}
-                height={64}
-                className="w-16 h-16 object-cover rounded-lg shrink-0"
-              />
+              <button
+                type="button"
+                onClick={() => setZoomSrc(camiseta.image[0].url)}
+                aria-label={`Ampliar imagen de ${camiseta.name}`}
+                className="shrink-0 cursor-zoom-in"
+              >
+                <Image
+                  src={camiseta.image[0].url}
+                  alt={camiseta.name}
+                  width={64}
+                  height={64}
+                  className="w-16 h-16 object-cover rounded-lg"
+                />
+              </button>
             ) : (
               <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
             )}
@@ -279,6 +298,8 @@ export default function TshirtList({ tshirts, ranksById, totalCount, fromParam }
         onCancel={() => setMoveTarget(null)}
         onConfirm={handleMoveConfirm}
       />
+
+      <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc(null)} />
     </>
   )
 }

@@ -55,7 +55,7 @@ export default function DeleteProductButton({
           type="button"
           onClick={() => setOpen(true)}
           aria-label={`Eliminar ${name}`}
-          className="flex items-center gap-1 text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
+          className="flex items-center gap-1 text-sm text-gray-500 dark:text-gray-400 hover:text-red-600 dark:hover:text-red-400 transition"
         >
           <Trash2 size={14} />
           Eliminar

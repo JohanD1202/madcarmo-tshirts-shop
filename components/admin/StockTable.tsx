@@ -41,9 +41,12 @@ function StockStatusBadge({ row }: { row: AdminStockProductRow }) {
   }
 
   if (row.is_low_stock) {
+    // En móvil "Últimas" y "unidades · N" van en dos renglones (el salto
+    // explícito se desactiva en `md+`, donde la tabla tiene espacio de
+    // sobra y la etiqueta sigue en una sola línea como antes).
     return (
-      <span className="text-xs px-2 py-1 rounded-full whitespace-nowrap bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400">
-        Últimas unidades · {row.available}
+      <span className="text-xs px-2 py-1 rounded-full text-center leading-tight md:whitespace-nowrap bg-yellow-50 text-yellow-700 dark:bg-yellow-950/40 dark:text-yellow-400">
+        Últimas <br className="md:hidden" />unidades · {row.available}
       </span>
     )
   }

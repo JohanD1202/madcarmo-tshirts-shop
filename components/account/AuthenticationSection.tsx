@@ -294,26 +294,28 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
           success={alert.success}
         />
 
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
-            <KeyRound size={18} className="text-gray-400 dark:text-gray-500" />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium">Contraseña</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {step === 'code_sent'
-                ? `Se ha enviado un código de verificación a ${email}.`
-                : hasPassword
-                  ? 'Ya tienes una contraseña definida para tu cuenta.'
-                  : 'Usted todavía no tiene una contraseña definida'}
-            </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="flex items-center gap-4 min-w-0 sm:flex-1">
+            <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+              <KeyRound size={18} className="text-gray-400 dark:text-gray-500" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Contraseña</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 break-words">
+                {step === 'code_sent'
+                  ? `Se ha enviado un código de verificación a ${email}.`
+                  : hasPassword
+                    ? 'Ya tienes una contraseña definida para tu cuenta.'
+                    : 'Usted todavía no tiene una contraseña definida'}
+              </p>
+            </div>
           </div>
           {step === 'idle' && (
             <button
               type="button"
               onClick={requestCode}
               disabled={isSending}
-              className="px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition shrink-0 disabled:opacity-50"
+              className="w-full sm:w-auto text-center px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition shrink-0 disabled:opacity-50"
             >
               {isSending ? 'Enviando...' : hasPassword ? 'Cambiar contraseña' : 'Definir contraseña'}
             </button>
@@ -365,7 +367,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
             <button
               type="submit"
               disabled={isSaving}
-              className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+              className="self-stretch sm:self-start text-center px-6 sm:px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
             >
               {isSaving ? 'Guardando...' : 'Guardar Contraseña'}
             </button>
@@ -379,21 +381,23 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
           success={emailAlert.success}
         />
 
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
-            <Mail size={18} className="text-gray-400 dark:text-gray-500" />
-          </div>
-          <div className="flex-1">
-            <p className="text-sm font-medium">Correo</p>
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5">
-              {emailStep === 'code_sent' ? `Se ha enviado un código de verificación a ${newEmail.trim()}.` : email}
-            </p>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
+          <div className="flex items-center gap-4 min-w-0 sm:flex-1">
+            <div className="w-10 h-10 rounded-full bg-gray-100 dark:bg-gray-800 flex items-center justify-center shrink-0">
+              <Mail size={18} className="text-gray-400 dark:text-gray-500" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Correo</p>
+              <p className="text-sm text-gray-500 dark:text-gray-400 mt-0.5 break-words">
+                {emailStep === 'code_sent' ? `Se ha enviado un código de verificación a ${newEmail.trim()}.` : email}
+              </p>
+            </div>
           </div>
           {emailStep === 'idle' && (
             <button
               type="button"
               onClick={startEmailChange}
-              className="px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition shrink-0"
+              className="w-full sm:w-auto text-center px-5 py-2.5 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition shrink-0"
             >
               Cambiar Correo
             </button>
@@ -421,7 +425,7 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
               type="button"
               onClick={requestEmailChange}
               disabled={isSendingEmailCode}
-              className="self-start px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+              className="self-stretch sm:self-start text-center px-6 sm:px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
             >
               {isSendingEmailCode ? 'Enviando...' : 'Cambiar Correo'}
             </button>
@@ -443,19 +447,19 @@ export default function AuthenticationSection({ hasPassword, email }: { hasPassw
               </button>
             </div>
 
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <button
                 type="button"
                 onClick={cancelEmailChange}
                 disabled={isSavingEmail}
-                className="px-8 py-3 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
+                className="px-6 sm:px-8 py-3 rounded-full text-sm font-medium border border-gray-300 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={isSavingEmail}
-                className="px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
+                className="px-6 sm:px-8 py-3 rounded-full text-sm font-medium tracking-wide bg-black text-white hover:bg-gray-800 transition disabled:opacity-50"
               >
                 {isSavingEmail ? 'Guardando...' : 'Guardar'}
               </button>

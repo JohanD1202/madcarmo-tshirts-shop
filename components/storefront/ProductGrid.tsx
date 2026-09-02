@@ -15,11 +15,13 @@ type ProductGridProps = {
   // propio de esa sección) — con las columnas fraccionarias de abajo
   // (sm:grid-cols-2 lg:grid-cols-4, que dividen el ancho disponible en N
   // partes iguales) eso encogía cada card por debajo de su tamaño real en
-  // el catálogo. 212px es el ancho mínimo real de una card del catálogo
-  // (lg:grid-cols-4 dentro de max-w-7xl, medido en el breakpoint lg más
-  // angosto posible, 1024px de viewport) — con auto-fill + minmax, una
-  // card nunca baja de ese ancho: si no entran 4 por fila, entran menos,
-  // nunca se encogen para completar la fila.
+  // el catálogo. En celular se muestran 2 cards por fila, igual que el
+  // catálogo (/hombre, /sale…), para que no se vean gigantes. En sm+,
+  // 212px es el ancho mínimo real de una card del catálogo (lg:grid-cols-4
+  // dentro de max-w-7xl, medido en el breakpoint lg más angosto posible,
+  // 1024px de viewport) — con auto-fill + minmax, una card nunca baja de
+  // ese ancho: si no entran 4 por fila, entran menos, nunca se encogen
+  // para completar la fila.
   preserveCardSize?: boolean
 }
 
@@ -35,7 +37,7 @@ export default function ProductGrid({ products, promotionsByProduct, emptyMessag
   // quepan sin desbordar. sm+ (tablet/escritorio) queda EXACTAMENTE igual
   // que antes (gap-8 y el mismo número de columnas por breakpoint).
   const gridClassName = preserveCardSize
-    ? 'grid gap-3 sm:gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
+    ? 'grid gap-3 sm:gap-8 pt-5 [grid-template-columns:repeat(2,minmax(0,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
     : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5'
 
   return (

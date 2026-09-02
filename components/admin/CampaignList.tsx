@@ -92,10 +92,11 @@ export default function CampaignList({ campaigns, promotionNamesByCampaign, hero
           <button
             type="button"
             onClick={() => { setCreating(true); setEditingId(null) }}
-            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
+            aria-label="Nueva campaña"
+            className="flex items-center gap-2 bg-black text-white p-2 sm:px-4 sm:py-2 rounded-lg text-sm hover:bg-gray-800 transition"
           >
             <Plus size={16} />
-            Nueva campaña
+            <span className="hidden sm:inline">Nueva campaña</span>
           </button>
         )}
       </div>
@@ -129,15 +130,15 @@ export default function CampaignList({ campaigns, promotionNamesByCampaign, hero
                           onDone={() => setEditingId(null)}
                         />
                       ) : (
-                        <div className="flex items-start justify-between gap-4">
-                          <div>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                          <div className="min-w-0">
                             <div className="flex items-center gap-2">
                               <p className="font-semibold">{campaign.name}</p>
                             </div>
                             <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{CAMPAIGN_TYPE_LABELS[campaign.campaign_type]}</p>
-                            <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {formatWindow(campaign)}</p>
+                            <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {formatWindow(campaign)}</p>
                             {campaign.campaign_type !== 'normal' && (
-                              <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
+                              <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 mt-1">Texto del contador: &ldquo;{getCampaignCountdownText(campaign)}&rdquo;</p>
                             )}
                             {promotionCount > 0 && (
                               <p className="text-sm text-gray-700 dark:text-gray-300 mt-1 break-words">
@@ -146,7 +147,7 @@ export default function CampaignList({ campaigns, promotionNamesByCampaign, hero
                             )}
                           </div>
 
-                          <div className="flex items-center gap-3 shrink-0">
+                          <div className="flex flex-wrap items-center gap-3 shrink-0">
                             <button
                               type="button"
                               onClick={() => handleToggleActive(campaign)}

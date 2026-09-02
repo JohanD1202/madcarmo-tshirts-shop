@@ -3,14 +3,13 @@
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import { useState } from 'react'
-import { useRouter, useSearchParams } from 'next/navigation'
+import { useSearchParams } from 'next/navigation'
 import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 import { validateEmailPassword, translateAuthError } from '@/lib/auth/auth_form_validation'
 import PasswordInput from '@/components/ui/PasswordInput'
 
 export default function LoginPage() {
   const supabase = createClient()
-  const router = useRouter()
   const searchParams = useSearchParams()
   // Ej: llegar acá desde el aviso de login del paso 3 del checkout
   // (ver DeliveryMethodStep) con ?next=/carrito — preserva el checkout en
@@ -37,8 +36,11 @@ export default function LoginPage() {
       return
     }
 
-    router.push(safeNext)
-    router.refresh()
+    // Navegación completa (no router.push + refresh): garantiza que la
+    // interfaz se re-renderice ya con la sesión iniciada y no quede
+    // mostrando el estado anterior hasta recargar a mano. Mismo destino y
+    // misma autenticación que antes.
+    window.location.assign(safeNext)
   }
 
   async function handleGoogle() {

@@ -84,10 +84,11 @@ export default async function AdminCombosPage({
         <h1 className="text-2xl font-semibold">Combos</h1>
         <Link
           href={`/admin/combos/nueva?from=${fromParam}`}
-          className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
+          aria-label="Nuevo combo"
+          className="flex items-center gap-2 bg-black text-white p-2 sm:px-4 sm:py-2 rounded-lg text-sm hover:bg-gray-800 transition"
         >
           <Plus size={16} />
-          Nuevo combo
+          <span className="hidden sm:inline">Nuevo combo</span>
         </Link>
       </div>
 

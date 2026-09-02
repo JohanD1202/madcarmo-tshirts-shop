@@ -73,21 +73,21 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
   const clickable = Boolean(onNavigate && productHref)
 
   return (
-    <div className="relative flex gap-4 py-6 border-b border-gray-100 dark:border-gray-800">
+    <div className="relative flex gap-3 sm:gap-4 py-4 sm:py-6 border-b border-gray-100 dark:border-gray-800">
       {clickable && (
         <Link href={productHref!} onClick={onNavigate} className="absolute inset-0 z-10">
           <span className="sr-only">Ver detalle de {item.name}</span>
         </Link>
       )}
 
-      <div className="relative w-24 h-28 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
+      <div className="relative w-20 h-24 sm:w-24 sm:h-28 shrink-0 rounded-xl overflow-hidden bg-gray-100 dark:bg-gray-800">
         <Image src={item.image} alt={item.name} fill className="object-cover" />
       </div>
 
-      <div className="flex-1 flex flex-col justify-between">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <h3 className="font-medium">{item.name}</h3>
+      <div className="flex-1 min-w-0 flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-3 sm:gap-4">
+          <div className="min-w-0">
+            <h3 className="text-sm sm:text-base font-medium">{item.name}</h3>
             {item.reference && (
               <p className="mt-0.5">
                 <TshirtReferenceBadge reference={item.reference} size="sm" />
@@ -103,7 +103,7 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
                 MISMO tratamiento visual que PriceDisplay/los cards de
                 producto (actual en rojo, original en gris tachado) — sin
                 porcentaje. Sin promoción, exactamente igual que antes. */}
-            <p className="text-sm text-gray-500 dark:text-gray-400 mt-1">
+            <p className="text-xs sm:text-sm text-gray-500 dark:text-gray-400 mt-1">
               {item.originalPrice > item.price ? (
                 <>
                   <span className="font-bold text-red-600 dark:text-red-500">${item.price.toLocaleString('es-CO')}</span>{' '}
@@ -130,26 +130,26 @@ export default function CartItemRow({ item, onChangeQuantity, onRemove, onNaviga
           </button>
         </div>
 
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex items-center justify-between mt-3 sm:mt-4">
           <div className="relative z-20 inline-flex items-center border border-gray-300 dark:border-gray-700 rounded-full overflow-hidden">
             <button
               type="button"
               onClick={() => onChangeQuantity(item.quantity - 1)}
               disabled={item.quantity <= 1}
               aria-label="Disminuir cantidad"
-              className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
+              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
             >
-              <Minus size={14} />
+              <Minus size={13} />
             </button>
-            <span className="w-10 text-center text-sm">{item.quantity}</span>
+            <span className="w-8 sm:w-10 text-center text-xs sm:text-sm">{item.quantity}</span>
             <button
               type="button"
               onClick={() => onChangeQuantity(item.quantity + 1)}
               disabled={item.quantity >= item.stock}
               aria-label="Aumentar cantidad"
-              className="w-8 h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
+              className="w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-30 disabled:hover:bg-transparent transition"
             >
-              <Plus size={14} />
+              <Plus size={13} />
             </button>
           </div>
 

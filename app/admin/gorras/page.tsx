@@ -3,6 +3,7 @@ import { Layers, Plus } from 'lucide-react'
 import { getAdminCapsPage, getCapOrderRanks } from '@/lib/services/caps_service'
 import { getGenders } from '@/lib/services/genders_service'
 import AdminCapsFilterForm from '@/components/admin/AdminCapsFilterForm'
+import AdminMobileActionsFab from '@/components/admin/AdminMobileActionsFab'
 import CapList from '@/components/admin/CapList'
 
 const PAGE_SIZE = 20
@@ -68,7 +69,7 @@ export default async function AdminGorrasPage({
     <div>
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-2xl font-semibold">Gorras</h1>
-        <div className="flex items-center gap-3">
+        <div className="hidden md:flex items-center gap-3">
           <Link
             href={`/admin/gorras/carga-masiva?from=${fromParam}`}
             className="flex items-center gap-2 border dark:border-gray-700 px-4 py-2 rounded-lg text-sm hover:border-black dark:hover:border-gray-300 transition"
@@ -85,6 +86,13 @@ export default async function AdminGorrasPage({
           </Link>
         </div>
       </div>
+
+      <AdminMobileActionsFab
+        actions={[
+          { href: `/admin/gorras/carga-masiva?from=${fromParam}`, label: 'Carga masiva', icon: 'layers' },
+          { href: `/admin/gorras/nueva?from=${fromParam}`, label: 'Nueva gorra', icon: 'plus' },
+        ]}
+      />
 
       <AdminCapsFilterForm
         genders={genders}

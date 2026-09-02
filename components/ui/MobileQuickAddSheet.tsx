@@ -141,12 +141,13 @@ export default function MobileQuickAddSheet({
             <>
               {availableSizes.length > 0 && (
                 <div className="mb-5">
-                  <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-300">Talla</p>
+                  <p className="mb-2 text-center text-sm font-medium text-gray-700 dark:text-gray-300">Talla</p>
                   <SizeSelector
                     sizes={availableSizes}
                     isSelected={(s) => s === selectedSize}
                     onSelect={onSelectSize}
                     isDisabled={(s) => disabledSet.has(s)}
+                    className="justify-center"
                   />
                 </div>
               )}

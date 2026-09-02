@@ -118,7 +118,7 @@ export default function CartDrawer() {
           isOpen ? 'translate-x-0' : 'translate-x-full'
         }`}
       >
-        <div className="flex items-center justify-between px-6 py-5 border-b border-gray-100 dark:border-gray-800">
+        <div className="flex items-center justify-between px-4 py-4 sm:px-6 sm:py-5 border-b border-gray-100 dark:border-gray-800">
           <div>
             <h2 id="cart-drawer-title" className="text-lg font-semibold">
               Tu carrito
@@ -154,7 +154,7 @@ export default function CartDrawer() {
                 descuentos. */}
             <FreeShippingProgress subtotal={totals.subtotal} freeShipping={totals.freeShipping} />
 
-            <div className="flex-1 overflow-y-auto px-6">
+            <div className="flex-1 overflow-y-auto px-4 sm:px-6">
               {items.map((item) => {
                 const key = lineKey(item.productType, item.productId, item.variantId, item.size)
                 const isLeaving = leavingKeys.has(key)

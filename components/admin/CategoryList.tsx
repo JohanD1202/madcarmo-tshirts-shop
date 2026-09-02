@@ -72,10 +72,11 @@ export default function CategoryList({ categories }: CategoryListProps) {
           <button
             type="button"
             onClick={() => { setCreating(true); setEditingId(null) }}
-            className="flex items-center gap-2 bg-black text-white px-4 py-2 rounded-lg text-sm hover:bg-gray-800 transition"
+            aria-label="Nueva colección"
+            className="flex items-center gap-2 bg-black text-white p-2 sm:px-4 sm:py-2 rounded-lg text-sm hover:bg-gray-800 transition"
           >
             <Plus size={16} />
-            Nueva colección
+            <span className="hidden sm:inline">Nueva colección</span>
           </button>
         )}
       </div>

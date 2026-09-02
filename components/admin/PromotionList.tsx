@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useTransition } from 'react'
+import { useState, useTransition, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { Plus, Pencil, Trash2, Mail, Ticket } from 'lucide-react'
+import { Plus, Pencil, Trash2, Mail, Ticket, MoreHorizontal } from 'lucide-react'
 import type { Category, Tag, Promotion, Campaign, Gender, AdminDiscountCode } from '@/types/database'
 import type { PromotionTargetView } from '@/lib/services/promotions_service'
 import { togglePromotionActiveAction, deletePromotionAction } from '@/lib/actions/admin_promotions_actions'
@@ -141,6 +141,29 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
   const [error, setError] = useState('')
   const [isDeleting, startDeleteTransition] = useTransition()
   const [, startTransition] = useTransition()
+  // Menú de acciones para MÓVIL (`md:hidden`): agrupa las mismas 3 acciones
+  // de la cabecera de escritorio (Cupones de Descuento, Newsletter, Nueva
+  // promoción) detrás de un disparador, con sus mismos iconos y handlers.
+  const [mobileActionsOpen, setMobileActionsOpen] = useState(false)
+  const mobileActionsRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    if (!mobileActionsOpen) return
+    function handlePointerDown(event: MouseEvent) {
+      if (mobileActionsRef.current && !mobileActionsRef.current.contains(event.target as Node)) {
+        setMobileActionsOpen(false)
+      }
+    }
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMobileActionsOpen(false)
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [mobileActionsOpen])
 
   function handleToggleActive(promotion: Promotion) {
     setError('')
@@ -171,7 +194,9 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
     <div className="flex flex-col gap-6">
       <div className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Promociones</h1>
-        <div className="flex items-center gap-3">
+
+        {/* Escritorio: las 3 acciones en fila */}
+        <div className="hidden md:flex items-center gap-3">
           <button
             type="button"
             onClick={() => setDiscountCodesModalOpen(true)}
@@ -197,6 +222,55 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
               <Plus size={16} />
               Nueva promoción
             </button>
+          )}
+        </div>
+
+        {/* Móvil: mismas 3 acciones agrupadas detrás de un disparador */}
+        <div ref={mobileActionsRef} className="relative md:hidden">
+          <button
+            type="button"
+            onClick={() => setMobileActionsOpen((v) => !v)}
+            aria-label="Acciones"
+            aria-haspopup="menu"
+            aria-expanded={mobileActionsOpen}
+            className="flex items-center justify-center rounded-lg bg-black text-white p-2 hover:bg-gray-800 transition"
+          >
+            <MoreHorizontal size={18} />
+          </button>
+
+          {mobileActionsOpen && (
+            <div
+              role="menu"
+              className="absolute right-0 top-11 z-50 w-56 overflow-hidden rounded-xl border border-gray-100 bg-white shadow-lg dark:border-gray-800 dark:bg-gray-900"
+            >
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setMobileActionsOpen(false); setDiscountCodesModalOpen(true) }}
+                className="flex w-full items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+              >
+                <Ticket size={16} />
+                Cupones de Descuento
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setMobileActionsOpen(false); setNewsletterModalOpen(true) }}
+                className="flex w-full items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+              >
+                <Mail size={16} />
+                Newsletter
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => { setMobileActionsOpen(false); setCreating(true); setEditingId(null) }}
+                className="flex w-full items-center gap-2 px-4 py-3 text-sm hover:bg-gray-50 dark:hover:bg-gray-800 transition"
+              >
+                <Plus size={16} />
+                Nueva promoción
+              </button>
+            </div>
           )}
         </div>
       </div>
@@ -249,20 +323,20 @@ export default function PromotionList({ promotions, targetsByPromotion, categori
                     onDone={() => setEditingId(null)}
                   />
                 ) : (
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
+                    <div className="min-w-0">
                       <p className="font-semibold">{promotion.name}</p>
-                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1">{formatDiscount(promotion)}</p>
+                      <p className="text-sm text-gray-600 dark:text-gray-400 mt-1 whitespace-nowrap">{formatDiscount(promotion)}</p>
                       {promotion.description && (
                         <p className="text-sm text-gray-400 dark:text-gray-500 mt-1">{promotion.description}</p>
                       )}
-                      <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {window}</p>
+                      <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 mt-1">Vigencia: {window}</p>
                       {campaign && (
-                        <p className="text-sm text-gray-700 dark:text-gray-300 mt-1">Campaña: {campaign.name}</p>
+                        <p className="text-xs sm:text-sm text-gray-700 dark:text-gray-300 mt-1">Campaña: {campaign.name}</p>
                       )}
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-3 shrink-0">
                       <button
                         type="button"
                         onClick={() => handleToggleActive(promotion)}

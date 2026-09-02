@@ -31,7 +31,7 @@ export default function CapGrid({ caps, emptyMessage, preloadCount = 4, preserve
   // Celular (< sm): 2 tarjetas por fila con gap reducido. sm+ queda igual
   // que antes (mismo grid y gap-8 por breakpoint).
   const gridClassName = preserveCardSize
-    ? 'grid gap-3 sm:gap-8 pt-5 [grid-template-columns:repeat(auto-fill,minmax(150px,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
+    ? 'grid gap-3 sm:gap-8 pt-5 [grid-template-columns:repeat(2,minmax(0,1fr))] sm:[grid-template-columns:repeat(auto-fill,minmax(212px,1fr))]'
     : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5'
 
   return (

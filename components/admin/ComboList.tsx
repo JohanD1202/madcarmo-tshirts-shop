@@ -16,6 +16,7 @@ import FormAlert from './FormAlert'
 import SortableRow from './SortableRow'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
 import ComboVisibilityToggle from './ComboVisibilityToggle'
+import ImageLightbox from '@/components/ui/ImageLightbox'
 
 type ComboListProps = {
   combos: Combo[]
@@ -37,6 +38,9 @@ export default function ComboList({ combos, ranksById, totalCount, fromParam }: 
   const [moveTarget, setMoveTarget] = useState<Combo | null>(null)
   const [moveError, setMoveError] = useState('')
   const [isMoving, startMoveTransition] = useTransition()
+  // Imagen ampliada al hacer click en la foto (tabla de escritorio y card
+  // de móvil) — reutiliza el visor centralizado ImageLightbox.
+  const [zoomSrc, setZoomSrc] = useState<string | null>(null)
 
   const { items, handleDragEnd, error: reorderError } = useDragReorder(combos, reorderCombosSubsetAction)
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 8 } }))
@@ -64,13 +68,20 @@ export default function ComboList({ combos, ranksById, totalCount, fromParam }: 
         <td className="px-6 py-4 text-gray-600 dark:text-gray-400">{ranksById[combo.id] ?? '—'}</td>
         <td className="px-6 py-4">
           {combo.combo_images[0] ? (
-            <Image
-              src={combo.combo_images[0].url}
-              alt={combo.name}
-              width={48}
-              height={48}
-              className="w-12 h-12 object-cover rounded-lg"
-            />
+            <button
+              type="button"
+              onClick={(e) => { e.stopPropagation(); setZoomSrc(combo.combo_images[0].url) }}
+              aria-label={`Ampliar imagen de ${combo.name}`}
+              className="block cursor-zoom-in"
+            >
+              <Image
+                src={combo.combo_images[0].url}
+                alt={combo.name}
+                width={48}
+                height={48}
+                className="w-12 h-12 object-cover rounded-lg"
+              />
+            </button>
           ) : (
             <div className="w-12 h-12 bg-gray-100 dark:bg-gray-800 rounded-lg" />
           )}
@@ -150,13 +161,20 @@ export default function ComboList({ combos, ranksById, totalCount, fromParam }: 
         {items.map((combo) => (
           <div key={combo.id} className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-4 flex gap-4">
             {combo.combo_images[0] ? (
-              <Image
-                src={combo.combo_images[0].url}
-                alt={combo.name}
-                width={64}
-                height={64}
-                className="w-16 h-16 object-cover rounded-lg shrink-0"
-              />
+              <button
+                type="button"
+                onClick={() => setZoomSrc(combo.combo_images[0].url)}
+                aria-label={`Ampliar imagen de ${combo.name}`}
+                className="shrink-0 cursor-zoom-in"
+              >
+                <Image
+                  src={combo.combo_images[0].url}
+                  alt={combo.name}
+                  width={64}
+                  height={64}
+                  className="w-16 h-16 object-cover rounded-lg"
+                />
+              </button>
             ) : (
               <div className="w-16 h-16 bg-gray-100 dark:bg-gray-800 rounded-lg shrink-0" />
             )}
@@ -207,6 +225,8 @@ export default function ComboList({ combos, ranksById, totalCount, fromParam }: 
         onCancel={() => setMoveTarget(null)}
         onConfirm={handleMoveConfirm}
       />
+
+      <ImageLightbox src={zoomSrc} onClose={() => setZoomSrc(null)} />
     </>
   )
 }
