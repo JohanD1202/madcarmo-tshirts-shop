@@ -54,3 +54,23 @@
 // ============================================================
 
 export const ABANDONED_CART_STALE_AFTER_HOURS = 24
+
+// ============================================================
+// Ventanas de los pipelines de recuperación -> MailerLite
+// ============================================================
+// SEPARADAS de ABANDONED_CART_STALE_AFTER_HOURS a propósito: esa constante
+// alimenta Admin -> Clientes (admin_list_customers / admin_customer_detail)
+// y NO debe cambiar. Estas dos solo las consume el barrido de
+// /api/cron/abandoned-carts. En ambos casos MailerLite añade además su
+// propia espera configurada en la automatización (hoy: 1 h) antes de enviar
+// el correo — la ventana de acá es "cuándo Madcarmo considera el embudo
+// frío y se lo pasa a MailerLite", no "cuándo llega el correo".
+
+// "Pago Abandonado" (trigger abandoned_checkout): antigüedad mínima de un
+// payment_attempts no convertido antes de mandarlo a MailerLite.
+export const ABANDONED_PAYMENT_MAILERLITE_AFTER_HOURS = 1
+
+// "Carrito Abandonado" (trigger abandoned_cart): inactividad mínima de un
+// public.carts `active` de usuario autenticado (sobre last_activity_at)
+// antes de mandarlo a MailerLite.
+export const ABANDONED_CART_MAILERLITE_AFTER_MINUTES = 60

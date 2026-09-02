@@ -1,20 +1,28 @@
 import { NextResponse } from 'next/server'
 import { processAbandonedCarts } from '@/lib/services/abandoned_cart_mailerlite_service'
+import { processAbandonedPersistentCarts } from '@/lib/services/abandoned_persistent_cart_mailerlite_service'
+import { settleMailerLitePaidOrders } from '@/lib/services/mailerlite_order_settlement_service'
 
-// Barrido de carritos abandonados -> MailerLite E-commerce API. Lo invoca
-// el job de pg_cron `mailerlite-abandoned-carts` (ver
-// 20260924000100_abandoned_cart_mailerlite_cron.sql) con un POST y el
-// header `x-cron-secret`. NO requiere sesión de Madcarmo, pero SÍ verifica
-// el secreto compartido antes de hacer nada: nadie más puede disparar
-// envíos a MailerLite por esta ruta.
+// Barrido de recuperación -> MailerLite E-commerce API. Lo invoca el job de
+// pg_cron `mailerlite-abandoned-carts` (ver
+// 20260924000100_abandoned_cart_mailerlite_cron.sql) con un POST y el header
+// `x-cron-secret`. NO requiere sesión de Madcarmo, pero SÍ verifica el
+// secreto compartido antes de hacer nada.
 //
-// Idempotente: processAbandonedCarts se apoya en la RPC
-// list_abandoned_cart_attempts_for_mailerlite (misma definición de abandono
-// que admin_list_customers) + la tabla mailerlite_abandoned_cart_events, así
-// que ejecutarlo de más nunca reenvía un carrito ya enviado.
+// Tres pasos, independientes entre sí (un fallo en uno no aborta los otros):
+//   1. settle   -> cierra en MailerLite las órdenes pending cuya identidad
+//                  ya compró/pagó (suprime el correo de recuperación).
+//   2. payment  -> "Pago Abandonado": payment_attempts no convertidos
+//                  (abandoned_checkout).
+//   3. cart     -> "Carrito Abandonado": carritos persistentes de usuarios
+//                  autenticados inactivos (abandoned_cart).
 //
-// Node runtime: usa el cliente service_role y `crypto` (tokens de
-// recuperación).
+// Todo es idempotente (RPCs + tablas mailerlite_abandoned_cart_events /
+// mailerlite_abandoned_cart_sends), así que ejecutarlo de más nunca reenvía
+// ni recierra nada.
+//
+// Node runtime: usa el cliente service_role, `crypto` (tokens de
+// recuperación) y el enriquecimiento del carrito.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 
@@ -28,18 +36,25 @@ function isAuthorized(request: Request): boolean {
   return provided === expected
 }
 
+async function safe<T>(label: string, fn: () => Promise<T>): Promise<T | { error: string }> {
+  try {
+    return await fn()
+  } catch (err) {
+    console.error(`[cron/abandoned-carts] ${label} falló:`, err)
+    return { error: err instanceof Error ? err.message : 'error desconocido' }
+  }
+}
+
 async function handle(request: Request): Promise<Response> {
   if (!isAuthorized(request)) {
     return NextResponse.json({ error: 'No autorizado' }, { status: 401 })
   }
 
-  try {
-    const result = await processAbandonedCarts()
-    return NextResponse.json({ ok: true, ...result })
-  } catch (err) {
-    console.error('[cron/abandoned-carts] fallo:', err)
-    return NextResponse.json({ ok: false, error: 'Fallo el barrido de carritos abandonados' }, { status: 500 })
-  }
+  const settled = await safe('settle', () => settleMailerLitePaidOrders())
+  const payment = await safe('payment', () => processAbandonedCarts())
+  const cart = await safe('cart', () => processAbandonedPersistentCarts())
+
+  return NextResponse.json({ ok: true, settled, payment, cart })
 }
 
 export async function POST(request: Request) {
