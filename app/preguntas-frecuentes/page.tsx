@@ -8,13 +8,13 @@ export const metadata: Metadata = {
     'Resuelve tus dudas sobre cómo comprar en Madcarmo, el despacho y la entrega de tu pedido, y conoce nuestros canales de atención.',
 }
 
-// Enlace de WhatsApp de atención (número de Madcarmo: 3107312102) con el
+// Enlace de WhatsApp de atención (número oficial de Madcarmo: 3052623591) con el
 // mensaje de Madcarmo precargado. Se deja literal — no se arma con
 // getWhatsAppLink() — porque el requisito fija esta URL exacta (formato
 // api.whatsapp.com y este texto), distinta del enlace de asesoría de venta
 // del botón flotante.
 const WHATSAPP_SUPPORT_LINK =
-  'https://api.whatsapp.com/send?phone=573107312102&text=Tengo%20preguntas%20sobre%20mi%20pedido%20Madcarmo'
+  'https://api.whatsapp.com/send?phone=573052623591&text=Tengo%20preguntas%20sobre%20mi%20pedido%20Madcarmo'
 
 const SUPPORT_EMAIL = 'madcarmo.col@gmail.com'
 

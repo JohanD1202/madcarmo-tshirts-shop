@@ -22,6 +22,10 @@ export function renderOrderConfirmationEmail({ order, items }: OrderConfirmation
   const summaryRows = [
     renderSummaryRow('Subtotal', formatMoney(order.subtotal)),
     ...(order.discount > 0 ? [renderSummaryRow('Descuento', `-${formatMoney(order.discount)}`)] : []),
+    // Precio de envío real guardado en el pedido (orders.shipping_cost, ya
+    // resuelto server-side en prepare_wompi_payment). Envío gratis -> "Gratis",
+    // coherente con el estilo de texto plano del resto del resumen del correo.
+    renderSummaryRow('Envío', order.shipping_cost > 0 ? formatMoney(order.shipping_cost) : 'Gratis'),
     renderSummaryRow('Total', formatMoney(order.total), true),
   ].join('')
 

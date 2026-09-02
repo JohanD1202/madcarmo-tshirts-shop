@@ -1566,6 +1566,7 @@ export type OrderNotificationData = {
   customer_email: string | null
   subtotal: number
   discount: number
+  shipping_cost: number
   total: number
   created_at: string
 }

@@ -13,7 +13,7 @@ import type { OrderNotificationData, OrderNotificationItem, OrderStatusChangeEma
 
 const STATUS_CHANGE_ORDER_COLUMNS = 'id, reference, customer_name, customer_email, tracking_number, carrier_info'
 
-const ORDER_COLUMNS = 'id, reference, customer_name, customer_email, subtotal, discount, total, created_at'
+const ORDER_COLUMNS = 'id, reference, customer_name, customer_email, subtotal, discount, shipping_cost, total, created_at'
 
 // Orquesta ambos correos de un pedido nuevo (comprador + administradores,
 // ver AGENTS.md / requisito del feature). Usa el cliente service_role
