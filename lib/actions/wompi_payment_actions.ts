@@ -5,6 +5,7 @@ import { prepareWompiPayment } from '@/lib/checkout/checkout_order'
 import { getServerCart } from '@/lib/cart/cart_service'
 import { buildWompiCheckoutUrl, fetchWompiTransaction } from '@/lib/payments/wompi_client'
 import { processWompiTransactionUpdate } from '@/lib/payments/wompi_payment_service'
+import { checkRateLimit, withIpRateLimit } from '@/lib/security/rate_limit'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 import type { WompiPaymentAttemptStatusResult } from '@/types/database'
 
@@ -38,6 +39,26 @@ export async function startWompiPaymentAction(
   discountCode?: string | null
 ): Promise<StartWompiPaymentResult> {
   try {
+    // Rate limit del inicio de pago: prepare_wompi_payment RESERVA stock y
+    // crea un payment_attempt, está abierto a `anon` y sin límite es un
+    // vector de bloqueo de inventario y de spam de intentos. Se limita por
+    // IP y también por email del comprador. failOpen: un fallo transitorio
+    // del rate limiter no debe impedir una compra (si la BD está caída,
+    // prepare_wompi_payment falla igual por su cuenta).
+    const emailKey = buyerInfo.customer.email.trim().toLowerCase()
+    const [ipRl, emailRl] = await Promise.all([
+      withIpRateLimit('checkout-prepare', 12, 600),
+      emailKey
+        ? checkRateLimit({ key: `checkout-prepare-email:${emailKey}`, max: 20, windowSeconds: 3600 })
+        : Promise.resolve({ allowed: true, retryAfterSeconds: 0 }),
+    ])
+    if (!ipRl.allowed || !emailRl.allowed) {
+      return {
+        ok: false,
+        error: 'Demasiados intentos de pago en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+      }
+    }
+
     const items = await getServerCart()
     if (items.length === 0) {
       return { ok: false, error: 'Tu carrito está vacío o cambió. Vuelve al carrito y revísalo.' }

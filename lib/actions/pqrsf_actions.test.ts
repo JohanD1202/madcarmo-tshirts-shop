@@ -17,6 +17,7 @@ const {
   subscribeEmailToNewsletterMock,
   getUserMock,
   revalidatePathMock,
+  withIpRateLimitMock,
 } = vi.hoisted(() => ({
   requireAdminMock: vi.fn(),
   createPqrsfMock: vi.fn(),
@@ -30,9 +31,14 @@ const {
   subscribeEmailToNewsletterMock: vi.fn(),
   getUserMock: vi.fn(),
   revalidatePathMock: vi.fn(),
+  withIpRateLimitMock: vi.fn(),
 }))
 
 vi.mock('next/cache', () => ({ revalidatePath: revalidatePathMock }))
+vi.mock('@/lib/security/rate_limit', () => ({
+  withIpRateLimit: withIpRateLimitMock,
+  RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+}))
 vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: getUserMock } })),
@@ -95,6 +101,7 @@ beforeEach(() => {
     response_message: 'Resolvimos tu caso enviando el producto faltante.',
   })
   sendPqrsfResponseEmailMock.mockResolvedValue({ ok: true })
+  withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
 
@@ -214,6 +221,28 @@ describe('submitPqrsfAction — resiliencia', () => {
 
     expect(result.radicado).toBe('PQRSF-MDC-0001')
     expect(result.error).toBeUndefined()
+  })
+})
+
+describe('rate limiting (Fase 1 · H3)', () => {
+  it('submitPqrsfAction bloqueado por rate limit -> error, no crea la PQRSF', async () => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 120 })
+
+    const result = await submitPqrsfAction({}, formDataOf())
+
+    expect(withIpRateLimitMock).toHaveBeenCalledWith('pqrsf-create', 5, 3600)
+    expect(createPqrsfMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('Demasiados intentos')
+  })
+
+  it('lookupPqrsfAction bloqueado por rate limit -> error, no consulta la base', async () => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 120 })
+
+    const result = await lookupPqrsfAction('1020304050', 'PQRSF-MDC-0001')
+
+    expect(withIpRateLimitMock).toHaveBeenCalledWith('pqrsf-lookup', 10, 600)
+    expect(getPqrsfStatusLookupMock).not.toHaveBeenCalled()
+    expect('error' in result && result.error).toContain('Demasiados intentos')
   })
 })
 

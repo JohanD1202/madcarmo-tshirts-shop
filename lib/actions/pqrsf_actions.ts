@@ -23,6 +23,7 @@ import {
   type PqrsfValidationErrors,
 } from '@/lib/pqrsf/pqrsf_validation'
 import { isValidRadicado } from '@/lib/pqrsf/pqrsf_radicado'
+import { withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 import { PQRSF_CASE_TYPE_LABELS, PQRSF_STATUS_VALUES } from '@/lib/pqrsf/pqrsf_constants'
 import type { PqrsfCaseType, PqrsfStatus, PublicPqrsfLookup } from '@/types/database'
 import { errorMessage } from './action_state'
@@ -89,6 +90,12 @@ export async function submitPqrsfAction(
     if (hasPqrsfErrors(fieldErrors)) {
       return { error: 'Revisa los campos marcados e inténtalo de nuevo.', fieldErrors }
     }
+
+    // Rate limit por IP: la creación de PQRSF está abierta a `anon` (RPC
+    // create_pqrsf) sin CAPTCHA — sin límite es un vector de spam (quema la
+    // secuencia de radicados, inunda el correo de admin). 5/hora por IP.
+    const rl = await withIpRateLimit('pqrsf-create', 5, 3600)
+    if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     const profileId = await getOptionalProfileId()
 
@@ -279,6 +286,12 @@ export async function lookupPqrsfAction(
   // Filtro barato de forma antes de tocar la base — acepta el prefijo nuevo
   // (PQRSF-MDC-) y el histórico (PQRS-MDC-).
   if (!isValidRadicado(rad)) return { error: LOOKUP_NOT_FOUND_MESSAGE }
+
+  // Rate limit por IP: radicado secuencial (PQRSF-MDC-NNNN) + documento de
+  // baja entropía -> enumerable por fuerza bruta (la RPC devuelve el
+  // asunto/detalle del caso). 10/10 min por IP.
+  const rl = await withIpRateLimit('pqrsf-lookup', 10, 600)
+  if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
   try {
     const pqrsf = await getPqrsfStatusLookup(doc, rad)
