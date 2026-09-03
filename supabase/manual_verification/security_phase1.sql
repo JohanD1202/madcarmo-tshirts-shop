@@ -15,17 +15,23 @@
 -- ============================================================
 -- C1 — create_checkout_order ya no es ejecutable por clientes
 -- ============================================================
+-- has_function_privilege() (no information_schema): cubre las concesiones
+-- explícitas de Supabase a anon/authenticated que esa vista no muestra.
 DO $$
-DECLARE v_bad INT;
+DECLARE v_bad INT := 0;
 BEGIN
   SELECT count(*) INTO v_bad
-  FROM information_schema.routine_privileges
-  WHERE specific_schema = 'public'
-    AND routine_name = 'create_checkout_order'
-    AND grantee IN ('anon', 'authenticated', 'PUBLIC');
+  FROM pg_proc p
+  WHERE p.pronamespace = 'public'::regnamespace
+    AND p.proname = 'create_checkout_order'
+    AND (
+      has_function_privilege('anon',          p.oid, 'EXECUTE')
+      OR has_function_privilege('authenticated', p.oid, 'EXECUTE')
+      OR has_function_privilege('public',        p.oid, 'EXECUTE')
+    );
 
   ASSERT v_bad = 0,
-    format('C1 FALLA: create_checkout_order todavía tiene %s GRANT(s) de EXECUTE a anon/authenticated/PUBLIC', v_bad);
+    format('C1 FALLA: create_checkout_order todavía es ejecutable por anon/authenticated/PUBLIC (%s sobrecarga/s)', v_bad);
   RAISE NOTICE 'C1 OK: create_checkout_order sin EXECUTE para anon/authenticated/PUBLIC.';
 END $$;
 
@@ -110,14 +116,28 @@ BEGIN
   RAISE NOTICE 'H3 OK: rate_limit_hit permite hasta el máximo y bloquea el siguiente.';
 END $$;
 
+-- Comprobación de privilegios con has_function_privilege() (NO con
+-- information_schema.routine_privileges: esa vista no refleja las
+-- concesiones EXPLÍCITAS que Supabase hace a anon/authenticated vía
+-- ALTER DEFAULT PRIVILEGES — ver 20261013000500). Requiere ese fix aplicado.
 DO $$
-DECLARE v_bad INT;
+DECLARE
+  v_anon BOOLEAN; v_auth BOOLEAN; v_public BOOLEAN; v_service BOOLEAN;
 BEGIN
-  SELECT count(*) INTO v_bad
-  FROM information_schema.routine_privileges
-  WHERE specific_schema = 'public' AND routine_name = 'rate_limit_hit'
-    AND grantee IN ('anon', 'authenticated', 'PUBLIC');
-  ASSERT v_bad = 0, 'H3 FALLA: rate_limit_hit ejecutable por anon/authenticated/PUBLIC';
+  SELECT
+    has_function_privilege('anon',          p.oid, 'EXECUTE'),
+    has_function_privilege('authenticated', p.oid, 'EXECUTE'),
+    has_function_privilege('public',        p.oid, 'EXECUTE'),
+    has_function_privilege('service_role',  p.oid, 'EXECUTE')
+  INTO v_anon, v_auth, v_public, v_service
+  FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'public' AND p.proname = 'rate_limit_hit'
+  LIMIT 1;
+
+  ASSERT v_anon    = false, 'H3 FALLA: anon todavía puede ejecutar rate_limit_hit';
+  ASSERT v_auth    = false, 'H3 FALLA: authenticated todavía puede ejecutar rate_limit_hit';
+  ASSERT v_public  = false, 'H3 FALLA: PUBLIC todavía puede ejecutar rate_limit_hit';
+  ASSERT v_service = true,  'H3 FALLA: service_role perdió EXECUTE sobre rate_limit_hit';
   RAISE NOTICE 'H3 OK: rate_limit_hit solo ejecutable por service_role.';
 END $$;
 
