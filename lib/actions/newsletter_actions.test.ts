@@ -15,6 +15,8 @@ const {
   syncNewsletterSubscriberToMailerLiteMock,
   getNewsletterDiscountPercentageMock,
   getUserMock,
+  withIpRateLimitMock,
+  checkRateLimitMock,
 } = vi.hoisted(() => ({
   validateEmailMock: vi.fn(),
   upsertConfirmedNewsletterSubscriptionMock: vi.fn(),
@@ -22,9 +24,16 @@ const {
   syncNewsletterSubscriberToMailerLiteMock: vi.fn(),
   getNewsletterDiscountPercentageMock: vi.fn(),
   getUserMock: vi.fn(),
+  withIpRateLimitMock: vi.fn(),
+  checkRateLimitMock: vi.fn(),
 }))
 
 vi.mock('next/cache', () => ({ revalidatePath: vi.fn() }))
+vi.mock('@/lib/security/rate_limit', () => ({
+  withIpRateLimit: withIpRateLimitMock,
+  checkRateLimit: checkRateLimitMock,
+  RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+}))
 vi.mock('@/lib/auth/auth_form_validation', () => ({ validateEmail: validateEmailMock }))
 vi.mock('@/lib/services/newsletter_service', () => ({
   upsertConfirmedNewsletterSubscription: upsertConfirmedNewsletterSubscriptionMock,
@@ -67,10 +76,25 @@ describe('requestNewsletterSubscriptionAction', () => {
     getNewsletterSubscriptionStatusMock.mockResolvedValue(null)
     getNewsletterDiscountPercentageMock.mockResolvedValue(10)
     syncNewsletterSubscriberToMailerLiteMock.mockResolvedValue({ ok: true })
+    withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+    checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
   })
 
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('rate limit superado (Fase 2 · M6) -> error genérico, no registra ni sincroniza', async () => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 1800 })
+
+    const result = await requestNewsletterSubscriptionAction(
+      {},
+      makeFormData({ name: 'Ana', email: 'ana@example.com' })
+    )
+
+    expect(result.error).toContain('Demasiados intentos')
+    expect(upsertConfirmedNewsletterSubscriptionMock).not.toHaveBeenCalled()
+    expect(syncNewsletterSubscriberToMailerLiteMock).not.toHaveBeenCalled()
   })
 
   it('sin nombre -> error de validación, no registra ni sincroniza con MailerLite', async () => {

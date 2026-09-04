@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { requireUser } from '@/lib/auth/require_user'
 import { AppError } from '@/lib/errors/app_error'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
+import { checkRateLimit, withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 import { type ActionState, errorMessage } from './action_state'
 import { consumeNewsletterUnsubscribeToken, type UnsubscribeResult } from '@/lib/services/newsletter_confirmation_service'
 import {
@@ -106,6 +107,17 @@ export async function requestNewsletterSubscriptionAction(
     if (emailError) return { error: emailError }
     if (!dataConsent) return { error: 'Debes autorizar el tratamiento de tus datos personales para continuar.' }
     if (!termsConsent) return { error: 'Debes certificar que conoces los términos y condiciones para continuar.' }
+
+    // SEGURIDAD (Fase 2 · M6): la suscripción es pública (Footer / modal) y
+    // dispara un correo de bienvenida — sin límite es un vector de spam /
+    // mail-bombing de terceros. 5/h por IP + 3/h por email (double opt-in y
+    // toda la lógica de primera compra / MailerLite quedan intactos).
+    const emailKeyLower = email.toLowerCase()
+    const [ipRl, emailRl] = await Promise.all([
+      withIpRateLimit('newsletter-subscribe', 5, 3600),
+      checkRateLimit({ key: `newsletter-subscribe-email:${emailKeyLower}`, max: 3, windowSeconds: 3600 }),
+    ])
+    if (!ipRl.allowed || !emailRl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     const profileId = await getOptionalProfileId()
 

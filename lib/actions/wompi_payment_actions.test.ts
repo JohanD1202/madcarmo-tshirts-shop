@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WompiTransaction } from '@/lib/payments/wompi_client'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
 import type { CartItem } from '@/types/cart'
@@ -11,6 +11,8 @@ const {
   buildWompiCheckoutUrlMock,
   prepareWompiPaymentMock,
   getServerCartMock,
+  withIpRateLimitMock,
+  checkRateLimitMock,
 } = vi.hoisted(() => {
   const maybeSingleMock = vi.fn()
   const rpcMock = vi.fn(() => ({ maybeSingle: maybeSingleMock }))
@@ -23,10 +25,17 @@ const {
     buildWompiCheckoutUrlMock: vi.fn(),
     prepareWompiPaymentMock: vi.fn(),
     getServerCartMock: vi.fn(),
+    withIpRateLimitMock: vi.fn(),
+    checkRateLimitMock: vi.fn(),
   }
 })
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: createClientMock }))
+vi.mock('@/lib/security/rate_limit', () => ({
+  withIpRateLimit: withIpRateLimitMock,
+  checkRateLimit: checkRateLimitMock,
+  RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+}))
 vi.mock('@/lib/payments/wompi_client', () => ({
   buildWompiCheckoutUrl: buildWompiCheckoutUrlMock,
   fetchWompiTransaction: fetchWompiTransactionMock,
@@ -99,6 +108,12 @@ function makeItem(): CartItem {
 // se propaga como excepción cruzando el límite server/client, sino como
 // { ok: false, error }.
 describe('startWompiPaymentAction', () => {
+  beforeEach(() => {
+    // Por defecto el rate limit permite (Fase 1 · H3). Un test lo bloquea.
+    withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+    checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
   })
@@ -149,6 +164,29 @@ describe('startWompiPaymentAction', () => {
 
     expect(result).toEqual({ ok: false, error: 'No hay suficiente stock para completar tu pedido.' })
     expect(buildWompiCheckoutUrlMock).not.toHaveBeenCalled()
+  })
+
+  it('rate limit por IP superado (Fase 1 · H3): { ok: false, error } sin reservar stock', async () => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 300 })
+    getServerCartMock.mockResolvedValue([makeItem()])
+
+    const result = await startWompiPaymentAction(makeBuyerInfo())
+
+    expect(result.ok).toBe(false)
+    expect('error' in result && result.error).toContain('Demasiados intentos de pago')
+    // NUNCA se llega a tocar el carrito ni prepare_wompi_payment (que reserva stock).
+    expect(getServerCartMock).not.toHaveBeenCalled()
+    expect(prepareWompiPaymentMock).not.toHaveBeenCalled()
+  })
+
+  it('rate limit por email superado: también bloquea', async () => {
+    checkRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 300 })
+    getServerCartMock.mockResolvedValue([makeItem()])
+
+    const result = await startWompiPaymentAction(makeBuyerInfo())
+
+    expect(result.ok).toBe(false)
+    expect(prepareWompiPaymentMock).not.toHaveBeenCalled()
   })
 })
 

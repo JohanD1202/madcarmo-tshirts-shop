@@ -8,7 +8,7 @@ import { getSafeRedirectPath } from '@/lib/utils/safe_redirect'
 import { validateEmail, translateAuthError } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
 import { requestSignupVerificationCodeAction, verifySignupCodeAction } from '@/lib/actions/account_signup_actions'
-import { ALREADY_REGISTERED_ERROR, parseCooldownSeconds } from '@/lib/auth/verification_code_messages'
+import { parseCooldownSeconds } from '@/lib/auth/verification_code_messages'
 import { useResendCooldown } from '@/hooks/useResendCooldown'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
@@ -128,13 +128,15 @@ export default function RegistroPage() {
           Crear cuenta
         </h1>
 
+        {/* SEC-08: ya no existe una rama para "correo ya registrado" — el
+            servidor responde exactamente igual exista o no la cuenta (ver
+            account_signup_actions.ts), así que este componente no puede ni
+            debe intentar detectar ese caso a partir del mensaje de error.
+            Quien ya tiene cuenta encuentra el enlace "Inicia sesión" abajo,
+            visible siempre, sin depender del resultado del envío. */}
         {cooldownAlertActive && cooldown > 0 ? (
           <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
             Espera {cooldown} segundo{cooldown === 1 ? '' : 's'} antes de solicitar un nuevo código.
-          </p>
-        ) : error === ALREADY_REGISTERED_ERROR ? (
-          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
-            Este correo ya está registrado, <Link href={loginHref} className="font-bold underline">Inicia Sesión</Link>.
           </p>
         ) : error ? (
           <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">

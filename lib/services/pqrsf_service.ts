@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { sanitizeIlikeSearchTerm, quoteOrFilterValue } from '@/lib/utils/search_filter'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { handleError, AppError } from '@/lib/errors/app_error'
 import { PQRSF_STATUS_VALUES, PQRSF_ACTIVE_STATUSES } from '@/lib/pqrsf/pqrsf_constants'
@@ -64,8 +65,11 @@ export type AdminPqrsfPageResult = { items: PqrsfListItem[]; total: number }
 // Búsqueda por radicado, nombre o correo del solicitante (todos columnas de
 // pqrsf, sin joins). La coma se escapa por el mismo motivo que en
 // orders_service.buildOrdersSearchFilter: `.or()` la usa como separador.
-function buildPqrsfSearchFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
+// SEGURIDAD (Fase 2 · M3): término saneado con allowlist estricta antes de
+// interpolarlo en el filtro `.or()` de PostgREST. null si queda vacío.
+function buildPqrsfSearchFilter(search: string): string | null {
+  const term = sanitizeIlikeSearchTerm(search)
+  if (!term) return null
   return `radicado.ilike.%${term}%,full_name.ilike.%${term}%,email.ilike.%${term}%`
 }
 
@@ -89,7 +93,8 @@ export async function getAdminPqrsfPage(
     .range(from, to)
 
   if (filters.status) query = query.eq('status', filters.status)
-  if (filters.search?.trim()) query = query.or(buildPqrsfSearchFilter(filters.search.trim()))
+  const searchFilter = filters.search?.trim() ? buildPqrsfSearchFilter(filters.search.trim()) : null
+  if (searchFilter) query = query.or(searchFilter)
 
   // Filtro por plazo (FASE 12): mismos rangos que el semáforo del card. Se
   // traduce a un rango sobre created_at (pqrsfDeadlineFilterRange invierte la
@@ -228,7 +233,7 @@ export async function getActivePqrsfByCustomer(identity: {
 }): Promise<CustomerPqrsfItem[]> {
   const conditions: string[] = []
   if (identity.profileId) conditions.push(`profile_id.eq.${identity.profileId}`)
-  if (identity.email) conditions.push(`email.eq.${identity.email.trim().toLowerCase()}`)
+  if (identity.email) conditions.push(`email.eq.${quoteOrFilterValue(identity.email.trim().toLowerCase())}`)
   if (conditions.length === 0) return []
 
   const admin = createAdminClient()

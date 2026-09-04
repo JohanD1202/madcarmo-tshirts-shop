@@ -1,4 +1,5 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { quoteOrFilterValue } from '@/lib/utils/search_filter'
 import { handleError } from '@/lib/errors/app_error'
 import { ABANDONED_CART_STALE_AFTER_HOURS } from '@/lib/constants/abandoned_cart'
 import { isUserRole, type UserRole } from '@/lib/constants/user_roles'
@@ -56,7 +57,7 @@ function composeName(p: Partial<ProfileRow> | null): string | null {
 async function isNewsletterConfirmed(admin: ReturnType<typeof createAdminClient>, opts: { profileId?: string | null; email?: string | null }): Promise<boolean> {
   const ors: string[] = []
   if (opts.profileId) ors.push(`profile_id.eq.${opts.profileId}`)
-  if (opts.email) ors.push(`email.ilike.${opts.email}`)
+  if (opts.email) ors.push(`email.ilike.${quoteOrFilterValue(opts.email)}`)
   if (ors.length === 0) return false
 
   const { data, error } = await admin
@@ -182,7 +183,7 @@ export async function getAdminCustomerOrders(opts: {
   // hay ambas (una cuenta que además compró como invitado con ese correo).
   let query = admin.from('orders').select('id, reference, created_at, status, total')
   if (opts.profileId && opts.email) {
-    query = query.or(`profile_id.eq.${opts.profileId},customer_email.ilike.${opts.email}`)
+    query = query.or(`profile_id.eq.${opts.profileId},customer_email.ilike.${quoteOrFilterValue(opts.email)}`)
   } else if (opts.profileId) {
     query = query.eq('profile_id', opts.profileId)
   } else {
@@ -258,7 +259,7 @@ export async function getAdminCustomerAbandonedCarts(opts: {
     .is('order_id', null)
     .not('status', 'in', '("approved","stock_conflict")')
   if (opts.profileId && opts.email) {
-    query = query.or(`profile_id.eq.${opts.profileId},checkout_payload->>customer_email.ilike.${opts.email}`)
+    query = query.or(`profile_id.eq.${opts.profileId},checkout_payload->>customer_email.ilike.${quoteOrFilterValue(opts.email)}`)
   } else if (opts.profileId) {
     query = query.eq('profile_id', opts.profileId)
   } else {

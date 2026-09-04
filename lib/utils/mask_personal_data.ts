@@ -65,6 +65,23 @@ export function maskDocumentMiddle(document: string | null): string | null {
   return `${first}${'*'.repeat(value.length - 6)}${last}`
 }
 
+// "juan.perez@gmail.com" -> "j***@gmail.com" (primera letra del usuario +
+// "***" + dominio completo). Sin "@" o usuario vacío -> se enmascara todo.
+// Idempotente: maskEmail("j***@gmail.com") -> "j***@gmail.com". Usado
+// server-side en get_order_tracking (Fase 2 · M1) para que el correo del
+// comprador nunca salga completo por la consulta pública de rastreo.
+export function maskEmail(email: string | null): string | null {
+  if (!email) return email
+
+  const value = email.trim()
+  const at = value.lastIndexOf('@')
+  if (at <= 0) return '*'.repeat(Math.max(value.length, 1))
+
+  const user = value.slice(0, at)
+  const domain = value.slice(at) // incluye la "@"
+  return `${user.slice(0, 1)}***${domain}`
+}
+
 // "Barrio Victoria" -> "Bar**** Vic****" (cada palabra por separado:
 // primeras 3 letras + sufijo fijo de 4 asteriscos). Palabras de 3
 // caracteres o menos muestran solo su primera letra, mismo criterio que

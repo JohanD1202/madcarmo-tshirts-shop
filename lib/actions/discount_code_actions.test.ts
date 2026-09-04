@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ValidateDiscountCodeResult } from '@/types/database'
 
 // applyDiscountCodeAction atiende el botón "APLICAR" del checkout — nunca
@@ -8,9 +8,18 @@ import type { ValidateDiscountCodeResult } from '@/types/database'
 // redimido, válido, error inesperado — requisito 6/18) sin volver a
 // probar la lógica de elegibilidad en sí (eso vive en Postgres, ver
 // evaluate_discount_code).
-const { validateDiscountCodeMock } = vi.hoisted(() => ({ validateDiscountCodeMock: vi.fn() }))
+const { validateDiscountCodeMock, withIpRateLimitMock, checkRateLimitMock } = vi.hoisted(() => ({
+  validateDiscountCodeMock: vi.fn(),
+  withIpRateLimitMock: vi.fn(),
+  checkRateLimitMock: vi.fn(),
+}))
 
 vi.mock('@/lib/services/discount_code_service', () => ({ validateDiscountCode: validateDiscountCodeMock }))
+vi.mock('@/lib/security/rate_limit', () => ({
+  withIpRateLimit: withIpRateLimitMock,
+  checkRateLimit: checkRateLimitMock,
+  RATE_LIMITED_MESSAGE: 'Demasiados intentos en poco tiempo. Espera unos minutos e inténtalo de nuevo.',
+}))
 
 const { applyDiscountCodeAction } = await import('./discount_code_actions')
 
@@ -19,8 +28,22 @@ function makeResult(overrides: Partial<ValidateDiscountCodeResult> = {}): Valida
 }
 
 describe('applyDiscountCodeAction', () => {
+  beforeEach(() => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+    checkRateLimitMock.mockResolvedValue({ allowed: true, retryAfterSeconds: 0 })
+  })
+
   afterEach(() => {
     vi.clearAllMocks()
+  })
+
+  it('rate limit superado (Fase 2 · H3) -> "invalid/not_found" sin llamar a la RPC', async () => {
+    withIpRateLimitMock.mockResolvedValue({ allowed: false, retryAfterSeconds: 300 })
+
+    const result = await applyDiscountCodeAction('MADCARMO10', 'ana@example.com')
+
+    expect(result).toEqual({ status: 'invalid', reason: 'not_found' })
+    expect(validateDiscountCodeMock).not.toHaveBeenCalled()
   })
 
   it('MADCARMO10 válido -> status "valid" con el % real devuelto por la RPC', async () => {

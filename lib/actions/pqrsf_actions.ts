@@ -23,6 +23,7 @@ import {
   type PqrsfValidationErrors,
 } from '@/lib/pqrsf/pqrsf_validation'
 import { isValidRadicado } from '@/lib/pqrsf/pqrsf_radicado'
+import { checkRateLimit, withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 import { PQRSF_CASE_TYPE_LABELS, PQRSF_STATUS_VALUES } from '@/lib/pqrsf/pqrsf_constants'
 import type { PqrsfCaseType, PqrsfStatus, PublicPqrsfLookup } from '@/types/database'
 import { errorMessage } from './action_state'
@@ -89,6 +90,12 @@ export async function submitPqrsfAction(
     if (hasPqrsfErrors(fieldErrors)) {
       return { error: 'Revisa los campos marcados e inténtalo de nuevo.', fieldErrors }
     }
+
+    // Rate limit por IP: la creación de PQRSF está abierta a `anon` (RPC
+    // create_pqrsf) sin CAPTCHA — sin límite es un vector de spam (quema la
+    // secuencia de radicados, inunda el correo de admin). 5/hora por IP.
+    const rl = await withIpRateLimit('pqrsf-create', 5, 3600)
+    if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     const profileId = await getOptionalProfileId()
 
@@ -279,6 +286,19 @@ export async function lookupPqrsfAction(
   // Filtro barato de forma antes de tocar la base — acepta el prefijo nuevo
   // (PQRSF-MDC-) y el histórico (PQRS-MDC-).
   if (!isValidRadicado(rad)) return { error: LOOKUP_NOT_FOUND_MESSAGE }
+
+  // Rate limit (Fase 1 · H3 + Fase 2 · M2): radicado secuencial
+  // (PQRSF-MDC-NNNN) + documento de baja entropía -> enumerable por fuerza
+  // bruta (la RPC devuelve el asunto/detalle del caso, que el dueño
+  // legítimo necesita para revisar su solicitud y para el PDF). Dos cubos:
+  //   * por IP       -> 10/10 min.
+  //   * por radicado -> 5/hora: aunque el atacante rote IPs, no puede
+  //     probar más de 5 documentos por hora contra un mismo radicado.
+  const [ipRl, radRl] = await Promise.all([
+    withIpRateLimit('pqrsf-lookup', 10, 600),
+    checkRateLimit({ key: `pqrsf-lookup-rad:${rad}`, max: 5, windowSeconds: 3600 }),
+  ])
+  if (!ipRl.allowed || !radRl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
   try {
     const pqrsf = await getPqrsfStatusLookup(doc, rad)

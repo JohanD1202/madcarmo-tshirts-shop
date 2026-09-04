@@ -1,4 +1,5 @@
 import { createClient } from '@/lib/supabase/server'
+import { sanitizeIlikeSearchTerm } from '@/lib/utils/search_filter'
 import type { Cap, CapImage, CapInsert, CapUpdate, CapVariant, CapVariantInsert, Category, Tag } from '@/types/database'
 import { handleError } from '@/lib/errors/app_error'
 import type { CapsDatasource, CapsPageFilters, CapsPageParams, CapsPageResult } from './caps_datasource'
@@ -9,10 +10,12 @@ const VARIANTS_TABLE = 'cap_variants'
 const CATEGORIES_JUNCTION = 'cap_categories'
 const TAGS_JUNCTION = 'cap_tags'
 
-// Mismo criterio que buildNameOrReferenceFilter en tshirts_datasource_impl.ts
-// (name O reference, coma escapada por el separador de .or() de PostgREST).
-function buildNameOrReferenceFilter(search: string): string {
-  const term = search.replace(/,/g, '\\,')
+// Mismo criterio que buildNameOrReferenceFilter en tshirts_datasource_impl.ts.
+// SEGURIDAD (Fase 2 · M3): término saneado con allowlist estricta antes de
+// interpolarlo en el filtro `.or()` de PostgREST. null si queda vacío.
+function buildNameOrReferenceFilter(search: string): string | null {
+  const term = sanitizeIlikeSearchTerm(search)
+  if (!term) return null
   return `name.ilike.%${term}%,reference.ilike.%${term}%`
 }
 
@@ -142,7 +145,8 @@ export class CapsDatasourceImpl implements CapsDatasource {
 
     let query = supabase.from(TABLE).select(SELECT_COLUMNS, { count: 'exact' })
 
-    if (filters.search) query = query.or(buildNameOrReferenceFilter(filters.search))
+    const searchFilter = (filters.search ?? '').trim() ? buildNameOrReferenceFilter(filters.search!) : null
+    if (searchFilter) query = query.or(searchFilter)
     if (filterIds !== null) query = query.in('id', filterIds)
     if (filters.genderIds?.length) query = query.in('gender_id', filters.genderIds)
 
