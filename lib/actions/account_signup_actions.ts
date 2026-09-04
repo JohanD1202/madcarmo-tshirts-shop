@@ -9,9 +9,42 @@ import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
 import { ALREADY_REGISTERED_ERROR } from '@/lib/auth/verification_code_messages'
 import { createAdminClient } from '@/lib/supabase/admin'
+import { checkRateLimit, withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 
 const CODE_REGEX = /^\d{6}$/
 const SIGNUP_INTRO_TEXT = 'Usa este código para verificar tu correo y completar tu registro en Madcarmo.'
+
+// SEC-05 (auditoría de seguridad): límite por IP + por email, COMPARTIDO
+// entre requestSignupVerificationCodeAction y verifySignupCodeAction — las
+// dos llaman a createOrResumeSignupAccount, que es lo que en este proyecto
+// hace las veces de `supabase.auth.signUp` (admin.generateLink({type:
+// 'signup', ...}) CREA la cuenta de Auth desde el primer llamado con un
+// email nuevo, exista o no después un código válido). Si el límite solo
+// cubriera el primer paso, bastaría con llamar verifySignupCodeAction
+// directamente (email adivinado + código cualquiera) para seguir creando
+// cuentas sin pasar por él. Mismo `name`/clave en ambos call sites = un
+// único cupo compartido, no dos cupos independientes que sumen el doble.
+//
+// failOpen: false en los dos (a diferencia del resto de rate limits del
+// proyecto) — es un endpoint de creación de cuentas; si la RPC de rate
+// limiting falla, se prefiere bloquear a dejarlo sin protección (mismo
+// criterio ya aplicado en requestAccountRecoveryCodeAction, SEC-03).
+//
+// Valores: 10/10min por IP (misma magnitud que pqrsf-lookup, ya usada en
+// este proyecto para un endpoint público que un usuario legítimo puede
+// necesitar tocar varias veces seguidas — acá cubre "enviar código" +
+// varios intentos de "verificar" de una sola sesión de registro real).
+// 5/hora por email (misma magnitud que pqrsf-lookup por radicado) — limita
+// el spam de correos de verificación contra un mismo destinatario aunque el
+// atacante rote de IP.
+async function checkSignupRateLimit(email: string): Promise<{ allowed: boolean }> {
+  const emailKey = email.toLowerCase()
+  const [ipRl, emailRl] = await Promise.all([
+    withIpRateLimit('signup', 10, 600, { failOpen: false }),
+    checkRateLimit({ key: `signup-email:${emailKey}`, max: 5, windowSeconds: 3600, failOpen: false }),
+  ])
+  return { allowed: ipRl.allowed && emailRl.allowed }
+}
 
 // Dispara tanto el envío inicial ("Enviar código") como "Reenviar Código"
 // del paso 1 de Registro (ver app/registro/page.tsx) — mismo patrón que
@@ -29,6 +62,9 @@ export async function requestSignupVerificationCodeAction(_prevState: ActionStat
     if (emailError) return { error: emailError }
     const passwordError = validateNewPasswordNoConfirm(password)
     if (passwordError) return { error: passwordError }
+
+    const rl = await checkSignupRateLimit(email)
+    if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     const account = await createOrResumeSignupAccount(email, password)
     if (!account) return { error: ALREADY_REGISTERED_ERROR }
@@ -64,6 +100,12 @@ export async function verifySignupCodeAction(_prevState: ActionState, formData: 
     if (!email) return { error: 'Ingresa tu correo electrónico.' }
     if (!code) return { error: 'Ingresa el código de verificación.' }
     if (!CODE_REGEX.test(code)) return { error: 'El código debe tener 6 dígitos.' }
+
+    // SEC-05: mismo cupo compartido con requestSignupVerificationCodeAction
+    // (ver checkSignupRateLimit) — createOrResumeSignupAccount de la línea
+    // de abajo puede crear la cuenta igual que en el paso anterior.
+    const rl = await checkSignupRateLimit(email)
+    if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     // Se resuelve de nuevo acá (idempotente: generateLink no envía correo,
     // ver account_signup_service.ts), nunca se confía en un userId que
