@@ -80,16 +80,15 @@ export default async function RootLayout({
 
   return (
     <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
-      {/* Google Tag Manager — bootstrap del contenedor (estrategia
-          `afterInteractive`, la recomendada por Next.js para tag managers).
-          El script inserta `gtm.js` en el <head>, igual que el snippet
-          oficial de Google. Instalación global única: vive solo aquí, en el
-          layout raíz. */}
-      <GoogleTagManagerScript />
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
         {/* Google Tag Manager (noscript) — debe ir inmediatamente después de
             la apertura de <body>, según las instrucciones oficiales. */}
         <GoogleTagManagerNoScript />
+        {/* Google Tag Manager — bootstrap del contenedor (siembra de dataLayer
+            + carga de gtm.js) vía `next/script` con estrategia
+            `afterInteractive`. Instalación global única: vive solo aquí, en el
+            layout raíz. */}
+        <GoogleTagManagerScript />
         <ThemeProvider initialTheme={initialTheme}>
           <CartProvider>
             <ToastProvider>

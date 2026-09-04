@@ -1,18 +1,23 @@
 import Script from 'next/script'
 import { GTM_CONTAINER_ID, isValidGtmContainerId } from '@/lib/constants/gtm'
 
-// Instalación base de Google Tag Manager — equivalente 1:1 al snippet oficial
-// de Google, adaptado al App Router de Next.js con `next/script`:
+// Instalación base de Google Tag Manager — adaptación del snippet oficial de
+// Google al App Router de Next.js con `next/script`, siguiendo el patrón del
+// componente oficial `@next/third-parties` `GoogleTagManager`:
 //
-//   - <GoogleTagManagerScript />  -> el <script> bootstrap del contenedor. Se
-//     monta una sola vez, en el layout raíz (app/layout.tsx), así que GTM
-//     queda disponible en TODAS las rutas del sitio sin repetirlo página por
-//     página. Usa `strategy="afterInteractive"` — la estrategia que la
-//     documentación de Next.js recomienda para "tag managers" y la misma que
-//     usa el componente oficial `@next/third-parties` `GoogleTagManager`. El
-//     IIFE (idéntico al snippet oficial de Google) inserta entonces
-//     `https://www.googletagmanager.com/gtm.js` en el <head>, exactamente
-//     igual que la instalación manual de Google.
+//   - <GoogleTagManagerScript />  -> bootstrap del contenedor. Se monta una
+//     sola vez, en el layout raíz (app/layout.tsx), así que GTM queda
+//     disponible en TODAS las rutas del sitio sin repetirlo página por página.
+//     Se parte en dos `<Script strategy="afterInteractive">` (la estrategia
+//     recomendada por Next.js para "tag managers"):
+//       a) uno inline que SOLO siembra `window.dataLayer` con el evento
+//          `gtm.js` — sin tocar el DOM, nada que pueda lanzar;
+//       b) otro con `src` al `gtm.js` del contenedor — lo carga el propio
+//          `next/script` (append controlado), sin el truco
+//          `getElementsByTagName('script')[0]` + `f.parentNode.insertBefore`
+//          del snippet HTML de Google, que asume ser un <script> insertado por
+//          el parser en <head> y rompe (`f` undefined) al ejecutarse como
+//          contenido inline de `next/script`.
 //   - <GoogleTagManagerNoScript />  -> el <noscript> que debe ir
 //     inmediatamente después de la apertura de <body> (fallback sin JS).
 //
@@ -30,13 +35,19 @@ export function GoogleTagManagerScript() {
   if (!enabled) return null
 
   return (
-    <Script id="gtm-base" strategy="afterInteractive">
-      {`(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':
-new Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],
-j=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=
-'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);
-})(window,document,'dataLayer','${containerId}');`}
-    </Script>
+    <>
+      {/* (a) Inicialización mínima de dataLayer — solo `push`, sin DOM. */}
+      <Script id="gtm-base" strategy="afterInteractive">
+        {`window.dataLayer=window.dataLayer||[];window.dataLayer.push({'gtm.start':new Date().getTime(),event:'gtm.js'});`}
+      </Script>
+      {/* (b) Carga del contenedor — `next/script` inserta este <script src>
+          por su cuenta; sin getElementsByTagName/parentNode. */}
+      <Script
+        id="gtm-loader"
+        strategy="afterInteractive"
+        src={`https://www.googletagmanager.com/gtm.js?id=${containerId}`}
+      />
+    </>
   )
 }
 
