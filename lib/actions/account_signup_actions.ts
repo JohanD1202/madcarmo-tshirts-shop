@@ -7,12 +7,31 @@ import { issuePasswordVerificationCode, verifyAndConsumePasswordCode } from '@/l
 import { sendPasswordVerificationCodeEmail } from '@/lib/email/account_email_service'
 import { validateEmail } from '@/lib/auth/auth_form_validation'
 import { validateNewPasswordNoConfirm } from '@/lib/auth/password_rules'
-import { ALREADY_REGISTERED_ERROR } from '@/lib/auth/verification_code_messages'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { checkRateLimit, withIpRateLimit, RATE_LIMITED_MESSAGE } from '@/lib/security/rate_limit'
 
 const CODE_REGEX = /^\d{6}$/
 const SIGNUP_INTRO_TEXT = 'Usa este código para verificar tu correo y completar tu registro en Madcarmo.'
+// SEC-08 (auditoría de seguridad): éxito genérico de "Enviar/Reenviar
+// código" — se devuelve EXACTAMENTE igual si el correo es nuevo, si ya
+// tenía un intento de registro sin confirmar (createOrResumeSignupAccount
+// lo retoma), si ya pertenece a una cuenta CONFIRMADA (createOrResumeSignupAccount
+// devuelve null en ese caso), o si ya había un código vigente (cooldown de
+// 60s). Antes, el caso "cuenta ya confirmada" devolvía ALREADY_REGISTERED_ERROR
+// — un oráculo público de enumeración de cuentas (SEC-08). Ese mensaje
+// SIGUE existiendo en lib/auth/verification_code_messages.ts porque
+// account_auth_actions.ts lo usa en "Cambiar Correo" — un flujo que exige
+// sesión (requireUser()) antes de siquiera preguntar, así que no es
+// enumeración pública; ese uso NO se toca.
+const CODE_REQUEST_SUCCESS = 'Código enviado'
+// SEC-08: mensaje para el caso "esta cuenta ya existe y está confirmada" en
+// verifySignupCodeAction. Debe coincidir con el mensaje que produciría un
+// email COMPLETAMENTE NUEVO llamado directamente sin pasar por el paso 1
+// (createOrResumeSignupAccount lo crearía sin código emitido todavía ->
+// verifyAndConsumePasswordCode no encuentra código -> 'CODE_EXPIRED', no
+// 'CODE_INVALID'). Por eso se reutiliza el mismo texto de expiración, NO
+// el de "código incorrecto" — ver comentario dentro de la función.
+const CODE_EXPIRED_ERROR = 'El código ha expirado. Solicita uno nuevo.'
 
 // SEC-05 (auditoría de seguridad): límite por IP + por email, COMPARTIDO
 // entre requestSignupVerificationCodeAction y verifySignupCodeAction — las
@@ -67,9 +86,27 @@ export async function requestSignupVerificationCodeAction(_prevState: ActionStat
     if (!rl.allowed) return { error: RATE_LIMITED_MESSAGE }
 
     const account = await createOrResumeSignupAccount(email, password)
-    if (!account) return { error: ALREADY_REGISTERED_ERROR }
+    // SEC-08: nunca revelar que el correo ya pertenece a una cuenta
+    // confirmada — misma respuesta de éxito que si el código se hubiera
+    // enviado de verdad.
+    if (!account) return { success: CODE_REQUEST_SUCCESS }
 
-    const code = await issuePasswordVerificationCode(account.userId, 'signup')
+    let code: string
+    try {
+      code = await issuePasswordVerificationCode(account.userId, 'signup')
+    } catch (err) {
+      // SEC-08: si ya había un código vigente (cooldown de 60s, ver
+      // account_verification_service.ts), NO se distingue este caso del de
+      // "código recién enviado" — devolver el mensaje específico de
+      // cooldown acá permitiría enumerar cuentas enviando dos solicitudes
+      // seguidas para el mismo correo (el caso "cuenta ya confirmada"
+      // jamás produce este mensaje, porque nunca llega a esta línea).
+      // Mismo criterio aplicado en requestAccountRecoveryCodeAction (SEC-03).
+      if (err instanceof AppError && err.code === 'COOLDOWN_ACTIVE') {
+        return { success: CODE_REQUEST_SUCCESS }
+      }
+      throw err
+    }
 
     const result = await sendPasswordVerificationCodeEmail(email, code, SIGNUP_INTRO_TEXT)
     if (!result.ok) {
@@ -77,7 +114,7 @@ export async function requestSignupVerificationCodeAction(_prevState: ActionStat
       return { error: 'No pudimos enviar el código. Intenta nuevamente en unos minutos.' }
     }
 
-    return { success: 'Código enviado' }
+    return { success: CODE_REQUEST_SUCCESS }
   } catch (err) {
     return { error: errorMessage(err, 'No pudimos enviar el código. Intenta nuevamente en unos minutos.') }
   }
@@ -111,7 +148,19 @@ export async function verifySignupCodeAction(_prevState: ActionState, formData: 
     // ver account_signup_service.ts), nunca se confía en un userId que
     // hubiera viajado desde el paso anterior por el cliente.
     const account = await createOrResumeSignupAccount(email, password)
-    if (!account) return { error: ALREADY_REGISTERED_ERROR }
+    // SEC-08: el mensaje debe ser el mismo que produciría un email
+    // COMPLETAMENTE NUEVO llamado directo a esta action (sin pasar por
+    // requestSignupVerificationCodeAction): createOrResumeSignupAccount lo
+    // crearía igual, sin ningún código emitido todavía, así que
+    // verifyAndConsumePasswordCode caería en 'CODE_EXPIRED' más abajo — NO
+    // en 'CODE_INVALID'. Devolver el mensaje de "código incorrecto" acá
+    // (como se hizo en un primer intento) habría dejado un oráculo
+    // residual: "código incorrecto" = cuenta ya registrada vs. "código
+    // expirado" = cuenta nueva. Con el mismo mensaje en ambos casos, un
+    // atacante que salte el paso 1 y adivine un email + código cualquiera
+    // no puede distinguir "ya existe" de "no existe". Mismo criterio de
+    // fondo que verifyAccountRecoveryCodeAction (SEC-03).
+    if (!account) return { error: CODE_EXPIRED_ERROR }
 
     try {
       await verifyAndConsumePasswordCode(account.userId, code, 'signup')
@@ -120,7 +169,7 @@ export async function verifySignupCodeAction(_prevState: ActionState, formData: 
         return { error: 'El código no es correcto.' }
       }
       if (err instanceof AppError && err.code === 'CODE_EXPIRED') {
-        return { error: 'El código ha expirado. Solicita uno nuevo.' }
+        return { error: CODE_EXPIRED_ERROR }
       }
       throw err
     }

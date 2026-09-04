@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AppError } from '@/lib/errors/app_error'
 
 // SEC-05 (auditoría de seguridad): cubre específicamente el rate limiting
 // del registro de cuentas (por IP y por email, compartido entre las dos
@@ -155,6 +156,118 @@ describe('requestSignupVerificationCodeAction — rate limiting (SEC-05)', () =>
     // SÍ es compartido entre usuarios legítimos distintos detrás de la
     // misma IP/NAT — eso es una limitación conocida de cualquier rate limit
     // por IP, no un bug de esta implementación.
+  })
+})
+
+describe('requestSignupVerificationCodeAction — anti-enumeración (SEC-08)', () => {
+  it('cuenta ya registrada y confirmada responde con el mismo éxito genérico que un signup nuevo', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue(null)
+
+    const result = await requestSignupVerificationCodeAction(
+      {},
+      makeFormData({ email: 'ya-registrado@example.com', password: 'Contrasena123' })
+    )
+
+    expect(result).toEqual({ success: 'Código enviado' })
+    expect(issuePasswordVerificationCodeMock).not.toHaveBeenCalled()
+    expect(sendPasswordVerificationCodeEmailMock).not.toHaveBeenCalled()
+  })
+
+  it('email nuevo y email ya registrado son indistinguibles en la respuesta', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValueOnce({ userId: 'user-1' })
+    issuePasswordVerificationCodeMock.mockResolvedValue('123456')
+    sendPasswordVerificationCodeEmailMock.mockResolvedValue({ ok: true })
+    const newAccountResult = await requestSignupVerificationCodeAction(
+      {},
+      makeFormData({ email: 'nuevo@example.com', password: 'Contrasena123' })
+    )
+
+    createOrResumeSignupAccountMock.mockResolvedValueOnce(null)
+    const alreadyRegisteredResult = await requestSignupVerificationCodeAction(
+      {},
+      makeFormData({ email: 'ya-registrado@example.com', password: 'Contrasena123' })
+    )
+
+    expect(newAccountResult).toEqual(alreadyRegisteredResult)
+  })
+
+  it('cooldown activo (código ya vigente) no revela el mensaje interno de cooldown', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue({ userId: 'user-1' })
+    issuePasswordVerificationCodeMock.mockRejectedValue(
+      new AppError('Espera 42 segundos antes de solicitar un nuevo código.', 'COOLDOWN_ACTIVE')
+    )
+
+    const result = await requestSignupVerificationCodeAction(
+      {},
+      makeFormData({ email: 'existe-sin-confirmar@example.com', password: 'Contrasena123' })
+    )
+
+    expect(result).toEqual({ success: 'Código enviado' })
+  })
+
+  it('la respuesta nunca contiene el texto "ya está registrado"', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue(null)
+
+    const result = await requestSignupVerificationCodeAction(
+      {},
+      makeFormData({ email: 'ya-registrado@example.com', password: 'Contrasena123' })
+    )
+
+    expect(JSON.stringify(result)).not.toMatch(/registrad/i)
+  })
+})
+
+describe('verifySignupCodeAction — anti-enumeración (SEC-08)', () => {
+  it('cuenta ya registrada y confirmada responde con el mismo mensaje que un email nuevo sin código emitido', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue(null)
+
+    const result = await verifySignupCodeAction(
+      {},
+      makeFormData({ email: 'ya-registrado@example.com', password: 'Contrasena123', code: '123456' })
+    )
+
+    expect(result.error).toBe('El código ha expirado. Solicita uno nuevo.')
+    expect(verifyAndConsumePasswordCodeMock).not.toHaveBeenCalled()
+  })
+
+  it('email COMPLETAMENTE NUEVO llamado directo (sin pasar por el paso 1) produce el MISMO mensaje que "cuenta ya registrada" — cierra el oráculo residual de CODE_EXPIRED vs CODE_INVALID', async () => {
+    // Simula createOrResumeSignupAccount creando la cuenta nueva al vuelo
+    // (comportamiento real: type:'signup' crea si no existe) y
+    // verifyAndConsumePasswordCode sin ningún código para verificar todavía.
+    createOrResumeSignupAccountMock.mockResolvedValue({ userId: 'user-nuevo' })
+    verifyAndConsumePasswordCodeMock.mockRejectedValue(
+      new AppError('El código ha expirado. Solicita uno nuevo.', 'CODE_EXPIRED')
+    )
+
+    const result = await verifySignupCodeAction(
+      {},
+      makeFormData({ email: 'nunca-visto@example.com', password: 'Contrasena123', code: '000000' })
+    )
+
+    expect(result.error).toBe('El código ha expirado. Solicita uno nuevo.')
+  })
+
+  it('código inválido para una cuenta con signup en curso sigue devolviendo su propio mensaje (sin cambios de UX legítima)', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue({ userId: 'user-1' })
+    verifyAndConsumePasswordCodeMock.mockRejectedValue(new AppError('El código no es correcto.', 'CODE_INVALID'))
+
+    const result = await verifySignupCodeAction(
+      {},
+      makeFormData({ email: 'nuevo@example.com', password: 'Contrasena123', code: '000000' })
+    )
+
+    expect(result.error).toBe('El código no es correcto.')
+  })
+
+  it('la respuesta nunca contiene el texto "ya está registrado"', async () => {
+    createOrResumeSignupAccountMock.mockResolvedValue(null)
+
+    const result = await verifySignupCodeAction(
+      {},
+      makeFormData({ email: 'ya-registrado@example.com', password: 'Contrasena123', code: '123456' })
+    )
+
+    expect(JSON.stringify(result)).not.toMatch(/registrad/i)
   })
 })
 
