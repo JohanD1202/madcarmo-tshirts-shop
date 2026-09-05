@@ -34,7 +34,10 @@ type CartContextValue = {
   // consumidores actuales solo necesitan `isHydrated`; esto es aditivo.
   status: CartStatus
   error: string | null
-  addItem: (item: CartItem) => void
+  // options.track (default true): ver lib/cart/cart_store.ts -> addCartItem.
+  // false SOLO para RecoverCartClient.tsx (reconstrucción de carrito
+  // abandonado, no una acción nueva del comprador).
+  addItem: (item: CartItem, options?: { track?: boolean }) => void
   setQuantity: (
     productType: CartItem['productType'],
     productId: string,

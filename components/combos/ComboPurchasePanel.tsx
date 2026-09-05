@@ -8,6 +8,7 @@ import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
 import { UNIVERSAL_COMBO_SIZE, isComboFullyOutOfStock, isComboSizeAvailable } from '@/lib/combos/combo_stock_status'
+import { pushViewItem } from '@/lib/analytics/ga4_dataclayer'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -78,6 +79,18 @@ export default function ComboPurchasePanel({ comboId, slug, name, reference, pri
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const favoriteParamProcessed = useRef(false)
+  const viewItemFiredRef = useRef(false)
+
+  // view_item (medición GA4) — una sola vez al montar la ficha. Sin
+  // item_variant: un Combo no tiene color, y su talla (cuando aplica)
+  // todavía no está elegida en este punto (hasSizeChoice) — nunca se
+  // inventa acá, igual criterio que ProductPurchasePanel.
+  useEffect(() => {
+    if (viewItemFiredRef.current) return
+    viewItemFiredRef.current = true
+    pushViewItem({ item_id: reference || comboId, item_name: name, item_category: 'combo', price })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debe correr una sola vez, al montar esta ficha (ver viewItemFiredRef).
+  }, [])
 
   // Mismo flujo "usuario no autenticado → se autentica" que
   // ProductPurchasePanel.tsx/CapPurchasePanel.tsx (ver esos archivos para el

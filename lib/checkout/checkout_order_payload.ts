@@ -29,7 +29,14 @@ function buildOrderItemsPayload(items: CartItem[]): CheckoutOrderItemPayload[] {
 export function buildPrepareWompiPaymentParams(
   buyerInfo: CheckoutBuyerInfo,
   items: CartItem[],
-  discountCode?: string | null
+  discountCode?: string | null,
+  // Medición GA4 (best-effort, ver lib/analytics/ga4_identity.ts) — ausentes
+  // del payload cuando no se capturaron (nunca se envía un string vacío ni
+  // un valor inventado). prepare_wompi_payment los persiste tal cual en
+  // payment_attempts.ga_client_id/ga_session_id, sin validarlos ni usarlos
+  // para nada del precio/stock/reserva.
+  gaClientId?: string | null,
+  gaSessionId?: string | null
 ): PrepareWompiPaymentParams {
   const { customer, shippingAddress, recipient, notes } = buyerInfo
   const trimmedDiscountCode = discountCode?.trim() || null
@@ -55,5 +62,7 @@ export function buildPrepareWompiPaymentParams(
     // vuelve a validarlo de forma autoritativa, nunca se confía en el %
     // que esta vista previa haya mostrado.
     ...(trimmedDiscountCode ? { p_discount_code: trimmedDiscountCode } : {}),
+    ...(gaClientId ? { p_ga_client_id: gaClientId } : {}),
+    ...(gaSessionId ? { p_ga_session_id: gaSessionId } : {}),
   }
 }

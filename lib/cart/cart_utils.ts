@@ -7,7 +7,12 @@ import { FREE_SHIPPING_THRESHOLD } from '@/lib/cart/cart_constants'
 // del mismo Combo se tratarían como la misma línea. Para tshirt/cap es un
 // no-op: su variantId ya determina la talla unívocamente, así que agregar
 // esta comparación no cambia ningún comportamiento existente.
-function isSameLine(
+// Exportada (Fase de medición GA4): lib/cart/cart_store.ts la reutiliza tal
+// cual para encontrar, dentro del carrito confirmado por el servidor, la
+// misma línea que se acaba de agregar — así puede calcular cuánta cantidad
+// fue REALMENTE confirmada (para el evento add_to_cart) sin reimplementar
+// este criterio de comparación por su cuenta.
+export function isSameLine(
   item: CartItem,
   productType: CartItem['productType'],
   productId: string,

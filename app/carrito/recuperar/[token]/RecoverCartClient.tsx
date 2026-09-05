@@ -29,7 +29,11 @@ export default function RecoverCartClient({ items, removedNames, totals }: Props
     ranRef.current = true
 
     clear()
-    for (const item of items) addItem(item)
+    // track: false — esto reconstruye un carrito YA existente desde un
+    // snapshot guardado (correo de recuperación), no es una acción nueva
+    // del comprador: no debe generar eventos add_to_cart (ver
+    // lib/cart/cart_store.ts).
+    for (const item of items) addItem(item, { track: false })
     setRestored(true)
 
     // Si hay productos retirados, dar un momento para que se vea el aviso

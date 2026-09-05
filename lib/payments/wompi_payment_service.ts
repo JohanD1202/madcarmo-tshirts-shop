@@ -1,7 +1,9 @@
+import { after } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { sendOrderCreatedNotifications } from '@/lib/notifications/order_notifications_service'
+import { sendGa4PurchaseEvent } from '@/lib/analytics/ga4_purchase_event'
 import type { WompiTransaction } from './wompi_client'
-import type { FinalizeWompiPaymentAttemptResult } from '@/types/database'
+import type { FinalizeWompiPaymentAttemptResult, WompiCheckoutPayload } from '@/types/database'
 
 // Punto único donde una transacción de Wompi (ya sea que llegue por el
 // webhook de eventos o por la consulta activa que hace la página de
@@ -77,6 +79,56 @@ export async function processWompiTransactionUpdate(transaction: WompiTransactio
       // hacer parecer que el pago no se procesó (mismo criterio que
       // notifyOrderCreatedAction, que tampoco propaga errores de envío).
       console.error(`Error enviando notificaciones del pedido ${result.order_id}:`, err)
+    }
+
+    // Medición GA4 (Measurement Protocol) — `purchase`. Este es el ÚNICO
+    // punto del proyecto que puede disparar este evento: exactamente el
+    // mismo guard de idempotencia que ya evita reenviar el correo de
+    // arriba (aprobado + primera vez que se procesa + pedido realmente
+    // creado) — un webhook duplicado o un reintento entra por
+    // already_processed=true y nunca llega hasta acá.
+    //
+    // after() (misma API que ya usa app/api/payments/wompi/events/route.ts
+    // para no demorar la respuesta 200 a Wompi) difiere TODO esto —
+    // incluida la lectura de payment_attempts de abajo — hasta después de
+    // que este caller (el webhook o getWompiReturnStatusAction) ya haya
+    // respondido/renderizado. Cualquier fallo (falta de configuración, red,
+    // timeout) queda contenido en su propio try/catch: JAMÁS puede
+    // revertir ni demorar un pedido que en este punto YA está aprobado,
+    // pagado y con su stock consumido en Postgres.
+    try {
+      after(async () => {
+        try {
+          const { data: attempt } = await admin
+            .from('payment_attempts')
+            .select('ga_client_id, ga_session_id, checkout_payload')
+            .eq('reference', transaction.reference)
+            .maybeSingle()
+
+          if (!attempt) {
+            console.error(`[ga4-mp] no se encontró payment_attempts para ${transaction.reference} — no se envía purchase`)
+            return
+          }
+
+          await sendGa4PurchaseEvent({
+            orderReference: result.order_reference ?? transaction.reference,
+            clientId: (attempt.ga_client_id as string | null) ?? null,
+            sessionId: (attempt.ga_session_id as string | null) ?? null,
+            checkoutPayload: attempt.checkout_payload as WompiCheckoutPayload,
+          })
+        } catch (err) {
+          console.error(
+            `[ga4-mp] no se pudo enviar el evento purchase para ${transaction.reference} (el pedido ${result.order_id} ya está confirmado, esto NO lo afecta):`,
+            err
+          )
+        }
+      })
+    } catch (err) {
+      // after() lanza si se invoca fuera de un ciclo de vida de request de
+      // Next.js (no debería ocurrir en producción — sí puede ocurrir si
+      // esta función se invoca fuera de ese contexto, ej. un script o un
+      // test). Nunca debe tumbar el resultado ya calculado arriba.
+      console.error('[ga4-mp] no se pudo programar el envío de purchase (no afecta el pedido ya aprobado):', err)
     }
   }
 

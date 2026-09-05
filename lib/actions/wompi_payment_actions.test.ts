@@ -188,6 +188,44 @@ describe('startWompiPaymentAction', () => {
     expect(result.ok).toBe(false)
     expect(prepareWompiPaymentMock).not.toHaveBeenCalled()
   })
+
+  // Medición GA4 (best-effort): la identidad capturada en el navegador se
+  // reenvía tal cual a prepareWompiPayment — nunca cambia si el pago se
+  // puede iniciar.
+  it('gaIdentity presente: se reenvía a prepareWompiPayment como gaClientId/gaSessionId', async () => {
+    getServerCartMock.mockResolvedValue([makeItem()])
+    prepareWompiPaymentMock.mockResolvedValue({
+      attemptId: 'attempt-1',
+      reference: 'PAY-abc123',
+      amountInCents: 5000000,
+      currency: 'COP',
+    })
+    buildWompiCheckoutUrlMock.mockReturnValue('https://checkout.wompi.co/p/abc')
+
+    await startWompiPaymentAction(makeBuyerInfo(), null, { clientId: 'client-1', sessionId: 'session-1' })
+
+    expect(prepareWompiPaymentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ gaClientId: 'client-1', gaSessionId: 'session-1' })
+    )
+  })
+
+  it('gaIdentity ausente/null (captura falló): se reenvía null en ambos campos, el pago se inicia igual', async () => {
+    getServerCartMock.mockResolvedValue([makeItem()])
+    prepareWompiPaymentMock.mockResolvedValue({
+      attemptId: 'attempt-1',
+      reference: 'PAY-abc123',
+      amountInCents: 5000000,
+      currency: 'COP',
+    })
+    buildWompiCheckoutUrlMock.mockReturnValue('https://checkout.wompi.co/p/abc')
+
+    const result = await startWompiPaymentAction(makeBuyerInfo())
+
+    expect(prepareWompiPaymentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ gaClientId: null, gaSessionId: null })
+    )
+    expect(result).toEqual({ ok: true, checkoutUrl: 'https://checkout.wompi.co/p/abc' })
+  })
 })
 
 // getWompiReturnStatusAction es la única puerta por la que la página de

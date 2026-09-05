@@ -8,6 +8,7 @@ import { compareSizes } from '@/lib/constants/size_order'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
 import { isColorOutOfStock, isProductFullyOutOfStock } from '@/lib/tshirts/product_stock_status'
+import { pushViewItem } from '@/lib/analytics/ga4_dataclayer'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -85,6 +86,21 @@ export default function ProductPurchasePanel({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const favoriteParamProcessed = useRef(false)
+  const viewItemFiredRef = useRef(false)
+
+  // view_item (medición GA4) — una sola vez al montar la ficha, sin importar
+  // cuántas veces el comprador cambie de color/talla después (esos cambios
+  // son estado local, no vuelven a montar este componente). Representa el
+  // PRODUCTO, no una variante: todavía no hay una selección real en este
+  // punto (sin color/talla elegidos), así que nunca se inventa un
+  // item_variant acá — ver ColorSelector/SizeSelector más abajo, que sí
+  // condicionan add_to_cart/buy_now a una variante real ya elegida.
+  useEffect(() => {
+    if (viewItemFiredRef.current) return
+    viewItemFiredRef.current = true
+    pushViewItem({ item_id: reference || tshirtId, item_name: name, item_category: 'tshirt', price })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debe correr una sola vez, al montar esta ficha (ver viewItemFiredRef).
+  }, [])
 
   // Caso "usuario no autenticado → se autentica": el corazón de acá (ver
   // FavoriteButton más abajo) manda a /login o /registro con

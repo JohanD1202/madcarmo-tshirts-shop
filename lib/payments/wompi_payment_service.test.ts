@@ -2,27 +2,56 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { WompiTransaction } from './wompi_client'
 import type { FinalizeWompiPaymentAttemptResult } from '@/types/database'
 
-const { rpcMock, singleMock, maybeSingleMock, fromMock, createAdminClientMock, sendOrderCreatedNotificationsMock } = vi.hoisted(() => {
+const {
+  rpcMock,
+  singleMock,
+  maybeSingleMock,
+  selectMock,
+  fromMock,
+  createAdminClientMock,
+  sendOrderCreatedNotificationsMock,
+  sendGa4PurchaseEventMock,
+  afterMock,
+  afterPromises,
+} = vi.hoisted(() => {
   const singleMock = vi.fn()
   const rpcMock = vi.fn(() => ({ single: singleMock }))
   const maybeSingleMock = vi.fn<() => Promise<{ data: unknown; error: unknown }>>(async () => ({ data: null, error: null }))
   // Cadena mínima de .from('payment_attempts').select(...).eq(...).maybeSingle()
-  // (ver diagnóstico agregado en processWompiTransactionUpdate para
-  // attempt_status='error'|'stock_conflict').
-  const fromMock = vi.fn(() => ({
-    select: vi.fn(() => ({
-      eq: vi.fn(() => ({
-        maybeSingle: maybeSingleMock,
-      })),
+  // — reutilizada tanto por el diagnóstico de error/stock_conflict como por
+  // la lectura de ga_client_id/ga_session_id/checkout_payload del camino
+  // aprobado (ver processWompiTransactionUpdate). `selectMock` se expone
+  // aparte para poder distinguir en los tests CUÁLES columnas se pidieron.
+  const selectMock = vi.fn(() => ({
+    eq: vi.fn(() => ({
+      maybeSingle: maybeSingleMock,
     })),
   }))
+  const fromMock = vi.fn(() => ({ select: selectMock }))
+
+  // after() real (Next.js) exige un ciclo de vida de request activo —
+  // ausente en estos tests (llaman processWompiTransactionUpdate como una
+  // función suelta). Se mockea para invocar el callback de inmediato y
+  // guardar la promesa que devuelve en `afterPromises`, para que los tests
+  // puedan esperarla explícitamente (ver flushAfter más abajo) — en
+  // producción after() sigue siendo fire-and-forget de verdad, esto es
+  // solo para poder observar su efecto de forma determinista en un test.
+  const afterPromises: Promise<unknown>[] = []
+  const afterMock = vi.fn((fn: () => unknown) => {
+    afterPromises.push(Promise.resolve(fn()))
+  })
+
   return {
     rpcMock,
     singleMock,
     maybeSingleMock,
+    selectMock,
     fromMock,
     createAdminClientMock: vi.fn(() => ({ rpc: rpcMock, from: fromMock })),
     sendOrderCreatedNotificationsMock: vi.fn(),
+    sendGa4PurchaseEventMock: vi.fn(),
+    afterMock,
+    afterPromises,
   }
 })
 
@@ -30,6 +59,18 @@ vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: createAdminClientMoc
 vi.mock('@/lib/notifications/order_notifications_service', () => ({
   sendOrderCreatedNotifications: sendOrderCreatedNotificationsMock,
 }))
+vi.mock('@/lib/analytics/ga4_purchase_event', () => ({
+  sendGa4PurchaseEvent: sendGa4PurchaseEventMock,
+}))
+vi.mock('next/server', () => ({ after: afterMock }))
+
+// Espera a que TODOS los callbacks encolados vía after() durante el test
+// terminen (éxito o error) y limpia la cola — llamar tras cada
+// processWompiTransactionUpdate() que se espere dispare el envío a GA4.
+async function flushAfter(): Promise<void> {
+  await Promise.allSettled(afterPromises)
+  afterPromises.length = 0
+}
 
 const { processWompiTransactionUpdate } = await import('./wompi_payment_service')
 
@@ -57,6 +98,7 @@ describe('processWompiTransactionUpdate', () => {
   afterEach(() => {
     vi.clearAllMocks()
     maybeSingleMock.mockResolvedValue({ data: null, error: null })
+    afterPromises.length = 0
   })
 
   it('usa el cliente admin (service_role) para llamar finalize_wompi_payment_attempt con los datos de la transacción', async () => {
@@ -100,15 +142,16 @@ describe('processWompiTransactionUpdate', () => {
     expect(sendOrderCreatedNotificationsMock).not.toHaveBeenCalled()
   })
 
-  it('camino aprobado NO consulta el diagnóstico de error (sin necesidad, nada falló)', async () => {
+  it('camino aprobado: SÍ consulta payment_attempts (para leer la identidad GA4), pero NUNCA con las columnas del diagnóstico de error', async () => {
     singleMock.mockResolvedValue({
       data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
       error: null,
     })
 
     await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
 
-    expect(fromMock).not.toHaveBeenCalled()
+    expect(selectMock).not.toHaveBeenCalledWith(expect.stringContaining('last_error'))
   })
 
   it('NO envía notificación si el pago fue rechazado', async () => {
@@ -183,5 +226,168 @@ describe('processWompiTransactionUpdate', () => {
     const result = await processWompiTransactionUpdate(baseTransaction)
 
     expect(result.attempt_status).toBe('error')
+  })
+})
+
+// Medición GA4 (Measurement Protocol) — `purchase`. Único punto permitido:
+// el mismo guard que ya decide si se reenvía el correo de confirmación
+// (aprobado + primera vez + order_id). Todo esto corre dentro de after()
+// (mockeado arriba para poder esperarlo con flushAfter) — nunca puede
+// afectar el resultado ya devuelto por finalize_wompi_payment_attempt.
+describe('processWompiTransactionUpdate — evento purchase (GA4)', () => {
+  const baseTransaction: WompiTransaction = {
+    id: 'wompi-tx-1',
+    status: 'APPROVED',
+    amount_in_cents: 9500000,
+    reference: 'PAY-abc123',
+    currency: 'COP',
+  }
+
+  const checkoutPayload = { total: 95000, items: [] }
+
+  afterEach(() => {
+    vi.clearAllMocks()
+    maybeSingleMock.mockResolvedValue({ data: null, error: null })
+    afterPromises.length = 0
+  })
+
+  it('APPROVED nuevo (primera vez, con order_id): envía purchase con la identidad leída de payment_attempts', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({
+      data: { ga_client_id: 'client-1', ga_session_id: 'session-1', checkout_payload: checkoutPayload },
+      error: null,
+    })
+
+    await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(afterMock).toHaveBeenCalledTimes(1)
+    expect(selectMock).toHaveBeenCalledWith('ga_client_id, ga_session_id, checkout_payload')
+    expect(sendGa4PurchaseEventMock).toHaveBeenCalledWith({
+      orderReference: 'ORD-000001',
+      clientId: 'client-1',
+      sessionId: 'session-1',
+      checkoutPayload,
+    })
+  })
+
+  it('APPROVED ya procesado (already_processed:true): NUNCA programa un segundo purchase', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: true, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(afterMock).not.toHaveBeenCalled()
+    expect(sendGa4PurchaseEventMock).not.toHaveBeenCalled()
+  })
+
+  it('DECLINED: nunca programa purchase', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'declined' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    await processWompiTransactionUpdate({ ...baseTransaction, status: 'DECLINED' })
+    await flushAfter()
+
+    expect(afterMock).not.toHaveBeenCalled()
+    expect(sendGa4PurchaseEventMock).not.toHaveBeenCalled()
+  })
+
+  it('PENDING: nunca programa purchase', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'pending' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    await processWompiTransactionUpdate({ ...baseTransaction, status: 'PENDING' })
+    await flushAfter()
+
+    expect(afterMock).not.toHaveBeenCalled()
+    expect(sendGa4PurchaseEventMock).not.toHaveBeenCalled()
+  })
+
+  it('ERROR/stock_conflict: tampoco programan purchase (nunca hubo order_id)', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: null, order_reference: null, already_processed: false, attempt_status: 'stock_conflict' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+
+    await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(afterMock).not.toHaveBeenCalled()
+    expect(sendGa4PurchaseEventMock).not.toHaveBeenCalled()
+  })
+
+  it('no se encuentra la fila de payment_attempts al leer la identidad: se loguea y no se llama a sendGa4PurchaseEvent, sin lanzar', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({ data: null, error: null })
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(result.attempt_status).toBe('approved') // el resultado real no se ve afectado
+    expect(sendGa4PurchaseEventMock).not.toHaveBeenCalled()
+  })
+
+  it('sendGa4PurchaseEvent lanza (fallo de red/timeout de Measurement Protocol): se captura, el pedido sigue confirmado', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({
+      data: { ga_client_id: null, ga_session_id: null, checkout_payload: checkoutPayload },
+      error: null,
+    })
+    sendGa4PurchaseEventMock.mockRejectedValue(new Error('GA4 caído'))
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(result.attempt_status).toBe('approved')
+    expect(result.order_id).toBe('order-1')
+  })
+
+  it('after() en sí lanza (invocado fuera de un ciclo de vida de request): se captura, el resultado ya calculado no se ve afectado', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    afterMock.mockImplementationOnce(() => {
+      throw new Error('`after` was called outside a request scope')
+    })
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+
+    expect(result.attempt_status).toBe('approved')
+    expect(result.order_id).toBe('order-1')
+  })
+
+  it('falta GA4_MP_API_SECRET u otro fallo de configuración: no impide que el pedido quede aprobado (el fallo real vive dentro de sendGa4PurchaseEvent, ya probado en ga4_measurement_protocol_client.test.ts)', async () => {
+    singleMock.mockResolvedValue({
+      data: { order_id: 'order-1', order_reference: 'ORD-000001', already_processed: false, attempt_status: 'approved' } satisfies FinalizeWompiPaymentAttemptResult,
+      error: null,
+    })
+    maybeSingleMock.mockResolvedValue({
+      data: { ga_client_id: null, ga_session_id: null, checkout_payload: checkoutPayload },
+      error: null,
+    })
+    sendGa4PurchaseEventMock.mockResolvedValue(undefined) // simula el no-op interno cuando falta el secret
+
+    const result = await processWompiTransactionUpdate(baseTransaction)
+    await flushAfter()
+
+    expect(result.attempt_status).toBe('approved')
+    expect(sendOrderCreatedNotificationsMock).toHaveBeenCalledWith('order-1')
   })
 })

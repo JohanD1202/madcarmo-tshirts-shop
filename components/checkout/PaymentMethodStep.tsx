@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { startWompiPaymentAction } from '@/lib/actions/wompi_payment_actions'
+import { getGa4Identity } from '@/lib/analytics/ga4_identity'
 import { useCart } from '@/contexts/CartContext'
 import PaymentMethodsRow from '@/components/layout/PaymentMethodsRow'
 import type { CheckoutBuyerInfo } from '@/types/checkout'
@@ -47,7 +48,16 @@ export default function PaymentMethodStep({ buyerInfo, onRedirecting, discountCo
     // carrito local para que el resumen refleje exactamente lo que el
     // servidor va a cobrar.
     await refreshStock()
-    const result = await startWompiPaymentAction(buyerInfo, discountCode)
+
+    // Medición GA4 (best-effort, ver lib/analytics/ga4_identity.ts): casi
+    // siempre ya está resuelta (warm-up en app/carrito/page.tsx al montar
+    // el checkout) — si por lo que sea no lo está, getGa4Identity() nunca
+    // lanza y como mucho tarda su propio timeout interno. Si falla o
+    // devuelve null en ambos campos, el checkout continúa exactamente
+    // igual: gaIdentity solo viaja hasta payment_attempts, nunca decide si
+    // se puede pagar.
+    const gaIdentity = await getGa4Identity()
+    const result = await startWompiPaymentAction(buyerInfo, discountCode, gaIdentity)
 
     if (!result.ok) {
       setError(result.error)

@@ -1,5 +1,6 @@
 import type { CartItem } from '@/types/cart'
-import { addOrMergeItem, removeCartItem, updateItemQuantity } from './cart_utils'
+import { addOrMergeItem, isSameLine, removeCartItem, updateItemQuantity } from './cart_utils'
+import { cartItemToGa4Item, pushAddToCart } from '@/lib/analytics/ga4_dataclayer'
 import {
   GUEST_IDENTITY,
   getCurrentIdentity,
@@ -75,11 +76,19 @@ function applyResult(result: CartActionResult): void {
 
 // Encola una mutación detrás de las anteriores. La actualización optimista
 // ya se hizo síncronamente antes de llamar esto.
-function enqueue(run: () => Promise<CartActionResult>): void {
+//
+// `onSettled` (Fase de medición GA4, opcional): se invoca con el resultado
+// REAL del servidor para esta mutación en particular — únicamente en la
+// rama de éxito de la cadena (nunca en el .catch de fallo inesperado de más
+// abajo). Hoy solo lo usa addCartItem, para decidir si dispara add_to_cart
+// (ver ese archivo) — setCartItemQuantity/removeCartItemFromStore/
+// clearCartStore no lo pasan, así que su comportamiento no cambia en nada.
+function enqueue(run: () => Promise<CartActionResult>, onSettled?: (result: CartActionResult) => void): void {
   chain = chain
     .then(async () => {
       const result = await run()
       applyResult(result)
+      onSettled?.(result)
       if (!result.ok && result.items == null) {
         // Doble fallo (la mutación falló Y no se pudo releer el carrito
         // para reconciliar): no hay verdad del servidor con la que revertir
@@ -226,18 +235,48 @@ export function getServerCartErrorSnapshot(): string | null {
   return null
 }
 
-export function addCartItem(item: CartItem): void {
-  items = addOrMergeItem(items, item) // optimista
+// `options.track` (Fase de medición GA4, default true): si dispara
+// add_to_cart. En false SOLO para app/carrito/recuperar/[token]/RecoverCartClient.tsx,
+// que reconstruye un carrito ya existente desde un snapshot guardado — eso
+// NO es una acción nueva del comprador, así que no debe generar el evento
+// (ver ese archivo). Los demás 9 call-sites (paneles de producto, quick-add
+// de las grillas) no pasan `options` y quedan exactamente igual que antes.
+export function addCartItem(item: CartItem, options?: { track?: boolean }): void {
+  const track = options?.track ?? true
+
+  // Cantidad de ESTA línea antes del optimista — para poder calcular, tras
+  // la confirmación del servidor, cuánto se agregó REALMENTE (el servidor
+  // puede clampar por stock: pedir +3 y que solo se confirmen +2).
+  const previousQuantity =
+    items.find((i) => isSameLine(i, item.productType, item.productId, item.variantId, item.size))?.quantity ?? 0
+
+  items = addOrMergeItem(items, item) // optimista — SIN CAMBIOS de comportamiento
   emit()
-  enqueue(() =>
-    cartAddItemAction({
-      productType: item.productType,
-      productId: item.productId,
-      variantId: item.variantId,
-      size: item.size ?? null,
-      quantity: item.quantity,
-      maxQuantity: typeof item.stock === 'number' ? item.stock : null,
-    })
+
+  enqueue(
+    () =>
+      cartAddItemAction({
+        productType: item.productType,
+        productId: item.productId,
+        variantId: item.variantId,
+        size: item.size ?? null,
+        quantity: item.quantity,
+        maxQuantity: typeof item.stock === 'number' ? item.stock : null,
+      }),
+    track
+      ? (result) => {
+          // Solo se cuenta add_to_cart si el servidor CONFIRMÓ la mutación
+          // (nunca en el optimista, nunca si la rechazó — ver requisito
+          // "evitar compras/eventos duplicados / valores incorrectos").
+          if (!result.ok || !result.items) return
+
+          const confirmedLine = result.items.find((i) =>
+            isSameLine(i, item.productType, item.productId, item.variantId, item.size)
+          )
+          const addedQuantity = confirmedLine ? Math.max(confirmedLine.quantity - previousQuantity, 0) : 0
+          if (addedQuantity > 0) pushAddToCart(cartItemToGa4Item(item, addedQuantity))
+        }
+      : undefined
   )
 }
 

@@ -18,6 +18,8 @@ import {
 } from '@/lib/checkout/checkout_address_intent_storage'
 import { addAddressAction } from '@/lib/actions/account_actions'
 import { subscribeNewsletterFromCheckoutAction } from '@/lib/actions/newsletter_actions'
+import { cartItemToGa4Item, pushBeginCheckout, pushViewCart } from '@/lib/analytics/ga4_dataclayer'
+import { getGa4Identity } from '@/lib/analytics/ga4_identity'
 import type { Address } from '@/types/database'
 import type { CheckoutDeliveryMethod, CheckoutStepStatus } from '@/types/checkout'
 import EmptyCart from '@/components/cart/EmptyCart'
@@ -47,6 +49,16 @@ export default function CarritoPage() {
     refreshStock()
     // eslint-disable-next-line react-hooks/exhaustive-deps -- solo debe correr una vez, al montar esta página.
   }, [])
+
+  // Warm-up de la identidad GA4 (medición): se dispara sin esperar (no
+  // bloquea el render del carrito) apenas se monta el checkout, para que
+  // cuando el comprador llegue al Paso 4 y haga click en "Pagar" la
+  // captura casi siempre ya esté resuelta (ver getGa4Identity, memoizada,
+  // y PaymentMethodStep.tsx, que la vuelve a pedir ahí).
+  useEffect(() => {
+    void getGa4Identity()
+  }, [])
+
   const router = useRouter()
   const buyerInfo = useCheckoutBuyerInfo()
   const { addresses: savedAddresses, isLoading: savedAddressesLoading, isAuthenticated } = useSavedAddresses()
@@ -95,6 +107,26 @@ export default function CarritoPage() {
     () => computeCheckoutSummary(items, discountCode.applied, shippingCity),
     [items, discountCode.applied, shippingCity]
   )
+
+  // view_cart (medición GA4) — EXCLUSIVAMENTE el Paso 1 de /carrito (nunca
+  // el CartDrawer), una sola vez por instancia de esta página. El guard
+  // depende solo de `isHydrated` (nunca de `currentStep`): si el comprador
+  // navega Paso 1 -> Paso 2 -> Paso 1 dentro del mismo montaje, NO se
+  // vuelve a disparar; si la página carga directo en un paso >= 2 (sesión
+  // de checkout restaurada, ver stepHydratedRef más arriba), currentStep ya
+  // refleja eso en el momento en que este efecto corre y simplemente no
+  // dispara nada.
+  const viewCartFiredRef = useRef(false)
+  useEffect(() => {
+    if (viewCartFiredRef.current) return
+    if (!isHydrated) return
+    viewCartFiredRef.current = true
+
+    if (currentStep === 1 && items.length > 0) {
+      pushViewCart(items.map((item) => cartItemToGa4Item(item)), summary.total)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debe evaluarse una sola vez, apenas el carrito hidrata (ver viewCartFiredRef); currentStep/items/summary se leen tal como están en ESE momento, a propósito.
+  }, [isHydrated])
 
   // Autocompleta el paso de envío UNA sola vez con la dirección
   // predeterminada apenas ambas fuentes de datos están listas.
@@ -253,6 +285,13 @@ export default function CarritoPage() {
   }
 
   function handleContinuePedido() {
+    // begin_checkout (medición GA4) — disparado DIRECTAMENTE acá, nunca
+    // desde un efecto que observe currentStep: esto es la intención real
+    // del comprador de avanzar del Paso 1 al Paso 2. Si vuelve al Paso 1 y
+    // hace click en "Continuar" otra vez, es una nueva intención real —
+    // generar un segundo begin_checkout en ese caso es correcto, no un
+    // duplicado espurio.
+    pushBeginCheckout(items.map((item) => cartItemToGa4Item(item)), summary.total)
     setCurrentStep(2)
   }
 

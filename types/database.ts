@@ -1227,6 +1227,13 @@ export type PrepareWompiPaymentParams = {
   // de forma autoritativa (evaluate_discount_code) y nunca confía en un %
   // calculado en el cliente. undefined/null cuando no se aplicó ninguno.
   p_discount_code?: string | null
+  // Medición GA4 (best-effort, ver lib/analytics/ga4_identity.ts /
+  // 20261014000000_payment_attempts_ga4_identity.sql). Ausentes cuando no
+  // se pudieron capturar en el navegador — prepare_wompi_payment los
+  // persiste tal cual en payment_attempts.ga_client_id/ga_session_id, sin
+  // validarlos ni usarlos para precio/stock/reserva/comprabilidad.
+  p_ga_client_id?: string | null
+  p_ga_session_id?: string | null
 }
 
 export type PrepareWompiPaymentResult = {

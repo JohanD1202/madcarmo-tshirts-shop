@@ -95,3 +95,36 @@ describe('buildPrepareWompiPaymentParams — cupón de descuento', () => {
     }
   })
 })
+
+// Medición GA4 (best-effort): estos parámetros SOLO viajan hasta
+// payment_attempts.ga_client_id/ga_session_id — nunca deben cambiar nada
+// del precio/cupón/total ya cubierto arriba.
+describe('buildPrepareWompiPaymentParams — identidad GA4', () => {
+  it('con clientId/sessionId capturados: se incluyen tal cual en el payload', () => {
+    const params = buildPrepareWompiPaymentParams(makeBuyerInfo(), [makeItem()], null, 'client-1', 'session-1')
+
+    expect(params.p_ga_client_id).toBe('client-1')
+    expect(params.p_ga_session_id).toBe('session-1')
+  })
+
+  it('sin clientId/sessionId (undefined): ambos ausentes del payload, nunca string vacío/null explícito', () => {
+    const params = buildPrepareWompiPaymentParams(makeBuyerInfo(), [makeItem()])
+
+    expect(params).not.toHaveProperty('p_ga_client_id')
+    expect(params).not.toHaveProperty('p_ga_session_id')
+  })
+
+  it('clientId/sessionId null (captura falló): también quedan ausentes del payload', () => {
+    const params = buildPrepareWompiPaymentParams(makeBuyerInfo(), [makeItem()], null, null, null)
+
+    expect(params).not.toHaveProperty('p_ga_client_id')
+    expect(params).not.toHaveProperty('p_ga_session_id')
+  })
+
+  it('solo uno de los dos capturado: se incluye únicamente ese', () => {
+    const params = buildPrepareWompiPaymentParams(makeBuyerInfo(), [makeItem()], null, 'client-1', null)
+
+    expect(params.p_ga_client_id).toBe('client-1')
+    expect(params).not.toHaveProperty('p_ga_session_id')
+  })
+})

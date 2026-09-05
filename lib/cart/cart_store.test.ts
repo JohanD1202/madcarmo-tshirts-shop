@@ -14,6 +14,7 @@ const h = vi.hoisted(() => ({
   cartMergeAction: vi.fn(),
   currentIdentity: 'guest',
   identityChangeListeners: [] as ((next: string, previous: string) => void)[],
+  pushAddToCart: vi.fn(),
 }))
 
 vi.mock('@/lib/actions/cart_actions', () => ({
@@ -23,6 +24,20 @@ vi.mock('@/lib/actions/cart_actions', () => ({
   cartRemoveItemAction: h.cartRemoveItemAction,
   cartClearAction: h.cartClearAction,
   cartMergeAction: h.cartMergeAction,
+}))
+
+// El evento add_to_cart en sí (payload/reset del dataLayer) ya está cubierto
+// por ga4_dataclayer.test.ts — acá solo interesa CUÁNDO/CON QUÉ CANTIDAD se
+// llama, así que se mockea entero.
+vi.mock('@/lib/analytics/ga4_dataclayer', () => ({
+  pushAddToCart: h.pushAddToCart,
+  cartItemToGa4Item: (item: CartItem, quantityOverride?: number) => ({
+    item_id: item.reference ?? item.productId,
+    item_name: item.name,
+    item_category: item.productType,
+    price: item.price,
+    quantity: quantityOverride ?? item.quantity,
+  }),
 }))
 
 vi.mock('@/lib/auth/client_identity', () => ({
@@ -193,6 +208,68 @@ describe('cart_store — mutaciones optimistas + reconciliación', () => {
     expect(store.getCartItemsSnapshot()).toHaveLength(0)
     await flush()
     expect(h.cartClearAction).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('cart_store — evento add_to_cart (medición GA4)', () => {
+  it('éxito del servidor: dispara add_to_cart con la cantidad SOLICITADA (nada la clampeó)', async () => {
+    h.cartAddItemAction.mockResolvedValue({ ok: true, items: [item({ quantity: 1 })] })
+
+    store.addCartItem(item({ quantity: 1 }))
+    expect(h.pushAddToCart).not.toHaveBeenCalled() // NUNCA en el optimista
+
+    await flush()
+    expect(h.pushAddToCart).toHaveBeenCalledTimes(1)
+    expect(h.pushAddToCart).toHaveBeenCalledWith(expect.objectContaining({ quantity: 1 }))
+  })
+
+  it('el servidor RECHAZA la operación (ok:false): NUNCA dispara add_to_cart', async () => {
+    h.cartAddItemAction.mockResolvedValue({ ok: false, error: 'PRODUCT_UNAVAILABLE', items: [] })
+
+    store.addCartItem(item())
+    await flush()
+
+    expect(h.pushAddToCart).not.toHaveBeenCalled()
+  })
+
+  it('el servidor CLAMPEA la cantidad por stock (piden +3, confirman +2): GA4 recibe quantity 2, nunca 3', async () => {
+    // Ya había 1 unidad de esta línea en el carrito confirmado por el
+    // servidor antes de este segundo addCartItem.
+    h.cartAddItemAction.mockResolvedValueOnce({ ok: true, items: [item({ quantity: 1 })] })
+    store.addCartItem(item({ quantity: 1 }))
+    await flush()
+    h.pushAddToCart.mockClear()
+
+    // Se piden +3 más (total deseado 4), pero el servidor solo confirma
+    // hasta 3 (stock real de la variante).
+    h.cartAddItemAction.mockResolvedValueOnce({ ok: true, items: [item({ quantity: 3 })] })
+    store.addCartItem(item({ quantity: 3 }))
+    await flush()
+
+    expect(h.pushAddToCart).toHaveBeenCalledTimes(1)
+    expect(h.pushAddToCart).toHaveBeenCalledWith(expect.objectContaining({ quantity: 2 }))
+  })
+
+  it('options: { track: false } (recovery de carrito abandonado): nunca dispara add_to_cart, aunque el servidor confirme', async () => {
+    h.cartAddItemAction.mockResolvedValue({ ok: true, items: [item({ quantity: 1 })] })
+
+    store.addCartItem(item(), { track: false })
+    await flush()
+
+    expect(h.pushAddToCart).not.toHaveBeenCalled()
+    // El resto del comportamiento (optimista + reconciliación) no cambia.
+    expect(h.cartAddItemAction).toHaveBeenCalledTimes(1)
+    expect(store.getCartItemsSnapshot()[0].quantity).toBe(1)
+  })
+
+  it('doble fallo (ok:false sin items / rollback): tampoco dispara add_to_cart', async () => {
+    h.cartAddItemAction.mockResolvedValue({ ok: false, error: 'CART_OPERATION_FAILED', items: null })
+    h.cartGetAction.mockResolvedValue({ ok: true, items: [] })
+
+    store.addCartItem(item())
+    await flush()
+
+    expect(h.pushAddToCart).not.toHaveBeenCalled()
   })
 })
 

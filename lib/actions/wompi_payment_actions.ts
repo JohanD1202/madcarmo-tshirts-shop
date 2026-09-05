@@ -16,6 +16,11 @@ function siteUrl(path: string): string {
 
 export type StartWompiPaymentResult = { ok: true; checkoutUrl: string } | { ok: false; error: string }
 
+// Identidad GA4 capturada best-effort en el navegador (ver
+// lib/analytics/ga4_identity.ts) — ambos campos pueden ser null (bloqueador,
+// sin consentimiento, timeout) sin que eso afecte el checkout en absoluto.
+export type StartWompiPaymentGaIdentity = { clientId: string | null; sessionId: string | null }
+
 // Reemplaza al viejo flujo "crear pedido y mostrar éxito in-page": prepara
 // el intento de pago (prepareWompiPayment, recalcula el precio real
 // server-side) y devuelve la URL de Web Checkout de Wompi ya firmada, para
@@ -36,7 +41,12 @@ export type StartWompiPaymentResult = { ok: true; checkoutUrl: string } | { ok: 
 // vuelve a resolver el precio de forma autoritativa.
 export async function startWompiPaymentAction(
   buyerInfo: CheckoutBuyerInfo,
-  discountCode?: string | null
+  discountCode?: string | null,
+  // Medición GA4 (Fase de atribución de purchase): viaja tal cual hasta
+  // prepare_wompi_payment -> payment_attempts.ga_client_id/ga_session_id.
+  // Nunca se valida ni se usa para decidir nada del pago — ver
+  // lib/checkout/checkout_order.ts.
+  gaIdentity?: StartWompiPaymentGaIdentity | null
 ): Promise<StartWompiPaymentResult> {
   try {
     // Rate limit del inicio de pago (Fase 2): prepare_wompi_payment RESERVA
@@ -72,7 +82,13 @@ export async function startWompiPaymentAction(
       return { ok: false, error: 'Tu carrito está vacío o cambió. Vuelve al carrito y revísalo.' }
     }
 
-    const attempt = await prepareWompiPayment({ buyerInfo, items, discountCode })
+    const attempt = await prepareWompiPayment({
+      buyerInfo,
+      items,
+      discountCode,
+      gaClientId: gaIdentity?.clientId ?? null,
+      gaSessionId: gaIdentity?.sessionId ?? null,
+    })
 
     const redirectUrl = siteUrl(`/carrito/retorno?ref=${encodeURIComponent(attempt.reference)}`)
     const checkoutUrl = buildWompiCheckoutUrl({

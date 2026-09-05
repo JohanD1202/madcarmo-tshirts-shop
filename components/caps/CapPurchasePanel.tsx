@@ -7,6 +7,7 @@ import type { CapVariant, VariantAvailability } from '@/types/database'
 import { DEFAULT_VARIANT_STOCK } from '@/lib/cart/cart_constants'
 import { LOW_STOCK_BAR_MAX } from '@/lib/constants/stock_display'
 import { computeQuantityMax, isVariantPurchasable } from '@/lib/stock/quantity_limit'
+import { pushViewItem } from '@/lib/analytics/ga4_dataclayer'
 import { useCart } from '@/contexts/CartContext'
 import { useCartDrawer } from '@/contexts/CartDrawerContext'
 import { useToast } from '@/contexts/ToastContext'
@@ -85,6 +86,25 @@ export default function CapPurchasePanel({ capId, slug, name, reference, price, 
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const favoriteParamProcessed = useRef(false)
+  const viewItemFiredRef = useRef(false)
+
+  // view_item (medición GA4) — una sola vez al montar la ficha. A
+  // diferencia de ProductPurchasePanel, acá SÍ se incluye item_variant: una
+  // gorra siempre tiene un único color y una única talla ('U'), no hay
+  // selección pendiente que "inventar" — es la variante real y única de
+  // este producto.
+  useEffect(() => {
+    if (viewItemFiredRef.current) return
+    viewItemFiredRef.current = true
+    pushViewItem({
+      item_id: reference || capId,
+      item_name: name,
+      item_category: 'cap',
+      item_variant: [color, variant.size].filter(Boolean).join(' / '),
+      price,
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- debe correr una sola vez, al montar esta ficha (ver viewItemFiredRef).
+  }, [])
 
   // Mismo flujo "usuario no autenticado → se autentica" que
   // ProductPurchasePanel.tsx (ver ese archivo para el razonamiento

@@ -159,3 +159,47 @@ describe('prepareWompiPayment — fallo de reserva antes de Wompi', () => {
     expect(result.attemptId).toBe('attempt-1')
   })
 })
+
+// Medición GA4 (best-effort) — identidad capturada en el navegador, viaja
+// hasta la RPC sin cambiar ninguna otra lógica de precio/stock/reserva.
+describe('prepareWompiPayment — identidad GA4', () => {
+  afterEach(() => {
+    vi.clearAllMocks()
+  })
+
+  it('gaClientId/gaSessionId presentes: llegan a la RPC como p_ga_client_id/p_ga_session_id', async () => {
+    callPrepareWompiPaymentRpcMock.mockResolvedValue({
+      attempt_id: 'attempt-1',
+      reference: 'PAY-abc123',
+      amount_in_cents: 5000000,
+      currency: 'COP',
+    })
+
+    await prepareWompiPayment({
+      buyerInfo: makeBuyerInfo(),
+      items: [makeItem()],
+      gaClientId: 'client-1',
+      gaSessionId: 'session-1',
+    })
+
+    expect(callPrepareWompiPaymentRpcMock).toHaveBeenCalledWith(
+      expect.objectContaining({ p_ga_client_id: 'client-1', p_ga_session_id: 'session-1' })
+    )
+  })
+
+  it('sin gaClientId/gaSessionId (captura falló o no llegó a tiempo): la RPC se llama igual, sin esos campos, y el resultado no cambia', async () => {
+    callPrepareWompiPaymentRpcMock.mockResolvedValue({
+      attempt_id: 'attempt-1',
+      reference: 'PAY-abc123',
+      amount_in_cents: 5000000,
+      currency: 'COP',
+    })
+
+    const result = await prepareWompiPayment({ buyerInfo: makeBuyerInfo(), items: [makeItem()] })
+
+    const paramsSent = callPrepareWompiPaymentRpcMock.mock.calls[0][0]
+    expect(paramsSent).not.toHaveProperty('p_ga_client_id')
+    expect(paramsSent).not.toHaveProperty('p_ga_session_id')
+    expect(result.attemptId).toBe('attempt-1')
+  })
+})
