@@ -6,7 +6,6 @@ function pct(current: number, previous: number): string {
   if (previous <= 0) return '—'
   return `${((current / previous) * 100).toFixed(1)}%`
 }
-
 // Embudo de compra: view_item → add_to_cart → begin_checkout → purchase.
 // Se muestran SEPARADOS el recuento de eventos y el de usuarios, y el %
 // es SIEMPRE respecto al paso anterior (paso a paso), nunca una
