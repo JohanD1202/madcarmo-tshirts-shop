@@ -5,6 +5,7 @@ import { Heart } from 'lucide-react'
 import ProductGrid from '@/components/storefront/ProductGrid'
 import CapGrid from '@/components/storefront/CapGrid'
 import ComboGrid from '@/components/storefront/ComboGrid'
+import { GA4_PRODUCT_LISTS } from '@/lib/analytics/ga4_product_list'
 import { useFavorites } from '@/contexts/FavoritesContext'
 import type { FavoriteTshirt, FavoriteCap, FavoriteCombo } from '@/lib/services/favorites_service'
 import type { ComboAvailability } from '@/types/database'
@@ -79,6 +80,8 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
                 promotionsByProduct={promotionsByProduct}
                 emptyMessage="No tienes favoritos guardados."
                 preserveCardSize
+                listId={GA4_PRODUCT_LISTS.favoritos_camisetas.id}
+                listName={GA4_PRODUCT_LISTS.favoritos_camisetas.name}
               />
             </div>
           )}
@@ -91,6 +94,8 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
                 promotionsByCap={promotionsByCap}
                 emptyMessage="No tienes favoritos guardados."
                 preserveCardSize
+                listId={GA4_PRODUCT_LISTS.favoritos_gorras.id}
+                listName={GA4_PRODUCT_LISTS.favoritos_gorras.name}
               />
             </div>
           )}
@@ -103,6 +108,8 @@ export default function FavoritesSection({ tshirts, caps, combos, comboAvailabil
                 emptyMessage="No tienes favoritos guardados."
                 preserveCardSize
                 availabilityByCombo={comboAvailability}
+                listId={GA4_PRODUCT_LISTS.favoritos_combos.id}
+                listName={GA4_PRODUCT_LISTS.favoritos_combos.name}
               />
             </div>
           )}

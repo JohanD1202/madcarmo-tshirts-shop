@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import CapGrid from '@/components/storefront/CapGrid'
+import { GA4_PRODUCT_LISTS } from '@/lib/analytics/ga4_product_list'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicCapsPage } from '@/lib/services/caps_service'
@@ -103,6 +104,8 @@ export default async function GorrasPage({ searchParams }: PageProps) {
         emptyMessage="Todavía no hay gorras publicadas."
         availabilityByVariantId={availabilityByVariantId}
         promotionsByCap={promotionsByCap}
+        listId={GA4_PRODUCT_LISTS.gorras.id}
+        listName={GA4_PRODUCT_LISTS.gorras.name}
       />
 
       <Pagination

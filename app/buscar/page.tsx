@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import ProductGrid from '@/components/storefront/ProductGrid'
+import { GA4_PRODUCT_LISTS } from '@/lib/analytics/ga4_product_list'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
@@ -114,6 +115,8 @@ export default async function BuscarPage({ searchParams }: PageProps) {
             promotionsByProduct={promotionsByProduct}
             emptyMessage={`No encontramos camisetas para "${q}".`}
             availabilityByVariantId={availabilityByVariantId}
+            listId={GA4_PRODUCT_LISTS.buscar.id}
+            listName={GA4_PRODUCT_LISTS.buscar.name}
           />
 
           <Pagination

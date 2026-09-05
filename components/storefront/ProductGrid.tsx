@@ -1,4 +1,6 @@
 import ProductCard from '@/components/ui/ProductCard'
+import ProductListView from '@/components/analytics/ProductListView'
+import { tshirtsToGa4ListItems } from '@/lib/analytics/ga4_product_list'
 import type { Promotion, Tshirt, VariantAvailability } from '@/types/database'
 
 type ProductGridProps = {
@@ -23,12 +25,17 @@ type ProductGridProps = {
   // ese ancho: si no entran 4 por fila, entran menos, nunca se encogen
   // para completar la fila.
   preserveCardSize?: boolean
+  // Medición GA4 (view_item_list): par estable { id, name } de la lista que
+  // representa esta grilla en ESTA superficie — ver GA4_PRODUCT_LISTS. Si no
+  // se pasan ambos, la grilla no emite ningún evento (comportamiento previo).
+  listId?: string
+  listName?: string
 }
 
 // Grid de resultados reutilizado por los listados de género (/hombre,
 // /mujer, /ninos, /unisex) y por /buscar — mismo layout y misma tarjeta
 // (ProductCard) en los dos casos, sin duplicar este bloque en cada página.
-export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByVariantId }: ProductGridProps) {
+export default function ProductGrid({ products, promotionsByProduct, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByVariantId, listId, listName }: ProductGridProps) {
   if (products.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -41,7 +48,15 @@ export default function ProductGrid({ products, promotionsByProduct, emptyMessag
     : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5'
 
   return (
-    <div className={gridClassName}>
+    <>
+      {listId && listName && (
+        <ProductListView
+          listId={listId}
+          listName={listName}
+          items={tshirtsToGa4ListItems(products, promotionsByProduct)}
+        />
+      )}
+      <div className={gridClassName}>
       {products.map((product, index) => (
         <ProductCard
           key={product.id}
@@ -58,6 +73,7 @@ export default function ProductGrid({ products, promotionsByProduct, emptyMessag
           availabilityByVariantId={availabilityByVariantId}
         />
       ))}
-    </div>
+      </div>
+    </>
   )
 }

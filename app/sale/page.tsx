@@ -4,6 +4,8 @@ import ProductCard from '@/components/ui/ProductCard'
 import CapGrid from '@/components/storefront/CapGrid'
 import ComboGrid from '@/components/storefront/ComboGrid'
 import Pagination from '@/components/storefront/Pagination'
+import ProductListView from '@/components/analytics/ProductListView'
+import { GA4_PRODUCT_LISTS, tshirtsToGa4ListItems } from '@/lib/analytics/ga4_product_list'
 import { getSaleTshirtsPage, type SortedTshirtsPageResult } from '@/lib/services/tshirts_service'
 import { getSaleCapsPage } from '@/lib/services/caps_service'
 import { getSaleCombosPage } from '@/lib/services/combos_service'
@@ -193,6 +195,11 @@ export default async function SalePage({ searchParams }: PageProps) {
           {products.length > 0 && (
             <>
               <h2 className="text-2xl mt-10">Camisetas</h2>
+              <ProductListView
+                listId={GA4_PRODUCT_LISTS.sale_camisetas.id}
+                listName={GA4_PRODUCT_LISTS.sale_camisetas.name}
+                items={tshirtsToGa4ListItems(products, promotionsByProduct)}
+              />
               <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5">
                 {products.map((product, index) => (
                   <ProductCard
@@ -222,6 +229,8 @@ export default async function SalePage({ searchParams }: PageProps) {
                 emptyMessage=""
                 availabilityByVariantId={capAvailabilityByVariantId}
                 promotionsByCap={promotionsByCap}
+                listId={GA4_PRODUCT_LISTS.sale_gorras.id}
+                listName={GA4_PRODUCT_LISTS.sale_gorras.name}
               />
             </>
           )}
@@ -234,6 +243,8 @@ export default async function SalePage({ searchParams }: PageProps) {
                 emptyMessage=""
                 availabilityByCombo={availabilityByCombo}
                 promotionsByCombo={promotionsByCombo}
+                listId={GA4_PRODUCT_LISTS.sale_combos.id}
+                listName={GA4_PRODUCT_LISTS.sale_combos.name}
               />
             </>
           )}

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import ProductGrid from '@/components/storefront/ProductGrid'
+import { GA4_PRODUCT_LISTS } from '@/lib/analytics/ga4_product_list'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicTshirtsPage } from '@/lib/services/tshirts_service'
@@ -96,6 +97,8 @@ export default async function HombrePage({ searchParams }: PageProps) {
         promotionsByProduct={promotionsByProduct}
         emptyMessage="No hay camisetas disponibles en esta colección todavía."
         availabilityByVariantId={availabilityByVariantId}
+        listId={GA4_PRODUCT_LISTS.hombre.id}
+        listName={GA4_PRODUCT_LISTS.hombre.name}
       />
 
       <Pagination

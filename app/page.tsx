@@ -1,6 +1,9 @@
 import Link from 'next/link'
 import HeroSection from '@/components/home/HeroSection'
 import ProductCard from '@/components/ui/ProductCard'
+import ProductListView from '@/components/analytics/ProductListView'
+import PromotionView from '@/components/analytics/PromotionView'
+import { GA4_PRODUCT_LISTS, tshirtsToGa4ListItems, type Ga4ProductListKey } from '@/lib/analytics/ga4_product_list'
 import { getPublicTshirtsPage, getSaleTshirtsPage } from '@/lib/services/tshirts_service'
 import { getActivePromotionsForProducts } from '@/lib/services/promotions_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
@@ -13,7 +16,16 @@ export const revalidate = 60
 
 const SECTION_SIZE = 8
 
-type Section = { title: string; subtitle: string; href: string; products: Tshirt[] }
+type Section = {
+  title: string
+  subtitle: string
+  href: string
+  products: Tshirt[]
+  // Lista GA4 (view_item_list) que representa esta sección del Home — cada
+  // sección del Home es su propia lista, distinta de la del listado
+  // completo (/hombre, /sale…). Ver GA4_PRODUCT_LISTS.
+  listKey: Ga4ProductListKey
+}
 
 export default async function Home() {
   const [hombreId, mujerId, ninosId, unisexId] = await Promise.all([
@@ -39,11 +51,11 @@ export default async function Home() {
   const heroMedia = activeCampaign ? await getCampaignHeroMedia(activeCampaign.id) : []
 
   const sections: Section[] = [
-    { title: 'Hombre', subtitle: 'Cortes modernos, estilo auténtico', href: '/hombre', products: hombre.items },
-    { title: 'Mujer', subtitle: 'Diseños únicos, oversized por naturaleza', href: '/mujer', products: mujer.items },
-    { title: 'Niños', subtitle: 'Comodidad y diseños divertidos', href: '/ninos', products: ninos.items },
-    { title: 'Unisex', subtitle: 'Estilo sin distinción de género', href: '/unisex', products: unisex.items },
-    { title: 'Sale', subtitle: 'Descuentos por tiempo limitado', href: '/sale', products: sale.items },
+    { title: 'Hombre', subtitle: 'Cortes modernos, estilo auténtico', href: '/hombre', products: hombre.items, listKey: 'home_hombre' },
+    { title: 'Mujer', subtitle: 'Diseños únicos, oversized por naturaleza', href: '/mujer', products: mujer.items, listKey: 'home_mujer' },
+    { title: 'Niños', subtitle: 'Comodidad y diseños divertidos', href: '/ninos', products: ninos.items, listKey: 'home_ninos' },
+    { title: 'Unisex', subtitle: 'Estilo sin distinción de género', href: '/unisex', products: unisex.items, listKey: 'home_unisex' },
+    { title: 'Sale', subtitle: 'Descuentos por tiempo limitado', href: '/sale', products: sale.items, listKey: 'home_sale' },
   ]
 
   // Resolución de promociones para las secciones por género juntas (Sale ya
@@ -80,6 +92,20 @@ export default async function Home() {
         heroSubtitle={activeCampaign?.hero_subtitle ?? null}
       />
 
+      {/* view_promotion — SOLO cuando el Hero muestra un creative real de una
+          campaña temática vigente (con Heroes subidos). "normal" es la base
+          permanente de la tienda, no una promoción; sin Heroes, HeroSection
+          cae al video estático por defecto — tampoco es una promoción. */}
+      {activeCampaign && activeCampaign.campaign_type !== 'normal' && heroMedia.length > 0 && (
+        <PromotionView
+          promotion_id={activeCampaign.id}
+          promotion_name={activeCampaign.name}
+          creative_name={activeCampaign.hero_title ?? activeCampaign.name}
+          creative_slot="home_hero"
+          location_id="home"
+        />
+      )}
+
       {sections.map((section) => (
         section.products.length > 0 && (
           <section key={section.title} className="max-w-7xl mx-auto px-6 py-16">
@@ -95,6 +121,12 @@ export default async function Home() {
                 Ver todo
               </Link>
             </div>
+
+            <ProductListView
+              listId={GA4_PRODUCT_LISTS[section.listKey].id}
+              listName={GA4_PRODUCT_LISTS[section.listKey].name}
+              items={tshirtsToGa4ListItems(section.products, promotionsByProduct)}
+            />
 
             <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8">
               {section.products.map((product) => (

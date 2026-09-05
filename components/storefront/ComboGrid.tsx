@@ -1,4 +1,6 @@
 import ComboCard from '@/components/ui/ComboCard'
+import ProductListView from '@/components/analytics/ProductListView'
+import { combosToGa4ListItems } from '@/lib/analytics/ga4_product_list'
 import type { Combo, ComboAvailability, Promotion } from '@/types/database'
 
 type ComboGridProps = {
@@ -24,12 +26,17 @@ type ComboGridProps = {
   // ComboCard a precio base, igual que antes. Mismo contrato que
   // CapGrid.promotionsByCap.
   promotionsByCombo?: Map<string, Promotion[]>
+  // Medición GA4 (view_item_list): par estable { id, name } de la lista que
+  // representa esta grilla en ESTA superficie — ver GA4_PRODUCT_LISTS. Si no
+  // se pasan ambos, la grilla no emite ningún evento (comportamiento previo).
+  listId?: string
+  listName?: string
 }
 
 // Reducido de CapGrid.tsx (ver ese archivo) para Combo[] en vez de Cap[]:
 // mismo layout de grilla, renderizando ComboCard en vez de CapCard. Usado
 // por /combos y por "Combos favoritos" (FavoritesSection.tsx).
-export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByCombo, promotionsByCombo }: ComboGridProps) {
+export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, preserveCardSize = false, availabilityByCombo, promotionsByCombo, listId, listName }: ComboGridProps) {
   if (combos.length === 0) {
     return <div className="text-gray-400 dark:text-gray-500 py-16 text-center">{emptyMessage}</div>
   }
@@ -41,7 +48,15 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, pres
     : 'grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-8 pt-5'
 
   return (
-    <div className={gridClassName}>
+    <>
+      {listId && listName && (
+        <ProductListView
+          listId={listId}
+          listName={listName}
+          items={combosToGa4ListItems(combos, promotionsByCombo)}
+        />
+      )}
+      <div className={gridClassName}>
       {combos.map((combo, index) => (
         <ComboCard
           key={combo.id}
@@ -58,6 +73,7 @@ export default function ComboGrid({ combos, emptyMessage, preloadCount = 4, pres
           availability={availabilityByCombo?.get(combo.id)}
         />
       ))}
-    </div>
+      </div>
+    </>
   )
 }

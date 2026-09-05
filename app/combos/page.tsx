@@ -1,5 +1,6 @@
 import type { Metadata } from 'next'
 import ComboGrid from '@/components/storefront/ComboGrid'
+import { GA4_PRODUCT_LISTS } from '@/lib/analytics/ga4_product_list'
 import CategoryFilterBar from '@/components/storefront/CategoryFilterBar'
 import Pagination from '@/components/storefront/Pagination'
 import { getSortedPublicCombosPage } from '@/lib/services/combos_service'
@@ -101,6 +102,8 @@ export default async function CombosPage({ searchParams }: PageProps) {
         emptyMessage="Todavía no hay combos publicados."
         availabilityByCombo={availabilityByCombo}
         promotionsByCombo={promotionsByCombo}
+        listId={GA4_PRODUCT_LISTS.combos.id}
+        listName={GA4_PRODUCT_LISTS.combos.name}
       />
 
       <Pagination

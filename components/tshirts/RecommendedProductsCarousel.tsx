@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { Promotion, Tshirt, VariantAvailability } from '@/types/database'
 import ProductCard from '@/components/ui/ProductCard'
+import ProductListView from '@/components/analytics/ProductListView'
+import { GA4_PRODUCT_LISTS, tshirtsToGa4ListItems } from '@/lib/analytics/ga4_product_list'
 
 const AUTOPLAY_INTERVAL_MS = 10000
 const PAGE_SIZE = 4
@@ -185,6 +187,13 @@ export default function RecommendedProductsCarousel({
       onFocus={() => setPaused(true)}
       onBlur={() => setPaused(false)}
     >
+      {/* view_item_list — se usan los `products` reales, nunca los clones del
+          loop de `extendedProducts`. ProductListView no renderiza nada. */}
+      <ProductListView
+        listId={GA4_PRODUCT_LISTS.recomendados.id}
+        listName={GA4_PRODUCT_LISTS.recomendados.name}
+        items={tshirtsToGa4ListItems(products, promotionsByProduct)}
+      />
       <div
         ref={trackRef}
         className={`no-scrollbar flex gap-4 sm:gap-8 overflow-x-auto overflow-y-hidden snap-x snap-mandatory ${loop ? '' : 'justify-center'}`}
