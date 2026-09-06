@@ -16,7 +16,7 @@ export default function AnalyticsFunnel({ steps }: { steps: AnalyticsFunnelStep[
   return (
     <section className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
       <h2 className="text-lg font-semibold mb-1">Embudo de compra</h2>
-      <p className="text-xs text-gray-400 dark:text-gray-500 mb-6">
+      <p className="text-xs text-gray-500 dark:text-gray-400 mb-6">
         El porcentaje es respecto al paso anterior, no una conversión de usuario de principio a fin.
         El recuento de <strong>eventos</strong> y el de <strong>usuarios</strong> son métricas
         distintas.

@@ -31,7 +31,7 @@ export default function AnalyticsKpiGrid({ kpis }: { kpis: AnalyticsKpis }) {
           <p className="text-sm text-gray-500 dark:text-gray-400 mb-1">{card.label}</p>
           <p className="text-3xl font-semibold tabular-nums break-words">{card.value}</p>
           {card.hint && (
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{card.hint}</p>
+            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">{card.hint}</p>
           )}
         </div>
       ))}
