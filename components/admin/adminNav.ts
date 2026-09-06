@@ -1,5 +1,6 @@
 import {
   LayoutDashboard,
+  BarChart3,
   Users,
   Package,
   RotateCcw,
@@ -24,6 +25,7 @@ export type AdminNavLink = { href: string; label: string; icon: LucideIcon }
 // reordenar el resto.
 export const ADMIN_NAV_LINKS: AdminNavLink[] = [
   { href: '/admin', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
   { href: '/admin/clientes', label: 'Clientes', icon: Users },
   { href: '/admin/pedidos', label: 'Pedidos', icon: Package },
   { href: '/admin/stock', label: 'Stock', icon: Warehouse },
