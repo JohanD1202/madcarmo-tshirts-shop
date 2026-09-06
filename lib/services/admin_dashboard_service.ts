@@ -9,6 +9,7 @@ import { getAdminStockProductsPage } from '@/lib/services/stock_service'
 import { getAdminPqrsfPage } from '@/lib/services/pqrsf_service'
 import { getAdminReturnsPage } from '@/lib/services/return_service'
 import { getActiveCampaign, getCampaigns } from '@/lib/services/campaigns_service'
+import { getDashboardStats, type DashboardStats } from '@/lib/services/dashboard_service'
 import { RETURN_ACTIVE_STATUSES } from '@/lib/returns/return_constants'
 
 import {
@@ -77,6 +78,9 @@ export type DashboardData = {
   range: DashboardRange
   greeting: string
   generatedAt: string
+  // Totales globales del catálogo y de administración (no dependen del
+  // período). Reutiliza getDashboardStats() tal cual.
+  overview: { ok: true; stats: DashboardStats } | { ok: false }
   commercial: DashboardCommercial | { ok: false }
   activity: { ok: true; events: ActivityEvent[] } | { ok: false }
   attention: { ok: true; alerts: DashboardAlert[] } | { ok: false }
@@ -389,10 +393,11 @@ export async function getAdminDashboard(period: DashboardPeriod): Promise<Dashbo
   const [campaignsListR, activeCampaignR] = await Promise.allSettled([getCampaigns(), getActiveCampaign()])
   const campaignsList = campaignsListR.status === 'fulfilled' ? campaignsListR.value : []
 
-  const [commercialR, activityR, attentionR] = await Promise.allSettled([
+  const [commercialR, activityR, attentionR, overviewR] = await Promise.allSettled([
     loadCommercial(range),
     loadActivity(),
     loadAttention(now, campaignsList),
+    getDashboardStats(),
   ])
 
   const commercial = commercialR.status === 'fulfilled' ? commercialR.value : null
@@ -451,6 +456,8 @@ export async function getAdminDashboard(period: DashboardPeriod): Promise<Dashbo
     range,
     greeting: dashboardGreeting(range.now),
     generatedAt: range.now,
+    overview:
+      overviewR.status === 'fulfilled' ? { ok: true, stats: overviewR.value } : { ok: false },
     commercial: commercial
       ? {
           ok: true,

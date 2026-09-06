@@ -20,6 +20,7 @@ import TopProductsCard from '@/components/admin/dashboard/TopProductsCard'
 import SalesByTypeCard from '@/components/admin/dashboard/SalesByTypeCard'
 import ActiveCampaignCard from '@/components/admin/dashboard/ActiveCampaignCard'
 import QuickActions from '@/components/admin/dashboard/QuickActions'
+import AdminOverviewGrid from '@/components/admin/dashboard/AdminOverviewGrid'
 
 // El Dashboard es una pantalla de control: RESUME, DETECTA y DA ACCESO
 // RÁPIDO. Cada sección se carga de forma aislada en el servicio
@@ -66,6 +67,20 @@ export default async function AdminDashboardPage({
           <KpiGrid kpis={data.commercial.kpis} period={period} />
         ) : (
           <SectionError title="Resumen" />
+        )}
+      </section>
+
+      {/* 2b · Resumen administrativo — totales globales del catálogo (no
+          dependen del período). Complementa los KPIs comerciales sin
+          reemplazar las secciones de Camisetas/Gorras/Combos/etc. */}
+      <section>
+        <h2 className="text-base sm:text-lg font-semibold text-gray-900 dark:text-gray-100 mb-3">
+          Resumen administrativo
+        </h2>
+        {data.overview.ok ? (
+          <AdminOverviewGrid stats={data.overview.stats} />
+        ) : (
+          <SectionError title="Resumen administrativo" />
         )}
       </section>
 

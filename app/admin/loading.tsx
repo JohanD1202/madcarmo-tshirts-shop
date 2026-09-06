@@ -28,6 +28,18 @@ export default function LoadingDashboard() {
         </div>
       </div>
 
+      <div>
+        <div className={`h-5 w-44 ${pulse} mb-3`} />
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 8 }).map((_, i) => (
+            <div key={i} className={`${block} p-4 sm:p-5`}>
+              <div className={`h-3 w-20 ${pulse} mb-3`} />
+              <div className={`h-7 w-16 ${pulse}`} />
+            </div>
+          ))}
+        </div>
+      </div>
+
       <div className="grid gap-4 lg:grid-cols-3">
         <div className={`${block} p-6 lg:col-span-2 h-64`} />
         <div className={`${block} p-6 h-64`} />
