@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { WompiCheckoutPayload } from '@/types/database'
 import type { Ga4Item } from './ga4_dataclayer'
 import { sendGa4MeasurementEvent } from './ga4_measurement_protocol_client'
@@ -22,6 +21,15 @@ import { sendGa4MeasurementEvent } from './ga4_measurement_protocol_client'
 // customer_name/customer_email/customer_document/customer_phone/
 // shipping_address ni ningún otro dato identificable, aunque estén en el
 // mismo objeto.
+//
+// CONSENTIMIENTO DE ANALÍTICA: `clientId` llega desde
+// payment_attempts.ga_client_id, que solo se puebla si el comprador aceptó
+// la medición en el navegador (getGa4Identity() está gateada por
+// hasAnalyticsConsent(), ver lib/analytics/ga4_identity.ts). Por eso este
+// módulo trata "sin clientId" como "sin consentimiento" y NO envía el
+// evento — ya no se genera un client_id aleatorio de reemplazo. Si el
+// comprador aceptó, el purchase se envía con su client_id real. La lógica
+// de pago y de finalización del pedido no depende de esto en absoluto.
 export type SendGa4PurchaseEventInput = {
   orderReference: string
   clientId: string | null
@@ -50,15 +58,19 @@ function toGa4Item(item: WompiCheckoutPayload['items'][number]): Ga4Item {
 export async function sendGa4PurchaseEvent(input: SendGa4PurchaseEventInput): Promise<void> {
   const { orderReference, clientId, sessionId, checkoutPayload } = input
 
-  // Sin client_id capturado (bloqueador, sin consentimiento, timeout): se
-  // genera uno aleatorio para que el evento de todas formas se pueda
-  // enviar — mejor un purchase sin atribución de sesión que ninguno.
-  // session_id NUNCA se inventa: sin uno real, se omite del payload (GA4
-  // simplemente no podrá asociar el evento a una sesión existente).
-  const finalClientId = clientId || randomUUID()
+  // Sin client_id = sin consentimiento de analítica (o captura fallida): NO
+  // se envía el `purchase` a GA4. El pedido ya está creado, pagado y con su
+  // stock consumido — esto no lo afecta. session_id NUNCA se inventa: sin
+  // uno real, se omite del payload.
+  if (!clientId) {
+    console.log('[ga4-mp] purchase no enviado: sin client_id (sin consentimiento de analítica)', {
+      order: orderReference,
+    })
+    return
+  }
 
   await sendGa4MeasurementEvent({
-    client_id: finalClientId,
+    client_id: clientId,
     events: [
       {
         name: 'purchase',

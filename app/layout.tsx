@@ -18,10 +18,12 @@ import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
 import { getCurrentUser, getProfileByUserId } from '@/lib/auth/get_current_user'
 import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
+import { CONSENT_COOKIE_NAME, parseConsentCookieValue } from '@/lib/constants/consent'
 import {
   GoogleTagManagerScript,
   GoogleTagManagerNoScript,
 } from '@/components/analytics/GoogleTagManager'
+import CookieBanner from '@/components/consent/CookieBanner'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -77,6 +79,10 @@ export default async function RootLayout({
   // diferencia entre servidor y cliente que reconciliar.
   const cookieStore = await cookies()
   const initialTheme = cookieStore.get(THEME_COOKIE_NAME)?.value === 'dark' ? 'dark' : 'light'
+  // Estado del consentimiento de cookies leído server-side (misma idea que
+  // el tema): el HTML inicial ya sabe si mostrar el aviso o no, sin parpadeo
+  // para quien ya decidió. Ver components/consent/CookieBanner.tsx.
+  const initialConsent = parseConsentCookieValue(cookieStore.get(CONSENT_COOKIE_NAME)?.value)
 
   return (
     <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
@@ -124,6 +130,10 @@ export default async function RootLayout({
             </ToastProvider>
           </CartProvider>
         </ThemeProvider>
+
+        {/* AVISO DE COOKIES — barra inferior, no modal. No depende de ningún
+            provider de arriba. */}
+        <CookieBanner initialState={initialConsent} />
       </body>
     </html>
   )

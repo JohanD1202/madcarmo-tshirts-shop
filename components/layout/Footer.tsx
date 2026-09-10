@@ -7,6 +7,7 @@ import FooterAccordion from './FooterAccordion'
 import FooterBenefits from './FooterBenefits'
 import PaymentMethodsRow from './PaymentMethodsRow'
 import NewsletterSubscribeForm from '@/components/newsletter/NewsletterSubscribeForm'
+import CookieSettingsButton from '@/components/consent/CookieSettingsButton'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 
@@ -123,6 +124,8 @@ export default function Footer({ navData }: FooterProps) {
 
             <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
               <Link href="/politicas#tratamiento-datos" className="hover:text-black dark:hover:text-white transition">Tratamiento de datos</Link>
+              <Link href="/politicas#cookies" className="hover:text-black dark:hover:text-white transition">Política de cookies</Link>
+              <CookieSettingsButton />
               <Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-white transition">Términos y condiciones</Link>
               <Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-white transition">Política de entregas y devoluciones</Link>
             </FooterAccordion>

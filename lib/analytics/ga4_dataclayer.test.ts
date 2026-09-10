@@ -1,6 +1,16 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { CartItem } from '@/types/cart'
-import { cartItemToGa4Item, pushAddToCart, pushBeginCheckout, pushViewCart, pushViewItem } from './ga4_dataclayer'
+
+// Gate de consentimiento: por defecto se simula "aceptado" para que los
+// tests de comportamiento de los eventos sigan aplicando; el bloque
+// "consentimiento" de más abajo lo alterna a false.
+const { hasAnalyticsConsentMock } = vi.hoisted(() => ({ hasAnalyticsConsentMock: vi.fn(() => true) }))
+vi.mock('@/lib/consent/consent_store', () => ({
+  hasAnalyticsConsent: hasAnalyticsConsentMock,
+}))
+
+const { cartItemToGa4Item, pushAddToCart, pushBeginCheckout, pushViewCart, pushViewItem, pushViewItemList, pushViewPromotion } =
+  await import('./ga4_dataclayer')
 
 function item(overrides: Partial<CartItem> = {}): CartItem {
   return {
@@ -29,6 +39,7 @@ function dataLayer(): Record<string, unknown>[] {
 
 beforeEach(() => {
   ;(globalThis as { window?: unknown }).window = { dataLayer: undefined }
+  hasAnalyticsConsentMock.mockReturnValue(true)
 })
 
 describe('cartItemToGa4Item', () => {
@@ -112,5 +123,31 @@ describe('pushViewItem / pushAddToCart / pushViewCart / pushBeginCheckout', () =
   it('nunca lanza si window/dataLayer no existen (SSR / entorno sin navegador)', () => {
     ;(globalThis as { window?: unknown }).window = undefined
     expect(() => pushViewItem({ item_id: 'MDC-0001', item_name: 'X', item_category: 'tshirt', price: 100 })).not.toThrow()
+  })
+})
+
+describe('gate de consentimiento', () => {
+  it('sin consentimiento de analítica NO se empuja NINGÚN evento al dataLayer', () => {
+    hasAnalyticsConsentMock.mockReturnValue(false)
+
+    pushViewItem({ item_id: 'MDC-0001', item_name: 'X', item_category: 'tshirt', price: 100 })
+    pushAddToCart(cartItemToGa4Item(item()))
+    pushViewCart([cartItemToGa4Item(item())], 59900)
+    pushBeginCheckout([cartItemToGa4Item(item())], 59900)
+    pushViewItemList({ listId: 'home', listName: 'Home', items: [{ ...cartItemToGa4Item(item()), index: 0 }] })
+    pushViewPromotion({ promotion_id: 'promo-1', promotion_name: 'Campaña' })
+
+    expect(dataLayer()).toBeUndefined()
+  })
+
+  it('al conceder el consentimiento los eventos vuelven a empujarse', () => {
+    hasAnalyticsConsentMock.mockReturnValue(false)
+    pushViewItem({ item_id: 'MDC-0001', item_name: 'X', item_category: 'tshirt', price: 100 })
+    expect(dataLayer()).toBeUndefined()
+
+    hasAnalyticsConsentMock.mockReturnValue(true)
+    pushViewItem({ item_id: 'MDC-0001', item_name: 'X', item_category: 'tshirt', price: 100 })
+    expect(dataLayer()).toHaveLength(2)
+    expect(dataLayer()[1].event).toBe('view_item')
   })
 })
