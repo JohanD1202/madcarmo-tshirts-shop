@@ -2,6 +2,7 @@
 
 import { Trash2 } from 'lucide-react'
 import type { Category, Gender, Tag } from '@/types/database'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import BulkCapImagesManager, { type DraftImage } from './BulkCapImagesManager'
 import CapFieldOverridesPanel, { type DraftCapOverrides } from './CapFieldOverridesPanel'
 import type { BulkCapGlobalConfig } from './BulkCapGlobalConfigForm'
@@ -86,12 +87,11 @@ export default function BulkCapCard({
 
       <div>
         <label className="block text-xs font-medium mb-1">Descripción</label>
-        <textarea
+        <RichTextDescriptionEditor
           value={card.description}
-          onChange={(e) => onChange({ ...card, description: e.target.value })}
+          onChange={(html) => onChange({ ...card, description: html })}
           placeholder="Descripción de la gorra..."
           rows={2}
-          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
         />
       </div>
 

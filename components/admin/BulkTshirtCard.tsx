@@ -2,6 +2,7 @@
 
 import { Trash2 } from 'lucide-react'
 import type { Category, Gender, Promotion, Tag } from '@/types/database'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import BulkTshirtImagesManager, { type DraftImage } from './BulkTshirtImagesManager'
 import TshirtFieldOverridesPanel, { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
 import type { BulkGlobalConfig } from './BulkGlobalConfigForm'
@@ -89,12 +90,11 @@ export default function BulkTshirtCard({
 
       <div>
         <label className="block text-xs font-medium mb-1">Descripción</label>
-        <textarea
+        <RichTextDescriptionEditor
           value={card.description}
-          onChange={(e) => onChange({ ...card, description: e.target.value })}
+          onChange={(html) => onChange({ ...card, description: html })}
           placeholder="Descripción de la camiseta..."
           rows={2}
-          className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
         />
       </div>
 
