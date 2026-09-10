@@ -7,11 +7,13 @@ import { Fredoka } from 'next/font/google'
 import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { NewsletterModalProvider } from '@/contexts/NewsletterModalContext'
+import { SurveyModalProvider } from '@/contexts/SurveyModalContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
+import SurveyModal from '@/components/survey/SurveyModal'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getSaleMenu } from '@/lib/services/sale_menu_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
@@ -118,6 +120,7 @@ export default async function RootLayout({
               <FavoritesProvider>
                 <CartDrawerProvider>
                   <NewsletterModalProvider>
+                   <SurveyModalProvider>
                     {/* HEADER GLOBAL */}
                     <Header
                       navData={navData}
@@ -141,6 +144,12 @@ export default async function RootLayout({
 
                     {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
                     <NewsletterPromo config={newsletterPromoConfig} />
+
+                    {/* MODAL DE ENCUESTA DE SATISFACCIÓN — montado una sola
+                        vez; lo abre cualquier trigger vía useSurveyModal()
+                        (hoy: Centro de Ayuda -> "Encuesta"). */}
+                    <SurveyModal />
+                   </SurveyModalProvider>
                   </NewsletterModalProvider>
                 </CartDrawerProvider>
               </FavoritesProvider>

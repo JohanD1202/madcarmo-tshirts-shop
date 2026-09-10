@@ -6,6 +6,7 @@ import {
   Package,
   ShoppingBag,
   MessageCircle,
+  MessageSquareText,
   RotateCcw,
   Ruler,
   Truck,
@@ -13,6 +14,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import SizeGuideModal from '@/components/tshirts/SizeGuideModal'
+import { useSurveyModal } from '@/contexts/SurveyModalContext'
 
 // Centro de Ayuda — capa puramente visual + de navegación. Reutiliza el
 // lenguaje de cards del resto del storefront (rounded-2xl + border + p-5,
@@ -112,6 +114,10 @@ function SectionHeading({ children }: { children: React.ReactNode }) {
 
 export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: boolean }) {
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false)
+  // Reutiliza el modal de encuesta global (montado en app/layout.tsx). El
+  // botón "Encuesta" no navega: abre exactamente el mismo componente que
+  // cualquier otra ubicación del sitio, vía el contexto compartido.
+  const { open: openSurvey } = useSurveyModal()
 
   // Cards que apuntan a /mi-cuenta/*: con sesión navegan directo; sin
   // sesión pasan primero por /login llevando el destino en ?next=, el mismo
@@ -188,6 +194,14 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
             title="Mi Cuenta"
             subtitle={['Administra tus preferencias']}
             href={accountHref('/mi-cuenta')}
+          />
+          {/* Abre el modal de encuesta (no navega). Mismo componente HelpCard
+              con `onClick` — no se duplica el formulario ni el modal. */}
+          <HelpCard
+            icon={MessageSquareText}
+            title="Encuesta"
+            subtitle={['Cuéntanos tu experiencia']}
+            onClick={openSurvey}
           />
         </Column>
       </section>
