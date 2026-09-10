@@ -14,6 +14,7 @@ import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
 import SurveyModal from '@/components/survey/SurveyModal'
+import SurveyPromoBar from '@/components/survey/SurveyPromoBar'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getSaleMenu } from '@/lib/services/sale_menu_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
@@ -145,9 +146,12 @@ export default async function RootLayout({
                     {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
                     <NewsletterPromo config={newsletterPromoConfig} />
 
-                    {/* MODAL DE ENCUESTA DE SATISFACCIÓN — montado una sola
-                        vez; lo abre cualquier trigger vía useSurveyModal()
-                        (hoy: Centro de Ayuda -> "Encuesta"). */}
+                    {/* ACCESO FLOTANTE (borde izquierdo, centrado vertical —
+                        espejo del aviso lateral del Newsletter) + MODAL DE
+                        ENCUESTA DE SATISFACCIÓN, montado una sola vez. Lo abre
+                        cualquier trigger vía useSurveyModal() (barra flotante
+                        y Centro de Ayuda -> "Encuesta"). */}
+                    <SurveyPromoBar />
                     <SurveyModal />
                    </SurveyModalProvider>
                   </NewsletterModalProvider>

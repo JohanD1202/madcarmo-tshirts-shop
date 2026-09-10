@@ -93,9 +93,18 @@ export default function SurveyForm() {
 
   const errorText = 'mt-1 text-xs text-red-600 dark:text-red-400'
   const legend = 'text-sm font-medium text-black dark:text-white'
-  const optionRow =
-    'flex items-start gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer'
-  const controlBox = 'mt-0.5 accent-black dark:accent-white shrink-0'
+
+  // Chip seleccionable: las opciones se distribuyen en fila (flex-wrap) y
+  // saltan de línea solas cuando no caben. El estado activo se comunica por
+  // relleno + borde (no solo por color). El <input> real va oculto pero
+  // sigue en el orden de tabulación y operable por teclado; el <label> lo
+  // envuelve, así que clic/tap y foco funcionan igual.
+  const chipClass = (selected: boolean) =>
+    `inline-flex cursor-pointer select-none items-center rounded-full border px-3 py-1.5 text-sm transition ${
+      selected
+        ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
+        : 'border-gray-300 text-gray-700 hover:border-gray-500 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-500'
+    }`
 
   return (
     <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-6">
@@ -109,21 +118,22 @@ export default function SurveyForm() {
       <fieldset>
         <legend className={legend}>¿Qué te motivaría a comprar?</legend>
         <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">Puedes elegir varias opciones.</p>
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           {PURCHASE_MOTIVATION_OPTIONS.map((option) => {
             const id = `${fieldId}-mot-${option.value}`
+            const selected = motivations.includes(option.value)
             return (
-              <label key={option.value} htmlFor={id} className={optionRow}>
+              <label key={option.value} htmlFor={id} className={chipClass(selected)}>
                 <input
                   id={id}
                   type="checkbox"
                   name="purchaseMotivations"
                   value={option.value}
-                  checked={motivations.includes(option.value)}
+                  checked={selected}
                   onChange={(event) => toggleMotivation(option.value, event.target.checked)}
-                  className={controlBox}
+                  className="sr-only"
                 />
-                <span>{option.label}</span>
+                {option.label}
               </label>
             )
           })}
@@ -136,24 +146,25 @@ export default function SurveyForm() {
       {/* Pregunta 2 — una sola opción */}
       <fieldset>
         <legend className={legend}>¿Encontraste lo que buscabas?</legend>
-        <div className="mt-2 flex flex-col gap-2">
+        <div className="mt-2 flex flex-wrap gap-2">
           {SEARCH_RESULT_OPTIONS.map((option) => {
             const id = `${fieldId}-search-${option.value}`
+            const selected = searchResult === option.value
             return (
-              <label key={option.value} htmlFor={id} className={optionRow}>
+              <label key={option.value} htmlFor={id} className={chipClass(selected)}>
                 <input
                   id={id}
                   type="radio"
                   name="searchResult"
                   value={option.value}
-                  checked={searchResult === option.value}
+                  checked={selected}
                   onChange={() => {
                     setSearchResult(option.value)
                     setFieldErrors((prev) => ({ ...prev, searchResult: undefined }))
                   }}
-                  className={controlBox}
+                  className="sr-only"
                 />
-                <span>{option.label}</span>
+                {option.label}
               </label>
             )
           })}
@@ -166,7 +177,9 @@ export default function SurveyForm() {
         <legend className={legend}>
           Del 0 al 10, ¿qué tan probable es que recomiendes nuestra marca?
         </legend>
-        <div className="mt-3 grid grid-cols-6 gap-1.5 sm:grid-cols-11">
+        {/* Fila con flex-wrap: en desktop las 11 casillas caben en una sola
+            línea; en móvil saltan de línea solas, sin desbordar el modal. */}
+        <div className="mt-3 flex flex-wrap gap-1.5">
           {NPS_VALUES.map((value) => {
             const id = `${fieldId}-nps-${value}`
             const selected = npsScore === value
@@ -174,7 +187,7 @@ export default function SurveyForm() {
               <label
                 key={value}
                 htmlFor={id}
-                className={`flex cursor-pointer items-center justify-center rounded-lg border py-2 text-sm tabular-nums transition ${
+                className={`flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg border text-sm tabular-nums transition sm:h-10 sm:w-10 ${
                   selected
                     ? 'border-black bg-black text-white dark:border-white dark:bg-white dark:text-black'
                     : 'border-gray-300 text-gray-700 hover:border-gray-500 dark:border-gray-700 dark:text-gray-300 dark:hover:border-gray-500'

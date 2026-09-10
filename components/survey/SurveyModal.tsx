@@ -69,10 +69,10 @@ export default function SurveyModal() {
         }`}
       />
 
-      {/* Centro-derecha en desktop (items-center + justify-end); centrado y a
-          ancho casi completo en móvil (justify-center). Nunca ocupa toda la
-          pantalla: max-w-md + max-h-[92vh] con scroll interno. */}
-      <div className="absolute inset-0 flex items-center justify-center p-4 sm:justify-end sm:p-6">
+      {/* Centrado en la pantalla (items-center + justify-center), igual que
+          NewsletterPromoModal. Nunca ocupa toda la pantalla: max-w-xl +
+          max-h-[92vh] con scroll interno. */}
+      <div className="absolute inset-0 flex items-center justify-center p-4 sm:p-6">
         <div
           ref={panelRef}
           role="dialog"
@@ -81,8 +81,8 @@ export default function SurveyModal() {
           aria-describedby="survey-modal-intro"
           tabIndex={-1}
           onClick={(event) => event.stopPropagation()}
-          className={`relative flex max-h-[92vh] w-full max-w-md flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none transition-all duration-300 ease-out motion-reduce:transition-none dark:bg-gray-900 ${
-            isOpen ? 'translate-x-0 scale-100 opacity-100' : 'translate-x-3 scale-95 opacity-0'
+          className={`relative flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl outline-none transition-all duration-300 ease-out motion-reduce:transition-none dark:bg-gray-900 ${
+            isOpen ? 'translate-y-0 scale-100 opacity-100' : 'translate-y-2 scale-95 opacity-0'
           }`}
         >
           <button
