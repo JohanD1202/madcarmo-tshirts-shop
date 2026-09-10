@@ -200,7 +200,7 @@ export default function HelpCenterView({ isAuthenticated }: { isAuthenticated: b
           <HelpCard title="Políticas de privacidad" href="/politicas#tratamiento-datos" />
         </Column>
         <Column>
-          <HelpCard title="Acerca de nuestra organización" />
+          <HelpCard title="Acerca de Madcarmo" href="/nosotros" />
           <HelpCard title="Términos y condiciones" href="/terminos-y-condiciones" />
         </Column>
         <Column>
