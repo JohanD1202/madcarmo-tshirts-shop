@@ -85,7 +85,24 @@ export default async function RootLayout({
   const initialConsent = parseConsentCookieValue(cookieStore.get(CONSENT_COOKIE_NAME)?.value)
 
   return (
-    <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
+    // `suppressHydrationWarning` SOLO en <html>: algunas extensiones del
+    // navegador de tipo "tag manager / analytics debugger" —Google Tag
+    // Assistant y su Companion— inyectan el atributo
+    // `data-tag-assistant-prod-present` directamente en <html> ANTES de que
+    // React hidrate. El HTML que emite este layout es determinista: el
+    // `className` sale únicamente de la cookie de tema leída server-side (sin
+    // `Date.now()`, `Math.random()`, `typeof window` ni datos del navegador en
+    // el render), y ese atributo NO aparece en ninguna parte del código del
+    // proyecto (verificado con grep en todo el repo). React no puede impedir
+    // que una extensión mute el DOM, así que se le indica que los atributos
+    // propios de ESTE elemento pueden diferir entre servidor y cliente. El
+    // flag es superficial: React sigue comparando `<body>` y todo el árbol
+    // hijo con normalidad, no enmascara ningún otro posible mismatch.
+    <html
+      lang="es"
+      className={initialTheme === 'dark' ? 'dark' : undefined}
+      suppressHydrationWarning
+    >
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
         {/* Google Tag Manager (noscript) — debe ir inmediatamente después de
             la apertura de <body>, según las instrucciones oficiales. */}

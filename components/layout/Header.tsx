@@ -407,31 +407,8 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           {/* `relative` es inofensivo para el resto de campañas (no tienen
               nada posicionado `absolute` adentro) — solo cobra efecto para
               Colombia, ver más abajo. */}
-          {/* 🔷 LOGO PRINCIPAL — versión IMAGEN (public/images/logo/logo.png).
-              Reemplaza al wordmark de texto "Madcarmo". Se conserva el mismo
-              <span relative shrink-0> como contenedor para que la decoración
-              de campaña "Colombia" (Image absolute right-full, más abajo)
-              siga anclada exactamente igual, y el mismo <Link href="/"> para
-              no alterar navegación ni comportamiento. */}
-          <span className="relative shrink-0 inline-flex items-center">
-            {/* ⬇️ CÓDIGO ANTERIOR DEL LOGO — BACKUP, NO ELIMINAR.
-                Logo basado en texto. Para restaurarlo: descomentar la línea
-                <Link> de abajo, borrar el bloque <Link>/<Image> nuevo, y
-                devolver a este <span> las clases
-                "text-3xl font-semibold tracking-[0.1em]".
+          <span className="relative text-3xl font-semibold tracking-[0.1em] shrink-0">
             <Link href="/">Madcarmo</Link>
-            */}
-            <Link href="/" aria-label="Madcarmo — Ir al inicio" className="inline-flex items-center">
-              <Image
-                src="/images/logo/logo.png"
-                alt="Madcarmo"
-                width={500}
-                height={500}
-                loading="eager"
-                sizes="(max-width: 1024px) 48px, 56px"
-                className="h-12 w-auto object-contain lg:h-14"
-              />
-            </Link>
             {/* Colombia: la bandera se saca del flujo del flex (absolute,
                 anclada al borde izquierdo de este <span>) para que el logo
                 sea el único elemento que participa del `justify-center` de
@@ -541,31 +518,12 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
         </div>
 
         {/* 🔹 CENTRO: logo, centrado de verdad respecto al header */}
-        {/* ⬇️ CÓDIGO ANTERIOR DEL LOGO MÓVIL — BACKUP, NO ELIMINAR.
-            Wordmark de texto. Para restaurarlo: descomentar este bloque y
-            borrar el <Link>/<Image> nuevo de abajo.
         <Link
           href="/"
           className="absolute left-1/2 -translate-x-1/2 max-w-[50vw] overflow-hidden text-ellipsis whitespace-nowrap text-base font-semibold tracking-normal"
           style={{ fontFamily: 'Fredoka' }}
         >
           Madcarmo
-        </Link>
-        */}
-        <Link
-          href="/"
-          aria-label="Madcarmo — Ir al inicio"
-          className="absolute left-1/2 -translate-x-1/2 inline-flex items-center"
-        >
-          <Image
-            src="/images/logo/logo.png"
-            alt="Madcarmo"
-            width={500}
-            height={500}
-            loading="eager"
-            sizes="36px"
-            className="h-9 w-auto object-contain"
-          />
         </Link>
 
         {/* 🔹 DERECHA: modo oscuro, carrito, favoritos, perfil */}
