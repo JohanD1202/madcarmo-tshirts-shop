@@ -23,6 +23,7 @@ const STATIC_PATHS = [
   '/gorras',
   '/combos',
   '/sale',
+  '/nosotros',
   '/contacto',
   '/centro-de-ayuda',
   '/como-comprar',

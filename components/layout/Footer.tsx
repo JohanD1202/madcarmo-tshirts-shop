@@ -104,10 +104,10 @@ export default function Footer({ navData }: FooterProps) {
             </FooterAccordion>
 
             <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
-              {/* Sin página propia todavía (ver requisito "no debe navegar a
-                  ninguna página, dejar preparado para futura implementación"):
-                  span, no Link, para no crear un href roto. */}
-              <span className="cursor-default text-gray-500">Acerca de Madcarmo</span>
+              {/* Ya existe la página /nosotros ("Acerca de nuestra organización"):
+                  se enlaza con el mismo patrón de <Link> + estilos hover que el
+                  resto de este footer. */}
+              <Link href="/nosotros" className="hover:text-black dark:hover:text-white transition">Acerca de Madcarmo</Link>
             </FooterAccordion>
 
             <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>

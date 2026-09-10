@@ -35,7 +35,7 @@ export default function PoliticasPage() {
       <div className="flex flex-col gap-12">
         <Section id="tratamiento-datos" title="1. Política de Tratamiento de Datos Personales (Habeas Data)">
           <p>
-            MADCARMO respeta el derecho de todas las personas a conocer, actualizar y
+            Madcarmo respeta el derecho de todas las personas a conocer, actualizar y
             rectificar la información que se haya recogido sobre ellas, así como los demás derechos, libertades y
             garantías constitucionales referidas en el artículo 15 de la Constitución Política de Colombia y
             desarrolladas por la Ley 1581 de 2012 y su decreto reglamentario, el Decreto 1377 de 2013. Esta política
