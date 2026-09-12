@@ -1,7 +1,29 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
+// Modo mantenimiento (503). OPT-IN por variable de entorno: con
+// MAINTENANCE_MODE sin definir (estado por defecto, siempre) este bloque es
+// inerte y el proxy se comporta EXACTAMENTE igual que antes. Cuando se activa
+// (MAINTENANCE_MODE=1), todo el tráfico de páginas se reescribe a
+// /mantenimiento con estado HTTP 503 + Retry-After, EXCEPTO la propia
+// /mantenimiento y las rutas /api/* (para no cortar webhooks de pago / cron
+// durante la ventana). Los assets estáticos ya quedan fuera por el `matcher`
+// de abajo.
+const MAINTENANCE_MODE =
+  process.env.MAINTENANCE_MODE === '1' || process.env.MAINTENANCE_MODE === 'true'
+
 export async function proxy(request: NextRequest) {
+  if (
+    MAINTENANCE_MODE &&
+    !request.nextUrl.pathname.startsWith('/mantenimiento') &&
+    !request.nextUrl.pathname.startsWith('/api/')
+  ) {
+    return NextResponse.rewrite(new URL('/mantenimiento', request.url), {
+      status: 503,
+      headers: { 'Retry-After': '3600' },
+    })
+  }
+
   let supabaseResponse = NextResponse.next({ request })
 
   const supabase = createServerClient(

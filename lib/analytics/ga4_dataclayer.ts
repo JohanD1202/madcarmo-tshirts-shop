@@ -1,11 +1,19 @@
 import type { CartItem } from '@/types/cart'
+import { hasAnalyticsConsent } from '@/lib/consent/consent_store'
 
 // Único punto del proyecto que empuja eventos de ecommerce al dataLayer de
 // GTM (GTM-TK7GGQMH, ya publicado — ver components/analytics/GoogleTagManager.tsx)
-// — nadie más arma un objeto `ecommerce` a mano. Cubre los 4 eventos
-// client-side de la Fase de medición GA4 (view_item/add_to_cart/view_cart/
-// begin_checkout); `purchase` es exclusivamente server-side (Measurement
-// Protocol, ver lib/analytics/ga4_purchase_event.ts) y nunca pasa por acá.
+// — nadie más arma un objeto `ecommerce` a mano. Cubre los 6 eventos
+// client-side de la medición GA4 (view_item / add_to_cart / view_cart /
+// begin_checkout / view_item_list / view_promotion); `purchase` es
+// exclusivamente server-side (Measurement Protocol, ver
+// lib/analytics/ga4_purchase_event.ts) y nunca pasa por acá.
+//
+// CONSENTIMIENTO: sin consentimiento explícito de analítica
+// (hasAnalyticsConsent(), ver lib/consent/consent_store.ts) NINGÚN evento se
+// empuja al dataLayer. Es una segunda barrera además del Consent Mode v2
+// (que ya haría que GA4 no midiera): así tampoco queda rastro del evento en
+// el dataLayer antes de que el visitante decida.
 //
 // SOLO NAVEGADOR: no se marca con 'use client' porque esto no es un
 // componente (una directiva de módulo no aplicaría), pero cada función
@@ -53,6 +61,11 @@ const CURRENCY = 'COP'
 // cambio de paso del checkout, el montaje de una grilla, etc.).
 function pushDataLayerEvent(event: string, ecommerce: Record<string, unknown>): void {
   if (typeof window === 'undefined') return
+  // Gate de consentimiento: sin 'granted' no se emite ningún evento de
+  // ecommerce (view_item / add_to_cart / view_cart / begin_checkout /
+  // view_item_list / view_promotion). No lanza ni avisa — simplemente no
+  // hace nada, igual que en SSR.
+  if (!hasAnalyticsConsent()) return
 
   try {
     window.dataLayer = window.dataLayer || []

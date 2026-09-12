@@ -1,4 +1,5 @@
 import { GA4_MEASUREMENT_ID } from '@/lib/constants/ga4'
+import { hasAnalyticsConsent } from '@/lib/consent/consent_store'
 
 // Captura BEST-EFFORT del client_id/session_id que la etiqueta GA4 ya
 // publicada (dentro de GTM-TK7GGQMH) le asigna a este visitante — se usa
@@ -6,6 +7,13 @@ import { GA4_MEASUREMENT_ID } from '@/lib/constants/ga4'
 // servidor) pueda asociarse a la misma sesión/origen/campaña que GA4 ya
 // registró en el navegador (ver checkout: PaymentMethodStep.tsx ->
 // startWompiPaymentAction -> payment_attempts.ga_client_id/ga_session_id).
+//
+// CONSENTIMIENTO: sin consentimiento explícito de analítica
+// (hasAnalyticsConsent(), ver lib/consent/consent_store.ts) NO se captura
+// nada — resuelve directo a { clientId: null, sessionId: null }. Con Consent
+// Mode en 'denied' GA4 ni siquiera escribe la cookie `_ga`, pero este gate
+// lo hace explícito y además cierra el camino server-side: sin client_id,
+// lib/analytics/ga4_purchase_event.ts NO envía el `purchase` a GA4.
 //
 // GARANTÍAS (no negociables, ver especificación):
 //   - NUNCA lanza. Cualquier fallo (gtag ausente, timeout, cookie con
@@ -138,6 +146,10 @@ export function getGa4Identity(): Promise<Ga4Identity> {
 
   cached = (async (): Promise<Ga4Identity> => {
     if (typeof window === 'undefined') return { clientId: null, sessionId: null }
+    // Sin consentimiento de analítica no se lee ni la cookie `_ga` ni se
+    // consulta gtag: el evento `purchase` quedará sin client_id y no se
+    // enviará a GA4 (ver ga4_purchase_event.ts).
+    if (!hasAnalyticsConsent()) return { clientId: null, sessionId: null }
 
     try {
       const gtag = getGtag()

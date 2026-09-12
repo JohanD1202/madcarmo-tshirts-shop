@@ -8,11 +8,20 @@
 //
 // El valor real se lee de la variable de entorno pública NEXT_PUBLIC_GTM_ID
 // (ver .env.example). Debe configurarse en Vercel para los entornos
-// Production / Preview / Development. Si la variable no está definida se usa
-// como respaldo el contenedor de producción confirmado (GTM-TK7GGQMH), igual
-// que el resto del proyecto hace fallback con NEXT_PUBLIC_SITE_URL.
+// Production / Preview / Development.
+//
+// FALLBACK SOLO EN PRODUCCIÓN: el contenedor de producción confirmado
+// (GTM-TK7GGQMH) se usa como respaldo únicamente cuando NODE_ENV === 'production'
+// — así un `next build`/deploy productivo nunca se queda sin GTM aunque
+// falte la variable, pero un `npm run dev` o un entorno de test SIN la
+// variable NO carga silenciosamente el contenedor real (evita ensuciar la
+// analítica de producción con tráfico local). En dev, definir
+// NEXT_PUBLIC_GTM_ID en `.env` sigue activando GTM con normalidad.
+const PRODUCTION_FALLBACK_GTM_ID = 'GTM-TK7GGQMH'
+
 export const GTM_CONTAINER_ID =
-  process.env.NEXT_PUBLIC_GTM_ID?.trim() || 'GTM-TK7GGQMH'
+  process.env.NEXT_PUBLIC_GTM_ID?.trim() ||
+  (process.env.NODE_ENV === 'production' ? PRODUCTION_FALLBACK_GTM_ID : '')
 
 // Sanity check barato: un ID de contenedor GTM siempre tiene la forma
 // "GTM-XXXXXXX". Si alguien deja la variable en blanco o con un valor

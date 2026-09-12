@@ -3,7 +3,8 @@ import Link from 'next/link'
 
 export const metadata: Metadata = {
   title: 'Políticas',
-  description: 'Política de Tratamiento de Datos Personales (Habeas Data) de Madcarmo.',
+  description:
+    'Política de Tratamiento de Datos Personales (Habeas Data) y Política de Cookies de Madcarmo.',
 }
 
 function Section({ id, title, children }: { id: string; title: string; children: React.ReactNode }) {
@@ -19,12 +20,13 @@ export default function PoliticasPage() {
   return (
     <div className="max-w-3xl mx-auto px-6 py-16">
       <h1 className="text-3xl font-semibold mb-2">Políticas de Madcarmo</h1>
-      <p className="text-sm text-gray-500 dark:text-gray-400 mb-10">Última actualización: 26 de julio de 2026</p>
+      <p className="text-sm text-gray-500 dark:text-gray-400 mb-10">Última actualización: 10 de septiembre de 2026</p>
 
       <nav className="mb-12 border border-gray-200 dark:border-gray-800 rounded-2xl p-6">
         <p className="text-sm font-medium mb-3">Contenido</p>
         <ul className="text-sm text-gray-600 dark:text-gray-400 flex flex-col gap-2 list-disc list-inside">
           <li><Link href="#tratamiento-datos" className="hover:text-black dark:hover:text-gray-200 underline">Política de Tratamiento de Datos Personales (Habeas Data)</Link></li>
+          <li><Link href="#cookies" className="hover:text-black dark:hover:text-gray-200 underline">Cookies y tecnologías similares</Link></li>
           <li><Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-gray-200 underline">Términos y Condiciones</Link></li>
           <li><Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-gray-200 underline">Política de Entregas y Devoluciones</Link></li>
         </ul>
@@ -33,7 +35,7 @@ export default function PoliticasPage() {
       <div className="flex flex-col gap-12">
         <Section id="tratamiento-datos" title="1. Política de Tratamiento de Datos Personales (Habeas Data)">
           <p>
-            MADCARMO respeta el derecho de todas las personas a conocer, actualizar y
+            Madcarmo respeta el derecho de todas las personas a conocer, actualizar y
             rectificar la información que se haya recogido sobre ellas, así como los demás derechos, libertades y
             garantías constitucionales referidas en el artículo 15 de la Constitución Política de Colombia y
             desarrolladas por la Ley 1581 de 2012 y su decreto reglamentario, el Decreto 1377 de 2013. Esta política
@@ -99,6 +101,106 @@ export default function PoliticasPage() {
             en esta política y las obligaciones legales, contables y tributarias aplicables. Madcarmo adopta medidas
             técnicas, humanas y administrativas razonables para proteger los datos personales contra pérdida, uso
             indebido, acceso no autorizado o alteración.
+          </p>
+        </Section>
+
+        <Section id="cookies" title="2. Cookies y tecnologías similares">
+          <p>
+            Cuando visitas el sitio de Madcarmo utilizamos cookies y tecnologías de almacenamiento equivalentes
+            (por ejemplo <code>localStorage</code> y <code>sessionStorage</code> del navegador). Una cookie es un
+            pequeño archivo que un sitio guarda en tu dispositivo para recordar información entre páginas o entre
+            visitas. Usamos únicamente dos grupos: las <span className="font-medium">estrictamente necesarias</span>{' '}
+            y las de <span className="font-medium">analítica</span>. No usamos cookies de publicidad, remarketing ni
+            perfilado con fines comerciales.
+          </p>
+
+          <h3 className="font-medium mt-2">2.1 Cookies necesarias y funcionales</h3>
+          <p>
+            Son imprescindibles para prestar el servicio que pides (iniciar sesión, mantener el carrito, procesar el
+            pago, recordar preferencias básicas). Se activan siempre y no requieren consentimiento porque sin ellas
+            la tienda no funcionaría. Entre otras:
+          </p>
+          <ul className="list-disc list-inside flex flex-col gap-1">
+            <li>
+              <span className="font-medium">Sesión e inicio de sesión:</span> cookies que mantienen tu sesión
+              iniciada de forma segura (proveídas por nuestro servicio de autenticación).
+            </li>
+            <li>
+              <span className="font-medium">Carrito de compra:</span> un identificador técnico que permite conservar
+              los productos que agregas, incluso sin haber iniciado sesión.
+            </li>
+            <li>
+              <span className="font-medium">Preferencias de visualización:</span> por ejemplo, el modo claro u
+              oscuro que elijas.
+            </li>
+            <li>
+              <span className="font-medium">Datos temporales del checkout y de consultas:</span> el navegador guarda
+              de forma transitoria lo que vas completando en el proceso de compra o en una consulta de PQRSF, para no
+              pedírtelo de nuevo si recargas o vuelves atrás. Esta información se valida siempre en el servidor y no
+              se comparte con terceros.
+            </li>
+            <li>
+              <span className="font-medium">Preferencia de cookies:</span> una cookie propia
+              (<code>madcarmo_consent</code>) que recuerda la decisión que tomes sobre las cookies de analítica, para
+              no volver a mostrarte el aviso en cada visita.
+            </li>
+          </ul>
+
+          <h3 className="font-medium mt-2">2.2 Cookies de analítica (Google Analytics 4)</h3>
+          <p>
+            Utilizamos <span className="font-medium">Google Analytics 4</span>, cargado a través de{' '}
+            <span className="font-medium">Google Tag Manager</span>, para medir de forma agregada cómo se usa el
+            sitio: páginas más visitadas, productos vistos, comportamiento en el proceso de compra y compras
+            completadas. Esta información nos ayuda a mejorar el catálogo, la navegación y la experiencia de compra.
+          </p>
+          <ul className="list-disc list-inside flex flex-col gap-1">
+            <li>
+              Google Analytics 4 instala cookies propias del análisis (habitualmente <code>_ga</code> y{' '}
+              <code>_ga_&lt;identificador&gt;</code>), con una duración de hasta 2 años, que asignan a tu navegador
+              un <span className="font-medium">identificador de medición seudónimo</span> (un código aleatorio).
+            </li>
+            <li>
+              Ese identificador <span className="font-medium">no incluye por sí mismo</span> tu nombre, correo,
+              teléfono, documento ni dirección.
+            </li>
+            <li>
+              Cuando se confirma una compra, enviamos a Google Analytics 4 un evento de compra desde nuestro
+              servidor con datos económicos del pedido (productos, cantidades e importes) asociados a ese
+              identificador de medición. <span className="font-medium">Nunca</span> se envían tu nombre, correo,
+              teléfono, documento ni dirección.
+            </li>
+            <li>
+              Estas cookies y este envío <span className="font-medium">solo se activan si aceptas</span> las cookies
+              de analítica. Si no decides o las rechazas, Google Analytics se mantiene desactivado mediante el
+              mecanismo de consentimiento de Google (Consent Mode) y no se crean esas cookies ni se envía el evento
+              de compra.
+            </li>
+          </ul>
+
+          <h3 className="font-medium mt-2">2.3 Terceros y transferencias internacionales</h3>
+          <p>
+            El proveedor de las cookies de analítica es <span className="font-medium">Google</span> (Google Tag
+            Manager y Google Analytics 4), operado por Google LLC. El uso de estas herramientas implica una{' '}
+            <span className="font-medium">transferencia internacional de datos</span> hacia servidores de Google,
+            incluidos los ubicados en los Estados Unidos, sujeta a las condiciones y salvaguardas contractuales de
+            Google. Puedes consultar cómo Google trata esta información en sus políticas de privacidad.
+          </p>
+          <p>
+            Con independencia de las cookies, al pagar eres redirigido al sitio de nuestra pasarela de pagos
+            (Wompi), y si eliges iniciar sesión con Google eres redirigido a Google: en ambos casos esos terceros
+            pueden usar sus propias cookies en sus dominios, bajo sus propias políticas, para prestar ese servicio.
+          </p>
+
+          <h3 className="font-medium mt-2">2.4 Cómo aceptar, rechazar o cambiar tu decisión</h3>
+          <p>
+            La primera vez que visitas el sitio te mostramos un aviso para aceptar o rechazar las cookies de
+            analítica. Puedes cambiar tu elección en cualquier momento desde el enlace{' '}
+            <span className="font-medium">«Configurar cookies»</span> disponible en el pie de página, en la sección
+            «Información legal». Rechazar las cookies de analítica no afecta tu capacidad de navegar ni de comprar.
+          </p>
+          <p>
+            Adicionalmente, puedes bloquear o eliminar cookies desde la configuración de tu navegador. Ten en cuenta
+            que bloquear las cookies necesarias puede impedir el funcionamiento correcto de la tienda.
           </p>
         </Section>
       </div>

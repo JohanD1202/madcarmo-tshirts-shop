@@ -1,10 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import {
+
+// Gate de consentimiento: por defecto "aceptado" para que los tests de
+// captura sigan aplicando; el bloque "gate de consentimiento" lo alterna.
+const { hasAnalyticsConsentMock } = vi.hoisted(() => ({ hasAnalyticsConsentMock: vi.fn(() => true) }))
+vi.mock('@/lib/consent/consent_store', () => ({
+  hasAnalyticsConsent: hasAnalyticsConsentMock,
+}))
+
+const {
   __resetGa4IdentityCacheForTests,
   getGa4Identity,
   parseClientIdFromGaCookie,
   parseSessionIdFromGaSessionCookie,
-} from './ga4_identity'
+} = await import('./ga4_identity')
 
 // Captura best-effort de client_id/session_id — ver cabecera de
 // ga4_identity.ts para las garantías ("nunca lanza", "nunca bloquea",
@@ -17,6 +25,7 @@ function stubBrowser(opts: { gtag?: unknown; cookie?: string } = {}) {
 
 beforeEach(() => {
   __resetGa4IdentityCacheForTests()
+  hasAnalyticsConsentMock.mockReturnValue(true)
 })
 
 afterEach(() => {
@@ -119,6 +128,29 @@ describe('getGa4Identity — fallback a cookies (gtag ausente)', () => {
     const result = await getGa4Identity()
 
     expect(result).toEqual({ clientId: null, sessionId: null })
+  })
+})
+
+describe('getGa4Identity — gate de consentimiento', () => {
+  it('sin consentimiento de analítica: resuelve null sin leer cookies ni llamar a gtag', async () => {
+    hasAnalyticsConsentMock.mockReturnValue(false)
+    const gtag = vi.fn()
+    stubBrowser({ gtag, cookie: '_ga=GA1.2.123456789.1700000000; _ga_31S000HRP4=GS1.1.1700000500.3.1.1700000600.0.0.0' })
+
+    const result = await getGa4Identity()
+
+    expect(result).toEqual({ clientId: null, sessionId: null })
+    expect(gtag).not.toHaveBeenCalled()
+  })
+
+  it('con consentimiento vuelve a capturar normalmente', async () => {
+    hasAnalyticsConsentMock.mockReturnValue(true)
+    stubBrowser({ cookie: '_ga=GA1.2.123456789.1700000000; _ga_31S000HRP4=GS1.1.1700000500.3.1.1700000600.0.0.0' })
+
+    const result = await getGa4Identity()
+
+    expect(result.clientId).toBe('123456789.1700000000')
+    expect(result.sessionId).toBe('1700000500')
   })
 })
 

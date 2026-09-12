@@ -4,6 +4,7 @@ import { useState } from 'react'
 import Image from 'next/image'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type { Category, Gender, Promotion, Tag, Tshirt } from '@/types/database'
+import RichTextDescriptionEditor from './RichTextDescriptionEditor'
 import TshirtImagesManager from './TshirtImagesManager'
 import TshirtFieldOverridesPanel, { type DraftTshirtOverrides } from './TshirtFieldOverridesPanel'
 import TshirtReferenceBadge from '@/components/ui/TshirtReferenceBadge'
@@ -111,11 +112,10 @@ export default function BulkEditCard({
 
           <div>
             <label className="block text-xs font-medium mb-1">Descripción</label>
-            <textarea
+            <RichTextDescriptionEditor
               value={draft.description}
-              onChange={(e) => onDraftChange({ ...draft, description: e.target.value })}
+              onChange={(html) => onDraftChange({ ...draft, description: html })}
               rows={2}
-              className="w-full border dark:border-gray-700 dark:bg-gray-900 dark:text-gray-100 rounded-lg px-3 py-2 outline-none focus:ring-2 focus:ring-black text-sm resize-none"
             />
           </div>
 

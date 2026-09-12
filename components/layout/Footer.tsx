@@ -7,6 +7,7 @@ import FooterAccordion from './FooterAccordion'
 import FooterBenefits from './FooterBenefits'
 import PaymentMethodsRow from './PaymentMethodsRow'
 import NewsletterSubscribeForm from '@/components/newsletter/NewsletterSubscribeForm'
+import CookieSettingsButton from '@/components/consent/CookieSettingsButton'
 import { GENDER_BASE_PATHS } from '@/lib/constants/gender_paths'
 import type { HeaderNavGender } from '@/lib/services/header_nav_service'
 
@@ -103,10 +104,10 @@ export default function Footer({ navData }: FooterProps) {
             </FooterAccordion>
 
             <FooterAccordion title="Nosotros" isOpen={openSection === 'nosotros'} onToggle={() => toggle('nosotros')}>
-              {/* Sin página propia todavía (ver requisito "no debe navegar a
-                  ninguna página, dejar preparado para futura implementación"):
-                  span, no Link, para no crear un href roto. */}
-              <span className="cursor-default text-gray-500">Acerca de Madcarmo</span>
+              {/* Ya existe la página /nosotros ("Acerca de nuestra organización"):
+                  se enlaza con el mismo patrón de <Link> + estilos hover que el
+                  resto de este footer. */}
+              <Link href="/nosotros" className="hover:text-black dark:hover:text-white transition">Acerca de Madcarmo</Link>
             </FooterAccordion>
 
             <FooterAccordion title="Colecciones" isOpen={openSection === 'colecciones'} onToggle={() => toggle('colecciones')}>
@@ -123,6 +124,8 @@ export default function Footer({ navData }: FooterProps) {
 
             <FooterAccordion title="Información legal" isOpen={openSection === 'legal'} onToggle={() => toggle('legal')}>
               <Link href="/politicas#tratamiento-datos" className="hover:text-black dark:hover:text-white transition">Tratamiento de datos</Link>
+              <Link href="/politicas#cookies" className="hover:text-black dark:hover:text-white transition">Política de cookies</Link>
+              <CookieSettingsButton />
               <Link href="/terminos-y-condiciones" className="hover:text-black dark:hover:text-white transition">Términos y condiciones</Link>
               <Link href="/entregas-y-devoluciones" className="hover:text-black dark:hover:text-white transition">Política de entregas y devoluciones</Link>
             </FooterAccordion>

@@ -7,21 +7,26 @@ import { Fredoka } from 'next/font/google'
 import { CartProvider } from '@/contexts/CartContext'
 import { CartDrawerProvider } from '@/contexts/CartDrawerContext'
 import { NewsletterModalProvider } from '@/contexts/NewsletterModalContext'
+import { SurveyModalProvider } from '@/contexts/SurveyModalContext'
 import { ToastProvider } from '@/contexts/ToastContext'
 import { ThemeProvider } from '@/contexts/ThemeContext'
 import { FavoritesProvider } from '@/contexts/FavoritesContext'
 import CartDrawer from '@/components/cart/CartDrawer'
 import NewsletterPromo from '@/components/newsletter/NewsletterPromo'
+import SurveyModal from '@/components/survey/SurveyModal'
+import SurveyPromoBar from '@/components/survey/SurveyPromoBar'
 import { getHeaderNavData } from '@/lib/services/header_nav_service'
 import { getSaleMenu } from '@/lib/services/sale_menu_service'
 import { getActiveCampaign } from '@/lib/services/campaigns_service'
 import { getNewsletterPromoConfig } from '@/lib/constants/newsletter_promo'
 import { getCurrentUser, getProfileByUserId } from '@/lib/auth/get_current_user'
 import { THEME_COOKIE_NAME } from '@/lib/constants/theme'
+import { CONSENT_COOKIE_NAME, parseConsentCookieValue } from '@/lib/constants/consent'
 import {
   GoogleTagManagerScript,
   GoogleTagManagerNoScript,
 } from '@/components/analytics/GoogleTagManager'
+import CookieBanner from '@/components/consent/CookieBanner'
 import './globals.css'
 
 const fredoka = Fredoka({
@@ -77,9 +82,30 @@ export default async function RootLayout({
   // diferencia entre servidor y cliente que reconciliar.
   const cookieStore = await cookies()
   const initialTheme = cookieStore.get(THEME_COOKIE_NAME)?.value === 'dark' ? 'dark' : 'light'
+  // Estado del consentimiento de cookies leído server-side (misma idea que
+  // el tema): el HTML inicial ya sabe si mostrar el aviso o no, sin parpadeo
+  // para quien ya decidió. Ver components/consent/CookieBanner.tsx.
+  const initialConsent = parseConsentCookieValue(cookieStore.get(CONSENT_COOKIE_NAME)?.value)
 
   return (
-    <html lang="es" className={initialTheme === 'dark' ? 'dark' : undefined}>
+    // `suppressHydrationWarning` SOLO en <html>: algunas extensiones del
+    // navegador de tipo "tag manager / analytics debugger" —Google Tag
+    // Assistant y su Companion— inyectan el atributo
+    // `data-tag-assistant-prod-present` directamente en <html> ANTES de que
+    // React hidrate. El HTML que emite este layout es determinista: el
+    // `className` sale únicamente de la cookie de tema leída server-side (sin
+    // `Date.now()`, `Math.random()`, `typeof window` ni datos del navegador en
+    // el render), y ese atributo NO aparece en ninguna parte del código del
+    // proyecto (verificado con grep en todo el repo). React no puede impedir
+    // que una extensión mute el DOM, así que se le indica que los atributos
+    // propios de ESTE elemento pueden diferir entre servidor y cliente. El
+    // flag es superficial: React sigue comparando `<body>` y todo el árbol
+    // hijo con normalidad, no enmascara ningún otro posible mismatch.
+    <html
+      lang="es"
+      className={initialTheme === 'dark' ? 'dark' : undefined}
+      suppressHydrationWarning
+    >
       <body className={`${fredoka.variable} font-sans flex min-h-screen flex-col`}>
         {/* Google Tag Manager (noscript) — debe ir inmediatamente después de
             la apertura de <body>, según las instrucciones oficiales. */}
@@ -95,6 +121,7 @@ export default async function RootLayout({
               <FavoritesProvider>
                 <CartDrawerProvider>
                   <NewsletterModalProvider>
+                   <SurveyModalProvider>
                     {/* HEADER GLOBAL */}
                     <Header
                       navData={navData}
@@ -118,12 +145,25 @@ export default async function RootLayout({
 
                     {/* BARRA LATERAL + MODAL DE PROMOCIÓN DEL NEWSLETTER */}
                     <NewsletterPromo config={newsletterPromoConfig} />
+
+                    {/* ACCESO FLOTANTE (borde izquierdo, centrado vertical —
+                        espejo del aviso lateral del Newsletter) + MODAL DE
+                        ENCUESTA DE SATISFACCIÓN, montado una sola vez. Lo abre
+                        cualquier trigger vía useSurveyModal() (barra flotante
+                        y Centro de Ayuda -> "Encuesta"). */}
+                    <SurveyPromoBar />
+                    <SurveyModal />
+                   </SurveyModalProvider>
                   </NewsletterModalProvider>
                 </CartDrawerProvider>
               </FavoritesProvider>
             </ToastProvider>
           </CartProvider>
         </ThemeProvider>
+
+        {/* AVISO DE COOKIES — barra inferior, no modal. No depende de ningún
+            provider de arriba. */}
+        <CookieBanner initialState={initialConsent} />
       </body>
     </html>
   )

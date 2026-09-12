@@ -21,6 +21,12 @@ import {
 import SearchConsoleKpiGrid from '@/components/admin/analytics/SearchConsoleKpiGrid'
 import SearchConsoleChart from '@/components/admin/analytics/SearchConsoleChart'
 import SearchConsoleTable from '@/components/admin/analytics/SearchConsoleTable'
+import {
+  getSatisfactionSurveyDashboard,
+  isSatisfactionDashboardEmpty,
+} from '@/lib/services/satisfaction_survey_service'
+import SatisfactionKpiGrid from '@/components/admin/analytics/SatisfactionKpiGrid'
+import SatisfactionBreakdown from '@/components/admin/analytics/SatisfactionBreakdown'
 
 // Autorización: además del requireAdmin() del layout de /admin y del
 // redirect de proxy.ts, esta página repite la verificación server-side —
@@ -45,9 +51,10 @@ export default async function AdminAnalyticsPage({
   // propios errores y devuelve un objeto de resultado (nunca lanza), así que
   // un fallo de Search Console no puede tumbar la sección de Google Analytics
   // ni la página. Se piden en paralelo.
-  const [result, gscResult] = await Promise.all([
+  const [result, gscResult, satisfactionResult] = await Promise.all([
     getAdminAnalyticsDashboard(period),
     getAdminSearchConsoleDashboard(period),
+    getSatisfactionSurveyDashboard(period),
   ])
 
   return (
@@ -123,6 +130,37 @@ export default async function AdminAnalyticsPage({
               rows={gscResult.data.devices}
               emptyText="Sin datos por dispositivo para este período."
             />
+          </div>
+        )}
+      </section>
+
+      {/* ──────────────────────────────────────────────────────────────
+          ENCUESTAS DE SATISFACCIÓN (NPS) — sección independiente, debajo de
+          Search Console. Reutiliza el MISMO selector de período de arriba
+          (lee el mismo ?period=…). Los datos salen de Supabase
+          (satisfaction_surveys, RLS is_admin), NO de una API externa; su
+          propio estado de error / "sin respuestas". Nunca afecta a las
+          secciones de GA4 ni de Search Console. */}
+      <section className="mt-16 pt-12 border-t dark:border-gray-800">
+        <h2 className="text-xl font-semibold mb-2">Encuestas de satisfacción</h2>
+        <p className="text-xs text-gray-400 dark:text-gray-500 mb-8">
+          Respuestas de la encuesta «Cuéntanos tu experiencia» en el período seleccionado.
+          NPS = % promotores − % detractores; los pasivos (7-8) se muestran pero no entran en la
+          fórmula.
+        </p>
+
+        {satisfactionResult.ok === false ? (
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
+            No se pudieron cargar las encuestas de satisfacción.
+          </div>
+        ) : isSatisfactionDashboardEmpty(satisfactionResult.data) ? (
+          <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 px-6 py-12 text-center text-gray-400 dark:text-gray-500">
+            Sin suficientes respuestas todavía.
+          </div>
+        ) : (
+          <div className="flex flex-col gap-8">
+            <SatisfactionKpiGrid stats={satisfactionResult.data.stats} />
+            <SatisfactionBreakdown data={satisfactionResult.data} />
           </div>
         )}
       </section>

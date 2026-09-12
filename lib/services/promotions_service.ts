@@ -845,6 +845,16 @@ export async function countCombosOnSale(): Promise<number> {
   return ids.size
 }
 
+// Cantidad de promociones VIGENTES ahora mismo (flag `active` + dentro de su
+// ventana starts_at/ends_at), con el MISMO criterio isPromotionInEffect que
+// ya usa el resto del proyecto — no una lógica paralela. Reutiliza
+// getPromotions() (cacheada por request). Alimenta el "Promociones activas"
+// del resumen administrativo del Dashboard.
+export async function countActivePromotions(): Promise<number> {
+  const promotions = await getPromotions()
+  return promotions.filter((promotion) => isPromotionInEffect(promotion)).length
+}
+
 // Equivalente a getActivePromotionsForCaps para Combos: resuelve qué
 // promociones vigentes le aplican a cada combo de `comboIds`, SOLO por
 // combo_id directo (sin banderas "todas" ni herencia). Como máximo 2 queries

@@ -101,7 +101,7 @@ describe('sendGa4PurchaseEvent', () => {
     expect(sendGa4MeasurementEventMock.mock.calls[0][0].client_id).toBe('real-client-id')
   })
 
-  it('sin clientId (null): genera uno aleatorio para no perder el envío, nunca deja client_id vacío', async () => {
+  it('sin clientId (null) = sin consentimiento de analítica: NO se envía el evento a GA4', async () => {
     await sendGa4PurchaseEvent({
       orderReference: 'ORD-1',
       clientId: null,
@@ -109,9 +109,18 @@ describe('sendGa4PurchaseEvent', () => {
       checkoutPayload: checkoutPayload(),
     })
 
-    const clientId = sendGa4MeasurementEventMock.mock.calls[0][0].client_id
-    expect(typeof clientId).toBe('string')
-    expect(clientId.length).toBeGreaterThan(0)
+    expect(sendGa4MeasurementEventMock).not.toHaveBeenCalled()
+  })
+
+  it('sin clientId pero con sessionId capturado: tampoco se envía (client_id es obligatorio)', async () => {
+    await sendGa4PurchaseEvent({
+      orderReference: 'ORD-1',
+      clientId: null,
+      sessionId: 'session-xyz',
+      checkoutPayload: checkoutPayload(),
+    })
+
+    expect(sendGa4MeasurementEventMock).not.toHaveBeenCalled()
   })
 
   it('con sessionId: incluye session_id + engagement_time_msec en params', async () => {
