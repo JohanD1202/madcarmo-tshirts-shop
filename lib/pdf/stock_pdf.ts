@@ -124,7 +124,20 @@ export async function buildStockPdf(rows: AdminStockExportRow[], meta: StockPdfM
     setText(9, false, [90, 90, 90])
     doc.text(`Filtro: ${meta.filterSummary}`, marginX, y)
     y += 4.5
-    const dateStr = meta.generatedAt.toLocaleString('es-CO', { dateStyle: 'medium', timeStyle: 'short' })
+    // timeZone explícito (America/Bogota, UTC-5 fijo, sin horario de
+    // verano — ver lib/utils/bogota_time.ts) — sin esto, toLocaleString usa
+    // la zona horaria del entorno donde corre Node (el servidor, casi
+    // nunca Bogotá en producción), no la del admin ni la oficial de
+    // Madcarmo. Se mantiene Intl/toLocaleString (no bogotaParts de
+    // bogota_time.ts) porque ese helper produce un formato distinto
+    // (sin ceros a la izquierda, con segundos, "AM"/"PM") al que ya usa
+    // este PDF — acá solo hacía falta fijar la zona horaria, no cambiar el
+    // formato visual.
+    const dateStr = meta.generatedAt.toLocaleString('es-CO', {
+      dateStyle: 'medium',
+      timeStyle: 'short',
+      timeZone: 'America/Bogota',
+    })
     doc.text(`${rows.length} fila${rows.length === 1 ? '' : 's'} de stock · Generado: ${dateStr}`, marginX, y)
     y += 7
   }
