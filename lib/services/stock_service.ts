@@ -12,9 +12,9 @@ import type {
   AdminStockPageParams,
   AdminStockProductsPageResult,
   AdminStockProductRow,
+  AdminStockProductType,
   AdminVariantStockRow,
   AdminSetVariantStockResult,
-  AdminStockProductType,
   ComboAvailability,
   InventoryMovement,
   Size,
@@ -283,6 +283,91 @@ export async function getAdminStockProductsPage(
   const from = (page - 1) * pageSize
 
   return { items: items.slice(from, from + pageSize), total }
+}
+
+// Tope de filas para el PDF "Descargar en PDF" de Admin -> Stock. Igual que
+// MAX_PRODUCTS_PER_TYPE, es un techo generoso (nunca se espera alcanzarlo a
+// la escala real del catálogo), no una paginación real.
+const STOCK_EXPORT_MAX_ROWS = 5000
+
+// Una fila EXPORTABLE de Stock: para camiseta/gorra, una fila por variante
+// real (color + talla, igual detalle que ProductStockAdjustModal); para
+// Combo, una única fila por producto (un Combo no tiene color propio — ver
+// 20260829000000_combos.sql — y su disponibilidad ya viene agregada por
+// talla en AdminStockProductRow, mismo criterio que ya usa StockTable).
+export type AdminStockExportRow = {
+  product_type: AdminStockProductType
+  product_name: string
+  product_reference: string
+  price: number
+  color: string | null
+  size: string | null
+  on_hand: number | null
+  reserved: number | null
+  available: number | null
+  is_managed: boolean
+  is_out_of_stock: boolean | null
+  is_low_stock: boolean | null
+}
+
+// TODO el stock que cumple `filters` (no solo una página) — usado
+// exclusivamente por la descarga en PDF (ver app/admin/stock/pdf/route.ts).
+// Reutiliza getAdminStockProductsPage TAL CUAL (con un pageSize generoso en
+// vez de reimplementar el filtrado: esa función ya trae todo en memoria y
+// solo recorta al final, ver comentario de MAX_PRODUCTS_PER_TYPE) para
+// resolver qué productos entran, y getAdminVariantStockRowsForProducts
+// (la MISMA función que ya usa el modal "Actualizar Stock") para bajar al
+// detalle de variante de camisetas/gorras — ninguna consulta nueva.
+export async function getAllAdminStockRowsForExport(filters: AdminStockFilters): Promise<AdminStockExportRow[]> {
+  const { items: products } = await getAdminStockProductsPage(filters, { page: 1, pageSize: STOCK_EXPORT_MAX_ROWS })
+
+  const tshirtIds = products.filter((p) => p.product_type === 'tshirt').map((p) => p.product_id)
+  const capIds = products.filter((p) => p.product_type === 'cap').map((p) => p.product_id)
+  const comboRows = products.filter((p) => p.product_type === 'combo')
+
+  const [tshirtVariants, capVariants] = await Promise.all([
+    getAdminVariantStockRowsForProducts('tshirt', tshirtIds),
+    getAdminVariantStockRowsForProducts('cap', capIds),
+  ])
+
+  const priceByProductId = new Map(products.map((p) => [p.product_id, p.price]))
+
+  const variantRows: AdminStockExportRow[] = [...tshirtVariants, ...capVariants].map((v) => ({
+    product_type: v.product_type,
+    product_name: v.product_name,
+    product_reference: v.product_reference,
+    price: priceByProductId.get(v.product_id) ?? 0,
+    color: v.color,
+    size: String(v.size),
+    on_hand: v.on_hand,
+    reserved: v.reserved,
+    available: v.available,
+    is_managed: v.is_managed,
+    is_out_of_stock: v.is_out_of_stock,
+    is_low_stock: v.is_low_stock,
+  }))
+
+  const comboExportRows: AdminStockExportRow[] = comboRows.map((c) => ({
+    product_type: 'combo',
+    product_name: c.product_name,
+    product_reference: c.product_reference,
+    price: c.price,
+    color: null,
+    size: null,
+    on_hand: c.on_hand,
+    reserved: c.reserved,
+    available: c.available,
+    is_managed: c.is_managed,
+    is_out_of_stock: c.is_out_of_stock,
+    is_low_stock: c.is_low_stock,
+  }))
+
+  return [...variantRows, ...comboExportRows].sort(
+    (a, b) =>
+      a.product_name.localeCompare(b.product_name) ||
+      (a.color ?? '').localeCompare(b.color ?? '') ||
+      (a.size ?? '').localeCompare(b.size ?? '')
+  )
 }
 
 // Única forma de modificar on_hand de una camiseta: delega TODA la

@@ -13,6 +13,7 @@ import { useResendCooldown } from '@/hooks/useResendCooldown'
 import PasswordInput from '@/components/ui/PasswordInput'
 import PasswordRequirementsList from '@/components/ui/PasswordRequirementsList'
 import CodeInput from '@/components/ui/CodeInput'
+import FormAlert from '@/components/admin/FormAlert'
 
 // Cuánto dura el cooldown real en el servidor (ver RESEND_COOLDOWN_SECONDS
 // en lib/services/verification_code_core.ts) — solo se usa para arrancar
@@ -133,16 +134,16 @@ export default function RegistroPage() {
             account_signup_actions.ts), así que este componente no puede ni
             debe intentar detectar ese caso a partir del mensaje de error.
             Quien ya tiene cuenta encuentra el enlace "Inicia sesión" abajo,
-            visible siempre, sin depender del resultado del envío. */}
-        {cooldownAlertActive && cooldown > 0 ? (
-          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
-            Espera {cooldown} segundo{cooldown === 1 ? '' : 's'} antes de solicitar un nuevo código.
-          </p>
-        ) : error ? (
-          <p className="text-red-500 dark:text-red-400 text-sm mb-4 bg-red-50 dark:bg-red-950/40 p-3 rounded-lg">
-            {error}
-          </p>
-        ) : null}
+            visible siempre, sin depender del resultado del envío. Reutiliza
+            FormAlert (mismo componente que ya usa /recuperar-contrasena)
+            en vez de un <p> propio duplicado. */}
+        <FormAlert
+          error={
+            cooldownAlertActive && cooldown > 0
+              ? `Espera ${cooldown} segundo${cooldown === 1 ? '' : 's'} antes de solicitar un nuevo código.`
+              : error || undefined
+          }
+        />
 
         <input
           type="email"
@@ -211,9 +212,13 @@ export default function RegistroPage() {
           Continuar con Google
         </button>
 
+        {/* Único lugar seguro (SEC-08) para orientar a quien ya tiene cuenta:
+            se muestra SIEMPRE, igual para todos, sin depender de si el
+            correo ingresado ya existe o no — así nunca revela esa
+            información. Copy reforzado a pedido del usuario. */}
         <p className="text-center text-sm text-gray-500 dark:text-gray-400 mt-6">
-          ¿Ya tienes cuenta?
-          <Link href={loginHref} className="ml-1 underline">
+          ¿Ya tienes una cuenta en Madcarmo?
+          <Link href={loginHref} className="ml-1 font-medium underline">
             Inicia sesión
           </Link>
         </p>

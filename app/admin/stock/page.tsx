@@ -12,6 +12,7 @@ import type {
   AdminStockProductTypeFilter,
 } from '@/types/database'
 import AdminStockFilterForm from '@/components/admin/AdminStockFilterForm'
+import AdminStockToolbar from '@/components/admin/AdminStockToolbar'
 import LowStockThresholdForm from '@/components/admin/LowStockThresholdForm'
 import StockTable from '@/components/admin/StockTable'
 
@@ -105,10 +106,25 @@ export default async function AdminStockPage({
     genderIds.length > 0 ||
     tagIds.length > 0
 
+  // Mismos filtros que currentParams (sin `page`), serializados para
+  // /admin/stock/pdf — mismo criterio exacto que exportParams en
+  // app/admin/clientes/page.tsx: "Descargar en PDF" exporta EXACTAMENTE lo
+  // que la vista actual está filtrando, no el catálogo completo sin filtrar.
+  const exportParams = new URLSearchParams()
+  if (q) exportParams.set('q', q)
+  if (availability !== 'all') exportParams.set('availability', availability)
+  if (productType !== 'all') exportParams.set('product_type', productType)
+  if (madeToOrder) exportParams.set('made_to_order', '1')
+  if (onlySale) exportParams.set('sale', '1')
+  categoryIds.forEach((id) => exportParams.append('category', id))
+  genderIds.forEach((id) => exportParams.append('gender', id))
+  tagIds.forEach((id) => exportParams.append('tag', id))
+
   return (
     <div>
-      <div className="flex items-center justify-between mb-8">
+      <div className="flex items-start justify-between gap-4 mb-8">
         <h1 className="text-2xl font-semibold">Stock</h1>
+        <AdminStockToolbar total={total} exportQuery={exportParams.toString()} />
       </div>
 
       <LowStockThresholdForm initialThreshold={lowStockThreshold} />
