@@ -231,8 +231,6 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-8 pb-4">
-      <FormAlert error={state.error} success={state.success} />
-
       <div className="bg-white dark:bg-gray-900 rounded-2xl border dark:border-gray-800 p-6">
         <div className="flex items-center justify-between mb-2">
           <h2 className="font-semibold">Imágenes principales</h2>
@@ -286,6 +284,8 @@ export default function BulkCapForm({ categories, genders, tags, tagCategoryIds,
         value={config}
         onChange={setConfig}
       />
+
+      <FormAlert error={state.error} success={state.success} />
 
       <button
         type="submit"

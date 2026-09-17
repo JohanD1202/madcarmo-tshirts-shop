@@ -363,8 +363,6 @@ export default function TshirtForm(props: TshirtFormProps) {
       )}
 
       <div className={cardClass}>
-        <FormAlert error={state.error} success={state.success} />
-
         <div>
           <label className="block text-sm font-medium mb-2">Nombre</label>
           <input
@@ -491,6 +489,8 @@ export default function TshirtForm(props: TshirtFormProps) {
           </div>
         </div>
       )}
+
+      <FormAlert error={state.error} success={state.success} />
 
       <button
         type="submit"

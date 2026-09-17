@@ -236,8 +236,6 @@ export default function BulkEditForm({
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-8 pb-4">
-      <FormAlert error={state.error} success={state.success} />
-
       <BulkEditGlobalConfigForm
         categories={categories}
         genders={genders}
@@ -268,6 +266,8 @@ export default function BulkEditForm({
           />
         ))}
       </div>
+
+      <FormAlert error={state.error} success={state.success} />
 
       <button
         type="submit"

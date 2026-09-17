@@ -345,8 +345,6 @@ export default function ComboForm(props: ComboFormProps) {
       )}
 
       <div className={cardClass}>
-        <FormAlert error={state.error} success={state.success} />
-
         <div>
           <label className="block text-sm font-medium mb-2">Nombre</label>
           <input
@@ -493,6 +491,8 @@ export default function ComboForm(props: ComboFormProps) {
           </div>
         </div>
       )}
+
+      <FormAlert error={state.error} success={state.success} />
 
       <button
         type="submit"
