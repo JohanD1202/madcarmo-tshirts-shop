@@ -363,7 +363,7 @@ export async function applyPromotionToCapAction(promotionId: string, capId: stri
 
 export async function setPromotionApplyAllFlagsAction(
   promotionId: string,
-  flags: { allTshirts?: boolean; allCaps?: boolean }
+  flags: { allTshirts?: boolean; allCaps?: boolean; allCombos?: boolean }
 ): Promise<{ error?: string }> {
   try {
     await requireAdmin()

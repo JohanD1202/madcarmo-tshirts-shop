@@ -9,7 +9,7 @@ import BenefitItem from './BenefitItem'
 export const FOOTER_BENEFITS = [
   { Icon: ShieldCheck, label: 'Compra 100% Segura' },
   { Icon: Wallet, label: 'Paga en línea' },
-  { Icon: Truck, label: 'Envío gratis desde $250.000' },
+  { Icon: Truck, label: 'ENVÍO GRATIS a TULUA o por compras iguales o superiores desde $250.000.' },
 ]
 
 type FooterBenefitsProps = {

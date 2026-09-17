@@ -28,8 +28,16 @@ type AnnouncementBarProps = {
   newsletterDiscountPercentage: number
 }
 
+// El mensaje de envío gratis (ver `messages` más abajo) es más largo que el
+// del Newsletter y no cabe en una sola línea en móvil sin truncarse a la
+// mitad — en vez de acortar el texto, se le permite ocupar hasta 2 líneas
+// SOLO en móvil (line-clamp-2, sin truncate) con una fuente más compacta;
+// desde `sm:` (640px) hay espacio de sobra y vuelve al comportamiento
+// original de una sola línea con truncate como red de seguridad. La altura
+// de la barra (ver `h-[...]` en barContent) y el offset sticky del navbar
+// que va justo debajo (Header.tsx) se ajustan en el mismo breakpoint.
 const TEXT_CLASSNAME =
-  'truncate px-4 text-xs font-normal tracking-wide text-gray-700 dark:text-gray-200 sm:px-14 sm:text-base'
+  'line-clamp-2 px-4 text-center text-[11px] leading-snug font-normal text-gray-700 dark:text-gray-200 sm:line-clamp-none sm:truncate sm:px-14 sm:text-base sm:leading-normal sm:tracking-wide'
 
 // Reemplaza la barra superior estática por defecto del Header (ver
 // Header.tsx: solo se monta cuando NO hay campaña activa — con campaña,
@@ -52,7 +60,7 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
   const messages: { key: MessageKey; text: string }[] = [
     {
       key: 'shipping',
-      text: `ENVÍO GRATIS Por compras iguales o superiores a $${FREE_SHIPPING_THRESHOLD.toLocaleString('es-CO')}`,
+      text: `ENVÍO GRATIS a TULUA o por compras iguales o superiores desde $${FREE_SHIPPING_THRESHOLD.toLocaleString('es-CO')}.`,
     },
     {
       key: 'newsletter',
@@ -104,7 +112,7 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
   const next = messages[(index + 1) % messages.length]
 
   const barContent = (
-    <div className="relative h-[40px] w-full overflow-hidden">
+    <div className="relative h-[56px] w-full overflow-hidden sm:h-[40px]">
       {sliding ? (
         <>
           {/* Saliente: arranca centrado (translateX 0, su posición de
@@ -157,7 +165,9 @@ export default function AnnouncementBar({ newsletterDiscountPercentage }: Announ
   // igual que la fila del navbar de abajo (ver Header.tsx) — mismo z-50 que
   // esa fila (no hay solapamiento real entre ambas: ocupan franjas
   // verticales distintas, ver el `top-[...]` que Header.tsx calcula para el
-  // navbar a partir de la altura fija de esta barra, h-[40px] en barContent).
+  // navbar a partir de la altura de esta barra, h-[56px] en móvil / h-[40px]
+  // desde `sm:` en barContent — el offset del navbar móvil usa el mismo
+  // breakpoint, ver Header.tsx).
   // El contenedor pasó de <a>/<button> a <div> SOLO para poder colgarle el
   // botón "Ayuda" como hermano del ticker (un <a>/<button> no puede anidar
   // otro elemento interactivo); sigue siendo el hijo directo que el Header

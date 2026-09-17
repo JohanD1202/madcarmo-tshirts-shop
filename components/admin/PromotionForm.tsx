@@ -101,6 +101,7 @@ export default function PromotionForm(props: PromotionFormProps) {
   const [stagedCombos, setStagedCombos] = useState<PromotionProductRef[]>(toProductRefs(initialTargets, 'combo'))
   const [allTshirts, setAllTshirts] = useState(Boolean(initial?.applies_to_all_tshirts))
   const [allCaps, setAllCaps] = useState(Boolean(initial?.applies_to_all_caps))
+  const [allCombos, setAllCombos] = useState(Boolean(initial?.applies_to_all_combos))
 
   const discountValueNumber = Number.isFinite(Number(discountValue)) ? Number(discountValue) : 0
 
@@ -188,14 +189,14 @@ export default function PromotionForm(props: PromotionFormProps) {
 
     // Banderas primero: activar "todas" vacía la selección manual de ese
     // tipo, así que los refs manuales solo se aplican si la bandera está off.
-    const flagResult = await setPromotionApplyAllFlagsAction(promotionId, { allTshirts, allCaps })
+    const flagResult = await setPromotionApplyAllFlagsAction(promotionId, { allTshirts, allCaps, allCombos })
     if (flagResult.error) return flagResult.error
 
     const results = await Promise.all([
       categoryIds.length ? applyPromotionToCategoriesAction(promotionId, categoryIds) : Promise.resolve({}),
       tagIds.length ? applyPromotionToTagsAction(promotionId, tagIds) : Promise.resolve({}),
       genderIds.length ? applyPromotionToGendersAction(promotionId, genderIds) : Promise.resolve({}),
-      ...stagedCombos.map((c) => applyPromotionToComboAction(promotionId, c.refId)),
+      ...(allCombos ? [] : stagedCombos.map((c) => applyPromotionToComboAction(promotionId, c.refId))),
       ...(allTshirts ? [] : stagedTshirts.map((t) => applyPromotionToTshirtAction(promotionId, t.refId))),
       ...(allCaps ? [] : stagedCaps.map((c) => applyPromotionToCapAction(promotionId, c.refId))),
     ])
@@ -207,7 +208,7 @@ export default function PromotionForm(props: PromotionFormProps) {
   // Reconcilia el estado staged contra lo ya guardado (modo edit): quita lo
   // eliminado, agrega lo nuevo, y ajusta las banderas "todas".
   async function reconcileTargets(promotionId: string): Promise<string | null> {
-    const flagResult = await setPromotionApplyAllFlagsAction(promotionId, { allTshirts, allCaps })
+    const flagResult = await setPromotionApplyAllFlagsAction(promotionId, { allTshirts, allCaps, allCombos })
     if (flagResult.error) return flagResult.error
 
     const ops: Promise<{ error?: string }>[] = []
@@ -230,10 +231,9 @@ export default function PromotionForm(props: PromotionFormProps) {
       else if (t.type === 'gender') ops.push(applyPromotionToGendersAction(promotionId, [t.refId]))
     }
 
-    // Camisetas / gorras / combos: diff de referencias por refId. Para
-    // camisetas y gorras, si la bandera "todas" quedó activa,
-    // setPromotionApplyAllFlags ya borró la selección manual — no se
-    // reconcilia. Los combos no tienen bandera "todas".
+    // Camisetas / gorras / combos: diff de referencias por refId. Si la
+    // bandera "todas" del tipo quedó activa, setPromotionApplyAllFlags ya
+    // borró la selección manual — no se reconcilia.
     const reconcileRefs = (
       type: 'tshirt' | 'cap' | 'combo',
       staged: PromotionProductRef[],
@@ -248,7 +248,7 @@ export default function PromotionForm(props: PromotionFormProps) {
 
     if (!allTshirts) reconcileRefs('tshirt', stagedTshirts, (id) => applyPromotionToTshirtAction(promotionId, id))
     if (!allCaps) reconcileRefs('cap', stagedCaps, (id) => applyPromotionToCapAction(promotionId, id))
-    reconcileRefs('combo', stagedCombos, (id) => applyPromotionToComboAction(promotionId, id))
+    if (!allCombos) reconcileRefs('combo', stagedCombos, (id) => applyPromotionToComboAction(promotionId, id))
 
     const results = await Promise.all(ops)
     const failed = results.find((r) => Boolean(r.error))
@@ -485,8 +485,10 @@ export default function PromotionForm(props: PromotionFormProps) {
           <PromotionProductReferencePicker
             productType="combo"
             selected={stagedCombos}
+            allSelected={allCombos}
             onAdd={(item) => addProductRef('combo', item)}
             onRemove={(refId) => removeProductRef('combo', refId)}
+            onToggleAll={setAllCombos}
             discountType={discountType}
             discountValue={discountValueNumber}
             currentPromotionId={mode === 'edit' ? initial!.id : undefined}

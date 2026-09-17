@@ -17,7 +17,7 @@ import TutorialImagePlaceholder from '@/components/help/TutorialImagePlaceholder
 export const metadata: Metadata = {
   title: 'Nosotros',
   description:
-    'Acerca de nuestra organización: Madcarmo es una marca de ropa y streetwear fundada en 2024 con una idea simple, nacidos para destacar. Identidad, estilo y expresión personal.',
+    'Acerca de nuestra organización: Madcarmo es una marca de ropa y streetwear fundada en 2024 con una idea simple: arte, estilo y exclusividad en cada prenda. Identidad, estilo y expresión personal.',
 }
 
 // Sección texto + imagen alternada. Mismo mecanismo que los pasos de
@@ -76,7 +76,7 @@ export default function NosotrosPage() {
             className="text-2xl font-semibold leading-tight sm:text-3xl"
             style={{ fontFamily: 'Fredoka' }}
           >
-            Nacidos para destacar.
+            Arte, estilo y exclusividad en cada prenda.
           </p>
         </blockquote>
       </div>
@@ -135,19 +135,20 @@ export default function NosotrosPage() {
         </AboutSection>
 
         <AboutSection
-          id="nacidos-para-destacar"
-          title="«Nacidos para destacar»"
+          id="arte-estilo-y-exclusividad-en-cada-prenda"
+          title="«Arte, estilo y exclusividad en cada prenda»"
           imageOnRight={true}
           imageLabel="Actitud Madcarmo en la calle"
         >
           <p>
-            Es nuestro eslogan y también la forma en que entendemos la marca. «Nacidos para
-            destacar» no habla de competir con nadie: habla de ocupar tu propio espacio con
-            seguridad, de que tu estilo se note porque es coherente contigo.
+            Es nuestro eslogan y también la forma en que entendemos la marca. «Arte, estilo y
+            exclusividad en cada prenda» habla de cómo diseñamos: cada pieza nace de una idea
+            con intención, se trabaja con una identidad visual propia y se piensa para que no
+            sea una prenda más entre miles.
           </p>
           <p>
-            Cada colección se piensa desde ahí. Buscamos prendas con las que salgas a la
-            calle sintiéndote tú, sin disfraz y sin ruido de fondo.
+            Cada colección se piensa desde ahí. Buscamos prendas que se sientan cuidadas, con
+            carácter propio y que valga la pena tener puestas.
           </p>
         </AboutSection>
 

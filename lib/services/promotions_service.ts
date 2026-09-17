@@ -385,13 +385,14 @@ export async function applyPromotionToCap(promotionId: string, capId: string): P
   handleError(error)
 }
 
-// Borra TODAS las filas de un tipo de objetivo puntual (tshirt_id / cap_id)
-// de una promoción — usado al activar "Aplicar a todas las camisetas/gorras"
-// (la selección manual y la bandera "todas" nunca coexisten, ver
-// setPromotionApplyAllFlags) y al reconciliar el editor staged.
-export async function removePromotionTargetsOfType(promotionId: string, type: 'tshirt' | 'cap'): Promise<void> {
+// Borra TODAS las filas de un tipo de objetivo puntual (tshirt_id / cap_id /
+// combo_id) de una promoción — usado al activar "Aplicar a todas las
+// camisetas/gorras/combos" (la selección manual y la bandera "todas" nunca
+// coexisten, ver setPromotionApplyAllFlags) y al reconciliar el editor
+// staged.
+export async function removePromotionTargetsOfType(promotionId: string, type: 'tshirt' | 'cap' | 'combo'): Promise<void> {
   const supabase = await createClient()
-  const column = type === 'tshirt' ? 'tshirt_id' : 'cap_id'
+  const column = type === 'tshirt' ? 'tshirt_id' : type === 'cap' ? 'cap_id' : 'combo_id'
   const { error } = await supabase
     .from('promotion_products')
     .delete()
@@ -401,25 +402,28 @@ export async function removePromotionTargetsOfType(promotionId: string, type: 't
   handleError(error)
 }
 
-// Activa/desactiva las banderas "Aplicar a todas las camisetas / gorras".
-// Al ACTIVAR una bandera se vacía la selección manual de ese tipo para esa
-// promoción — nunca quedan una bandera "todas" y filas tshirt_id/cap_id del
-// mismo tipo a la vez (evita el estado ambiguo del punto 11 de la tarea).
+// Activa/desactiva las banderas "Aplicar a todas las camisetas / gorras /
+// combos". Al ACTIVAR una bandera se vacía la selección manual de ese tipo
+// para esa promoción — nunca quedan una bandera "todas" y filas
+// tshirt_id/cap_id/combo_id del mismo tipo a la vez (evita el estado
+// ambiguo del punto 11 de la tarea).
 export async function setPromotionApplyAllFlags(
   promotionId: string,
-  flags: { allTshirts?: boolean; allCaps?: boolean }
+  flags: { allTshirts?: boolean; allCaps?: boolean; allCombos?: boolean }
 ): Promise<void> {
   await assertPromotionExists(promotionId)
 
   const updates: PromotionUpdate = {}
   if (flags.allTshirts !== undefined) updates.applies_to_all_tshirts = flags.allTshirts
   if (flags.allCaps !== undefined) updates.applies_to_all_caps = flags.allCaps
+  if (flags.allCombos !== undefined) updates.applies_to_all_combos = flags.allCombos
   if (Object.keys(updates).length === 0) return
 
   await updatePromotion(promotionId, updates)
 
   if (flags.allTshirts === true) await removePromotionTargetsOfType(promotionId, 'tshirt')
   if (flags.allCaps === true) await removePromotionTargetsOfType(promotionId, 'cap')
+  if (flags.allCombos === true) await removePromotionTargetsOfType(promotionId, 'combo')
 }
 
 // Aplica una promoción a una o varias categorías/etiquetas de una sola vez
@@ -817,18 +821,29 @@ export async function getActivePromotionsForCaps(capIds: string[]): Promise<Map<
   return result
 }
 
-// Combos en Sale ahora mismo: ÚNICAMENTE targets directos por combo_id. A
-// diferencia de camisetas/gorras, Combos NO tiene bandera "aplicar a todas"
-// ni herencia por colección/etiqueta/género — el modelo de datos solo admite
-// targeting directo (ver 20260830010000_combo_promotion_targets.sql). Mismo
-// criterio "vigente ahora" (isPromotionInEffect) que getTshirtIdsOnSale /
-// getCapIdsOnSale. Deduplicado en un Set.
+// Combos en Sale ahora mismo: targets directos por combo_id + bandera
+// applies_to_all_combos (mismo criterio que applies_to_all_tshirts/
+// applies_to_all_caps, ver 20261016000000_promotion_all_combos_flag.sql).
+// SIN herencia por colección/etiqueta/género — Combos nunca tuvo eso (ver
+// 20260830010000_combo_promotion_targets.sql). Mismo criterio "vigente
+// ahora" (isPromotionInEffect) que getTshirtIdsOnSale / getCapIdsOnSale.
+// Deduplicado en un Set.
 export async function getComboIdsOnSale(): Promise<Set<string>> {
   const promotions = await getPromotions()
   const inEffect = promotions.filter((p) => isPromotionInEffect(p))
   if (inEffect.length === 0) return new Set()
 
   const supabase = await createClient()
+
+  // "Aplicar a todos los combos": si alguna promoción vigente la tiene
+  // activa, TODOS los combos están en Sale — no hace falta resolver targets
+  // puntuales (mismo patrón que getTshirtIdsOnSale/getCapIdsOnSale).
+  if (inEffect.some((p) => p.applies_to_all_combos)) {
+    const { data, error } = await supabase.from('combo').select('id')
+    handleError(error)
+    return new Set((data ?? []).map((row) => row.id as string))
+  }
+
   const { data: targets, error } = await supabase
     .from('promotion_products')
     .select('combo_id')
@@ -856,10 +871,10 @@ export async function countActivePromotions(): Promise<number> {
 }
 
 // Equivalente a getActivePromotionsForCaps para Combos: resuelve qué
-// promociones vigentes le aplican a cada combo de `comboIds`, SOLO por
-// combo_id directo (sin banderas "todas" ni herencia). Como máximo 2 queries
-// en total sin importar cuántos combos traiga `comboIds` — nunca una consulta
-// por combo.
+// promociones vigentes le aplican a cada combo de `comboIds`, por combo_id
+// directo + bandera applies_to_all_combos (sin herencia — Combos nunca tuvo
+// eso). Como máximo 2 queries en total sin importar cuántos combos traiga
+// `comboIds` — nunca una consulta por combo.
 export async function getActivePromotionsForCombos(comboIds: string[]): Promise<Map<string, Promotion[]>> {
   const result = new Map<string, Promotion[]>()
   if (comboIds.length === 0) return result
@@ -867,6 +882,8 @@ export async function getActivePromotionsForCombos(comboIds: string[]): Promise<
   const promotions = await getPromotions()
   const inEffect = promotions.filter((p) => isPromotionInEffect(p))
   if (inEffect.length === 0) return result
+
+  const allCombosPromotions = inEffect.filter((p) => p.applies_to_all_combos)
 
   const supabase = await createClient()
   const { data: targets, error } = await supabase
@@ -878,13 +895,22 @@ export async function getActivePromotionsForCombos(comboIds: string[]): Promise<
   handleError(error)
 
   const promotionById = new Map(inEffect.map((p) => [p.id, p]))
+  const directByComboId = new Map<string, Promotion[]>()
   for (const target of targets ?? []) {
     if (!target.combo_id) continue
     const promotion = promotionById.get(target.promotion_id)
     if (!promotion) continue
-    const list = result.get(target.combo_id) ?? []
+    const list = directByComboId.get(target.combo_id) ?? []
     list.push(promotion)
-    result.set(target.combo_id, list)
+    directByComboId.set(target.combo_id, list)
+  }
+
+  for (const comboId of comboIds) {
+    const combinedById = new Map<string, Promotion>()
+    for (const promotion of [...(directByComboId.get(comboId) ?? []), ...allCombosPromotions]) {
+      combinedById.set(promotion.id, promotion)
+    }
+    if (combinedById.size > 0) result.set(comboId, Array.from(combinedById.values()))
   }
 
   return result

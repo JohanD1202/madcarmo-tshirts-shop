@@ -342,9 +342,11 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           se vea negro puro (heredaría --background: #0a0a0a de body) sino
           ese mismo azul oscuro ya establecido en el resto de la app.
           `sticky` la deja fija en la parte superior durante el scroll —
-          `top-[40px]` (con AnnouncementBar, que mide exactamente 40px, ver
-          barContent en AnnouncementBar.tsx) para pegarse justo debajo de
-          ella sin solaparse; `top-0` con CampaignCountdownBar (que no es
+          `top-[40px]` (con AnnouncementBar, que desde `sm:` mide exactamente
+          40px, ver barContent en AnnouncementBar.tsx; esta fila desktop solo
+          es visible desde `md:`, así que siempre cae en ese rango) para
+          pegarse justo debajo de ella sin solaparse; `top-0` con
+          CampaignCountdownBar (que no es
           sticky, comportamiento sin cambios). `bg-white` explícito (antes
           implícito por heredar el fondo del body) es necesario ahora que hay
           contenido de la página desplazándose por debajo: sin fondo opaco
@@ -509,8 +511,14 @@ export default function Header({ navData, isAdmin, activeCampaign, newsletterDis
           20px) para que las 6 acciones + el logo convivan cómodas incluso en
           teléfonos pequeños (~360-375px de ancho); el resto de la app sigue
           usando los tamaños de siempre (26px, ver DERECHA arriba) — ningún
-          componente reusado cambia su comportamiento, solo su tamaño acá. */}
-      <div className={`sticky z-50 flex md:hidden items-center justify-between px-2 py-2 bg-white dark:bg-gray-900 ${showAnnouncementBar ? 'top-[40px]' : 'top-0'}`}>
+          componente reusado cambia su comportamiento, solo su tamaño acá.
+          `top-[56px] sm:top-[40px]` (con AnnouncementBar): por debajo de
+          `sm:` (640px) el mensaje de envío gratis ocupa 2 líneas y la barra
+          mide 56px (ver TEXT_CLASSNAME/barContent en AnnouncementBar.tsx);
+          desde `sm:` vuelve a una sola línea de 40px — mismo breakpoint en
+          ambos archivos para que este navbar nunca quede pegado a la altura
+          equivocada. */}
+      <div className={`sticky z-50 flex md:hidden items-center justify-between px-2 py-2 bg-white dark:bg-gray-900 ${showAnnouncementBar ? 'top-[56px] sm:top-[40px]' : 'top-0'}`}>
         {/* 🔹 IZQUIERDA: hamburguesa + buscador */}
         <div className="flex items-center gap-0 shrink-0">
           <MobileNavMenu navData={navData} />

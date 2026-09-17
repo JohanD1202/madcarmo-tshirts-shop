@@ -72,6 +72,7 @@ function PromotionAppliedToSummary({ promotion, targets }: { promotion: Promotio
   const empty =
     !promotion.applies_to_all_tshirts &&
     !promotion.applies_to_all_caps &&
+    !promotion.applies_to_all_combos &&
     targets.length === 0
 
   return (
@@ -117,12 +118,19 @@ function PromotionAppliedToSummary({ promotion, targets }: { promotion: Promotio
             ))
           )}
 
-          {comboRefs.map((t) => (
-            <li key={t.id}>
+          {promotion.applies_to_all_combos ? (
+            <li>
               <span className="text-gray-400 dark:text-gray-500 mr-2">Combo</span>
-              {t.name} <span className="text-gray-400 dark:text-gray-500">— {t.reference}</span>
+              Todos los combos
             </li>
-          ))}
+          ) : (
+            comboRefs.map((t) => (
+              <li key={t.id}>
+                <span className="text-gray-400 dark:text-gray-500 mr-2">Combo</span>
+                {t.name} <span className="text-gray-400 dark:text-gray-500">— {t.reference}</span>
+              </li>
+            ))
+          )}
         </ul>
       )}
     </div>

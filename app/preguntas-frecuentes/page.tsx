@@ -115,10 +115,9 @@ const FAQ_SECTIONS: { title: string; items: FaqItem[] }[] = [
         question: '¿Cuánto cuesta el envío?',
         answer: (
           <p>
-            El costo del envío se calcula según la ciudad de destino que indiques en la compra. Los
-            pedidos iguales o superiores a $250.000 tienen envío gratis, y en algunas ciudades el
-            envío es siempre gratis. El valor exacto se muestra en el paso de «Método de entrega»,
-            antes de pagar.
+            El costo del envío se calcula según la ciudad de destino que indiques en la compra.
+            ENVÍO GRATIS a TULUA o por compras iguales o superiores a $250.000. El valor exacto se
+            muestra en el paso de «Método de entrega», antes de pagar.
           </p>
         ),
       },

@@ -23,6 +23,7 @@ function makePromotion(overrides: Partial<Promotion> = {}): Promotion {
     use_campaign_schedule: false,
     applies_to_all_tshirts: false,
     applies_to_all_caps: false,
+    applies_to_all_combos: false,
     ...overrides,
   }
 }

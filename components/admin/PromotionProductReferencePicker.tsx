@@ -23,8 +23,8 @@ type PromotionProductReferencePickerProps = {
   // storefront (computeDiscountedPrice). No es una fórmula nueva.
   discountType: PromotionDiscountType
   discountValue: number
-  // "Aplicar a todas las {camisetas|gorras}". Ausente para Combos (no existe
-  // applies_to_all_combos): el checkbox no se muestra.
+  // "Aplicar a todas las {camisetas|gorras|combos}". Ausente cuando el
+  // padre no pasa onToggleAll: el checkbox no se muestra.
   allSelected?: boolean
   onToggleAll?: (checked: boolean) => void
   // Modo edición: id de la promoción que se está editando. El aviso "ya está

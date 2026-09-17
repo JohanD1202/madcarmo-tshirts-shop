@@ -39,20 +39,23 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      # Sin --noEmit no hace falta ningún script nuevo en package.json: el
-      # proyecto no emite nada vía tsc (Next.js hace su propia compilación).
+      # Expuesto como "npm run typecheck" (package.json) para que un dev
+      # local pueda correr exactamente el mismo check con `npm run` en vez
+      # de tener que conocer el comando `tsc` de memoria.
       - name: TypeScript
-        run: npx tsc --noEmit
+        run: npm run typecheck
 
       - name: ESLint
         run: npm run lint
 
-      # Suite completa de Vitest — la misma que corre en local (358 tests a
-      # la fecha de este workflow). Sin variables de entorno: ni los tests
-      # ni el build de este proyecto las necesitan (mocks de Supabase/Wompi/
-      # Resend en el límite, nunca credenciales reales — confirmado
-      # ejecutando la suite completa con .env ausente antes de escribir este
-      # workflow).
+      # Suite completa de Vitest — la misma que corre en local (1041 tests
+      # en 100 archivos a la fecha de este workflow — vitest.config.mts no
+      # restringe test.include, así que cubre el 100% de los *.test.ts del
+      # repo, sin necesitar mantener esta cifra sincronizada a mano en cada
+      # PR). Sin variables de entorno: ni los tests ni el build de este
+      # proyecto las necesitan (mocks de Supabase/Wompi/Resend en el
+      # límite, nunca credenciales reales — confirmado ejecutando la suite
+      # completa con .env ausente antes de escribir este workflow).
       - name: Tests (Vitest)
         run: npm test
 
