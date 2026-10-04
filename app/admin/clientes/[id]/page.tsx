@@ -5,6 +5,7 @@ import {
   getAdminCustomerDetail,
   getAdminCustomerOrders,
   getAdminCustomerAbandonedCarts,
+  getAdminCustomerCurrentCart,
 } from '@/lib/services/admin_customer_detail_service'
 import { getActivePqrsfByCustomer } from '@/lib/services/pqrsf_service'
 import { USER_ROLE_LABELS } from '@/lib/constants/user_roles'
@@ -12,6 +13,7 @@ import { formatOrderDate } from '@/lib/utils/format_date'
 import OrdersSection from '@/components/account/OrdersSection'
 import AdminCustomerQuickActions from '@/components/admin/AdminCustomerQuickActions'
 import AdminCustomerAbandonedCartsSection from '@/components/admin/AdminCustomerAbandonedCartsSection'
+import AdminCustomerCurrentCartSection from '@/components/admin/AdminCustomerCurrentCartSection'
 import AdminCustomerPqrsfSection from '@/components/admin/AdminCustomerPqrsfSection'
 import CustomerRoleControl from '@/components/admin/CustomerRoleControl'
 
@@ -44,10 +46,12 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
   if (!customer) notFound()
 
   const identityOpts = { profileId: customer.profileId, email: customer.email }
-  const [orders, abandonedCarts, activePqrsf] = await Promise.all([
+  const [orders, abandonedCarts, activePqrsf, currentCart] = await Promise.all([
     getAdminCustomerOrders(identityOpts),
     getAdminCustomerAbandonedCarts(identityOpts),
     getActivePqrsfByCustomer(identityOpts),
+    // Solo cuentas: un contacto sin cuenta no tiene carrito persistente.
+    customer.profileId ? getAdminCustomerCurrentCart(customer.profileId) : Promise.resolve(null),
   ])
 
   return (
@@ -103,20 +107,9 @@ export default async function AdminCustomerDetailPage({ params }: PageProps) {
           /admin/pqrsf/[id] para ver/gestionar cada solicitud. */}
       <AdminCustomerPqrsfSection items={activePqrsf} />
 
-      {/* Carrito actual — desde la Fase 2 el contenido del carrito activo SÍ
-          se persiste server-side (public.carts / public.cart_items), pero el
-          visor para consultarlo desde el panel es trabajo de una fase
-          posterior. Hasta entonces, el primer rastro visible acá sigue
-          siendo el intento de pago («Carritos abandonados»). */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 dark:bg-gray-900 dark:border-gray-800 p-6 sm:p-8">
-        <h2 className="text-lg font-semibold mb-1">Carrito actual</h2>
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          Todavía no disponible en el panel. El carrito activo del cliente ya se guarda en el
-          servidor, pero la vista para consultarlo llega en una fase posterior. El primer rastro
-          de una intención de compra que sí puedes ver aquí es el intento de pago, abajo en
-          «Carritos abandonados».
-        </p>
-      </div>
+      {/* Carrito actual — carrito persistente status = 'active' de la cuenta
+          (public.carts / public.cart_items), de solo lectura. */}
+      <AdminCustomerCurrentCartSection hasAccount={customer.profileId != null} cart={currentCart} />
 
       {/* Carritos abandonados — misma definición que el filtro y el envío a MailerLite. */}
       <AdminCustomerAbandonedCartsSection carts={abandonedCarts} />

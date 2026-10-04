@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ABANDONED_CART_STALE_AFTER_HOURS } from '@/lib/constants/abandoned_cart'
 import type { WompiCheckoutPayload } from '@/types/database'
+import type { CartItem } from '@/types/cart'
 
 // admin_customer_detail_service: resuelve el perfil individual de Admin ->
 // Clientes (cuenta por UUID / contacto por email), su historial de pedidos
@@ -12,6 +13,18 @@ const { adminMock } = vi.hoisted(() => ({
   adminMock: { from: vi.fn(), auth: { admin: { getUserById: vi.fn() } } },
 }))
 vi.mock('@/lib/supabase/admin', () => ({ createAdminClient: () => adminMock }))
+
+// Carrito actual: cliente de SESIÓN (RLS admin) + requireAdmin, nunca
+// service_role. enrichCartLines se mockea (tiene su propio test);
+// computeCartTotals es el real.
+const { sessionMock, requireAdminMock, enrichMock } = vi.hoisted(() => ({
+  sessionMock: { from: vi.fn() },
+  requireAdminMock: vi.fn(),
+  enrichMock: vi.fn(),
+}))
+vi.mock('@/lib/supabase/server', () => ({ createClient: async () => sessionMock }))
+vi.mock('@/lib/auth/require_admin', () => ({ requireAdmin: requireAdminMock }))
+vi.mock('@/lib/cart/cart_enrichment', () => ({ enrichCartLines: enrichMock }))
 
 // Cada from(table) devuelve un builder encadenable cuyo resultado terminal
 // (await / .maybeSingle() / .single()) sale de una cola FIFO por tabla.
@@ -37,6 +50,9 @@ beforeEach(() => {
   vi.clearAllMocks()
   queues.clear()
   adminMock.from.mockImplementation((t: string) => builder(t))
+  sessionMock.from.mockImplementation((t: string) => builder(t))
+  requireAdminMock.mockResolvedValue({ id: 'admin-1' })
+  enrichMock.mockResolvedValue([])
   adminMock.auth.admin.getUserById.mockResolvedValue({ data: { user: null }, error: null })
 })
 
@@ -187,5 +203,82 @@ describe('getAdminCustomerAbandonedCarts', () => {
   it('sin identidad (ni profileId ni email) -> []', async () => {
     const { getAdminCustomerAbandonedCarts } = await svc()
     expect(await getAdminCustomerAbandonedCarts({ profileId: null, email: null })).toEqual([])
+  })
+})
+
+const cartItem = (o: Partial<CartItem> = {}): CartItem => ({
+  productType: 'tshirt', productId: 'p1', variantId: 'v1', name: 'Camiseta X', reference: 'MDC-0001',
+  slug: 'camiseta-x', color: 'Negro', size: 'M' as never, price: 59900, originalPrice: 59900,
+  freeShipping: false, image: 'https://cdn/x.webp', quantity: 2, stock: 10, ...o,
+})
+
+describe('getAdminCustomerCurrentCart', () => {
+  it('carrito activo con productos -> última actividad, líneas enriquecidas y totales de computeCartTotals', async () => {
+    setRows('carts', {
+      id: 'cart-1',
+      last_activity_at: '2026-10-01T15:00:00Z',
+      cart_items: [
+        { product_type: 'tshirt', product_id: 'p1', variant_id: 'v1', size: 'M', quantity: 2, added_at: '2026-10-01T10:00:00Z' },
+        { product_type: 'cap', product_id: 'c1', variant_id: 'cv1', size: 'U', quantity: 1, added_at: '2026-10-01T12:00:00Z' },
+      ],
+    })
+    const tshirt = cartItem()
+    const cap = cartItem({ productType: 'cap', productId: 'c1', variantId: 'cv1', name: 'Gorra Y', color: 'Negra', size: 'U' as never, price: 49900, originalPrice: 49900, quantity: 1 })
+    enrichMock.mockResolvedValue([cap, tshirt])
+
+    const { getAdminCustomerCurrentCart } = await svc()
+    const res = await getAdminCustomerCurrentCart(UUID)
+
+    expect(requireAdminMock).toHaveBeenCalledTimes(1)
+    expect(sessionMock.from).toHaveBeenCalledWith('carts')
+    expect(adminMock.from).not.toHaveBeenCalled() // nunca service_role
+    // Orden de cart_get: línea más reciente primero.
+    expect(enrichMock).toHaveBeenCalledWith([
+      { productType: 'cap', productId: 'c1', variantId: 'cv1', size: 'U', quantity: 1 },
+      { productType: 'tshirt', productId: 'p1', variantId: 'v1', size: 'M', quantity: 2 },
+    ])
+    expect(res).not.toBeNull()
+    expect(res!.lastActivityAt).toBe('2026-10-01T15:00:00Z')
+    expect(res!.items).toEqual([cap, tshirt])
+    expect(res!.unavailableCount).toBe(0)
+    expect(res!.totals).toMatchObject({ itemCount: 3, subtotal: 169700, total: 169700 })
+  })
+
+  it('sin carrito activo -> null', async () => {
+    setRows('carts', null)
+    const { getAdminCustomerCurrentCart } = await svc()
+    expect(await getAdminCustomerCurrentCart(UUID)).toBeNull()
+    expect(enrichMock).not.toHaveBeenCalled()
+  })
+
+  it('carrito activo vacío -> items [] y total 0', async () => {
+    setRows('carts', { id: 'cart-1', last_activity_at: '2026-10-01T15:00:00Z', cart_items: [] })
+    const { getAdminCustomerCurrentCart } = await svc()
+    const res = await getAdminCustomerCurrentCart(UUID)
+    expect(res).toMatchObject({ items: [], unavailableCount: 0, totals: { total: 0, itemCount: 0 } })
+  })
+
+  it('línea cuyo producto/variante ya no existe -> se descarta y se cuenta en unavailableCount', async () => {
+    setRows('carts', {
+      id: 'cart-1',
+      last_activity_at: '2026-10-01T15:00:00Z',
+      cart_items: [
+        { product_type: 'tshirt', product_id: 'p1', variant_id: 'v1', size: 'M', quantity: 2, added_at: '2026-10-01T10:00:00Z' },
+        { product_type: 'tshirt', product_id: 'borrado', variant_id: 'vx', size: 'L', quantity: 1, added_at: '2026-10-01T11:00:00Z' },
+      ],
+    })
+    enrichMock.mockResolvedValue([cartItem()]) // enrichCartLines descarta la línea huérfana
+    const { getAdminCustomerCurrentCart } = await svc()
+    const res = await getAdminCustomerCurrentCart(UUID)
+    expect(res!.items).toHaveLength(1)
+    expect(res!.unavailableCount).toBe(1)
+    expect(res!.totals.total).toBe(119800)
+  })
+
+  it('no admin -> requireAdmin lanza y no se consulta carts', async () => {
+    requireAdminMock.mockRejectedValue(new Error('No autorizado'))
+    const { getAdminCustomerCurrentCart } = await svc()
+    await expect(getAdminCustomerCurrentCart(UUID)).rejects.toThrow('No autorizado')
+    expect(sessionMock.from).not.toHaveBeenCalled()
   })
 })

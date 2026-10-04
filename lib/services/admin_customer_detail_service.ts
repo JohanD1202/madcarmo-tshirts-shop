@@ -1,8 +1,13 @@
 import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient } from '@/lib/supabase/server'
+import { requireAdmin } from '@/lib/auth/require_admin'
 import { quoteOrFilterValue } from '@/lib/utils/search_filter'
 import { handleError } from '@/lib/errors/app_error'
 import { ABANDONED_CART_STALE_AFTER_HOURS } from '@/lib/constants/abandoned_cart'
 import { isUserRole, type UserRole } from '@/lib/constants/user_roles'
+import { enrichCartLines, type ServerCartLine } from '@/lib/cart/cart_enrichment'
+import { computeCartTotals } from '@/lib/cart/cart_utils'
+import type { CartItem, CartTotals } from '@/types/cart'
 import type { MyOrderWithItems, MyOrderItem, WompiCheckoutPayload } from '@/types/database'
 
 // Perfil individual de Admin -> Clientes (/admin/clientes/[id]).
@@ -320,4 +325,73 @@ export async function getAdminCustomerAbandonedCarts(opts: {
       recovered: recoveredAttempts.has(a.id),
     }
   })
+}
+
+export type AdminCustomerCurrentCart = {
+  // carts.last_activity_at — última modificación REAL de las líneas (no
+  // updated_at, que cambia con cualquier UPDATE de la fila).
+  lastActivityAt: string
+  // Líneas ya enriquecidas con precio/nombre/imagen/stock ACTUALES del
+  // catálogo (enrichCartLines, la misma capa que hidrata /carrito).
+  items: CartItem[]
+  totals: CartTotals
+  // Líneas de cart_items que enrichCartLines descartó porque su producto o
+  // variante ya no existe.
+  unavailableCount: number
+}
+
+// Carrito actual (status = 'active') de una cuenta. Como máximo uno por
+// profile_id (índice único parcial carts_one_active_per_profile). null = no
+// hay carrito activo; un carrito activo vacío devuelve items = [] (caso
+// normal tras vaciarlo o tras salir a pagar: cart_clear conserva la fila).
+//
+// A diferencia del resto de este servicio NO usa service_role: carts /
+// cart_items tienen RLS con SELECT solo para admin (is_admin()), así que se
+// lee con el cliente de sesión — si esta función se invocara fuera del
+// panel, RLS devolvería 0 filas. requireAdmin() lo corta antes.
+export async function getAdminCustomerCurrentCart(profileId: string): Promise<AdminCustomerCurrentCart | null> {
+  await requireAdmin()
+  const supabase = await createClient()
+
+  const { data, error } = await supabase
+    .from('carts')
+    .select('id, last_activity_at, cart_items(product_type, product_id, variant_id, size, quantity, added_at)')
+    .eq('profile_id', profileId)
+    .eq('status', 'active')
+    .maybeSingle()
+  handleError(error)
+  if (!data) return null
+
+  const cart = data as {
+    id: string
+    last_activity_at: string
+    cart_items: {
+      product_type: ServerCartLine['productType']
+      product_id: string
+      variant_id: string | null
+      size: string | null
+      quantity: number
+      added_at: string
+    }[] | null
+  }
+
+  // Mismo orden que cart_get: línea más reciente primero.
+  const lines: ServerCartLine[] = [...(cart.cart_items ?? [])]
+    .sort((a, b) => b.added_at.localeCompare(a.added_at))
+    .map((r) => ({
+      productType: r.product_type,
+      productId: r.product_id,
+      variantId: r.variant_id,
+      size: r.size,
+      quantity: r.quantity,
+    }))
+
+  const items = await enrichCartLines(lines)
+
+  return {
+    lastActivityAt: cart.last_activity_at,
+    items,
+    totals: computeCartTotals(items),
+    unavailableCount: lines.length - items.length,
+  }
 }
