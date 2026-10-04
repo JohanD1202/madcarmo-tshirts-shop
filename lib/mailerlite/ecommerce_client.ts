@@ -146,8 +146,11 @@ export type CreateEcommerceOrderResult = {
 // POST /ecommerce/shops/:shopId/orders con status:'pending' y el `stage`
 // dado. MailerLite crea el order + el cart y dispara la automatización de
 // abandono que corresponda al stage. Crea el suscriptor por email si no
-// existe (create_subscriber:true). accepts_marketing:false — no es una
-// suscripción al newsletter, es un evento de e-commerce.
+// existe (create_subscriber:true). accepts_marketing:true — sin él MailerLite
+// NO dispara las automatizaciones de e-commerce. Es seguro porque los dos
+// únicos callers (pipelines de abandono) solo llegan acá con emails que son
+// suscriptores confirmed del Newsletter de Madcarmo (RPC + defensa en el
+// servicio, ver 20261019000000); un no suscrito nunca llama a esta función.
 export async function createPendingEcommerceOrder(
   input: CreateEcommerceOrderInput
 ): Promise<CreateEcommerceOrderResult> {
@@ -159,7 +162,7 @@ export async function createPendingEcommerceOrder(
       customer: {
         email: input.email,
         create_subscriber: true,
-        accepts_marketing: false,
+        accepts_marketing: true,
       },
       cart: {
         items: input.items.map((item) => ({

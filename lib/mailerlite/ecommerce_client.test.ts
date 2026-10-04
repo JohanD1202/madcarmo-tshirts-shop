@@ -73,7 +73,7 @@ describe('createPendingEcommerceOrder', () => {
     expect(body.status).toBe('pending')
     // `stage` es el discriminador entre abandoned_cart y abandoned_checkout.
     expect(body.stage).toBe('checkout')
-    expect(body.customer).toEqual({ email: 'juan@example.com', create_subscriber: true, accepts_marketing: false })
+    expect(body.customer).toEqual({ email: 'juan@example.com', create_subscriber: true, accepts_marketing: true })
     expect(body.total_price).toBe(164800)
     expect(body.cart.items).toEqual([
       { ecommerce_product_id: 'ml-prod-1', variant: 'Negro · M', quantity: 2, price: 59900 },
