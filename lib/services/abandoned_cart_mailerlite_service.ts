@@ -13,6 +13,7 @@ import {
   upsertEcommerceSubscriber,
   type MailerLiteOrderItemInput,
 } from '@/lib/mailerlite/ecommerce_client'
+import { getConfirmedNewsletterEmailsAmong } from '@/lib/services/newsletter_service'
 import type { WompiCheckoutPayload, WompiCheckoutPayloadItem } from '@/types/database'
 
 // Pipeline "PAGO ABANDONADO" -> MailerLite E-commerce API.
@@ -184,7 +185,20 @@ export async function processAbandonedCarts(opts: { limit?: number } = {}): Prom
   const rows = (data ?? []) as AbandonedRow[]
   const result: ProcessResult = { processed: rows.length, sent: 0, skipped: 0, failed: 0 }
 
+  // Solo suscriptores ACTIVOS del Newsletter reciben "Pago Abandonado". La
+  // RPC ya filtra; esto es la defensa justo antes de MailerLite (baja entre
+  // el listado y el envío). No elegible -> 'skipped' sin escribir nada ni
+  // llamar a MailerLite. Si la consulta falla, se lanza: no se envía nada.
+  const subscribed = await getConfirmedNewsletterEmailsAmong(
+    rows.map((r) => r.checkout_payload?.customer_email ?? '')
+  )
+
   for (const row of rows) {
+    const email = (row.checkout_payload?.customer_email ?? '').trim().toLowerCase()
+    if (!subscribed.has(email)) {
+      result.skipped += 1
+      continue
+    }
     try {
       const outcome = await sendOne(row)
       result[outcome] += 1

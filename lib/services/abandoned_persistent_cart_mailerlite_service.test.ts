@@ -37,7 +37,27 @@ const fromQueue = new Map<string, Array<{ data: unknown; error: unknown }>>()
 function setQueue(table: string, results: Array<{ data: unknown; error?: unknown }>) {
   fromQueue.set(table, results.map((r) => ({ data: r.data, error: r.error ?? null })))
 }
+
+// ---- fake de newsletter_subscribers (fuente de verdad de la elegibilidad) ----
+// Evalúa de verdad los filtros eq/in que usa getConfirmedNewsletterEmailsAmong.
+let newsletterRows: Array<{ email: string; status: 'pending' | 'confirmed' | 'unsubscribed' }> = []
+let newsletterError: unknown = null
+function makeNewsletterBuilder() {
+  const filters: Array<(r: Record<string, unknown>) => boolean> = []
+  const builder: Record<string, unknown> = {}
+  builder.select = vi.fn(() => builder)
+  builder.eq = vi.fn((col: string, val: unknown) => (filters.push((r) => r[col] === val), builder))
+  builder.in = vi.fn((col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), builder))
+  builder.then = (resolve: (v: unknown) => unknown) =>
+    Promise.resolve(
+      newsletterError
+        ? { data: null, error: newsletterError }
+        : { data: newsletterRows.filter((r) => filters.every((f) => f(r))).map((r) => ({ email: r.email })), error: null }
+    ).then(resolve)
+  return builder
+}
 function makeBuilder(table: string) {
+  if (table === 'newsletter_subscribers') return makeNewsletterBuilder()
   const result = fromQueue.get(table)?.shift() ?? { data: null, error: null }
   const builder: Record<string, unknown> = {}
   const chain = () => builder
@@ -71,6 +91,11 @@ beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   fromQueue.clear()
+  // Por defecto los emails de los tests existentes son suscriptores activos.
+  newsletterRows = [
+    { email: 'juan@example.com', status: 'confirmed' },
+  ]
+  newsletterError = null
   process.env.NEXT_PUBLIC_SITE_URL = 'https://madcarmo.com'
   adminMock.from.mockImplementation((t: string) => makeBuilder(t))
   adminMock.rpc.mockResolvedValue({ data: [], error: null })
@@ -190,5 +215,87 @@ describe('processAbandonedPersistentCarts — robustez', () => {
       .mockResolvedValueOnce({ orderId: 'ml-order-2', cartId: 'ml-cart-2' })
     const res = await run()
     expect(res).toMatchObject({ processed: 2, sent: 1, failed: 1 })
+  })
+})
+
+// Regla: SOLO suscriptores ACTIVOS (status='confirmed') del Newsletter de
+// Madcarmo reciben "Carrito Abandonado". Se cruza por el email de la cuenta
+// (newsletter_subscribers.profile_id es best-effort y no se usa).
+describe('processAbandonedPersistentCarts — elegibilidad por Newsletter', () => {
+  function expectNothingSentToMailerLite() {
+    expect(ml.upsertEcommerceSubscriber).not.toHaveBeenCalled()
+    expect(ml.createPendingEcommerceOrder).not.toHaveBeenCalled()
+    expect(ml.setEcommerceCartCheckoutUrl).not.toHaveBeenCalled()
+    expect(enrich.enrichCartLines).not.toHaveBeenCalled()
+    expect(adminMock.from.mock.calls.some((c) => c[0] === 'mailerlite_abandoned_cart_sends')).toBe(false)
+  }
+
+  it('C: newsletter activo + carrito abandonado -> MailerLite llamado', async () => {
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ cart_id: 'cart-1' }])
+    const res = await run()
+    expect(res).toEqual({ processed: 1, sent: 1, skipped: 0, failed: 0 })
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ email: 'juan@example.com', stage: 'cart' })
+    )
+  })
+
+  it('D: newsletter inactivo (unsubscribed / pending / sin fila) + carrito abandonado -> MailerLite NO llamado', async () => {
+    newsletterRows = [
+      { email: 'juan@example.com', status: 'unsubscribed' },
+      { email: 'pendiente@x.com', status: 'pending' },
+    ]
+    rpcRows([
+      { cart_id: 'cart-1', email: 'juan@example.com' },
+      { cart_id: 'cart-2', email: 'pendiente@x.com' },
+      { cart_id: 'cart-3', email: 'nunca@x.com' },
+    ])
+    const res = await run()
+    expect(res).toEqual({ processed: 3, sent: 0, skipped: 3, failed: 0 })
+    expectNothingSentToMailerLite()
+  })
+
+  it('E: subscriber existente en MailerLite pero NO en el Newsletter -> NO enviar', async () => {
+    newsletterRows = []
+    rpcRows([{ cart_id: 'cart-1', email: 'ya-en-mailerlite@x.com' }])
+    const res = await run()
+    expect(res.sent).toBe(0)
+    expectNothingSentToMailerLite()
+  })
+
+  it('F: newsletter activo + subscriber inexistente en MailerLite -> elegible', async () => {
+    newsletterRows = [{ email: 'nuevo@x.com', status: 'confirmed' }]
+    rpcRows([{ cart_id: 'cart-1', email: 'nuevo@x.com' }])
+    const res = await run()
+    expect(res.sent).toBe(1)
+    expect(ml.upsertEcommerceSubscriber).toHaveBeenCalledWith('nuevo@x.com', expect.anything())
+  })
+
+  it('G: activo -> se da de baja -> el siguiente carrito abandonado NO se envía', async () => {
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ cart_id: 'cart-1', last_activity_at: '2026-08-01T00:00:00Z' }])
+    expect((await run()).sent).toBe(1)
+
+    vi.clearAllMocks()
+    adminMock.from.mockImplementation((t: string) => makeBuilder(t))
+    newsletterRows = [{ email: 'juan@example.com', status: 'unsubscribed' }]
+    rpcRows([{ cart_id: 'cart-1', last_activity_at: '2026-08-02T00:00:00Z' }])
+    const res2 = await run()
+    expect(res2).toEqual({ processed: 1, sent: 0, skipped: 1, failed: 0 })
+    expectNothingSentToMailerLite()
+  })
+
+  it('match por email case-insensitive, aunque la fila del Newsletter no tenga profile_id', async () => {
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ cart_id: 'cart-1', profile_id: 'user-1', email: 'Juan@Example.com' }])
+    const res = await run()
+    expect(res.sent).toBe(1)
+  })
+
+  it('no se puede consultar el Newsletter -> falla cerrado: lanza y no envía nada', async () => {
+    newsletterError = { code: '500', message: 'db down' }
+    rpcRows([{ cart_id: 'cart-1' }])
+    await expect(run()).rejects.toThrow()
+    expectNothingSentToMailerLite()
   })
 })

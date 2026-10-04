@@ -143,3 +143,26 @@ export async function getConfirmedSubscriberEmails(): Promise<string[]> {
 
   return (data ?? []).map((row) => row.email as string)
 }
+
+// Regla de elegibilidad de los correos de abandono (Pago Abandonado /
+// Carrito Abandonado): de los emails dados, devuelve (normalizados) los que
+// son suscriptores ACTIVOS del Newsletter — status = 'confirmed', por email,
+// sin importar profile_id (invitados incluidos). Misma condición que las
+// RPC list_abandoned_*_for_mailerlite (20261019000000); acá es la defensa
+// previa a MailerLite. Un error se propaga: el llamador NO debe enviar nada
+// si no pudo comprobarlo (falla cerrado).
+export async function getConfirmedNewsletterEmailsAmong(emails: string[]): Promise<Set<string>> {
+  const normalized = Array.from(new Set(emails.map(normalizeEmail).filter(Boolean)))
+  if (normalized.length === 0) return new Set()
+
+  const admin = createAdminClient()
+  const { data, error } = await admin
+    .from('newsletter_subscribers')
+    .select('email')
+    .eq('status', 'confirmed')
+    .in('email', normalized)
+
+  if (error) throw new AppError('No se pudo consultar los suscriptores confirmados', error.code)
+
+  return new Set((data ?? []).map((row) => normalizeEmail(row.email as string)))
+}

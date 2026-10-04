@@ -36,7 +36,27 @@ function setQueue(table: string, results: Array<{ data: unknown; error?: unknown
     results.map((r) => ({ data: r.data, error: r.error ?? null }))
   )
 }
+
+// ---- fake de newsletter_subscribers (fuente de verdad de la elegibilidad) ----
+// Evalúa de verdad los filtros eq/in que usa getConfirmedNewsletterEmailsAmong.
+let newsletterRows: Array<{ email: string; status: 'pending' | 'confirmed' | 'unsubscribed' }> = []
+let newsletterError: unknown = null
+function makeNewsletterBuilder() {
+  const filters: Array<(r: Record<string, unknown>) => boolean> = []
+  const builder: Record<string, unknown> = {}
+  builder.select = vi.fn(() => builder)
+  builder.eq = vi.fn((col: string, val: unknown) => (filters.push((r) => r[col] === val), builder))
+  builder.in = vi.fn((col: string, vals: unknown[]) => (filters.push((r) => vals.includes(r[col])), builder))
+  builder.then = (resolve: (v: unknown) => unknown) =>
+    Promise.resolve(
+      newsletterError
+        ? { data: null, error: newsletterError }
+        : { data: newsletterRows.filter((r) => filters.every((f) => f(r))).map((r) => ({ email: r.email })), error: null }
+    ).then(resolve)
+  return builder
+}
 function makeBuilder(table: string) {
+  if (table === 'newsletter_subscribers') return makeNewsletterBuilder()
   const result = fromQueue.get(table)?.shift() ?? { data: null, error: null }
   const builder: Record<string, unknown> = {}
   const chain = () => builder
@@ -76,6 +96,15 @@ beforeEach(() => {
   vi.resetModules()
   vi.clearAllMocks()
   fromQueue.clear()
+  // Por defecto los emails de los tests existentes son suscriptores activos.
+  newsletterRows = [
+    { email: 'juan@example.com', status: 'confirmed' },
+    { email: 'guest@x.com', status: 'confirmed' },
+    { email: 'auth@x.com', status: 'confirmed' },
+    { email: 'bad@x.com', status: 'confirmed' },
+    { email: 'ok@x.com', status: 'confirmed' },
+  ]
+  newsletterError = null
   process.env.NEXT_PUBLIC_SITE_URL = 'https://madcarmo.com'
   adminMock.from.mockImplementation((t: string) => makeBuilder(t))
   adminMock.rpc.mockResolvedValue({ data: [], error: null })
@@ -259,11 +288,12 @@ describe('processAbandonedCarts — idempotencia', () => {
 })
 
 describe('processAbandonedCarts — robustez', () => {
-  it('snapshot sin email -> failed, no llama a MailerLite', async () => {
+  it('snapshot sin email -> no puede ser suscriptor: skipped, no llama a MailerLite', async () => {
     rpcRows([{ payment_attempt_id: 'pa-1', checkout_payload: payload({ customer_email: '   ' }) }])
     const res = await run()
-    expect(res).toEqual({ processed: 1, sent: 0, skipped: 0, failed: 1 })
+    expect(res).toEqual({ processed: 1, sent: 0, skipped: 1, failed: 0 })
     expect(ml.createPendingEcommerceOrder).not.toHaveBeenCalled()
+    expect(ml.upsertEcommerceSubscriber).not.toHaveBeenCalled()
   })
 
   it('un fallo de MailerLite en un carrito no frena los demás', async () => {
@@ -286,5 +316,121 @@ describe('processAbandonedCarts — robustez', () => {
     expect(ml.createEcommerceProduct).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'https://madcarmo.com' })
     )
+  })
+})
+
+// Regla: SOLO suscriptores ACTIVOS (status='confirmed') del Newsletter de
+// Madcarmo reciben "Pago Abandonado". La fuente de verdad es
+// newsletter_subscribers por email — nunca MailerLite ni profile_id.
+describe('processAbandonedCarts — elegibilidad por Newsletter', () => {
+  function expectNothingSentToMailerLite() {
+    expect(ml.upsertEcommerceSubscriber).not.toHaveBeenCalled()
+    expect(ml.createEcommerceProduct).not.toHaveBeenCalled()
+    expect(ml.createPendingEcommerceOrder).not.toHaveBeenCalled()
+    expect(ml.setEcommerceCartCheckoutUrl).not.toHaveBeenCalled()
+    expect(recovery.createRecoveryToken).not.toHaveBeenCalled()
+    // ni siquiera se registra un intento en la tabla de eventos
+    expect(adminMock.from.mock.calls.some((c) => c[0] === 'mailerlite_abandoned_cart_events')).toBe(false)
+  }
+
+  it('A: newsletter activo + pago abandonado -> MailerLite llamado', async () => {
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ payment_attempt_id: 'pa-1', checkout_payload: payload() }])
+    const res = await run()
+    expect(res).toEqual({ processed: 1, sent: 1, skipped: 0, failed: 0 })
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledTimes(1)
+  })
+
+  it('B: newsletter inactivo (unsubscribed / pending / sin fila) + pago abandonado -> MailerLite NO llamado', async () => {
+    newsletterRows = [
+      { email: 'baja@x.com', status: 'unsubscribed' },
+      { email: 'pendiente@x.com', status: 'pending' },
+    ]
+    rpcRows([
+      { payment_attempt_id: 'pa-1', checkout_payload: payload({ customer_email: 'baja@x.com' }) },
+      { payment_attempt_id: 'pa-2', checkout_payload: payload({ customer_email: 'pendiente@x.com' }) },
+      { payment_attempt_id: 'pa-3', checkout_payload: payload({ customer_email: 'nunca@x.com' }) },
+    ])
+    const res = await run()
+    expect(res).toEqual({ processed: 3, sent: 0, skipped: 3, failed: 0 })
+    expectNothingSentToMailerLite()
+  })
+
+  it('E: subscriber ya existente en MailerLite pero NO en el Newsletter de Madcarmo -> NO enviar', async () => {
+    // El servicio no consulta MailerLite para decidir: aunque el email exista
+    // allá como subscriber active, sin fila confirmed local no se envía.
+    newsletterRows = []
+    rpcRows([{ payment_attempt_id: 'pa-1', checkout_payload: payload({ customer_email: 'ya-en-mailerlite@x.com' }) }])
+    const res = await run()
+    expect(res.sent).toBe(0)
+    expectNothingSentToMailerLite()
+  })
+
+  it('F: newsletter activo + subscriber inexistente en MailerLite -> sigue siendo elegible (el flujo lo crea)', async () => {
+    newsletterRows = [{ email: 'nuevo@x.com', status: 'confirmed' }]
+    rpcRows([{ payment_attempt_id: 'pa-1', checkout_payload: payload({ customer_email: 'nuevo@x.com' }) }])
+    const res = await run()
+    expect(res.sent).toBe(1)
+    expect(ml.upsertEcommerceSubscriber).toHaveBeenCalledWith('nuevo@x.com', expect.anything())
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledWith(expect.objectContaining({ email: 'nuevo@x.com' }))
+  })
+
+  it('G: activo -> abandono enviado; se da de baja -> el siguiente NO se envía; se re-suscribe -> vuelve a ser elegible', async () => {
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ payment_attempt_id: 'pa-dia1', checkout_payload: payload() }])
+    expect((await run()).sent).toBe(1)
+
+    vi.clearAllMocks()
+    adminMock.from.mockImplementation((t: string) => makeBuilder(t))
+    ml.createPendingEcommerceOrder.mockResolvedValue({ orderId: 'ml-order-2', cartId: 'ml-cart-2' })
+    recovery.createRecoveryToken.mockResolvedValue({ token: 'raw-tok-2', tokenId: 'tok-row-2' })
+    recovery.getProductSlugMap.mockResolvedValue(new Map())
+    newsletterRows = [{ email: 'juan@example.com', status: 'unsubscribed' }]
+    rpcRows([{ payment_attempt_id: 'pa-dia2', checkout_payload: payload() }])
+    const res2 = await run()
+    expect(res2).toEqual({ processed: 1, sent: 0, skipped: 1, failed: 0 })
+    expectNothingSentToMailerLite()
+
+    newsletterRows = [{ email: 'juan@example.com', status: 'confirmed' }]
+    rpcRows([{ payment_attempt_id: 'pa-dia3', checkout_payload: payload() }])
+    expect((await run()).sent).toBe(1)
+  })
+
+  it('H: invitado (profile_id NULL) con email X suscrito confirmed -> elegible (match por email, case-insensitive)', async () => {
+    // El snapshot de un invitado no tiene profile_id: la identidad es el email.
+    newsletterRows = [{ email: 'invitado@x.com', status: 'confirmed' }]
+    rpcRows([{ payment_attempt_id: 'pa-guest', checkout_payload: payload({ customer_email: '  Invitado@X.com ' }) }])
+    const res = await run()
+    expect(res.sent).toBe(1)
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledWith(expect.objectContaining({ email: 'invitado@x.com' }))
+  })
+
+  it('I: invitado (profile_id NULL) con email X SIN fila en newsletter_subscribers -> no elegible, no se crea suscripción', async () => {
+    newsletterRows = []
+    rpcRows([{ payment_attempt_id: 'pa-guest', checkout_payload: payload({ customer_email: 'invitado@x.com' }) }])
+    const res = await run()
+    expect(res).toEqual({ processed: 1, sent: 0, skipped: 1, failed: 0 })
+    expectNothingSentToMailerLite()
+    expect(newsletterRows).toEqual([]) // el flujo de abandono nunca suscribe
+  })
+
+  it('lote mixto -> solo los suscritos llegan a MailerLite', async () => {
+    newsletterRows = [{ email: 'si@x.com', status: 'confirmed' }]
+    rpcRows([
+      { payment_attempt_id: 'pa-no', checkout_payload: payload({ customer_email: 'no@x.com' }) },
+      { payment_attempt_id: 'pa-si', checkout_payload: payload({ customer_email: 'si@x.com' }) },
+    ])
+    const res = await run()
+    expect(res).toEqual({ processed: 2, sent: 1, skipped: 1, failed: 0 })
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledTimes(1)
+    expect(ml.createPendingEcommerceOrder).toHaveBeenCalledWith(expect.objectContaining({ email: 'si@x.com' }))
+    expect(ml.upsertEcommerceSubscriber).toHaveBeenCalledTimes(1)
+  })
+
+  it('no se puede consultar el Newsletter -> falla cerrado: lanza y no envía nada', async () => {
+    newsletterError = { code: '500', message: 'db down' }
+    rpcRows([{ payment_attempt_id: 'pa-1', checkout_payload: payload() }])
+    await expect(run()).rejects.toThrow()
+    expectNothingSentToMailerLite()
   })
 })
