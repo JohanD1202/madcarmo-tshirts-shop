@@ -19,8 +19,17 @@ export function getResendClient(): Resend {
 // verifique un dominio propio (ver resend.com/domains), basta con
 // actualizar RESEND_FROM_EMAIL en .env — nada en el código depende del
 // dominio actual.
+//
+// El valor se normaliza quitando espacios y UN par de comillas envolventes
+// (dobles o simples, iguales en ambos extremos): en .env local el valor va
+// entre comillas (`"MADCARMO <...>"`) y dotenv las quita, pero un panel de
+// variables de entorno puede guardarlas literales, y Resend rechaza
+// `"MADCARMO <...>"` con 422 "Invalid from field". No valida ni corrige
+// nada más: un remitente mal formado por otra razón llega igual a Resend y
+// su error de validación sigue visible.
 export function getEmailFrom(): string {
-  return process.env.RESEND_FROM_EMAIL ?? 'onboarding@resend.dev'
+  const from = process.env.RESEND_FROM_EMAIL?.trim().replace(/^(["'])(.*)\1$/, '$2').trim()
+  return from || 'onboarding@resend.dev'
 }
 
 // Único punto de contacto con el SDK de Resend para enviar un correo ya
